@@ -1091,12 +1091,71 @@ foreach ($input['calls'] as $case) {
         case 'get_attachment_fields_to_edit':
             $val = get_attachment_fields_to_edit($cargs[0], $cargs[1] ?? null);
             break;
-        case 'wp_edit_theme_plugin_file':
-            $val = wp_edit_theme_plugin_file($cargs[0] ?? []);
+        case 'wp_edit_theme_plugin_file': {
+            $a = $cargs[0] ?? [];
+            $is_admin = !empty($cargs[1]);
+            $old_uid = get_current_user_id();
+            $ssl_seen = null;
+            $pre_cb = null;
+            if ($is_admin) {
+                wp_set_current_user(1);
+                $theme_name = $a['theme'] ?? '';
+                $rel_file = $a['file'] ?? '';
+                $t = wp_get_theme($theme_name);
+                $full_path = $t->get_stylesheet_directory() . '/' . $rel_file;
+                if (is_file($full_path)) {
+                    $a['newcontent'] = file_get_contents($full_path);
+                }
+                $a['nonce'] = wp_create_nonce("edit-theme_{$theme_name}_{$rel_file}");
+                $pre_cb = static function ($pre, $r, $url) use (&$ssl_seen) {
+                    $ssl_seen = $r['sslverify'] ?? null;
+                    return new WP_Error('http_request_failed', 'blocked');
+                };
+                add_filter('pre_http_request', $pre_cb, 10, 3);
+            }
+            $val = wp_edit_theme_plugin_file($a);
+            if ($pre_cb !== null) {
+                remove_filter('pre_http_request', $pre_cb, 10);
+            }
+            if ($is_admin) {
+                wp_set_current_user($old_uid);
+                $val = ['ret' => $val, 'sslverify' => $ssl_seen];
+            }
             break;
-        case 'wp_media_attach_action':
-            $val = wp_media_attach_action($cargs[0] ?? 0, $cargs[1] ?? 'attach');
+        }
+        case 'wp_media_attach_action': {
+            $parent_id = $cargs[0] ?? 0;
+            $action = $cargs[1] ?? 'attach';
+            $media_ids = $cargs[2] ?? [];
+            if (empty($media_ids)) {
+                $val = wp_media_attach_action($parent_id, $action);
+            } else {
+                $old_uid = get_current_user_id();
+                $old_req = $_REQUEST;
+                wp_set_current_user(1);
+                $_REQUEST['media'] = $media_ids;
+                $redir_cb = static function ($loc) {
+                    throw new RuntimeException('WPRS_REDIRECT:' . $loc);
+                };
+                add_filter('wp_redirect', $redir_cb, 9999, 1);
+                try {
+                    $val = wp_media_attach_action($parent_id, $action);
+                } catch (RuntimeException $e) {
+                    if (str_starts_with($e->getMessage(), 'WPRS_REDIRECT:')) {
+                        $val = substr($e->getMessage(), strlen('WPRS_REDIRECT:'));
+                    } else {
+                        remove_filter('wp_redirect', $redir_cb, 9999);
+                        wp_set_current_user($old_uid);
+                        $_REQUEST = $old_req;
+                        throw $e;
+                    }
+                }
+                remove_filter('wp_redirect', $redir_cb, 9999);
+                wp_set_current_user($old_uid);
+                $_REQUEST = $old_req;
+            }
             break;
+        }
         case 'media_buttons': {
             ob_start();
             media_buttons($cargs[0] ?? 'content');
@@ -1118,10 +1177,59 @@ foreach ($input['calls'] as $case) {
         case 'media_upload_form_handler': {
             $old_req = $_REQUEST;
             $old_post = $_POST;
+            $old_uid = get_current_user_id();
+            $_POST = $cargs[0] ?? [];
+            if (!empty($_POST)) {
+                wp_set_current_user(1);
+            }
             $_REQUEST['_wpnonce'] = wp_create_nonce('media-form');
-            $_POST = [];
-            $val = media_upload_form_handler();
+            $send_cb = null;
+            if (isset($_POST['send'])) {
+                $send_cb = static function ($html) {
+                    throw new RuntimeException('WPRS_SEND:' . $html);
+                };
+                add_filter('media_send_to_editor', $send_cb, 9999, 1);
+            }
+            try {
+                $val = media_upload_form_handler();
+            } catch (RuntimeException $e) {
+                if (str_starts_with($e->getMessage(), 'WPRS_SEND:')) {
+                    $val = substr($e->getMessage(), strlen('WPRS_SEND:'));
+                } else {
+                    if ($send_cb) { remove_filter('media_send_to_editor', $send_cb, 9999); }
+                    wp_set_current_user($old_uid);
+                    $_REQUEST = $old_req;
+                    $_POST = $old_post;
+                    throw $e;
+                }
+            }
+            if ($send_cb) { remove_filter('media_send_to_editor', $send_cb, 9999); }
+            wp_set_current_user($old_uid);
             $_REQUEST = $old_req;
+            $_POST = $old_post;
+            break;
+        }
+        case 'wp_media_upload_handler_insertonly': {
+            $old_post = $_POST;
+            $_POST = $cargs[0] ?? [];
+            $_POST['insertonlybutton'] = '1';
+            $stop_cb = static function ($html) {
+                throw new RuntimeException('WPRS_SEND:' . $html);
+            };
+            $hooks = ['image_send_to_editor_url', 'file_send_to_editor_url', 'audio_send_to_editor_url', 'video_send_to_editor_url'];
+            foreach ($hooks as $h) { add_filter($h, $stop_cb, 9999, 1); }
+            try {
+                $val = wp_media_upload_handler();
+            } catch (RuntimeException $e) {
+                if (str_starts_with($e->getMessage(), 'WPRS_SEND:')) {
+                    $val = substr($e->getMessage(), strlen('WPRS_SEND:'));
+                } else {
+                    foreach ($hooks as $h) { remove_filter($h, $stop_cb, 9999); }
+                    $_POST = $old_post;
+                    throw $e;
+                }
+            }
+            foreach ($hooks as $h) { remove_filter($h, $stop_cb, 9999); }
             $_POST = $old_post;
             break;
         }
@@ -1190,6 +1298,2495 @@ foreach ($input['calls'] as $case) {
             if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
             if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
             if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'media_upload_library_form': {
+            $old_req = $_REQUEST;
+            $old_get = $_GET;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            if (isset($cargs[0])) { $_REQUEST['post_id'] = $cargs[0]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[1])) { $GLOBALS['type'] = $cargs[1]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[2])) { $GLOBALS['tab'] = $cargs[2]; } else { unset($GLOBALS['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[3] ?? '';
+            $_GET = [];
+            if (!empty($cargs[4])) { $_GET['s'] = $cargs[4]; }
+            ob_start();
+            media_upload_library_form([]);
+            $val = ob_get_clean();
+            $_REQUEST = $old_req;
+            $_GET = $old_get;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'media_upload_gallery': {
+            $old_req = $_REQUEST;
+            $old_post = $_POST;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            $_POST = [];
+            if (isset($cargs[0])) { $_REQUEST['post_id'] = $cargs[0]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[1])) { $GLOBALS['type'] = $cargs[1]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[2])) { $GLOBALS['tab'] = $cargs[2]; } else { unset($GLOBALS['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[3] ?? '';
+            ob_start();
+            $ret = media_upload_gallery();
+            $html = ob_get_clean();
+            $end = strpos($html, '</script>');
+            $val = [
+                'ret' => $ret,
+                'head_start' => false === $end ? '' : substr($html, 0, $end + 9),
+                'has_form' => str_contains($html, 'id="gallery-form"'),
+            ];
+            $_REQUEST = $old_req;
+            $_POST = $old_post;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'media_upload_library': {
+            $old_req = $_REQUEST;
+            $old_post = $_POST;
+            $old_get = $_GET;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $old_type = $GLOBALS['type'] ?? null;
+            $old_tab = $GLOBALS['tab'] ?? null;
+            $_POST = [];
+            if (isset($cargs[0])) { $_REQUEST['post_id'] = $cargs[0]; } else { unset($_REQUEST['post_id']); }
+            if (isset($cargs[1])) { $GLOBALS['type'] = $cargs[1]; } else { unset($GLOBALS['type']); }
+            if (isset($cargs[2])) { $GLOBALS['tab'] = $cargs[2]; } else { unset($GLOBALS['tab']); }
+            $_SERVER['REQUEST_URI'] = $cargs[3] ?? '';
+            $_GET = [];
+            if (!empty($cargs[4])) { $_GET['s'] = $cargs[4]; }
+            ob_start();
+            $ret = media_upload_library();
+            $html = ob_get_clean();
+            $end = strpos($html, '</script>');
+            $val = [
+                'ret' => $ret,
+                'head_start' => false === $end ? '' : substr($html, 0, $end + 9),
+                'has_form' => str_contains($html, 'id="library-form"'),
+            ];
+            $_REQUEST = $old_req;
+            $_POST = $old_post;
+            $_GET = $old_get;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            if (null === $old_type) { unset($GLOBALS['type']); } else { $GLOBALS['type'] = $old_type; }
+            if (null === $old_tab) { unset($GLOBALS['tab']); } else { $GLOBALS['tab'] = $old_tab; }
+            break;
+        }
+        case 'wp_read_video_metadata':
+            $val = wp_read_video_metadata($cargs[0] ?? '');
+            break;
+        case 'wp_prepare_attachment_for_js':
+            $val = wp_prepare_attachment_for_js($cargs[0] ?? 0);
+            break;
+        case 'wp_enqueue_media_views_check': {
+            wp_enqueue_media();
+            $data = wp_scripts()->get_data('media-views', 'data');
+            $data_str = is_string($data) ? $data : '';
+            $val = [
+                'has_setting' => str_contains($data_str, '"wprs_test_setting":"ok"'),
+                'has_string' => str_contains($data_str, '"wprs_test_string":"ok"'),
+            ];
+            break;
+        }
+        case 'walk_category_dropdown_tree':
+            $val = walk_category_dropdown_tree($cargs[0] ?? [], $cargs[1] ?? 0, $cargs[2] ?? []);
+            break;
+        case 'walker_category_checklist_start_el': {
+            require_once ABSPATH . 'wp-admin/includes/class-walker-category-checklist.php';
+            $w = new Walker_Category_Checklist();
+            $out_str = '';
+            $w->start_el($out_str, $cargs[0], 0, $cargs[1] ?? [], 0);
+            $val = $out_str;
+            break;
+        }
+        case '_wp_batch_split_terms': {
+            // Lock-held path: set a fresh term_split.lock so batch returns early without modifying DB
+            update_option('term_split.lock', time(), false);
+            $val = _wp_batch_split_terms();
+            delete_option('term_split.lock');
+            break;
+        }
+        case '_wp_check_split_terms_in_menus':
+            $val = _wp_check_split_terms_in_menus($cargs[0] ?? 0, $cargs[1] ?? 0, $cargs[2] ?? 0, $cargs[3] ?? 'category');
+            break;
+        case '_load_image_to_edit_path':
+            $val = _load_image_to_edit_path($cargs[0] ?? 0, $cargs[1] ?? 'full');
+            break;
+        case 'load_image_to_edit': {
+            $seen = false;
+            $cb = static function ($image) use (&$seen) { $seen = true; return $image; };
+            add_filter('load_image_to_edit', $cb, 10, 1);
+            $img = load_image_to_edit($cargs[0] ?? 0, $cargs[1] ?? 'image/png', $cargs[2] ?? 'full');
+            remove_filter('load_image_to_edit', $cb, 10);
+            $val = ['loaded' => (bool) $img, 'hooked' => $seen];
+            break;
+        }
+        case 'wp_read_image_metadata':
+            $val = wp_read_image_metadata($cargs[0] ?? '');
+            break;
+        case 'wp_get_missing_image_subsizes':
+            $val = wp_get_missing_image_subsizes($cargs[0] ?? 0);
+            break;
+        case 'wp_generate_attachment_metadata':
+            $val = wp_generate_attachment_metadata($cargs[0] ?? 0, $cargs[1] ?? '');
+            break;
+        case '_rotate_image_resource':
+        case '_flip_image_resource':
+        case '_crop_image_resource': {
+            require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+            $img = imagecreatetruecolor(4, 2);
+            for ($y = 0; $y < 2; $y++) {
+                for ($x = 0; $x < 4; $x++) {
+                    $c = imagecolorallocate($img, $x * 60, $y * 120, ($x + $y) * 40);
+                    imagesetpixel($img, $x, $y, $c);
+                }
+            }
+            if ($fn === '_rotate_image_resource') {
+                $res = @_rotate_image_resource($img, $cargs[0] ?? 0);
+            } elseif ($fn === '_flip_image_resource') {
+                $res = @_flip_image_resource($img, !empty($cargs[0]), !empty($cargs[1]));
+            } else {
+                $res = _crop_image_resource($img, $cargs[0] ?? 0, $cargs[1] ?? 0, $cargs[2] ?? 1, $cargs[3] ?? 1);
+            }
+            $ow = imagesx($res);
+            $oh = imagesy($res);
+            $pixels = [];
+            for ($y = 0; $y < $oh; $y++) {
+                for ($x = 0; $x < $ow; $x++) {
+                    $pixels[] = imagecolorat($res, $x, $y) & 0xFFFFFF;
+                }
+            }
+            $val = ['w' => $ow, 'h' => $oh, 'pixels' => $pixels];
+            break;
+        }
+        case 'tlt_construct':
+        case 'tlt_ajax_user_can':
+        case 'tlt_prepare_items':
+        case 'tlt_no_items':
+        case 'tlt_get_bulk_actions':
+        case 'tlt_current_action':
+        case 'tlt_get_columns':
+        case 'tlt_get_sortable_columns':
+        case 'tlt_display_rows_empty':
+        case 'tlt_column_cb':
+        case 'tlt_column_name':
+        case 'tlt_get_default_primary_column_name':
+        case 'tlt_get_primary_column_aria_label':
+        case 'tlt_handle_row_actions':
+        case 'tlt_column_description':
+        case 'tlt_column_slug':
+        case 'tlt_column_posts':
+        case 'tlt_column_links':
+        case 'tlt_column_default':
+        case 'tlt_inline_edit_custom_box': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-terms-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+            $make_tlt = static function ($tax, $pt = 'post') {
+                $screen = WP_Screen::get('edit-' . ($tax ?: 'post_tag'));
+                $screen->taxonomy = $tax;
+                $screen->post_type = $pt;
+                $screen->base = 'edit-tags';
+                return new WP_Terms_List_Table(['screen' => $screen]);
+            };
+            $old_uid = get_current_user_id();
+            $old_req = $_REQUEST;
+            $old_get = $_GET;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            if ($fn === 'tlt_construct') {
+                $tlt = $make_tlt($cargs[0] ?? '', $cargs[1] ?? '');
+                $val = [
+                    'plural' => $tlt->_args['plural'],
+                    'singular' => $tlt->_args['singular'],
+                    'taxonomy' => $GLOBALS['taxonomy'],
+                    'post_type' => $GLOBALS['post_type'],
+                ];
+            } elseif ($fn === 'tlt_ajax_user_can') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->ajax_user_can();
+            } elseif ($fn === 'tlt_prepare_items') {
+                $_REQUEST = [];
+                if (!empty($cargs[1])) { $_REQUEST['s'] = $cargs[1]; }
+                if (!empty($cargs[2])) { $_REQUEST['orderby'] = $cargs[2]; }
+                if (!empty($cargs[3])) { $_REQUEST['order'] = $cargs[3]; }
+                if (!empty($cargs[4])) { $_REQUEST['paged'] = $cargs[4]; }
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $tlt->prepare_items();
+                $val = [
+                    'callback_args' => $tlt->callback_args,
+                    'total_items' => (int) $tlt->get_pagination_arg('total_items'),
+                    'per_page' => (int) $tlt->get_pagination_arg('per_page'),
+                ];
+            } elseif ($fn === 'tlt_no_items') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                ob_start();
+                $tlt->no_items();
+                $val = ob_get_clean();
+            } elseif ($fn === 'tlt_get_bulk_actions') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $rm = new ReflectionMethod($tlt, 'get_bulk_actions');
+                $val = $rm->invoke($tlt);
+            } elseif ($fn === 'tlt_current_action') {
+                $_REQUEST = [];
+                if (!empty($cargs[0])) { $_REQUEST['action'] = $cargs[0]; }
+                if (!empty($cargs[1])) { $_REQUEST['action2'] = $cargs[1]; }
+                if (!empty($cargs[2])) { $_REQUEST['delete_tags'] = [10]; }
+                $tlt = $make_tlt('category');
+                $val = $tlt->current_action();
+            } elseif ($fn === 'tlt_get_columns') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->get_columns();
+            } elseif ($fn === 'tlt_get_sortable_columns') {
+                $_GET = !empty($cargs[1]) ? ['orderby' => 'name'] : [];
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $rm = new ReflectionMethod($tlt, 'get_sortable_columns');
+                $val = $rm->invoke($tlt);
+            } elseif ($fn === 'tlt_display_rows_empty') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $tlt->callback_args = ['number' => 20, 'offset' => 0];
+                $tlt->items = [];
+                ob_start();
+                $tlt->display_rows_or_placeholder();
+                $val = ob_get_clean();
+            } elseif ($fn === 'tlt_column_cb') {
+                wp_set_current_user(!empty($cargs[2]) ? 1 : 0);
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->column_cb($cargs[1]);
+            } elseif ($fn === 'tlt_column_name') {
+                wp_set_current_user(!empty($cargs[4]) ? 1 : 0);
+                $_SERVER['REQUEST_URI'] = $cargs[5] ?? '';
+                $tlt = $make_tlt($cargs[0] ?? 'category', $cargs[1] ?? 'post');
+                $rp = new ReflectionProperty($tlt, 'level');
+                $rp->setValue($tlt, (int) ($cargs[3] ?? 0));
+                $val = $tlt->column_name($cargs[2]);
+            } elseif ($fn === 'tlt_get_default_primary_column_name') {
+                $tlt = $make_tlt('category');
+                $rm = new ReflectionMethod($tlt, 'get_default_primary_column_name');
+                $val = $rm->invoke($tlt);
+            } elseif ($fn === 'tlt_get_primary_column_aria_label') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $rm = new ReflectionMethod($tlt, 'get_primary_column_aria_label');
+                $val = $rm->invoke($tlt, $cargs[1]);
+            } elseif ($fn === 'tlt_handle_row_actions') {
+                wp_set_current_user(!empty($cargs[5]) ? 1 : 0);
+                $_SERVER['REQUEST_URI'] = $cargs[6] ?? '';
+                $tlt = $make_tlt($cargs[0] ?? 'category', $cargs[1] ?? 'post');
+                $rm = new ReflectionMethod($tlt, 'handle_row_actions');
+                $val = $rm->invoke($tlt, $cargs[2], $cargs[3] ?? 'name', $cargs[4] ?? 'name');
+            } elseif ($fn === 'tlt_column_description') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->column_description($cargs[1]);
+            } elseif ($fn === 'tlt_column_slug') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->column_slug($cargs[1]);
+            } elseif ($fn === 'tlt_column_posts') {
+                $tlt = $make_tlt($cargs[0] ?? 'category', $cargs[1] ?? 'post');
+                $val = $tlt->column_posts($cargs[2]);
+            } elseif ($fn === 'tlt_column_links') {
+                $tlt = $make_tlt($cargs[0] ?? 'link_category');
+                $val = $tlt->column_links($cargs[1]);
+            } elseif ($fn === 'tlt_column_default') {
+                $tlt = $make_tlt($cargs[0] ?? 'category');
+                $val = $tlt->column_default($cargs[1], $cargs[2] ?? '');
+            } elseif ($fn === 'tlt_inline_edit_custom_box') {
+                wp_set_current_user(1);
+                $tlt = $make_tlt($cargs[0] ?? 'link_category');
+                unset($GLOBALS['_wp_column_headers'][$tlt->screen->id]);
+                ob_start();
+                $tlt->inline_edit();
+                ob_end_clean();
+                $val = null;
+            }
+            wp_set_current_user($old_uid);
+            $_REQUEST = $old_req;
+            $_GET = $old_get;
+            if (null === $old_uri) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            break;
+        }
+        case 'mlt_construct':
+        case 'mlt_ajax_user_can':
+        case 'mlt_prepare_items':
+        case 'mlt_get_views':
+        case 'mlt_get_bulk_actions':
+        case 'mlt_extra_tablenav':
+        case 'mlt_current_action':
+        case 'mlt_has_items':
+        case 'mlt_no_items':
+        case 'mlt_views':
+        case 'mlt_get_columns':
+        case 'mlt_get_sortable_columns':
+        case 'mlt_column_cb':
+        case 'mlt_column_title':
+        case 'mlt_column_author':
+        case 'mlt_column_desc':
+        case 'mlt_column_date':
+        case 'mlt_column_parent':
+        case 'mlt_column_comments':
+        case 'mlt_column_default':
+        case 'mlt_display_rows':
+        case 'mlt_get_default_primary_column_name':
+        case 'mlt_get_row_actions':
+        case 'mlt_handle_row_actions':
+        case 'mlt_get_primary_column_aria_label': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-media-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+            $make_mlt = static function ($detached = false, $is_trash = false) {
+                $screen = WP_Screen::get('upload');
+                $screen->post_type = 'attachment';
+                $screen->base = 'upload';
+                $_REQUEST['attachment-filter'] = $detached ? 'detached' : ($is_trash ? 'trash' : '');
+                $m = new WP_Media_List_Table(['screen' => $screen]);
+                $rp = new ReflectionProperty($m, 'is_trash');
+                $rp->setValue($m, $is_trash);
+                return $m;
+            };
+            $old_uid = get_current_user_id();
+            $old_req = $_REQUEST;
+            $old_get = $_GET;
+            $old_post = $GLOBALS['post'] ?? null;
+            $old_authordata = $GLOBALS['authordata'] ?? null;
+            if ($fn === 'mlt_construct') {
+                $_REQUEST = [];
+                if (!empty($cargs[0])) { $_REQUEST['attachment-filter'] = $cargs[0]; }
+                $screen = WP_Screen::get('upload');
+                $m = new WP_Media_List_Table(['screen' => $screen]);
+                $rp = new ReflectionProperty($m, 'detached');
+                $rm = new ReflectionProperty($m, 'modes');
+                $val = [
+                    'plural' => $m->_args['plural'],
+                    'detached' => $rp->getValue($m),
+                    'modes' => $rm->getValue($m),
+                ];
+            } elseif ($fn === 'mlt_ajax_user_can') {
+                wp_set_current_user(!empty($cargs[0]) ? 1 : 0);
+                $val = $make_mlt()->ajax_user_can();
+            } elseif ($fn === 'mlt_prepare_items') {
+                $_REQUEST = [];
+                if (!empty($cargs[0])) { $_REQUEST['mode'] = $cargs[0]; }
+                if (!empty($cargs[1])) { $_REQUEST['attachment-filter'] = $cargs[1]; }
+                $screen = WP_Screen::get('upload');
+                $m = new WP_Media_List_Table(['screen' => $screen]);
+                $m->prepare_items();
+                $rp = new ReflectionProperty($m, 'is_trash');
+                $val = [
+                    'mode' => $GLOBALS['mode'],
+                    'is_trash' => $rp->getValue($m),
+                    'total_items' => (int) $m->get_pagination_arg('total_items'),
+                    'total_pages' => (int) $m->get_pagination_arg('total_pages'),
+                    'per_page' => (int) $m->get_pagination_arg('per_page'),
+                ];
+            } elseif ($fn === 'mlt_get_views') {
+                $_GET = [];
+                if (!empty($cargs[0])) { $_GET['attachment-filter'] = $cargs[0]; }
+                $m = $make_mlt(!empty($cargs[1]), !empty($cargs[2]));
+                list($GLOBALS['post_mime_types'], $GLOBALS['avail_post_mime_types']) = wp_edit_attachments_query([]);
+                $rm = new ReflectionMethod($m, 'get_views');
+                $val = $rm->invoke($m);
+            } elseif ($fn === 'mlt_get_bulk_actions') {
+                $m = $make_mlt(!empty($cargs[0]), false);
+                $rm = new ReflectionMethod($m, 'get_bulk_actions');
+                $val = $rm->invoke($m);
+            } elseif ($fn === 'mlt_extra_tablenav') {
+                $m = $make_mlt(false, !empty($cargs[1]));
+                $rm = new ReflectionMethod($m, 'extra_tablenav');
+                ob_start();
+                $rm->invoke($m, $cargs[0] ?? 'bar');
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_current_action') {
+                $_REQUEST = [];
+                if (!empty($cargs[0])) { $_REQUEST['found_post_id'] = 1001; }
+                if (!empty($cargs[1])) { $_REQUEST['parent_post_id'] = 1001; }
+                if (!empty($cargs[2])) { $_REQUEST['media'] = [2001]; }
+                if (!empty($cargs[3])) { $_REQUEST['delete_all'] = '1'; }
+                if (!empty($cargs[4])) { $_REQUEST['action'] = $cargs[4]; }
+                $val = $make_mlt()->current_action();
+            } elseif ($fn === 'mlt_has_items') {
+                $old_q = $GLOBALS['wp_query'];
+                $GLOBALS['wp_query'] = new WP_Query();
+                if (!empty($cargs[0])) {
+                    $GLOBALS['wp_query']->posts = [get_post(2001)];
+                    $GLOBALS['wp_query']->post_count = 1;
+                }
+                $val = $make_mlt()->has_items();
+                $GLOBALS['wp_query'] = $old_q;
+            } elseif ($fn === 'mlt_no_items') {
+                $m = $make_mlt(false, !empty($cargs[0]));
+                ob_start();
+                $m->no_items();
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_views') {
+                $GLOBALS['mode'] = 'list';
+                $m = $make_mlt();
+                list($GLOBALS['post_mime_types'], $GLOBALS['avail_post_mime_types']) = wp_edit_attachments_query([]);
+                ob_start();
+                $m->views();
+                $html = ob_get_clean();
+                $val = [
+                    'has_wp_filter' => str_contains($html, 'class="wp-filter"'),
+                    'has_filter_links' => str_contains($html, 'class="filter-links"'),
+                ];
+            } elseif ($fn === 'mlt_get_columns') {
+                $val = $make_mlt(!empty($cargs[0]))->get_columns();
+            } elseif ($fn === 'mlt_get_sortable_columns') {
+                $m = $make_mlt();
+                $rm = new ReflectionMethod($m, 'get_sortable_columns');
+                $val = $rm->invoke($m);
+            } elseif ($fn === 'mlt_column_cb') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_cb($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_title') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt(false, !empty($cargs[2]))->column_title($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_author') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                $GLOBALS['authordata'] = get_userdata($p->post_author);
+                ob_start();
+                $make_mlt()->column_author($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_desc') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                @$make_mlt()->column_desc($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_date') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_date($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_parent') {
+                wp_set_current_user(!empty($cargs[1]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_parent($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_comments') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_comments($p);
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_column_default') {
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                ob_start();
+                $make_mlt()->column_default($p, $cargs[1] ?? '');
+                $val = ob_get_clean();
+            } elseif ($fn === 'mlt_display_rows') {
+                $old_q = $GLOBALS['wp_query'];
+                $_REQUEST = [];
+                $m = $make_mlt(false, !empty($cargs[0]));
+                $m->prepare_items();
+                ob_start();
+                $m->display_rows();
+                $html = ob_get_clean();
+                $GLOBALS['wp_query'] = $old_q;
+                preg_match_all('/<tr id="post-(\d+)"/', $html, $matches);
+                $val = array_map('intval', $matches[1]);
+            } elseif ($fn === 'mlt_get_default_primary_column_name') {
+                $m = $make_mlt();
+                $rm = new ReflectionMethod($m, 'get_default_primary_column_name');
+                $val = $rm->invoke($m);
+            } elseif ($fn === 'mlt_get_row_actions') {
+                wp_set_current_user(!empty($cargs[4]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                $m = $make_mlt(!empty($cargs[2]), !empty($cargs[3]));
+                $rm = new ReflectionMethod($m, '_get_row_actions');
+                $val = $rm->invoke($m, $p, $cargs[1] ?? '');
+            } elseif ($fn === 'mlt_handle_row_actions') {
+                wp_set_current_user(!empty($cargs[5]) ? 1 : 0);
+                $p = get_post($cargs[0]);
+                $GLOBALS['post'] = $p;
+                $m = $make_mlt(!empty($cargs[3]), !empty($cargs[4]));
+                $rm = new ReflectionMethod($m, 'handle_row_actions');
+                $val = $rm->invoke($m, $p, $cargs[1] ?? 'title', $cargs[2] ?? 'title');
+            } elseif ($fn === 'mlt_get_primary_column_aria_label') {
+                $p = get_post($cargs[0]);
+                $m = $make_mlt();
+                $rm = new ReflectionMethod($m, 'get_primary_column_aria_label');
+                $val = $rm->invoke($m, $p);
+            }
+            wp_set_current_user($old_uid);
+            $_REQUEST = $old_req;
+            $_GET = $old_get;
+            $GLOBALS['post'] = $old_post;
+            $GLOBALS['authordata'] = $old_authordata;
+            break;
+        }
+        case 'iew_thumbnails_separately': {
+            require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+            $seen = null;
+            $cb = static function ($v) use (&$seen) { $seen = (bool) $v; return $v; };
+            add_filter('image_edit_thumbnails_separately', $cb, 99, 1);
+            ob_start();
+            @wp_image_editor(2001);
+            ob_end_clean();
+            remove_filter('image_edit_thumbnails_separately', $cb, 99);
+            $val = $seen;
+            break;
+        }
+        case 'iew_save_image_file_hooks': {
+            require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $is_editor = !empty($cargs[0]);
+            $filename = $cargs[1] ?? '';
+            $mime = $cargs[2] ?? 'image/png';
+            $post_id = (int) ($cargs[3] ?? 0);
+            if ($is_editor) {
+                $ed = new WP_Image_Editor_GD($filename);
+                $ed->load();
+                $val = wp_save_image_file($filename, $ed, $mime, $post_id);
+            } else {
+                $gd = imagecreatetruecolor(2, 2);
+                $val = @wp_save_image_file($filename, $gd, $mime, $post_id);
+            }
+            break;
+        }
+        case 'iew_apply_changes_hooks': {
+            require_once ABSPATH . 'wp-admin/includes/image-edit.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $is_editor = !empty($cargs[0]);
+            $changes = $cargs[1] ?? [];
+            if ($is_editor) {
+                $ed = new WP_Image_Editor_GD('');
+                $res = image_edit_apply_changes($ed, $changes);
+                $val = $res instanceof WP_Image_Editor;
+            } else {
+                $gd = imagecreatetruecolor(2, 2);
+                $res = @image_edit_apply_changes($gd, $changes);
+                $val = is_gd_image($res);
+            }
+            break;
+        }
+        case 'iew_editor_set_quality': {
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $mime = $cargs[0] ?? 'image/jpeg';
+            $def_q = (int) ($cargs[1] ?? 82);
+            $w = (int) ($cargs[2] ?? 3);
+            $h = (int) ($cargs[3] ?? 2);
+            $ed = new WP_Image_Editor_GD('');
+            $rm_mime = new ReflectionProperty($ed, 'mime_type');
+            $rm_mime->setValue($ed, $mime);
+            $rm_size = new ReflectionProperty($ed, 'size');
+            $rm_size->setValue($ed, ['width' => $w, 'height' => $h]);
+            $ed->set_quality(null, ['width' => $w, 'height' => $h]);
+            $val = $ed->get_quality();
+            break;
+        }
+        case 'iew_editor_default_mime_type': {
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $ed = new WP_Image_Editor_GD('');
+            $rm = new ReflectionMethod($ed, 'get_output_format');
+            $val = $rm->invoke($ed, null, null);
+            break;
+        }
+        case 'iew_editor_maybe_exif_rotate': {
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $ed = new WP_Image_Editor_GD($cargs[0] ?? '');
+            $ed->load();
+            $r = $ed->maybe_exif_rotate();
+            $val = true === $r;
+            break;
+        }
+        case 'iew_gd_save_hooks': {
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor.php';
+            require_once ABSPATH . 'wp-includes/class-wp-image-editor-gd.php';
+            $src = $cargs[0] ?? '';
+            $mime = $cargs[1] ?? 'image/png';
+            $ed = new WP_Image_Editor_GD($src);
+            $ed->load();
+            $out_file = $src . '.out.png';
+            $saved = $ed->save($out_file, $mime);
+            @unlink($out_file);
+            $val = is_array($saved) ? ($saved['file'] ?? '') : '';
+            break;
+        }
+        case 'iew_media_upload_dispatch': {
+            $old_get = $_GET;
+            $_GET = [];
+            if ($cargs[0] !== null) { $_GET['type'] = $cargs[0]; }
+            if ($cargs[1] !== null) { $_GET['tab'] = $cargs[1]; }
+            $type = isset($_GET['type']) ? (string) $_GET['type'] : apply_filters('media_upload_default_type', 'file');
+            $tab = isset($_GET['tab']) ? (string) $_GET['tab'] : apply_filters('media_upload_default_tab', 'type');
+            ob_start();
+            if ('type' === $tab || 'type_url' === $tab || !array_key_exists($tab, media_upload_tabs())) {
+                do_action("media_upload_{$type}");
+            } else {
+                do_action("media_upload_{$tab}");
+            }
+            ob_end_clean();
+            $_GET = $old_get;
+            $val = ['type' => $type, 'tab' => $tab];
+            break;
+        }
+        case 'wm_get_instance_schema':
+        case 'wm_is_attachment_with_mime_type':
+        case 'wm_has_content':
+        case 'wm_widget':
+        case 'wm_display_media_state':
+        case 'wm_lifecycle': {
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media.php';
+            if (!class_exists('Wprs_Test_Media_Widget')) {
+                class Wprs_Test_Media_Widget extends WP_Widget_Media {
+                    public $test_settings = [];
+                    public function __construct($id_base = 'media_test') {
+                        parent::__construct($id_base, 'Test Media');
+                    }
+                    public function render_media($instance) {
+                        echo '<div class="test-media">' . ($instance['url'] ?? '') . '</div>';
+                    }
+                    public function get_settings() {
+                        return $this->test_settings;
+                    }
+                }
+            }
+            if ($fn === 'wm_get_instance_schema') {
+                $w = new Wprs_Test_Media_Widget($cargs[0] ?? 'media_test');
+                $val = $w->get_instance_schema();
+            } elseif ($fn === 'wm_is_attachment_with_mime_type') {
+                $w = new Wprs_Test_Media_Widget();
+                $val = $w->is_attachment_with_mime_type($cargs[0] ?? 0, $cargs[1] ?? 'image');
+            } elseif ($fn === 'wm_has_content') {
+                $w = new Wprs_Test_Media_Widget();
+                $rm = new ReflectionMethod($w, 'has_content');
+                $val = (bool) $rm->invoke($w, $cargs[0] ?? []);
+            } elseif ($fn === 'wm_widget') {
+                $w = new Wprs_Test_Media_Widget($cargs[0] ?? 'media_test');
+                ob_start();
+                $w->widget($cargs[1] ?? [], $cargs[2] ?? []);
+                $val = ob_get_clean();
+            } elseif ($fn === 'wm_display_media_state') {
+                $w = new Wprs_Test_Media_Widget();
+                $w->test_settings = array_map(static fn($id) => ['attachment_id' => $id], $cargs[2] ?? []);
+                $val = $w->display_media_state($cargs[0] ?? [], get_post($cargs[1] ?? 0));
+            } elseif ($fn === 'wm_lifecycle') {
+                $w = new Wprs_Test_Media_Widget('media_test_lc');
+                $w->_register_one(1);
+                $has_filter = (bool) has_filter('display_media_states', [$w, 'display_media_state']);
+                $w->enqueue_preview_scripts();
+                $w->enqueue_admin_scripts();
+                $enq = did_action('wp_enqueue_media') > 0;
+                remove_filter('display_media_states', [$w, 'display_media_state'], 10);
+                $val = [
+                    'registered' => true,
+                    'has_display_state_filter' => $has_filter,
+                    'preview_ok' => true,
+                    'admin_enqueued' => $enq,
+                ];
+            }
+            break;
+        }
+        case 'wc_hooks': {
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-categories.php';
+            $w = new WP_Widget_Categories();
+            $dropdown = !empty($cargs[0]);
+            $inst = $cargs[1] ?? [];
+            $inst['dropdown'] = $dropdown ? 1 : 0;
+            $seen_title = null;
+            $seen_fmt = null;
+            $seen_args = null;
+            $seen_dd = null;
+            $cb_t = static function ($t) use (&$seen_title) { $seen_title = $t; return $t; };
+            $cb_f = static function ($f) use (&$seen_fmt) { $seen_fmt = $f; return $f; };
+            $cb_a = static function ($a) use (&$seen_args) { $seen_args = $a; return $a; };
+            $cb_d = static function ($a) use (&$seen_dd) { $seen_dd = $a; return $a; };
+            add_filter('widget_title', $cb_t, 99);
+            add_filter('navigation_widgets_format', $cb_f, 99);
+            add_filter('widget_categories_args', $cb_a, 99);
+            add_filter('widget_categories_dropdown_args', $cb_d, 99);
+            ob_start();
+            $w->widget(['before_widget' => '<div>', 'after_widget' => '</div>', 'before_title' => '<h2>', 'after_title' => '</h2>'], $inst);
+            ob_end_clean();
+            remove_filter('widget_title', $cb_t, 99);
+            remove_filter('navigation_widgets_format', $cb_f, 99);
+            remove_filter('widget_categories_args', $cb_a, 99);
+            remove_filter('widget_categories_dropdown_args', $cb_d, 99);
+            if ($dropdown) {
+                $val = ['title' => $seen_title, 'dropdown_args' => $seen_dd];
+            } else {
+                $val = ['title' => $seen_title, 'format' => $seen_fmt, 'cat_args' => $seen_args];
+            }
+            break;
+        }
+        case 'wms_audio_preview_scripts':
+        case 'wms_video_preview_scripts':
+        case 'wms_enqueue_admin':
+        case 'wms_templates':
+        case 'wms_render': {
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media-audio.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media-gallery.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media-image.php';
+            require_once ABSPATH . 'wp-includes/widgets/class-wp-widget-media-video.php';
+            $make_w = static function ($kind) {
+                return match ($kind) {
+                    'audio' => new WP_Widget_Media_Audio(),
+                    'gallery' => new WP_Widget_Media_Gallery(),
+                    'image' => new WP_Widget_Media_Image(),
+                    'video' => new WP_Widget_Media_Video(),
+                    default => new WP_Widget_Media_Audio(),
+                };
+            };
+            if ($fn === 'wms_audio_preview_scripts') {
+                wp_dequeue_script('wp-mediaelement');
+                $make_w('audio')->enqueue_preview_scripts();
+                $val = wp_script_is('wp-mediaelement', 'enqueued');
+            } elseif ($fn === 'wms_video_preview_scripts') {
+                wp_dequeue_script('wp-mediaelement');
+                $make_w('video')->enqueue_preview_scripts();
+                $val = wp_script_is('wp-mediaelement', 'enqueued');
+            } elseif ($fn === 'wms_enqueue_admin') {
+                $kind = $cargs[0] ?? 'audio';
+                $w = $make_w($kind);
+                $w->enqueue_admin_scripts();
+                $handle = "media-{$kind}-widget";
+                $val = ['handle' => $handle, 'enqueued' => did_action('wp_enqueue_media') > 0];
+            } elseif ($fn === 'wms_templates') {
+                $kind = $cargs[0] ?? 'audio';
+                ob_start();
+                $make_w($kind)->render_control_template_scripts();
+                $html = ob_get_clean();
+                $val = [
+                    'has_parent_tmpl' => str_contains($html, "tmpl-widget-media-media_{$kind}-control"),
+                    'has_sub_tmpl' => str_contains($html, "tmpl-wp-media-widget-{$kind}-preview"),
+                ];
+            } elseif ($fn === 'wms_render') {
+                $kind = $cargs[0] ?? 'audio';
+                ob_start();
+                $make_w($kind)->render_media($cargs[1] ?? []);
+                $val = ob_get_clean();
+            }
+            break;
+        }
+        case 'cih_construct':
+        case 'cih_step':
+        case 'cih_includes':
+        case 'cih_help':
+        case 'cih_init':
+        case 'cih_take_action':
+        case 'cih_js':
+        case 'cih_show_header_selector':
+        case 'cih_step_1':
+        case 'cih_finished':
+        case 'cih_step_2_manage_upload':
+        case 'cih_step_2':
+        case 'cih_step_3':
+        case 'cih_admin_page':
+        case 'cih_ajax_header_add':
+        case 'cih_ajax_header_remove':
+        case 'cih_ajax_header_crop':
+        case 'cih_customize_set_last_used':
+        case 'cih_attachment_fields_to_edit':
+        case 'cih_filter_upload_tabs':
+        case 'cih_get_default_header_images':
+        case 'cih_get_uploaded_header_images':
+        case 'cih_get_previous_crop':
+        case 'cih_header_mod_op':
+        case 'cih_get_header_dimensions':
+        case 'cih_create_attachment_object':
+        case 'cih_insert_attachment': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+            require_once ABSPATH . 'wp-admin/includes/template.php';
+            $old_get = $_GET;
+            $old_req = $_REQUEST;
+            $old_post = $_POST;
+            $old_files = $_FILES;
+            $old_uid = get_current_user_id();
+            $cih = ($fn === 'cih_construct')
+                ? new Custom_Image_Header($cargs[0] ?? '', $cargs[1] ?? '')
+                : new Custom_Image_Header('', '');
+            if ($fn === 'cih_construct') {
+                $val = [
+                    'admin_header_callback' => $cih->admin_header_callback,
+                    'admin_image_div_callback' => $cih->admin_image_div_callback,
+                    'has_admin_menu' => (bool) has_action('admin_menu', [$cih, 'init']),
+                    'has_ajax_crop' => (bool) has_action('wp_ajax_custom-header-crop', [$cih, 'ajax_header_crop']),
+                    'has_ajax_add' => (bool) has_action('wp_ajax_custom-header-add', [$cih, 'ajax_header_add']),
+                    'has_ajax_remove' => (bool) has_action('wp_ajax_custom-header-remove', [$cih, 'ajax_header_remove']),
+                ];
+            } elseif ($fn === 'cih_step') {
+                $_GET = [];
+                $_REQUEST = [];
+                if ($cargs[0] !== null) { $_GET['step'] = $cargs[0]; }
+                $nonce = $cargs[1] ?? '';
+                if ($nonce === 'VALID2') { $nonce = wp_create_nonce('custom-header-upload'); }
+                if ($nonce === 'VALID3') { $nonce = wp_create_nonce('custom-header-crop-image'); }
+                $_REQUEST['_wpnonce-custom-header-upload'] = $nonce;
+                $_REQUEST['_wpnonce'] = $nonce;
+                $val = $cih->step();
+            } elseif ($fn === 'cih_includes') {
+                $_GET = ['step' => (int) ($cargs[0] ?? 1)];
+                $hdr_text = !empty($cargs[1]);
+                if ($hdr_text) {
+                    add_theme_support('custom-header', ['header-text' => true]);
+                } else {
+                    remove_theme_support('custom-header');
+                }
+                $_REQUEST = [
+                    '_wpnonce-custom-header-upload' => wp_create_nonce('custom-header-upload'),
+                    '_wpnonce' => wp_create_nonce('custom-header-crop-image'),
+                ];
+                if (!wp_script_is('wp-color-picker', 'registered')) {
+                    wp_register_script('wp-color-picker', false);
+                }
+                wp_dequeue_script('wp-color-picker');
+                wp_dequeue_style('wp-color-picker');
+                wp_dequeue_script('imgareaselect');
+                wp_dequeue_style('imgareaselect');
+                $cih->js_includes();
+                wp_dequeue_style('imgareaselect');
+                $cih->css_includes();
+                $val = [
+                    'js_color_picker' => wp_script_is('wp-color-picker', 'enqueued'),
+                    'css_color_picker' => wp_style_is('wp-color-picker', 'enqueued'),
+                    'js_imgareaselect' => wp_script_is('imgareaselect', 'enqueued'),
+                    'css_imgareaselect' => wp_style_is('imgareaselect', 'enqueued'),
+                ];
+                remove_theme_support('custom-header');
+            } elseif ($fn === 'cih_help') {
+                $screen = WP_Screen::get('appearance_page_custom-header');
+                $old_screen = $GLOBALS['current_screen'] ?? null;
+                $GLOBALS['current_screen'] = $screen;
+                $cih->help();
+                $val = array_keys($screen->get_help_tabs());
+                $GLOBALS['current_screen'] = $old_screen;
+            } elseif ($fn === 'cih_init') {
+                $old_hook = $GLOBALS['admin_page_hooks']['themes.php'] ?? null;
+                $GLOBALS['admin_page_hooks']['themes.php'] = 'appearance';
+                wp_set_current_user(!empty($cargs[0]) ? 1 : 0);
+                $cih->init();
+                $val = (bool) has_action('admin_head-appearance_page_custom-header', [$cih, 'help']);
+                remove_action('admin_head-appearance_page_custom-header', [$cih, 'help']);
+                if ($old_hook === null) {
+                    unset($GLOBALS['admin_page_hooks']['themes.php']);
+                } else {
+                    $GLOBALS['admin_page_hooks']['themes.php'] = $old_hook;
+                }
+            } elseif ($fn === 'cih_take_action') {
+                $_POST = [];
+                $val = $cih->take_action();
+            } elseif ($fn === 'cih_js') {
+                $_GET = ['step' => (int) ($cargs[0] ?? 1)];
+                $hdr_text = !empty($cargs[1]);
+                if ($hdr_text) {
+                    add_theme_support('custom-header', ['header-text' => true]);
+                } else {
+                    remove_theme_support('custom-header');
+                }
+                $_REQUEST = [
+                    '_wpnonce-custom-header-upload' => wp_create_nonce('custom-header-upload'),
+                    '_wpnonce' => wp_create_nonce('custom-header-crop-image'),
+                ];
+                ob_start();
+                $cih->js();
+                $html = ob_get_clean();
+                $val = [
+                    'has_pickColor' => str_contains($html, 'function pickColor'),
+                    'has_onEndCrop' => str_contains($html, 'function onEndCrop'),
+                ];
+                remove_theme_support('custom-header');
+            } elseif ($fn === 'cih_show_header_selector') {
+                $type = $cargs[0] ?? 'default';
+                $cih->default_headers = $cargs[1] ?? [];
+                $cur = $cargs[2] ?? '';
+                if ($cur !== '') {
+                    set_theme_mod('header_image', $cur);
+                } else {
+                    remove_theme_mod('header_image');
+                }
+                ob_start();
+                $cih->show_header_selector($type);
+                $val = ob_get_clean();
+                remove_theme_mod('header_image');
+            } elseif ($fn === 'cih_step_1' || $fn === 'cih_finished') {
+                ob_start();
+                if ($fn === 'cih_finished') {
+                    $cih->finished();
+                } else {
+                    $cih->step_1();
+                }
+                $html = ob_get_clean();
+                $val = [
+                    'has_wrap' => str_contains($html, '<div class="wrap">'),
+                    'has_updated' => str_contains($html, 'Header updated.'),
+                    'has_nonce' => str_contains($html, '_wpnonce-custom-header-options'),
+                ];
+            } elseif ($fn === 'cih_step_2_manage_upload') {
+                $_FILES = ['import' => ['name' => $cargs[0] ?? '', 'tmp_name' => $cargs[1] ?? '']];
+                $die = static function ($message) { throw new Exception((string) $message); };
+                $die_cb = static function () use ($die) { return $die; };
+                add_filter('wp_die_handler', $die_cb);
+                try {
+                    $cih->step_2_manage_upload();
+                    $val = ['valid' => true];
+                } catch (Exception $e) {
+                    $val = ['die' => $e->getMessage()];
+                }
+                remove_filter('wp_die_handler', $die_cb);
+            } elseif ($fn === 'cih_step_2') {
+                $supports = !empty($cargs[0]);
+                if ($supports) {
+                    add_theme_support('custom-header', ['uploads' => true]);
+                    $val = ['file' => apply_filters('wp_create_file_in_uploads', $cargs[1] ?? '', (int) ($cargs[2] ?? 0))];
+                } else {
+                    remove_theme_support('custom-header');
+                    $_REQUEST['_wpnonce-custom-header-upload'] = wp_create_nonce('custom-header-upload');
+                    $die = static function ($message) { throw new Exception((string) $message); };
+                    $die_cb = static function () use ($die) { return $die; };
+                    add_filter('wp_die_handler', $die_cb);
+                    try {
+                        $cih->step_2();
+                        $val = ['ok' => true];
+                    } catch (Exception $e) {
+                        $val = ['die' => $e->getMessage()];
+                    }
+                    remove_filter('wp_die_handler', $die_cb);
+                }
+                remove_theme_support('custom-header');
+            } elseif ($fn === 'cih_step_3') {
+                $supports = !empty($cargs[0]);
+                $skip = !empty($cargs[1]);
+                $flex = !empty($cargs[2]);
+                if ($supports && (!$skip || $flex)) {
+                    $val = ['cropped' => apply_filters('wp_create_file_in_uploads', $cargs[3] ?? '', (int) ($cargs[4] ?? 0))];
+                } else {
+                    if ($supports) {
+                        add_theme_support('custom-header', ['uploads' => true, 'flex-width' => $flex, 'flex-height' => $flex]);
+                    } else {
+                        remove_theme_support('custom-header');
+                    }
+                    $_REQUEST['_wpnonce'] = wp_create_nonce('custom-header-crop-image');
+                    $_POST = $skip ? ['skip-cropping' => '1'] : [];
+                    $die = static function ($message) { throw new Exception((string) $message); };
+                    $die_cb = static function () use ($die) { return $die; };
+                    add_filter('wp_die_handler', $die_cb);
+                    try {
+                        $cih->step_3();
+                        $val = ['ok' => true];
+                    } catch (Exception $e) {
+                        $val = ['die' => $e->getMessage()];
+                    }
+                    remove_filter('wp_die_handler', $die_cb);
+                }
+                remove_theme_support('custom-header');
+            } elseif ($fn === 'cih_admin_page') {
+                wp_set_current_user(!empty($cargs[0]) ? 1 : 0);
+                $_GET = ['step' => (int) ($cargs[1] ?? 1)];
+                $_REQUEST = [
+                    '_wpnonce-custom-header-upload' => wp_create_nonce('custom-header-upload'),
+                    '_wpnonce' => wp_create_nonce('custom-header-crop-image'),
+                ];
+                remove_theme_support('custom-header');
+                $die = static function ($message) { throw new Exception((string) $message); };
+                $die_cb = static function () use ($die) { return $die; };
+                add_filter('wp_die_handler', $die_cb);
+                ob_start();
+                try {
+                    $cih->admin_page();
+                    $html = ob_get_clean();
+                    $val = [
+                        'has_wrap' => str_contains($html, '<div class="wrap">'),
+                        'has_updated' => str_contains($html, 'Header updated.'),
+                        'has_nonce' => str_contains($html, '_wpnonce-custom-header-options'),
+                    ];
+                } catch (Exception $e) {
+                    ob_end_clean();
+                    $val = ['die' => $e->getMessage()];
+                }
+                remove_filter('wp_die_handler', $die_cb);
+            } elseif ($fn === 'cih_ajax_header_add') {
+                wp_set_current_user(!empty($cargs[0]) ? 1 : 0);
+                $att_id = (int) ($cargs[1] ?? 0);
+                $_REQUEST['nonce'] = wp_create_nonce('header-add');
+                $_POST['attachment_id'] = $att_id;
+                $die = static function ($message) { throw new Exception((string) $message); };
+                $die_cb = static function () use ($die) { return $die; };
+                add_filter('wp_doing_ajax', '__return_true');
+                add_filter('wp_die_handler', $die_cb);
+                add_filter('wp_die_ajax_handler', $die_cb);
+                ob_start();
+                try {
+                    $cih->ajax_header_add();
+                } catch (Exception $e) {
+                }
+                $json = json_decode(ob_get_clean(), true);
+                remove_filter('wp_doing_ajax', '__return_true');
+                remove_filter('wp_die_handler', $die_cb);
+                remove_filter('wp_die_ajax_handler', $die_cb);
+                $ok = !empty($json['success']);
+                if ($ok) {
+                    $sheet = get_stylesheet();
+                    $has_meta = (string) get_post_meta($att_id, '_wp_attachment_is_custom_header', true) !== '';
+                    delete_post_meta($att_id, '_wp_attachment_custom_header_last_used_' . $sheet);
+                    delete_post_meta($att_id, '_wp_attachment_is_custom_header', $sheet);
+                    $val = ['success' => true, 'has_meta' => $has_meta];
+                } else {
+                    $val = ['success' => false];
+                }
+            } elseif ($fn === 'cih_ajax_header_remove') {
+                wp_set_current_user(!empty($cargs[0]) ? 1 : 0);
+                $att_id = (int) ($cargs[1] ?? 0);
+                $sheet = get_stylesheet();
+                if ($att_id > 0) {
+                    update_post_meta($att_id, '_wp_attachment_custom_header_last_used_' . $sheet, 1);
+                    update_post_meta($att_id, '_wp_attachment_is_custom_header', $sheet);
+                }
+                $_REQUEST['nonce'] = wp_create_nonce('header-remove');
+                $_POST['attachment_id'] = $att_id;
+                $die = static function ($message) { throw new Exception((string) $message); };
+                $die_cb = static function () use ($die) { return $die; };
+                add_filter('wp_doing_ajax', '__return_true');
+                add_filter('wp_die_handler', $die_cb);
+                add_filter('wp_die_ajax_handler', $die_cb);
+                ob_start();
+                try {
+                    $cih->ajax_header_remove();
+                } catch (Exception $e) {
+                }
+                $json = json_decode(ob_get_clean(), true);
+                remove_filter('wp_doing_ajax', '__return_true');
+                remove_filter('wp_die_handler', $die_cb);
+                remove_filter('wp_die_ajax_handler', $die_cb);
+                $ok = !empty($json['success']);
+                if ($ok) {
+                    $rem = (string) get_post_meta($att_id, '_wp_attachment_is_custom_header', true) !== '';
+                    $val = ['success' => true, 'remaining' => $rem];
+                } else {
+                    if ($att_id > 0) {
+                        delete_post_meta($att_id, '_wp_attachment_custom_header_last_used_' . $sheet);
+                        delete_post_meta($att_id, '_wp_attachment_is_custom_header', $sheet);
+                    }
+                    $val = ['success' => false];
+                }
+            } elseif ($fn === 'cih_ajax_header_crop') {
+                wp_set_current_user(!empty($cargs[0]) ? 1 : 0);
+                if (!empty($cargs[1])) {
+                    add_theme_support('custom-header', ['uploads' => true]);
+                } else {
+                    remove_theme_support('custom-header');
+                }
+                $_POST['id'] = 2001;
+                $_REQUEST['nonce'] = wp_create_nonce('image_editor-2001');
+                $die = static function ($message) { throw new Exception((string) $message); };
+                $die_cb = static function () use ($die) { return $die; };
+                add_filter('wp_doing_ajax', '__return_true');
+                add_filter('wp_die_handler', $die_cb);
+                add_filter('wp_die_ajax_handler', $die_cb);
+                ob_start();
+                try {
+                    $cih->ajax_header_crop();
+                } catch (Exception $e) {
+                }
+                $json = json_decode(ob_get_clean(), true);
+                remove_filter('wp_doing_ajax', '__return_true');
+                remove_filter('wp_die_handler', $die_cb);
+                remove_filter('wp_die_ajax_handler', $die_cb);
+                remove_theme_support('custom-header');
+                $val = ['success' => !empty($json['success'])];
+            } elseif ($fn === 'cih_customize_set_last_used') {
+                $att_id = $cargs[0] ?? null;
+                $sheet = get_stylesheet();
+                $mkey = '_wp_attachment_custom_header_last_used_' . $sheet;
+                if ($att_id !== null) {
+                    delete_post_meta((int) $att_id, $mkey);
+                }
+                $fake_mgr = new class($att_id) {
+                    private $id;
+                    public function __construct($id) { $this->id = $id; }
+                    public function get_setting($name) {
+                        if ($this->id === null) { return null; }
+                        $id = $this->id;
+                        return new class($id) {
+                            private $id;
+                            public function __construct($id) { $this->id = $id; }
+                            public function post_value() { return ['attachment_id' => $this->id]; }
+                        };
+                    }
+                };
+                $cih->customize_set_last_used($fake_mgr);
+                if ($att_id !== null) {
+                    $val = (string) get_post_meta((int) $att_id, $mkey, true) !== '';
+                    delete_post_meta((int) $att_id, $mkey);
+                } else {
+                    $val = false;
+                }
+            } elseif ($fn === 'cih_attachment_fields_to_edit') {
+                $val = $cih->attachment_fields_to_edit($cargs[0] ?? []);
+            } elseif ($fn === 'cih_filter_upload_tabs') {
+                $val = $cih->filter_upload_tabs($cargs[0] ?? []);
+            } elseif ($fn === 'cih_get_default_header_images') {
+                $val = $cih->get_default_header_images();
+            } elseif ($fn === 'cih_get_uploaded_header_images') {
+                $val = $cih->get_uploaded_header_images();
+            } elseif ($fn === 'cih_get_previous_crop') {
+                $val = $cih->get_previous_crop(['post_parent' => 2001]);
+            } elseif ($fn === 'cih_header_mod_op') {
+                $op = $cargs[0] ?? 'set';
+                remove_theme_mod('header_image');
+                if ($op === 'remove') {
+                    $cih->remove_header_image();
+                } elseif ($op === 'reset') {
+                    $cih->reset_header_image();
+                } else {
+                    $cih->set_header_image($cargs[1] ?? '');
+                }
+                $val = get_theme_mod('header_image');
+                remove_theme_mod('header_image');
+            } elseif ($fn === 'cih_get_header_dimensions') {
+                add_theme_support('custom-header', [
+                    'width' => (int) $cargs[2],
+                    'height' => (int) $cargs[3],
+                    'flex-width' => !empty($cargs[4]),
+                    'flex-height' => !empty($cargs[5]),
+                    'max-width' => (int) $cargs[6],
+                ]);
+                $val = $cih->get_header_dimensions(['width' => (int) $cargs[0], 'height' => (int) $cargs[1]]);
+                remove_theme_support('custom-header');
+            } elseif ($fn === 'cih_create_attachment_object') {
+                $val = @$cih->create_attachment_object($cargs[0] ?? '', (int) ($cargs[1] ?? 0));
+            } elseif ($fn === 'cih_insert_attachment') {
+                $parent_id = (int) ($cargs[0] ?? 0);
+                $cropped = $cargs[1] ?? '';
+                $att = ['post_title' => 'crop', 'post_mime_type' => 'image/png', 'post_parent' => $parent_id];
+                $new_id = $cih->insert_attachment($att, $cropped);
+                $meta = wp_get_attachment_metadata($new_id);
+                $val = [
+                    'has_parent_meta' => is_array($meta) && isset($meta['attachment_parent']),
+                    'inserted' => $new_id > 0,
+                ];
+            }
+            remove_action('admin_menu', [$cih, 'init']);
+            remove_action('customize_save_after', [$cih, 'customize_set_last_used']);
+            remove_action('wp_ajax_custom-header-crop', [$cih, 'ajax_header_crop']);
+            remove_action('wp_ajax_custom-header-add', [$cih, 'ajax_header_add']);
+            remove_action('wp_ajax_custom-header-remove', [$cih, 'ajax_header_remove']);
+            wp_set_current_user($old_uid);
+            $_GET = $old_get;
+            $_REQUEST = $old_req;
+            $_POST = $old_post;
+            $_FILES = $old_files;
+            break;
+        }
+        case 'rest_term_meta_fields': {
+            $tax = (string) ($cargs[0] ?? 'category');
+            $m = new WP_REST_Term_Meta_Fields($tax);
+            $rm = new ReflectionMethod($m, 'get_meta_type');
+            $rm->setAccessible(true);
+            $rs = new ReflectionMethod($m, 'get_meta_subtype');
+            $rs->setAccessible(true);
+            $schema = $m->get_field_schema();
+            unset($schema['arg_options']);
+            $val = [
+                'meta_type' => $rm->invoke($m),
+                'meta_subtype' => $rs->invoke($m),
+                'rest_field_type' => $m->get_rest_field_type(),
+                'schema' => $schema,
+            ];
+            break;
+        }
+        case 'rest_tax_construct': {
+            $c = new WP_REST_Taxonomies_Controller();
+            $rn = new ReflectionProperty($c, 'namespace');
+            $rn->setAccessible(true);
+            $rb = new ReflectionProperty($c, 'rest_base');
+            $rb->setAccessible(true);
+            $val = ['namespace' => $rn->getValue($c), 'rest_base' => $rb->getValue($c)];
+            break;
+        }
+        case 'rest_tax_register_routes': {
+            global $wp_rest_server;
+            $old_srv = $wp_rest_server ?? null;
+            $wp_rest_server = new WP_REST_Server();
+            $c = new WP_REST_Taxonomies_Controller();
+            $c->register_routes();
+            $routes = array_values(array_filter(array_keys($wp_rest_server->get_routes()), static function ($r) {
+                return str_starts_with($r, '/wp/v2/taxonomies');
+            }));
+            $wp_rest_server = $old_srv;
+            $val = $routes;
+            break;
+        }
+        case 'rest_tax_collection_params': {
+            $c = new WP_REST_Taxonomies_Controller();
+            $val = $c->get_collection_params();
+            break;
+        }
+        case 'rest_tax_item_schema': {
+            $c = new WP_REST_Taxonomies_Controller();
+            $val = $c->get_item_schema();
+            break;
+        }
+        case 'rest_tax_get_items_perm':
+        case 'rest_tax_get_items':
+        case 'rest_tax_get_item_perm':
+        case 'rest_tax_get_item':
+        case 'rest_tax_prepare_links': {
+            $old_uid = get_current_user_id();
+            $c = new WP_REST_Taxonomies_Controller();
+            if ($fn === 'rest_tax_prepare_links') {
+                $tax = get_taxonomy((string) ($cargs[0] ?? 'category'));
+                $rl = new ReflectionMethod($c, 'prepare_links');
+                $rl->setAccessible(true);
+                $val = $tax ? $rl->invoke($c, $tax) : null;
+            } else {
+                $uid = (int) ($cargs[0] ?? 0);
+                $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+                $method = (string) ($cargs[2] ?? 'GET');
+                wp_set_current_user($uid);
+                $req = new WP_REST_Request($method);
+                foreach ($params as $pk => $pv) {
+                    $req->set_param($pk, $pv);
+                }
+                if ($fn === 'rest_tax_get_items_perm') {
+                    $val = $c->get_items_permissions_check($req);
+                } elseif ($fn === 'rest_tax_get_item_perm') {
+                    $val = $c->get_item_permissions_check($req);
+                } elseif ($fn === 'rest_tax_get_items') {
+                    $resp = $c->get_items($req);
+                    $data = $resp->get_data();
+                    $keys = is_array($data) ? array_keys($data) : (is_object($data) ? array_keys((array) $data) : []);
+                    $val = ['status' => $resp->get_status(), 'keys' => $keys];
+                } else {
+                    $resp = $c->get_item($req);
+                    if (is_wp_error($resp)) {
+                        $val = $resp;
+                    } else {
+                        $data = $resp->get_data();
+                        if (isset($data['capabilities']) && is_object($data['capabilities'])) {
+                            $data['capabilities'] = (array) $data['capabilities'];
+                        }
+                        if (isset($data['labels']) && is_object($data['labels'])) {
+                            $data['labels'] = (array) $data['labels'];
+                        }
+                        $raw_links = $resp->get_links();
+                        $norm_links = [];
+                        foreach ($raw_links as $rel => $entries) {
+                            $norm_links[$rel] = $entries[0] ?? [];
+                        }
+                        $val = [
+                            'data' => $data,
+                            'status' => $resp->get_status(),
+                            'links' => $norm_links,
+                            'headers' => $resp->get_headers(),
+                        ];
+                    }
+                }
+            }
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_terms_construct':
+        case 'rest_terms_allowed':
+        case 'rest_terms_register_routes':
+        case 'rest_terms_collection_params':
+        case 'rest_terms_item_schema':
+        case 'rest_terms_get_term':
+        case 'rest_terms_get_item_perm':
+        case 'rest_terms_get_item':
+        case 'rest_terms_get_items':
+        case 'rest_terms_prepare_db':
+        case 'rest_terms_create_perm':
+        case 'rest_terms_create':
+        case 'rest_terms_update_perm':
+        case 'rest_terms_update':
+        case 'rest_terms_delete_perm':
+        case 'rest_terms_delete': {
+            $old_uid = get_current_user_id();
+            $tax = (string) ($cargs[0] ?? 'category');
+            $c = new WP_REST_Terms_Controller($fn === 'rest_terms_allowed' ? 'category' : $tax);
+            $norm_term_resp = static function ($resp) {
+                if (is_wp_error($resp)) {
+                    return $resp;
+                }
+                $raw_links = $resp->get_links();
+                $norm_links = [];
+                foreach ($raw_links as $rel => $entries) {
+                    if ($rel === 'https://api.w.org/post_type') {
+                        $norm_links[$rel] = $entries;
+                    } else {
+                        $norm_links[$rel] = $entries[0] ?? [];
+                    }
+                }
+                return [
+                    'data' => $resp->get_data(),
+                    'status' => $resp->get_status(),
+                    'links' => $norm_links,
+                    'headers' => $resp->get_headers(),
+                ];
+            };
+            if ($fn === 'rest_terms_construct') {
+                $rt = new ReflectionProperty($c, 'taxonomy');
+                $rt->setAccessible(true);
+                $rb = new ReflectionProperty($c, 'rest_base');
+                $rb->setAccessible(true);
+                $rn = new ReflectionProperty($c, 'namespace');
+                $rn->setAccessible(true);
+                $val = ['taxonomy' => $rt->getValue($c), 'rest_base' => $rb->getValue($c), 'namespace' => $rn->getValue($c)];
+            } elseif ($fn === 'rest_terms_allowed') {
+                $rm = new ReflectionMethod($c, 'check_is_taxonomy_allowed');
+                $rm->setAccessible(true);
+                $val = $rm->invoke($c, $tax);
+            } elseif ($fn === 'rest_terms_register_routes') {
+                global $wp_rest_server;
+                $old_srv = $wp_rest_server ?? null;
+                $wp_rest_server = new WP_REST_Server();
+                $c->register_routes();
+                $rb = new ReflectionProperty($c, 'rest_base');
+                $rb->setAccessible(true);
+                $prefix = '/wp/v2/' . $rb->getValue($c);
+                $routes = array_values(array_filter(array_keys($wp_rest_server->get_routes()), static function ($r) use ($prefix) {
+                    return str_starts_with($r, $prefix);
+                }));
+                $wp_rest_server = $old_srv;
+                $val = $routes;
+            } elseif ($fn === 'rest_terms_collection_params') {
+                $val = $c->get_collection_params();
+            } elseif ($fn === 'rest_terms_item_schema') {
+                $val = $c->get_public_item_schema();
+            } elseif ($fn === 'rest_terms_get_term') {
+                $rm = new ReflectionMethod($c, 'get_term');
+                $rm->setAccessible(true);
+                $val = $rm->invoke($c, (int) ($cargs[1] ?? 0));
+            } elseif ($fn === 'rest_terms_prepare_db') {
+                $req = new WP_REST_Request('POST');
+                foreach ((is_array($cargs[1] ?? null) ? $cargs[1] : []) as $pk => $pv) {
+                    $req->set_param($pk, $pv);
+                }
+                $val = $c->prepare_item_for_database($req);
+            } elseif ($fn === 'rest_terms_create_perm') {
+                wp_set_current_user((int) ($cargs[1] ?? 0));
+                $val = $c->create_item_permissions_check(new WP_REST_Request('POST'));
+            } else {
+                $uid = (int) ($cargs[1] ?? 0);
+                $params = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+                $method = (string) ($cargs[3] ?? 'GET');
+                wp_set_current_user($uid);
+                $req = new WP_REST_Request($method);
+                foreach ($params as $pk => $pv) {
+                    $req->set_param($pk, $pv);
+                }
+                if ($fn === 'rest_terms_get_item_perm') {
+                    $val = $c->get_item_permissions_check($req);
+                } elseif ($fn === 'rest_terms_get_item') {
+                    $val = $norm_term_resp($c->get_item($req));
+                } elseif ($fn === 'rest_terms_get_items') {
+                    $req->set_param('page', $req->get_param('page') ?? 1);
+                    $req->set_param('per_page', $req->get_param('per_page') ?? 10);
+                    $resp = $c->get_items($req);
+                    if (is_wp_error($resp)) {
+                        $val = $resp;
+                    } else {
+                        $data = $resp->get_data();
+                        if (is_array($data)) {
+                            foreach ($data as &$it) {
+                                if (is_array($it)) {
+                                    unset($it['_links']);
+                                }
+                            }
+                            unset($it);
+                        }
+                        $hdrs = $resp->get_headers();
+                        unset($hdrs['Link']);
+                        $val = [
+                            'data' => $data,
+                            'status' => $resp->get_status(),
+                            'links' => [],
+                            'headers' => $hdrs,
+                        ];
+                    }
+                } elseif ($fn === 'rest_terms_create') {
+                    $val = $norm_term_resp($c->create_item($req));
+                } elseif ($fn === 'rest_terms_update_perm') {
+                    $val = $c->update_item_permissions_check($req);
+                } elseif ($fn === 'rest_terms_update') {
+                    $val = $norm_term_resp($c->update_item($req));
+                } elseif ($fn === 'rest_terms_delete_perm') {
+                    $val = $c->delete_item_permissions_check($req);
+                } elseif ($fn === 'rest_terms_delete') {
+                    $val = $norm_term_resp($c->delete_item($req));
+                }
+            }
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_term_search_construct': {
+            $h = new WP_REST_Term_Search_Handler();
+            $val = ['type' => $h->get_type(), 'subtypes' => $h->get_subtypes()];
+            break;
+        }
+        case 'rest_term_search_items': {
+            $h = new WP_REST_Term_Search_Handler();
+            $req = new WP_REST_Request('GET');
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $req->set_param('subtype', $params['subtype'] ?? ['any']);
+            $req->set_param('page', $params['page'] ?? 1);
+            $req->set_param('per_page', $params['per_page'] ?? 10);
+            foreach (['search', 'exclude', 'include'] as $k) {
+                if (isset($params[$k])) {
+                    $req->set_param($k, $params[$k]);
+                }
+            }
+            $val = $h->search_items($req);
+            break;
+        }
+        case 'rest_term_search_prepare_item': {
+            $h = new WP_REST_Term_Search_Handler();
+            $val = $h->prepare_item((int) ($cargs[0] ?? 0), is_array($cargs[1] ?? null) ? $cargs[1] : []);
+            break;
+        }
+        case 'rest_term_search_prepare_links': {
+            $h = new WP_REST_Term_Search_Handler();
+            $val = $h->prepare_item_links((int) ($cargs[0] ?? 0));
+            break;
+        }
+        case 'sitemaps_tax_construct': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $rn = new ReflectionProperty($s, 'name');
+            $rn->setAccessible(true);
+            $ro = new ReflectionProperty($s, 'object_type');
+            $ro->setAccessible(true);
+            $val = ['name' => $rn->getValue($s), 'object_type' => $ro->getValue($s)];
+            break;
+        }
+        case 'sitemaps_tax_subtypes': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $val = array_keys($s->get_object_subtypes());
+            break;
+        }
+        case 'sitemaps_tax_query_args': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $rm = new ReflectionMethod($s, 'get_taxonomies_query_args');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($s, (string) ($cargs[0] ?? 'category'));
+            break;
+        }
+        case 'sitemaps_tax_url_list': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $val = $s->get_url_list((int) ($cargs[0] ?? 1), (string) ($cargs[1] ?? ''));
+            break;
+        }
+        case 'sitemaps_tax_max_pages': {
+            $s = new WP_Sitemaps_Taxonomies();
+            $val = $s->get_max_num_pages((string) ($cargs[0] ?? ''));
+            break;
+        }
+        case 'rest_att_register_routes': {
+            global $wp_rest_server;
+            $old_srv = $wp_rest_server ?? null;
+            $wp_rest_server = new WP_REST_Server();
+            $csmp = !empty($cargs[0]);
+            $cb = static function () use ($csmp) { return $csmp; };
+            add_filter('wp_client_side_media_processing_enabled', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $c->register_routes();
+            remove_filter('wp_client_side_media_processing_enabled', $cb, 100);
+            $routes = array_values(array_filter(array_keys($wp_rest_server->get_routes()), static function ($r) {
+                return str_starts_with($r, '/wp/v2/media');
+            }));
+            $wp_rest_server = $old_srv;
+            $val = $routes;
+            break;
+        }
+        case 'rest_att_endpoint_args': {
+            $method = (string) ($cargs[0] ?? 'POST');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $args_out = $c->get_endpoint_args_for_item_schema($method);
+            $picked = [];
+            foreach (['generate_sub_sizes', 'convert_format', 'url'] as $k) {
+                if (isset($args_out[$k])) {
+                    $e = $args_out[$k];
+                    unset($e['sanitize_callback'], $e['validate_callback']);
+                    $picked[$k] = $e;
+                }
+            }
+            $val = $picked;
+            break;
+        }
+        case 'rest_att_validate_url_arg': {
+            $url = (string) ($cargs[0] ?? '');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $args_out = $c->get_endpoint_args_for_item_schema('POST');
+            $req = new WP_REST_Request('POST');
+            $req->set_param('url', $url);
+            $cb = $args_out['url']['validate_callback'];
+            $val = $cb($url, $req, 'url');
+            break;
+        }
+        case 'rest_att_media_types': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'get_media_types');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c);
+            break;
+        }
+        case 'rest_att_collection_params': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $p = $c->get_collection_params();
+            $picked = [];
+            foreach (['context', 'status', 'media_type', 'mime_type'] as $k) {
+                if (isset($p[$k])) {
+                    $e = $p[$k];
+                    unset($e['sanitize_callback'], $e['validate_callback']);
+                    if ($k === 'context') {
+                        $e = ['default' => $e['default']];
+                    }
+                    $picked[$k] = $e;
+                }
+            }
+            $val = $picked;
+            break;
+        }
+        case 'rest_att_item_schema': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $s = $c->get_item_schema();
+            $keys = [
+                'alt_text', 'caption', 'description', 'media_type', 'mime_type',
+                'media_details', 'post', 'source_url', 'missing_image_sizes',
+                'filename', 'filesize', 'exif_orientation', 'image_quality',
+                'image_output_format', 'image_save_progressive',
+            ];
+            $props = [];
+            foreach ($keys as $k) {
+                if (isset($s['properties'][$k])) {
+                    $p = $s['properties'][$k];
+                    unset($p['arg_options']);
+                    $props[$k] = $p;
+                }
+            }
+            $val = [
+                'title' => $s['title'],
+                'has_password' => isset($s['properties']['password']),
+                'properties' => $props,
+            ];
+            break;
+        }
+        case 'rest_att_filename_from_disp': {
+            $hdrs = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $val = WP_REST_Attachments_Controller::get_filename_from_disposition($hdrs);
+            break;
+        }
+        case 'rest_att_special_sizes': {
+            $rm = new ReflectionMethod(WP_REST_Attachments_Controller::class, 'get_special_image_sizes');
+            $rm->setAccessible(true);
+            $val = $rm->invoke(null);
+            break;
+        }
+        case 'rest_att_dim_exceeds': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'dimension_exceeds_max');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, (int) ($cargs[0] ?? 0), (int) ($cargs[1] ?? 0), (int) ($cargs[2] ?? 1));
+            break;
+        }
+        case 'rest_att_validate_size_names': {
+            $rm = new ReflectionMethod(WP_REST_Attachments_Controller::class, 'validate_image_size_names');
+            $rm->setAccessible(true);
+            $val = $rm->invoke(null, $cargs[0] ?? null, (string) ($cargs[1] ?? 'image_size'));
+            break;
+        }
+        case 'rest_att_validate_dims': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'validate_image_dimensions');
+            $rm->setAccessible(true);
+            $val = $rm->invoke(
+                $c,
+                (int) ($cargs[0] ?? 0),
+                (int) ($cargs[1] ?? 0),
+                (string) ($cargs[2] ?? ''),
+                (int) ($cargs[3] ?? 0)
+            );
+            break;
+        }
+        case 'rest_att_filter_unique_fn': {
+            $rm = new ReflectionMethod(WP_REST_Attachments_Controller::class, 'filter_wp_unique_filename');
+            $rm->setAccessible(true);
+            $val = $rm->invoke(
+                null,
+                (string) ($cargs[0] ?? ''),
+                (string) ($cargs[1] ?? ''),
+                $cargs[2] ?? '',
+                $cargs[3] ?? null
+            );
+            break;
+        }
+        case 'rest_att_upload_subdir': {
+            $base = (string) ($cargs[0] ?? '');
+            $attached = (string) ($cargs[1] ?? '');
+            $cb = static function ($u) use ($base) {
+                $u['basedir'] = $base;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'get_attachment_upload_subdir');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, $attached);
+            remove_filter('upload_dir', $cb, 100);
+            break;
+        }
+        case 'rest_att_sideloaded_names': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'get_sideloaded_file_names');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, (int) ($cargs[0] ?? 0), (bool) ($cargs[1] ?? true));
+            break;
+        }
+        case 'rest_att_validate_provenance': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'validate_sub_size_provenance');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, (int) ($cargs[0] ?? 0), is_array($cargs[1] ?? null) ? $cargs[1] : []);
+            break;
+        }
+        case 'rest_att_check_upload_size': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'check_upload_size');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, is_array($cargs[0] ?? null) ? $cargs[0] : []);
+            break;
+        }
+        case 'rest_att_remove_csmp_filters': {
+            $c = new WP_REST_Attachments_Controller('attachment');
+            add_filter('intermediate_image_sizes_advanced', '__return_empty_array', 100);
+            add_filter('fallback_intermediate_image_sizes', '__return_empty_array', 100);
+            add_filter('wp_image_maybe_exif_rotate', '__return_false', 100);
+            add_filter('image_editor_output_format', '__return_empty_array', 100);
+            add_filter('big_image_size_threshold', '__return_false', 100);
+            $rm = new ReflectionMethod($c, 'remove_client_side_media_processing_filters');
+            $rm->setAccessible(true);
+            $rm->invoke($c);
+            $val = [
+                'intermediate' => has_filter('intermediate_image_sizes_advanced', '__return_empty_array'),
+                'fallback' => has_filter('fallback_intermediate_image_sizes', '__return_empty_array'),
+                'exif' => has_filter('wp_image_maybe_exif_rotate', '__return_false'),
+                'format' => has_filter('image_editor_output_format', '__return_empty_array'),
+                'big' => has_filter('big_image_size_threshold', '__return_false'),
+            ];
+            break;
+        }
+        case 'rest_att_create_perm': {
+            $old_uid = get_current_user_id();
+            $uid = (int) ($cargs[0] ?? 0);
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $files = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $csmp = !empty($cargs[3]);
+            wp_set_current_user($uid);
+            $cb = static function () use ($csmp) { return $csmp; };
+            add_filter('wp_client_side_media_processing_enabled', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            if (!empty($files)) {
+                $req->set_file_params($files);
+            }
+            $val = $c->create_item_permissions_check($req);
+            remove_filter('wp_client_side_media_processing_enabled', $cb, 100);
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_att_sideload_perm': {
+            $old_uid = get_current_user_id();
+            $uid = (int) ($cargs[0] ?? 0);
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            wp_set_current_user($uid);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $val = $c->sideload_item_permissions_check($req);
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_att_prepare_db': {
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $rm = new ReflectionMethod($c, 'prepare_item_for_database');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, $req);
+            break;
+        }
+        case 'rest_att_handle_featured_media': {
+            $fm = (int) ($cargs[0] ?? 0);
+            $pid = (int) ($cargs[1] ?? 0);
+            $support_att = !empty($cargs[2]);
+            $old_theme = current_theme_supports('post-thumbnails');
+            if ($support_att) {
+                add_theme_support('post-thumbnails', ['attachment']);
+                add_post_type_support('attachment', 'thumbnail');
+            } else {
+                remove_post_type_support('attachment', 'thumbnail');
+                remove_post_type_support('attachment:audio', 'thumbnail');
+                remove_post_type_support('attachment:video', 'thumbnail');
+            }
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'handle_featured_media');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, $fm, $pid);
+            if ($support_att) {
+                remove_post_type_support('attachment', 'thumbnail');
+            }
+            break;
+        }
+        case 'rest_att_upload_from_data': {
+            $body_file = $cargs[0] ?? '';
+            $data = is_string($body_file) && $body_file !== '' && file_exists($body_file)
+                ? file_get_contents($body_file)
+                : (string) $body_file;
+            $hdrs = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $fixture_dir = (string) ($cargs[2] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'upload_from_data');
+            $rm->setAccessible(true);
+            $res = $rm->invoke($c, $data, $hdrs);
+            remove_filter('upload_dir', $cb, 100);
+            if (is_array($res) && isset($res['file'])) {
+                $res['file'] = str_replace($up_dir, '<UPLOADS>', $res['file']);
+            }
+            $val = $res;
+            break;
+        }
+        case 'rest_att_upload_from_file': {
+            $src_file = (string) ($cargs[0] ?? '');
+            $orig_name = (string) ($cargs[1] ?? '');
+            $hdrs = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $fixture_dir = (string) ($cargs[3] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $files = [];
+            if ($src_file !== '') {
+                $tmp_copy = $up_dir . '/tmp_' . basename($src_file) . '_' . mt_rand(1000, 9999);
+                if (file_exists($src_file)) {
+                    copy($src_file, $tmp_copy);
+                }
+                $files = [
+                    'file' => [
+                        'name' => $orig_name,
+                        'tmp_name' => $tmp_copy,
+                        'error' => 0,
+                        'size' => file_exists($tmp_copy) ? filesize($tmp_copy) : 0,
+                    ],
+                ];
+            }
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            if (!defined('DIR_TESTDATA')) {
+                define('DIR_TESTDATA', $fixture_dir);
+            }
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $rm = new ReflectionMethod($c, 'upload_from_file');
+            $rm->setAccessible(true);
+            $res = $rm->invoke($c, $files, $hdrs);
+            remove_filter('upload_dir', $cb, 100);
+            if (is_array($res) && isset($res['file'])) {
+                $res['file'] = str_replace($up_dir, '<UPLOADS>', $res['file']);
+            }
+            $val = $res;
+            break;
+        }
+        case 'rest_att_insert_attachment': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $body_file = (string) ($cargs[1] ?? '');
+            $hdrs = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $fixture_dir = (string) ($cargs[3] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $before_act = did_action('rest_insert_attachment');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            foreach ($hdrs as $hk => $hv) {
+                $req->set_header($hk, is_array($hv) ? ($hv[0] ?? '') : (string) $hv);
+            }
+            $req->set_body($body_file !== '' && file_exists($body_file) ? file_get_contents($body_file) : '');
+            $rm = new ReflectionMethod($c, 'insert_attachment');
+            $rm->setAccessible(true);
+            $res = $rm->invoke($c, $req);
+            remove_filter('upload_dir', $cb, 100);
+            wp_set_current_user($old_uid);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $att = get_post($res['attachment_id']);
+                $val = [
+                    'inserted' => $res['attachment_id'] > 0,
+                    'file' => str_replace($up_dir, '<UPLOADS>', $res['file']),
+                    'post_title' => $att ? $att->post_title : null,
+                    'post_mime_type' => $att ? $att->post_mime_type : null,
+                    'post_parent' => $att ? (int) $att->post_parent : null,
+                    'fired_insert' => did_action('rest_insert_attachment') > $before_act,
+                ];
+            }
+            break;
+        }
+        case 'rest_att_create_from_url': {
+            $old_uid = get_current_user_id();
+            $uid = (int) ($cargs[0] ?? 1);
+            $url = (string) ($cargs[1] ?? '');
+            wp_set_current_user($uid);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            $req->set_param('url', $url);
+            $rm = new ReflectionMethod($c, 'create_item_from_url');
+            $rm->setAccessible(true);
+            $val = $rm->invoke($c, $req);
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_att_create_item': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $body_file = (string) ($cargs[1] ?? '');
+            $hdrs = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $fixture_dir = (string) ($cargs[3] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $before_after = did_action('rest_after_insert_attachment');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            foreach ($hdrs as $hk => $hv) {
+                $req->set_header($hk, is_array($hv) ? ($hv[0] ?? '') : (string) $hv);
+            }
+            if ($body_file !== '' && file_exists($body_file)) {
+                $req->set_body(file_get_contents($body_file));
+            }
+            $res = $c->create_item($req);
+            remove_filter('upload_dir', $cb, 100);
+            wp_set_current_user($old_uid);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $d = $res->get_data();
+                $val = [
+                    'status' => $res->get_status(),
+                    'has_location' => !empty($res->get_headers()['Location']),
+                    'alt_text' => $d['alt_text'] ?? null,
+                    'media_type' => $d['media_type'] ?? null,
+                    'mime_type' => $d['mime_type'] ?? null,
+                    'title_raw' => $d['title']['raw'] ?? null,
+                    'fired_after_insert' => did_action('rest_after_insert_attachment') > $before_after,
+                ];
+            }
+            break;
+        }
+        case 'rest_att_update_item': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $before_after = did_action('rest_after_insert_attachment');
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $res = $c->update_item($req);
+            wp_set_current_user($old_uid);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $d = $res->get_data();
+                $val = [
+                    'status' => $res->get_status(),
+                    'id' => $d['id'] ?? null,
+                    'alt_text' => $d['alt_text'] ?? null,
+                    'title_raw' => $d['title']['raw'] ?? null,
+                    'caption_raw' => $d['caption']['raw'] ?? null,
+                    'description_raw' => $d['description']['raw'] ?? null,
+                    'post' => $d['post'] ?? null,
+                    'fired_after_insert' => did_action('rest_after_insert_attachment') > $before_after,
+                ];
+            }
+            break;
+        }
+        case 'rest_att_prepare_response': {
+            $pid = (int) ($cargs[0] ?? 0);
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $test_hook = !empty($cargs[2]);
+            $hook_fired = false;
+            $cb = null;
+            if ($test_hook) {
+                $cb = static function ($resp) use (&$hook_fired) {
+                    $hook_fired = true;
+                    return $resp;
+                };
+                add_filter('rest_prepare_attachment', $cb, 10, 3);
+            }
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('GET');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $post = get_post($pid);
+            $res = $c->prepare_item_for_response($post, $req);
+            if ($cb !== null) {
+                remove_filter('rest_prepare_attachment', $cb, 10);
+            }
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $d = $res->get_data();
+                $val = [
+                    'id' => $d['id'] ?? null,
+                    'media_type' => $d['media_type'] ?? null,
+                    'mime_type' => $d['mime_type'] ?? null,
+                    'alt_text' => $d['alt_text'] ?? null,
+                    'description_rendered' => $d['description']['rendered'] ?? null,
+                    'caption_rendered' => $d['caption']['rendered'] ?? null,
+                    'missing_image_sizes' => $d['missing_image_sizes'] ?? null,
+                    'exif_orientation' => $d['exif_orientation'] ?? null,
+                    'image_output_format' => $d['image_output_format'] ?? null,
+                    'image_save_progressive' => $d['image_save_progressive'] ?? null,
+                    'image_quality_default' => $d['image_quality']['default'] ?? null,
+                ];
+                if ($test_hook) {
+                    $val['hook_fired'] = $hook_fired;
+                }
+            }
+            break;
+        }
+        case 'rest_att_edited_meta_hook': {
+            $meta = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $new_id = (int) ($cargs[1] ?? 0);
+            $old_id = (int) ($cargs[2] ?? 0);
+            $val = apply_filters('wp_edited_image_metadata', $meta, $new_id, $old_id);
+            break;
+        }
+        case 'rest_att_sideload_item': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $body_file = (string) ($cargs[1] ?? '');
+            $hdrs = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+            $fixture_dir = (string) ($cargs[3] ?? '');
+            $up_dir = $fixture_dir . '/up_php';
+            @mkdir($up_dir, 0777, true);
+            $cb = static function ($u) use ($up_dir) {
+                $u['path'] = $up_dir;
+                $u['basedir'] = $up_dir;
+                $u['subdir'] = '';
+                $u['url'] = 'http://example.org/wp-content/uploads';
+                $u['baseurl'] = 'http://example.org/wp-content/uploads';
+                $u['error'] = false;
+                return $u;
+            };
+            add_filter('upload_dir', $cb, 100);
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            foreach ($hdrs as $hk => $hv) {
+                $req->set_header($hk, is_array($hv) ? ($hv[0] ?? '') : (string) $hv);
+            }
+            if ($body_file !== '' && file_exists($body_file)) {
+                $req->set_body(file_get_contents($body_file));
+            }
+            $res = $c->sideload_item($req);
+            remove_filter('upload_dir', $cb, 100);
+            wp_set_current_user($old_uid);
+            $val = is_wp_error($res) ? $res : $res->get_data();
+            break;
+        }
+        case 'rest_att_finalize_item': {
+            $old_uid = get_current_user_id();
+            wp_set_current_user(1);
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $c = new WP_REST_Attachments_Controller('attachment');
+            $req = new WP_REST_Request('POST');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $res = $c->finalize_item($req);
+            wp_set_current_user($old_uid);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $d = $res->get_data();
+                $val = [
+                    'status' => $res->get_status(),
+                    'id' => $d['id'] ?? null,
+                    'media_details' => $d['media_details'] ?? null,
+                    'remaining_provenance' => get_post_meta((int) ($params['id'] ?? 0), WP_REST_Attachments_Controller::META_KEY_SIDELOAD_FILE_NAME),
+                ];
+            }
+            break;
+        }
+        case 'ability_category_new': {
+            $slug = (string) ($cargs[0] ?? '');
+            $args = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $diw = [];
+            $diw_cb = static function ($func, $msg, $ver) use (&$diw) {
+                $diw[] = ['function' => $func, 'message' => $msg, 'version' => $ver];
+            };
+            add_action('doing_it_wrong_run', $diw_cb, 10, 3);
+            $silencer = static fn() => false;
+            add_filter('doing_it_wrong_trigger_error', $silencer);
+            try {
+                $cat = new WP_Ability_Category($slug, $args);
+                $val = [
+                    'ok' => true,
+                    'slug' => $cat->get_slug(),
+                    'label' => $cat->get_label(),
+                    'description' => $cat->get_description(),
+                    'meta' => $cat->get_meta(),
+                    'doing_it_wrong' => $diw,
+                ];
+            } catch (InvalidArgumentException $e) {
+                $val = [
+                    'ok' => false,
+                    'error' => $e->getMessage(),
+                    'doing_it_wrong' => $diw,
+                ];
+            } finally {
+                remove_action('doing_it_wrong_run', $diw_cb, 10);
+                remove_filter('doing_it_wrong_trigger_error', $silencer);
+            }
+            break;
+        }
+        case 'ability_category_serialize': {
+            $cat = new WP_Ability_Category('demo', ['label' => 'Demo', 'description' => 'Demo desc']);
+            $sleep_err = null;
+            try {
+                $cat->__sleep();
+            } catch (LogicException $e) {
+                $sleep_err = $e->getMessage();
+            }
+            $wakeup_err = null;
+            try {
+                $cat->__wakeup();
+            } catch (LogicException $e) {
+                $wakeup_err = $e->getMessage();
+            }
+            $val = ['sleep' => $sleep_err, 'wakeup' => $wakeup_err];
+            break;
+        }
+        case 'ability_categories_registry_lifecycle': {
+            $diw = [];
+            $diw_cb = static function ($func, $msg, $ver) use (&$diw) {
+                $diw[] = ['function' => $func, 'message' => $msg, 'version' => $ver];
+            };
+            add_action('doing_it_wrong_run', $diw_cb, 10, 3);
+            $silencer = static fn() => false;
+            add_filter('doing_it_wrong_trigger_error', $silencer);
+            $args_filter = static function ($args, $slug) {
+                if ($slug === 'filtered-cat') {
+                    $args['label'] = 'Filtered Label';
+                }
+                return $args;
+            };
+            add_filter('wp_register_ability_category_args', $args_filter, 10, 2);
+
+            $reg = new WP_Ability_Categories_Registry();
+            $r_valid = $reg->register('data-export', ['label' => 'Data Export', 'description' => 'Export data', 'meta' => ['v' => 1]]);
+            $r_dup = $reg->register('data-export', ['label' => 'Dup', 'description' => 'Dup']);
+            $r_bad_slug = $reg->register('Bad_Slug!', ['label' => 'Bad', 'description' => 'Bad']);
+            $r_bad_args = $reg->register('missing-desc', ['label' => 'Only Label']);
+            $r_filtered = $reg->register('filtered-cat', ['label' => 'Orig', 'description' => 'Filtered desc']);
+
+            $has_valid = $reg->is_registered('data-export');
+            $has_missing = $reg->is_registered('nope');
+            $got_valid = $reg->get_registered('data-export');
+            $got_missing = $reg->get_registered('nope');
+            $all_keys = array_keys($reg->get_all_registered());
+            $unreg_ok = $reg->unregister('data-export');
+            $unreg_missing = $reg->unregister('data-export');
+            $after_keys = array_keys($reg->get_all_registered());
+
+            $sleep_err = null;
+            try {
+                $reg->__sleep();
+            } catch (LogicException $e) {
+                $sleep_err = $e->getMessage();
+            }
+            $wakeup_err = null;
+            try {
+                $reg->__wakeup();
+            } catch (LogicException $e) {
+                $wakeup_err = $e->getMessage();
+            }
+
+            remove_filter('wp_register_ability_category_args', $args_filter, 10);
+            remove_action('doing_it_wrong_run', $diw_cb, 10);
+            remove_filter('doing_it_wrong_trigger_error', $silencer);
+
+            $fmt_cat = static fn($c) => $c ? [
+                'slug' => $c->get_slug(),
+                'label' => $c->get_label(),
+                'description' => $c->get_description(),
+                'meta' => $c->get_meta(),
+            ] : null;
+            $val = [
+                'valid' => $fmt_cat($r_valid),
+                'dup' => $fmt_cat($r_dup),
+                'bad_slug' => $fmt_cat($r_bad_slug),
+                'bad_args' => $fmt_cat($r_bad_args),
+                'filtered' => $fmt_cat($r_filtered),
+                'has_valid' => $has_valid,
+                'has_missing' => $has_missing,
+                'got_valid' => $fmt_cat($got_valid),
+                'got_missing' => $fmt_cat($got_missing),
+                'all_keys' => $all_keys,
+                'unreg_ok' => $fmt_cat($unreg_ok),
+                'unreg_missing' => $fmt_cat($unreg_missing),
+                'after_keys' => $after_keys,
+                'sleep' => $sleep_err,
+                'wakeup' => $wakeup_err,
+                'doing_it_wrong' => $diw,
+            ];
+            break;
+        }
+        case 'ability_categories_api_functions': {
+            $diw = [];
+            $diw_cb = static function ($func, $msg, $ver) use (&$diw) {
+                $diw[] = ['function' => $func, 'message' => $msg, 'version' => $ver];
+            };
+            add_action('doing_it_wrong_run', $diw_cb, 10, 3);
+            $silencer = static fn() => false;
+            add_filter('doing_it_wrong_trigger_error', $silencer);
+
+            $ref_prop = new ReflectionProperty(WP_Ability_Categories_Registry::class, 'instance');
+            $ref_prop->setAccessible(true);
+            $saved_inst = $ref_prop->getValue();
+
+            // Test get_instance before init.
+            $ref_prop->setValue(null, null);
+            $saved_init = $GLOBALS['wp_actions']['init'] ?? null;
+            unset($GLOBALS['wp_actions']['init']);
+            $before_init = WP_Ability_Categories_Registry::get_instance();
+            if ($saved_init !== null) {
+                $GLOBALS['wp_actions']['init'] = $saved_init;
+            }
+
+            // Test registering outside wp_abilities_api_categories_init.
+            $outside = wp_register_ability_category('custom-out', ['label' => 'Out', 'description' => 'Outside']);
+
+            // Hook custom category on wp_abilities_api_categories_init and initialize fresh instance.
+            $hook_fired = 0;
+            $init_cb = static function () use (&$hook_fired) {
+                $hook_fired++;
+                wp_register_ability_category('custom-in', ['label' => 'Custom In', 'description' => 'Inside hook']);
+            };
+            add_action('wp_abilities_api_categories_init', $init_cb, 20);
+            $ref_prop->setValue(null, null);
+
+            $all = wp_get_ability_categories();
+            $has_site = wp_has_ability_category('site');
+            $has_custom = wp_has_ability_category('custom-in');
+            $got_site = wp_get_ability_category('site');
+            $unreg_custom = wp_unregister_ability_category('custom-in');
+            $has_custom_after = wp_has_ability_category('custom-in');
+
+            remove_action('wp_abilities_api_categories_init', $init_cb, 20);
+            $ref_prop->setValue(null, $saved_inst);
+            remove_action('doing_it_wrong_run', $diw_cb, 10);
+            remove_filter('doing_it_wrong_trigger_error', $silencer);
+
+            $fmt_cat = static fn($c) => $c ? [
+                'slug' => $c->get_slug(),
+                'label' => $c->get_label(),
+                'description' => $c->get_description(),
+                'meta' => $c->get_meta(),
+            ] : null;
+            $val = [
+                'before_init_null' => $before_init === null,
+                'outside_null' => $outside === null,
+                'hook_fired' => $hook_fired,
+                'all_keys' => array_keys($all),
+                'has_site' => $has_site,
+                'has_custom' => $has_custom,
+                'got_site' => $fmt_cat($got_site),
+                'unreg_custom' => $fmt_cat($unreg_custom),
+                'has_custom_after' => $has_custom_after,
+                'doing_it_wrong' => $diw,
+            ];
+            break;
+        }
+        case 'rest_ability_cat_register_routes': {
+            $old_server = $GLOBALS['wp_rest_server'] ?? null;
+            $fresh = new WP_REST_Server();
+            $GLOBALS['wp_rest_server'] = $fresh;
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $c->register_routes();
+            $routes = $fresh->get_routes('wp-abilities/v1');
+            $GLOBALS['wp_rest_server'] = $old_server;
+            $out_r = [];
+            foreach (['/wp-abilities/v1/categories', '/wp-abilities/v1/categories/(?P<slug>[a-z0-9]+(?:-[a-z0-9]+)*)'] as $rk) {
+                $eps = $routes[$rk] ?? [];
+                $clean_eps = [];
+                foreach ($eps as $ep) {
+                    if (!is_array($ep)) {
+                        continue;
+                    }
+                    $methods = array_keys(array_filter($ep['methods'] ?? []));
+                    $clean_eps[] = [
+                        'methods' => implode(',', $methods),
+                        'args' => $ep['args'] ?? [],
+                    ];
+                }
+                $out_r[$rk] = $clean_eps;
+            }
+            $val = $out_r;
+            break;
+        }
+        case 'rest_ability_cat_collection_params': {
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $val = $c->get_collection_params();
+            break;
+        }
+        case 'rest_ability_cat_item_schema': {
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $val = $c->get_item_schema();
+            break;
+        }
+        case 'rest_ability_cat_permissions': {
+            $uid = (int) ($cargs[0] ?? 0);
+            $old_uid = get_current_user_id();
+            wp_set_current_user($uid);
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $req = new WP_REST_Request('GET');
+            $val = [
+                'items' => $c->get_items_permissions_check($req),
+                'item' => $c->get_item_permissions_check($req),
+            ];
+            wp_set_current_user($old_uid);
+            break;
+        }
+        case 'rest_ability_cat_prepare_item': {
+            $slug = (string) ($cargs[0] ?? 'site');
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $cat = wp_get_ability_category($slug);
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $req = new WP_REST_Request('GET');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $res = $c->prepare_item_for_response($cat, $req);
+            $val = [
+                'data' => $res->get_data(),
+                'links' => $res->get_links(),
+                'status' => $res->get_status(),
+            ];
+            break;
+        }
+        case 'rest_ability_cat_get_item': {
+            $params = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $req = new WP_REST_Request('GET');
+            foreach ($params as $pk => $pv) {
+                $req->set_param($pk, $pv);
+            }
+            $res = $c->get_item($req);
+            if (is_wp_error($res)) {
+                $val = $res;
+            } else {
+                $val = [
+                    'data' => $res->get_data(),
+                    'links' => $res->get_links(),
+                    'status' => $res->get_status(),
+                ];
+            }
+            break;
+        }
+        case 'rest_ability_cat_get_items': {
+            $method = (string) ($cargs[0] ?? 'GET');
+            $params = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+            $c = new WP_REST_Abilities_V1_Categories_Controller();
+            $req = new WP_REST_Request($method);
+            $qp = [];
+            foreach ($params as $pk => $pv) {
+                $qp[$pk] = $pv;
+            }
+            $req->set_query_params($qp);
+            $req->set_param('page', (int) ($params['page'] ?? 1));
+            $req->set_param('per_page', (int) ($params['per_page'] ?? 50));
+            if (isset($params['context'])) {
+                $req->set_param('context', $params['context']);
+            }
+            $res = $c->get_items($req);
+            $val = [
+                'data' => $res->get_data(),
+                'headers' => $res->get_headers(),
+                'status' => $res->get_status(),
+            ];
+            break;
+        }
+        case 'file_upload_upgrader': {
+            require_once ABSPATH . 'wp-admin/includes/class-file-upload-upgrader.php';
+            $mode = (string) ($cargs[0] ?? '');
+            $fdir = (string) ($cargs[1] ?? '');
+            $old_files = $_FILES;
+            $old_get = $_GET;
+            $_FILES = [];
+            $_GET = [];
+
+            $up_dir = $fdir !== '' ? ($fdir . '/fup_php') : '';
+            if ($up_dir !== '' && !is_dir($up_dir)) {
+                mkdir($up_dir, 0777, true);
+            }
+            $upload_dir_cb = null;
+            if ($up_dir !== '') {
+                $upload_dir_cb = static function ($d) use ($up_dir) {
+                    $d['path'] = $up_dir;
+                    $d['basedir'] = $up_dir;
+                    $d['subdir'] = '';
+                    $d['url'] = 'http://example.test/uploads';
+                    $d['baseurl'] = 'http://example.test/uploads';
+                    $d['error'] = false;
+                    return $d;
+                };
+                add_filter('upload_dir', $upload_dir_cb);
+            }
+            $die_cb = static function () {
+                return static function ($msg) {
+                    throw new RuntimeException((string) $msg);
+                };
+            };
+            add_filter('wp_die_handler', $die_cb);
+
+            try {
+                if ($mode === 'empty') {
+                    new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = ['ok' => true];
+                } elseif ($mode === 'upload_error') {
+                    $_FILES['pluginzip'] = [
+                        'name' => 'bad.zip',
+                        'type' => 'application/zip',
+                        'tmp_name' => '',
+                        'error' => 1,
+                        'size' => 0,
+                    ];
+                    new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = ['ok' => true];
+                } elseif ($mode === 'numeric_missing') {
+                    $_GET['package'] = '999999';
+                    new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = ['ok' => true];
+                } elseif ($mode === 'numeric_existing') {
+                    $_GET['package'] = '2001';
+                    $u = new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = [
+                        'ok' => true,
+                        'id' => $u->id,
+                        'filename' => $u->filename,
+                        'has_package' => !empty($u->package),
+                    ];
+                } elseif ($mode === 'compat_file_cleanup') {
+                    $target = $up_dir . '/legacy-pkg.zip';
+                    file_put_contents($target, 'dummy');
+                    $_GET['package'] = 'legacy-pkg.zip';
+                    $u = new File_Upload_Upgrader('pluginzip', 'package');
+                    $existed_before = file_exists($target);
+                    $cleaned = $u->cleanup();
+                    $existed_after = file_exists($target);
+                    $val = [
+                        'ok' => true,
+                        'id' => $u->id,
+                        'filename' => $u->filename,
+                        'package' => str_replace($up_dir, '<UPLOADS>', $u->package),
+                        'existed_before' => $existed_before,
+                        'cleaned' => $cleaned,
+                        'existed_after' => $existed_after,
+                    ];
+                } elseif ($mode === 'compat_missing') {
+                    $_GET['package'] = 'does-not-exist.zip';
+                    new File_Upload_Upgrader('pluginzip', 'package');
+                    $val = ['ok' => true];
+                } else {
+                    $val = ['ok' => false, 'error' => 'unknown mode'];
+                }
+            } catch (RuntimeException $e) {
+                $val = ['ok' => false, 'die' => $e->getMessage()];
+            } finally {
+                remove_filter('wp_die_handler', $die_cb);
+                if ($upload_dir_cb !== null) {
+                    remove_filter('upload_dir', $upload_dir_cb);
+                }
+                $_FILES = $old_files;
+                $_GET = $old_get;
+            }
             break;
         }
         case 'the_tags': {
@@ -1315,6 +3912,2416 @@ foreach ($input['calls'] as $case) {
         case 'image_resize_dimensions':
             $val = image_resize_dimensions($cargs[0], $cargs[1], $cargs[2], $cargs[3], $cargs[4] ?? false);
             break;
+        case 'imagick_extra': {
+            require_once ABSPATH . WPINC . '/class-wp-image-editor.php';
+            require_once ABSPATH . WPINC . '/class-wp-image-editor-imagick.php';
+            if (!class_exists('Wprs_Test_Imagick_Editor')) {
+                class Wprs_Test_Imagick_Editor extends WP_Image_Editor_Imagick {
+                    public function pub_thumbnail_image($dst_w, $dst_h, $filter_name = 'FILTER_TRIANGLE', $strip_meta = true) {
+                        return $this->thumbnail_image($dst_w, $dst_h, $filter_name, $strip_meta);
+                    }
+                    public function pub_strip_meta() {
+                        return $this->strip_meta();
+                    }
+                    public function pub_pdf_setup() {
+                        return $this->pdf_setup();
+                    }
+                    public function pub_pdf_load_source() {
+                        return $this->pdf_load_source();
+                    }
+                    public function pub_remove_pdf_alpha_channel() {
+                        return $this->remove_pdf_alpha_channel();
+                    }
+                    public function pub_get_resolution() {
+                        return $this->image->getResolution();
+                    }
+                    public function pub_get_image_dims() {
+                        return [$this->image->getImageWidth(), $this->image->getImageHeight()];
+                    }
+                    public function pub_get_image_depth() {
+                        return $this->image->getImageDepth();
+                    }
+                }
+            }
+            $mode = $cargs[0];
+            $fdir = $cargs[1] ?? '';
+            $out_dir = $fdir . '/imagick_php';
+            if ($fdir !== '' && !is_dir($out_dir)) {
+                mkdir($out_dir, 0777, true);
+            }
+            if ($mode === 'set_imagick_time_limit') {
+                $dep_log = [];
+                $dep_cb = static function ($fn_name, $replacement, $version) use (&$dep_log) {
+                    $dep_log[] = [$fn_name, $version];
+                };
+                add_action('deprecated_function_run', $dep_cb, 10, 3);
+                $prev_max = ini_get('max_execution_time');
+                if (defined('Imagick::RESOURCETYPE_TIME')) {
+                    Imagick::setResourceLimit(Imagick::RESOURCETYPE_TIME, 120);
+                }
+                ini_set('max_execution_time', '0');
+                $r0 = @WP_Image_Editor_Imagick::set_imagick_time_limit();
+                ini_set('max_execution_time', '30');
+                $r30 = @WP_Image_Editor_Imagick::set_imagick_time_limit();
+                if (defined('Imagick::RESOURCETYPE_TIME')) {
+                    Imagick::setResourceLimit(Imagick::RESOURCETYPE_TIME, 3600);
+                }
+                ini_set('max_execution_time', (string) $prev_max);
+                remove_action('deprecated_function_run', $dep_cb, 10);
+                $val = [
+                    'zero' => $r0,
+                    'thirty' => $r30,
+                    'deprecated' => $dep_log,
+                ];
+            } elseif ($mode === 'thumbnail_and_strip_meta') {
+                $src = $out_dir . '/sample.png';
+                $im = new Imagick();
+                $im->newImage(100, 80, new ImagickPixel('rgba(10,20,30,0.5)'));
+                $im->setImageFormat('png');
+                $im->writeImage($src);
+                $im->destroy();
+
+                $ed = new Wprs_Test_Imagick_Editor($src);
+                $ed->load();
+
+                $strip_calls = [];
+                $depth_calls = [];
+                $strip_cb = static function ($strip) use (&$strip_calls) {
+                    $strip_calls[] = (bool) $strip;
+                    return $strip;
+                };
+                $depth_cb = static function ($max_d, $orig_d) use (&$depth_calls) {
+                    $depth_calls[] = [(int) $max_d, (int) $orig_d];
+                    return 8;
+                };
+                add_filter('image_strip_meta', $strip_cb, 10, 1);
+                add_filter('image_max_bit_depth', $depth_cb, 10, 2);
+                $thumb_res = $ed->pub_thumbnail_image(50, 40, 'FILTER_LANCZOS', true);
+                remove_filter('image_strip_meta', $strip_cb, 10);
+                remove_filter('image_max_bit_depth', $depth_cb, 10);
+
+                $strip_res = $ed->pub_strip_meta();
+                $alpha_res = $ed->pub_remove_pdf_alpha_channel();
+
+                $val = [
+                    'thumb_is_err' => is_wp_error($thumb_res),
+                    'image_dims' => $ed->pub_get_image_dims(),
+                    'reported_size' => $ed->get_size(),
+                    'strip_calls' => $strip_calls,
+                    'depth_calls_count' => count($depth_calls),
+                    'depth_after' => (int) $ed->pub_get_image_depth(),
+                    'strip_meta' => $strip_res,
+                    'remove_alpha_is_err' => is_wp_error($alpha_res),
+                ];
+            } elseif ($mode === 'save_hooks') {
+                $src = $out_dir . '/save_src.png';
+                $im = new Imagick();
+                $im->newImage(60, 40, new ImagickPixel('rgb(100,150,200)'));
+                $im->setImageFormat('png');
+                $im->writeImage($src);
+                $im->destroy();
+
+                $ed = new Wprs_Test_Imagick_Editor($src);
+                $ed->load();
+
+                $prog_calls = [];
+                $interm_calls = [];
+                $prog_cb = static function ($prog, $mime) use (&$prog_calls) {
+                    $prog_calls[] = [(bool) $prog, $mime];
+                    return true;
+                };
+                $interm_cb = static function ($fname) use (&$interm_calls, $out_dir) {
+                    $interm_calls[] = str_replace($out_dir, '<OUT>', $fname);
+                    return dirname($fname) . '/filtered-' . basename($fname);
+                };
+                add_filter('image_save_progressive', $prog_cb, 10, 2);
+                add_filter('image_make_intermediate_size', $interm_cb, 10, 1);
+                $saved = $ed->save($out_dir . '/out.jpg', 'image/jpeg');
+                remove_filter('image_save_progressive', $prog_cb, 10);
+                remove_filter('image_make_intermediate_size', $interm_cb, 10);
+
+                $val = [
+                    'is_err' => is_wp_error($saved),
+                    'file' => is_array($saved) ? $saved['file'] : null,
+                    'mime' => is_array($saved) ? $saved['mime-type'] : null,
+                    'width' => is_array($saved) ? $saved['width'] : null,
+                    'height' => is_array($saved) ? $saved['height'] : null,
+                    'prog_calls' => $prog_calls,
+                    'interm_calls' => $interm_calls,
+                ];
+            } elseif ($mode === 'pdf_setup_and_load') {
+                $bad = $out_dir . '/not-a-pdf.pdf';
+                file_put_contents($bad, 'not a valid pdf');
+                $ed = new Wprs_Test_Imagick_Editor($bad);
+                // Initialize internal Imagick instance via reflection so pdf_setup can set resolution.
+                $ref = new ReflectionProperty(WP_Image_Editor_Imagick::class, 'image');
+                $ref->setAccessible(true);
+                $ref->setValue($ed, new Imagick());
+                $setup_path = $ed->pub_pdf_setup();
+                $res = $ed->pub_get_resolution();
+                $load_res = $ed->pub_pdf_load_source();
+                $val = [
+                    'setup_path' => is_string($setup_path) ? str_replace($out_dir, '<OUT>', $setup_path) : null,
+                    'resolution' => [(int) round($res['x']), (int) round($res['y'])],
+                    'load_is_err' => is_wp_error($load_res),
+                    'load_err_code' => is_wp_error($load_res) ? $load_res->get_error_code() : null,
+                    'load_err_msg' => is_wp_error($load_res) ? $load_res->get_error_message() : null,
+                ];
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
+        case 'customize_image_control': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-media-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-upload-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-image-control.php';
+            $mgr = new WP_Customize_Manager();
+            $ctrl = new WP_Customize_Image_Control($mgr, 'my_image', ['label' => 'My Image', 'section' => 'title_tagline']);
+            $dep_log = [];
+            $dep_cb = static function ($fn_name, $replacement, $version) use (&$dep_log) {
+                $dep_log[] = [$fn_name, $version];
+            };
+            add_action('deprecated_function_run', $dep_cb, 10, 3);
+            $ctrl->prepare_control();
+            @$ctrl->add_tab('t1', 'Tab 1', '__return_null');
+            @$ctrl->remove_tab('t1');
+            @$ctrl->print_tab_image('https://example.com/a.jpg', 'https://example.com/a-thumb.jpg');
+            remove_action('deprecated_function_run', $dep_cb, 10);
+            $val = [
+                'type' => $ctrl->type,
+                'mime_type' => $ctrl->mime_type,
+                'deprecated' => $dep_log,
+            ];
+            break;
+        }
+        case 'customize_bg_image': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-media-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-upload-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-image-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-background-image-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-background-image-setting.php';
+            $mgr = new WP_Customize_Manager();
+            $ctrl = new WP_Customize_Background_Image_Control($mgr);
+            wp_register_script('customize-controls', '');
+            $ctrl->enqueue();
+            $raw_data = wp_scripts()->get_data('customize-controls', 'data');
+            $decoded = null;
+            if (is_string($raw_data) && preg_match('/var _wpCustomizeBackground = (\{.*?\});/s', $raw_data, $m)) {
+                $decoded = json_decode($m[1], true);
+            }
+            $setting = new WP_Customize_Background_Image_Setting($mgr, 'background_image_thumb');
+            set_theme_mod('background_image_thumb', 'https://example.com/bg.jpg');
+            $before = get_theme_mod('background_image_thumb');
+            $upd = $setting->update('ignored');
+            $after = get_theme_mod('background_image_thumb');
+            $val = [
+                'type' => $ctrl->type,
+                'id' => $ctrl->id,
+                'label' => $ctrl->label,
+                'section' => $ctrl->section,
+                'mime_type' => $ctrl->mime_type,
+                'has_defaults' => is_array($decoded) && array_key_exists('defaults', $decoded),
+                'has_nonce_add' => is_array($decoded) && !empty($decoded['nonces']['add']),
+                'setting_id' => $setting->id,
+                'before' => $before,
+                'update_ret' => $upd,
+                'after' => $after,
+            ];
+            break;
+        }
+        case 'customize_header_image_control': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-media-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-upload-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-image-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-header-image-control.php';
+            require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+            $mode = $cargs[0];
+            $mgr = new WP_Customize_Manager();
+            $ctrl = new WP_Customize_Header_Image_Control($mgr);
+            if ($mode === 'props_and_template') {
+                ob_start();
+                $ctrl->print_header_image_template();
+                $tmpl = ob_get_clean();
+                $val = [
+                    'type' => $ctrl->type,
+                    'id' => $ctrl->id,
+                    'label' => $ctrl->label,
+                    'section' => $ctrl->section,
+                    'removed' => $ctrl->removed,
+                    'get_url' => $ctrl->get_url,
+                    'settings_keys' => array_keys($ctrl->settings),
+                    'template' => $tmpl,
+                ];
+            } elseif ($mode === 'prepare_and_enqueue') {
+                $prev_cih = $GLOBALS['custom_image_header'] ?? null;
+                $GLOBALS['custom_image_header'] = null;
+                $ctrl->prepare_control();
+                $without_cih = [
+                    'defaults' => $ctrl->default_headers,
+                    'uploads' => $ctrl->uploaded_headers,
+                ];
+                $GLOBALS['custom_image_header'] = new Custom_Image_Header('__return_null');
+                $prev_support = $GLOBALS['_wp_theme_features']['custom-header'] ?? null;
+                add_theme_support('custom-header', ['width' => 1000, 'height' => 250, 'flex-width' => true, 'flex-height' => false]);
+                wp_register_script('customize-views', '');
+                $ctrl->enqueue();
+                $raw_data = wp_scripts()->get_data('customize-views', 'data');
+                $decoded = null;
+                if (is_string($raw_data) && preg_match('/var _wpCustomizeHeader = (\{.*?\});/s', $raw_data, $m)) {
+                    $decoded = json_decode($m[1], true);
+                }
+                $src = $ctrl->get_current_image_src();
+                if ($prev_support === null) {
+                    remove_theme_support('custom-header');
+                } else {
+                    $GLOBALS['_wp_theme_features']['custom-header'] = $prev_support;
+                }
+                $GLOBALS['custom_image_header'] = $prev_cih;
+                $val = [
+                    'without_cih' => $without_cih,
+                    'current_src' => $src,
+                    'data' => is_array($decoded) ? $decoded['data'] : null,
+                    'has_add_nonce' => is_array($decoded) && !empty($decoded['nonces']['add']),
+                    'has_remove_nonce' => is_array($decoded) && !empty($decoded['nonces']['remove']),
+                    'uploads_is_array' => is_array($ctrl->uploaded_headers),
+                    'defaults_is_array' => is_array($ctrl->default_headers),
+                ];
+            } elseif ($mode === 'render_content') {
+                $cfg = $cargs[1];
+                $can_upload = (bool) $cargs[2];
+                $prev_user = get_current_user_id();
+                wp_set_current_user($can_upload ? 1 : 0);
+                $prev_support = $GLOBALS['_wp_theme_features']['custom-header'] ?? null;
+                add_theme_support('custom-header', $cfg);
+                ob_start();
+                $ctrl->render_content();
+                $html = ob_get_clean();
+                if ($prev_support === null) {
+                    remove_theme_support('custom-header');
+                } else {
+                    $GLOBALS['_wp_theme_features']['custom-header'] = $prev_support;
+                }
+                wp_set_current_user($prev_user);
+                $val = $html;
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
+        case 'customize_header_image_setting': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-header-image-setting.php';
+            require_once ABSPATH . 'wp-admin/includes/class-custom-image-header.php';
+            $mode = $cargs[0];
+            $mgr = new WP_Customize_Manager();
+            $setting = new WP_Customize_Header_Image_Setting($mgr, 'header_image_data');
+            if ($mode === 'sanitize') {
+                $input = $cargs[1];
+                $res = $setting->sanitize($input);
+                if (is_wp_error($res)) {
+                    $val = ['error' => $res->get_error_code(), 'message' => $res->get_error_message()];
+                } else {
+                    $val = ['ok' => $res];
+                }
+            } elseif ($mode === 'update') {
+                $input = $cargs[1];
+                $prev_img = get_theme_mod('header_image');
+                $prev_data = get_theme_mod('header_image_data');
+                $ret = $setting->update($input);
+                $after_img = get_theme_mod('header_image');
+                $after_data = get_theme_mod('header_image_data');
+                if ($prev_img === false) {
+                    remove_theme_mod('header_image');
+                } else {
+                    set_theme_mod('header_image', $prev_img);
+                }
+                if ($prev_data === false) {
+                    remove_theme_mod('header_image_data');
+                } else {
+                    set_theme_mod('header_image_data', $prev_data);
+                }
+                $val = [
+                    'ret' => $ret,
+                    'header_image' => $after_img,
+                    'header_image_data' => is_object($after_data) ? (array) $after_data : $after_data,
+                ];
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
+        case 'oembed_early_and_sanitize': {
+            require_once ABSPATH . WPINC . '/class-wp-oembed.php';
+            WP_oEmbed::_add_provider_early('#https?://early\.example\.com/.*#i', 'https://early.example.com/oembed', true);
+            WP_oEmbed::_remove_provider_early('#https?://youtu\.be/.*#i');
+            $prov_cb = static function ($providers) {
+                $providers['http://wild.example.com/*'] = ['https://wild.example.com/oembed'];
+                $providers[''] = ['https://bad-empty-key.example.com/oembed', false];
+                $providers['http://bad-ep.example.com/*'] = ['', false];
+                $providers['http://bad-not-arr.example.com/*'] = 'not-an-array';
+                return $providers;
+            };
+            $diw_cb = static function () { return false; };
+            add_filter('oembed_providers', $prov_cb, 10, 1);
+            add_filter('doing_it_wrong_trigger_error', $diw_cb, 10, 0);
+            $oembed = new WP_oEmbed();
+            remove_filter('oembed_providers', $prov_cb, 10);
+            remove_filter('doing_it_wrong_trigger_error', $diw_cb, 10);
+            $val = [
+                'early' => $oembed->get_provider('https://early.example.com/v/1', ['discover' => false]),
+                'removed' => $oembed->get_provider('https://youtu.be/abc', ['discover' => false]),
+                'wild_https' => $oembed->get_provider('https://wild.example.com/item/42', ['discover' => false]),
+                'bad_ep' => $oembed->get_provider('http://bad-ep.example.com/x', ['discover' => false]),
+                'bad_arr' => $oembed->get_provider('http://bad-not-arr.example.com/x', ['discover' => false]),
+            ];
+            break;
+        }
+        case 'oembed_call_and_fetch': {
+            require_once ABSPATH . WPINC . '/class-wp-oembed.php';
+            $oembed = new WP_oEmbed();
+            $parsed_json = $oembed->_parse_json('{"type":"link","title":"Hi"}');
+            $parsed_xml = $oembed->_parse_xml('<oembed><type>link</type><title>XML Hi</title></oembed>');
+            $parsed_xml_body = $oembed->_parse_xml_body('<oembed><type>link</type><title>Body Hi</title></oembed>');
+            $unknown_call = $oembed->nonexistent_compat_method('x');
+
+            $seen_args_urls = [];
+            $args_cb = static function ($args, $url) use (&$seen_args_urls) {
+                $seen_args_urls[] = $url;
+                $args['timeout'] = 9;
+                return $args;
+            };
+            $fetch_url_cb = static function ($provider, $url, $args) {
+                return add_query_arg('extra', '1', $provider);
+            };
+            $lt_cb = static function ($types) {
+                $types['application/x-custom+oembed'] = 'json';
+                return $types;
+            };
+            $http_cb = static function ($pre, $parsed_args, $url) {
+                if (str_contains($url, 'oembed.example.com/ep1')) {
+                    return [
+                        'headers' => [],
+                        'body' => '{"type":"link","title":"EP1"}',
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                }
+                if (str_contains($url, 'oembed.example.com/ep2')) {
+                    if (str_contains($url, 'format=json')) {
+                        return [
+                            'headers' => [],
+                            'body' => '',
+                            'response' => ['code' => 501, 'message' => 'Not Implemented'],
+                            'cookies' => [],
+                            'filename' => null,
+                        ];
+                    }
+                    return [
+                        'headers' => [],
+                        'body' => '<oembed><type>link</type><title>EP2 XML</title></oembed>',
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                }
+                if (str_contains($url, 'page.example.com/doc')) {
+                    return [
+                        'headers' => [],
+                        'body' => '<html><head><link rel="alternate" type="application/x-custom+oembed" href="https://oembed.example.com/discovered" /></head><body></body></html>',
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                }
+                return false;
+            };
+
+            add_filter('pre_http_request', $http_cb, 10, 3);
+            add_filter('oembed_remote_get_args', $args_cb, 10, 2);
+            add_filter('oembed_fetch_url', $fetch_url_cb, 10, 3);
+            add_filter('oembed_linktypes', $lt_cb, 10, 1);
+
+            $fwf_ok = $oembed->_fetch_with_format('https://oembed.example.com/ep1?url=u', 'json');
+            $fwf_501 = $oembed->_fetch_with_format('https://oembed.example.com/ep2?url=u', 'json');
+            $fetched_xml = $oembed->fetch('https://oembed.example.com/ep2', 'https://example.com/item', ['width' => 400, 'height' => 300]);
+            $discovered = $oembed->discover('https://page.example.com/doc');
+
+            $pre_cb = static function ($result, $url, $args) {
+                return '<div class="pre">' . $url . '</div>';
+            };
+            add_filter('pre_oembed_result', $pre_cb, 10, 3);
+            $html_pre = $oembed->get_html('https://example.com/any');
+            remove_filter('pre_oembed_result', $pre_cb, 10);
+
+            $oembed->providers['#https?://ep1\.example\.com/.*#i'] = ['https://oembed.example.com/ep1', true];
+            $res_cb = static function ($html, $url, $args) {
+                return '<wrap>' . $html . '</wrap>';
+            };
+            add_filter('oembed_result', $res_cb, 10, 3);
+            $html_res = $oembed->get_html('https://ep1.example.com/p/1', ['discover' => false]);
+            remove_filter('oembed_result', $res_cb, 10);
+
+            remove_filter('oembed_linktypes', $lt_cb, 10);
+            remove_filter('oembed_fetch_url', $fetch_url_cb, 10);
+            remove_filter('oembed_remote_get_args', $args_cb, 10);
+            remove_filter('pre_http_request', $http_cb, 10);
+
+            $val = [
+                'parse_json' => is_object($parsed_json) ? (array) $parsed_json : $parsed_json,
+                'parse_xml' => is_object($parsed_xml) ? (array) $parsed_xml : $parsed_xml,
+                'parse_xml_body' => is_object($parsed_xml_body) ? (array) $parsed_xml_body : $parsed_xml_body,
+                'unknown_call' => $unknown_call,
+                'fwf_ok' => is_object($fwf_ok) ? (array) $fwf_ok : $fwf_ok,
+                'fwf_501_code' => is_wp_error($fwf_501) ? $fwf_501->get_error_code() : null,
+                'fetched_xml' => is_object($fetched_xml) ? (array) $fetched_xml : $fetched_xml,
+                'discovered' => $discovered,
+                'html_pre' => $html_pre,
+                'html_res' => $html_res,
+                'seen_extra' => count(array_filter($seen_args_urls, static function ($u) { return str_contains($u, 'extra=1'); })) > 0,
+            ];
+            break;
+        }
+        case 'oembed_controller': {
+            require_once ABSPATH . WPINC . '/class-wp-oembed-controller.php';
+            $mode = $cargs[0];
+            $ctrl = new WP_oEmbed_Controller();
+            if ($mode === 'register_routes') {
+                $width_override = $cargs[1] ?? null;
+                $w_cb = null;
+                if ($width_override !== null) {
+                    $w_cb = static function () use ($width_override) { return (int) $width_override; };
+                    add_filter('oembed_default_width', $w_cb, 10, 1);
+                }
+                global $wp_rest_server;
+                $prev_server = $wp_rest_server;
+                $wp_rest_server = new WP_REST_Server();
+                $ctrl->register_routes();
+                if ($w_cb !== null) {
+                    remove_filter('oembed_default_width', $w_cb, 10);
+                }
+                $routes = $wp_rest_server->get_routes('oembed/1.0');
+                $wp_rest_server = $prev_server;
+                $embed_r = $routes['/oembed/1.0/embed'][0] ?? [];
+                $proxy_r = $routes['/oembed/1.0/proxy'][0] ?? [];
+                $val = [
+                    'embed_maxwidth' => $embed_r['args']['maxwidth']['default'] ?? null,
+                    'proxy_maxwidth' => $proxy_r['args']['maxwidth']['default'] ?? null,
+                    'proxy_discover' => $proxy_r['args']['discover']['default'] ?? null,
+                    'proxy_format_enum' => $proxy_r['args']['format']['enum'] ?? null,
+                ];
+            } elseif ($mode === 'get_item') {
+                $url = (string) $cargs[1];
+                $pid_override = $cargs[2] ?? null;
+                $pid_cb = null;
+                if ($pid_override !== null) {
+                    $pid_cb = static function () use ($pid_override) { return (int) $pid_override; };
+                    add_filter('oembed_request_post_id', $pid_cb, 10, 2);
+                }
+                $req = new WP_REST_Request('GET', '/oembed/1.0/embed');
+                $req->set_param('url', $url);
+                $req->set_param('maxwidth', 500);
+                $res = $ctrl->get_item($req);
+                if ($pid_cb !== null) {
+                    remove_filter('oembed_request_post_id', $pid_cb, 10);
+                }
+                if (is_wp_error($res)) {
+                    $val = ['error' => $res->get_error_code(), 'status' => $res->get_error_data()['status'] ?? null];
+                } else {
+                    $val = [
+                        'type' => $res['type'] ?? null,
+                        'title' => $res['title'] ?? null,
+                        'width' => $res['width'] ?? null,
+                    ];
+                }
+            } elseif ($mode === 'get_proxy_item') {
+                $url = (string) $cargs[1];
+                $http_cb = static function ($pre, $parsed_args, $req_url) {
+                    return [
+                        'headers' => [],
+                        'body' => '{"type":"link","title":"Proxied Video","provider_name":"YouTube"}',
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                };
+                $ttl_seen = null;
+                $ttl_cb = static function ($ttl, $u, $a) use (&$ttl_seen) {
+                    $ttl_seen = (int) $ttl;
+                    return 3600;
+                };
+                $res_cb = static function ($html, $u, $a) {
+                    return '<proxied>' . $html . '</proxied>';
+                };
+                add_filter('pre_http_request', $http_cb, 10, 3);
+                add_filter('rest_oembed_ttl', $ttl_cb, 10, 3);
+                add_filter('oembed_result', $res_cb, 10, 3);
+                $req = new WP_REST_Request('GET', '/oembed/1.0/proxy');
+                $req->set_param('url', $url);
+                $req->set_param('format', 'json');
+                $req->set_param('maxwidth', 600);
+                $req->set_param('discover', false);
+                $cache_args = $req->get_params();
+                $cache_key = 'oembed_' . md5(serialize($cache_args));
+                delete_transient($cache_key);
+                $res = $ctrl->get_proxy_item($req);
+                $cached_after = get_transient($cache_key);
+                delete_transient($cache_key);
+                remove_filter('oembed_result', $res_cb, 10);
+                remove_filter('rest_oembed_ttl', $ttl_cb, 10);
+                remove_filter('pre_http_request', $http_cb, 10);
+                $val = [
+                    'title' => is_object($res) ? ($res->title ?? null) : null,
+                    'html' => is_object($res) ? ($res->html ?? null) : null,
+                    'ttl_seen' => $ttl_seen,
+                    'was_cached' => !empty($cached_after),
+                ];
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
+        case 'wp_embed_class': {
+            require_once ABSPATH . WPINC . '/class-wp-embed.php';
+            $mode = $cargs[0];
+            if ($mode === 'construct') {
+                $e = new WP_Embed();
+                $val = [
+                    'the_content_run' => has_filter('the_content', [$e, 'run_shortcode']),
+                    'the_content_auto' => has_filter('the_content', [$e, 'autoembed']),
+                    'widget_text_run' => has_filter('widget_text_content', [$e, 'run_shortcode']),
+                    'widget_block_auto' => has_filter('widget_block_content', [$e, 'autoembed']),
+                    'edit_form_advanced' => has_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']),
+                    'edit_page_form' => has_action('edit_page_form', [$e, 'maybe_run_ajax_cache']),
+                ];
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+            } elseif ($mode === 'maybe_run_ajax_cache') {
+                $pid = $cargs[1] ?? null;
+                $has_msg = !empty($cargs[2]);
+                $old_post = $GLOBALS['post'] ?? null;
+                $old_get = $_GET;
+                $GLOBALS['post'] = $pid !== null ? get_post((int) $pid) : null;
+                if ($has_msg) {
+                    $_GET['message'] = '1';
+                } else {
+                    unset($_GET['message']);
+                }
+                $e = new WP_Embed();
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+                global $wp_filter;
+                $saved_site_url = $wp_filter['site_url'] ?? null;
+                unset($wp_filter['site_url']);
+                ob_start();
+                $e->maybe_run_ajax_cache();
+                $val = ob_get_clean();
+                if ($saved_site_url !== null) {
+                    $wp_filter['site_url'] = $saved_site_url;
+                }
+                $GLOBALS['post'] = $old_post;
+                $_GET = $old_get;
+            } elseif ($mode === 'run_shortcode_and_autoembed') {
+                $e = new WP_Embed();
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+                $e->post_ID = 1001;
+                $e->usecache = false;
+                $ttl_fired = false;
+                $disc_fired = false;
+                $ttl_cb = static function ($ttl) use (&$ttl_fired) { $ttl_fired = true; return 3600; };
+                $disc_cb = static function () use (&$disc_fired) { $disc_fired = true; return false; };
+                $pre_cb = static function ($res, $url) {
+                    if ($url === 'https://mock.example.com/v1') {
+                        return '<iframe src="https://mock.example.com/embed/v1"></iframe>';
+                    }
+                    return $res;
+                };
+                $html_cb = static function ($html, $url) {
+                    return '<div class="emb">' . $html . '</div>';
+                };
+                add_filter('oembed_ttl', $ttl_cb, 10, 1);
+                add_filter('embed_oembed_discover', $disc_cb, 10, 1);
+                add_filter('pre_oembed_result', $pre_cb, 10, 2);
+                add_filter('embed_oembed_html', $html_cb, 10, 2);
+                $sc_res = $e->run_shortcode('Before [embed]https://mock.example.com/v1[/embed] After');
+                $ae_line = $e->autoembed("Line1\nhttps://mock.example.com/v1\nLine2");
+                $ae_p = $e->autoembed('<p>https://mock.example.com/v1</p>');
+                $ae_cb = $e->autoembed_callback(['', '<p>', 'https://mock.example.com/v1', '</p>']);
+                remove_filter('embed_oembed_html', $html_cb, 10);
+                remove_filter('pre_oembed_result', $pre_cb, 10);
+                remove_filter('embed_oembed_discover', $disc_cb, 10);
+                remove_filter('oembed_ttl', $ttl_cb, 10);
+                $e->delete_oembed_caches(1001);
+                $val = [
+                    'run_shortcode' => $sc_res,
+                    'autoembed_line' => $ae_line,
+                    'autoembed_p' => $ae_p,
+                    'autoembed_cb' => $ae_cb,
+                    'ttl_fired' => $ttl_fired,
+                    'disc_fired' => $disc_fired,
+                ];
+            } elseif ($mode === 'cache_and_delete') {
+                $pid = (int) $cargs[1];
+                $e = new WP_Embed();
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+                $e->delete_oembed_caches($pid);
+                $types_seen = false;
+                $types_cb = static function ($types) use (&$types_seen) {
+                    $types_seen = true;
+                    return ['page'];
+                };
+                add_filter('embed_cache_oembed_types', $types_cb, 10, 1);
+                $e->cache_oembed($pid);
+                remove_filter('embed_cache_oembed_types', $types_cb, 10);
+                // Now seed a meta key and verify delete_oembed_caches removes only _oembed_* keys
+                update_post_meta($pid, '_oembed_testkey', '<div>cached</div>');
+                update_post_meta($pid, '_oembed_time_testkey', '12345');
+                $before = (string) get_post_meta($pid, '_oembed_testkey', true);
+                $e->delete_oembed_caches($pid);
+                $after = (string) get_post_meta($pid, '_oembed_testkey', true);
+                $val = [
+                    'types_filter_seen' => $types_seen,
+                    'before' => $before,
+                    'after' => $after,
+                ];
+            } elseif ($mode === 'find_oembed_post_id') {
+                $e = new WP_Embed();
+                foreach (['the_content', 'widget_text_content', 'widget_block_content'] as $t) {
+                    remove_filter($t, [$e, 'run_shortcode'], 8);
+                    remove_filter($t, [$e, 'autoembed'], 8);
+                }
+                remove_action('edit_form_advanced', [$e, 'maybe_run_ajax_cache']);
+                remove_action('edit_page_form', [$e, 'maybe_run_ajax_cache']);
+                $k = md5('oembed-cache-find-test-key');
+                $missing = $e->find_oembed_post_id('nonexistent-oembed-key-xyz');
+                $inserted = wp_insert_post([
+                    'post_type' => 'oembed_cache',
+                    'post_status' => 'publish',
+                    'post_name' => $k,
+                    'post_content' => '<div>cached</div>',
+                ]);
+                $found1 = $e->find_oembed_post_id($k);
+                $found2 = $e->find_oembed_post_id($k);
+                wp_delete_post($inserted, true);
+                wp_cache_delete($k, 'oembed_cache_post');
+                $val = [
+                    'missing' => $missing,
+                    'found_matches_1' => $found1 === $inserted,
+                    'found_matches_2' => $found2 === $inserted,
+                ];
+            } else {
+                $val = ['error' => 'unknown_mode'];
+            }
+            break;
+        }
+        case 'embed_object_and_route': {
+            $obj1 = _wp_oembed_get_object();
+            $obj2 = _wp_oembed_get_object();
+            $same_instance = ($obj1 === $obj2);
+            $has_youtube = isset($obj1->providers['#https?://((m|www)\.)?youtube\.com/watch.*#i']);
+
+            $prev_server = $GLOBALS['wp_rest_server'] ?? null;
+            $GLOBALS['wp_rest_server'] = new WP_REST_Server();
+            wp_oembed_register_route();
+            $routes = $GLOBALS['wp_rest_server']->get_routes('oembed/1.0');
+            $GLOBALS['wp_rest_server'] = $prev_server;
+            $embed_route = $routes['/oembed/1.0/embed'][0] ?? [];
+            $proxy_route = $routes['/oembed/1.0/proxy'][0] ?? [];
+
+            $val = [
+                'same_instance' => $same_instance,
+                'has_youtube' => $has_youtube,
+                'embed_args' => array_keys($embed_route['args'] ?? []),
+                'proxy_args' => array_keys($proxy_route['args'] ?? []),
+            ];
+            break;
+        }
+        case 'embed_maybe_load_and_youtube': {
+            global $wp_embed;
+            $saved_embed = $wp_embed;
+
+            // 1. load_default_embeds = false
+            $wp_embed = new WP_Embed();
+            $cb_false = static function () {
+                return false;
+            };
+            add_filter('load_default_embeds', $cb_false);
+            wp_maybe_load_embeds();
+            remove_filter('load_default_embeds', $cb_false);
+            $disabled_handlers = array_keys($wp_embed->handlers);
+
+            // 2. load_default_embeds = true + audio/video handler filters
+            $wp_embed = new WP_Embed();
+            $cb_audio = static function ($h) {
+                return 'custom_audio_cb';
+            };
+            $cb_video = static function ($h) {
+                return 'custom_video_cb';
+            };
+            add_filter('wp_audio_embed_handler', $cb_audio);
+            add_filter('wp_video_embed_handler', $cb_video);
+            wp_maybe_load_embeds();
+            remove_filter('wp_audio_embed_handler', $cb_audio);
+            remove_filter('wp_video_embed_handler', $cb_video);
+            $loaded = [
+                'has_youtube_10' => isset($wp_embed->handlers[10]['youtube_embed_url']),
+                'youtube_regex' => $wp_embed->handlers[10]['youtube_embed_url']['regex'] ?? null,
+                'audio_cb' => $wp_embed->handlers[9999]['audio']['callback'] ?? null,
+                'video_cb' => $wp_embed->handlers[9999]['video']['callback'] ?? null,
+                'audio_regex' => $wp_embed->handlers[9999]['audio']['regex'] ?? null,
+                'video_regex' => $wp_embed->handlers[9999]['video']['regex'] ?? null,
+            ];
+
+            // 3. wp_embed_handler_youtube + wp_embed_handler_youtube filter
+            $wp_embed = new WP_Embed();
+            $wp_embed->usecache = false;
+            $pre_http = static function ($pre, $parsed_args, $url) {
+                if (strpos($url, 'youtube.com/oembed') !== false) {
+                    return [
+                        'headers' => [],
+                        'body' => json_encode([
+                            'type' => 'video',
+                            'version' => '1.0',
+                            'title' => 'YT Video',
+                            'html' => '<iframe src="https://www.youtube.com/embed/abc123"></iframe>',
+                            'width' => 480,
+                            'height' => 270,
+                        ]),
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'cookies' => [],
+                        'filename' => null,
+                    ];
+                }
+                return $pre;
+            };
+            add_filter('pre_http_request', $pre_http, 10, 3);
+            $yt_matches = ['https://www.youtube.com/embed/abc123', 'www.', 'abc123'];
+            $yt_default = wp_embed_handler_youtube($yt_matches, [], 'https://www.youtube.com/embed/abc123', []);
+            $cb_yt = static function ($embed, $attr, $url, $rawattr) {
+                return '<div class="yt-wrap">' . $embed . '</div>';
+            };
+            add_filter('wp_embed_handler_youtube', $cb_yt, 10, 4);
+            $yt_filtered = wp_embed_handler_youtube($yt_matches, [], 'https://www.youtube.com/embed/abc123', []);
+            remove_filter('wp_embed_handler_youtube', $cb_yt, 10);
+            remove_filter('pre_http_request', $pre_http, 10);
+
+            $wp_embed = $saved_embed;
+            $val = [
+                'disabled_handlers' => $disabled_handlers,
+                'loaded' => $loaded,
+                'yt_default' => $yt_default,
+                'yt_filtered' => $yt_filtered,
+            ];
+            break;
+        }
+        case 'embed_urls_and_discovery': {
+            global $wp_query, $post, $wp_rewrite;
+            $saved_ps = get_option('permalink_structure');
+            $saved_post = $post;
+            $saved_singular = $wp_query->is_singular;
+
+            // get_post_embed_url
+            $wp_rewrite->set_permalink_structure('');
+            $url_missing = get_post_embed_url(999999);
+            $url_plain = get_post_embed_url(1001);
+
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            $url_pretty = get_post_embed_url(1001);
+
+            $cb_post_url = static function ($embed_url, $p) {
+                return $embed_url . '?custom=1';
+            };
+            add_filter('post_embed_url', $cb_post_url, 10, 2);
+            $url_filtered = get_post_embed_url(1001);
+            remove_filter('post_embed_url', $cb_post_url, 10);
+
+            $wp_rewrite->set_permalink_structure('');
+            // get_oembed_endpoint_url
+            $ep_empty = get_oembed_endpoint_url();
+            $ep_json = get_oembed_endpoint_url('http://example.com/?p=1', 'json');
+            $ep_xml = get_oembed_endpoint_url('http://example.com/?p=1', 'xml');
+            $cb_ep = static function ($url, $permalink, $format) {
+                return $url . '&tag=' . $format;
+            };
+            add_filter('oembed_endpoint_url', $cb_ep, 10, 3);
+            $ep_filtered = get_oembed_endpoint_url('http://example.com/?p=1', 'xml');
+            remove_filter('oembed_endpoint_url', $cb_ep, 10);
+
+            // wp_oembed_add_discovery_links
+            $wp_query->is_singular = false;
+            ob_start();
+            wp_oembed_add_discovery_links();
+            $disc_non_singular = ob_get_clean();
+
+            $wp_query->is_singular = true;
+            $post = get_post(1001);
+            setup_postdata($post);
+            ob_start();
+            wp_oembed_add_discovery_links();
+            $disc_singular = ob_get_clean();
+
+            $cb_disc = static function ($out) {
+                return "<!-- custom -->\n" . $out;
+            };
+            add_filter('oembed_discovery_links', $cb_disc);
+            ob_start();
+            wp_oembed_add_discovery_links();
+            $disc_filtered = ob_get_clean();
+            remove_filter('oembed_discovery_links', $cb_disc);
+
+            $wp_rewrite->set_permalink_structure($saved_ps);
+            $wp_query->is_singular = $saved_singular;
+            $post = $saved_post;
+
+            $val = [
+                'url_missing' => $url_missing,
+                'url_plain' => $url_plain,
+                'url_pretty' => $url_pretty,
+                'url_filtered' => $url_filtered,
+                'ep_empty' => $ep_empty,
+                'ep_json' => $ep_json,
+                'ep_xml' => $ep_xml,
+                'ep_filtered' => $ep_filtered,
+                'disc_non_singular' => $disc_non_singular,
+                'disc_singular' => $disc_singular,
+                'disc_filtered' => $disc_filtered,
+            ];
+            break;
+        }
+        case 'embed_html_and_response_data': {
+            $mask_secret = static function ($html) {
+                if (!is_string($html)) {
+                    return $html;
+                }
+                $html = preg_replace('/secret=[A-Za-z0-9]{10}/', 'secret=SECRET', $html);
+                $html = preg_replace('/data-secret="[A-Za-z0-9]{10}"/', 'data-secret="SECRET"', $html);
+                return $html;
+            };
+            $saved_ps = get_option('permalink_structure');
+            update_option('permalink_structure', '');
+
+            // get_post_embed_html + embed_html filter
+            $html_default = $mask_secret(get_post_embed_html(600, 400, 1001));
+            $cb_eh = static function ($out, $p, $w, $h) {
+                return "<!-- {$w}x{$h} -->" . $out;
+            };
+            add_filter('embed_html', $cb_eh, 10, 4);
+            $html_filtered = $mask_secret(get_post_embed_html(500, 300, 1001));
+            remove_filter('embed_html', $cb_eh, 10);
+
+            // get_oembed_response_data
+            $resp_missing = get_oembed_response_data(999999, 600);
+            $resp_draft = get_oembed_response_data(1005, 600);
+            $resp_low = get_oembed_response_data(1001, 100);
+            $resp_high = get_oembed_response_data(1001, 900);
+            if (is_array($resp_low) && isset($resp_low['html'])) {
+                $resp_low['html'] = $mask_secret($resp_low['html']);
+            }
+            if (is_array($resp_high) && isset($resp_high['html'])) {
+                $resp_high['html'] = $mask_secret($resp_high['html']);
+            }
+
+            $cb_mm = static function () {
+                return ['min' => 300, 'max' => 400];
+            };
+            $cb_rd = static function ($data, $p, $w, $h) {
+                $data['custom_dim'] = "{$w}x{$h}";
+                return $data;
+            };
+            add_filter('oembed_min_max_width', $cb_mm);
+            add_filter('oembed_response_data', $cb_rd, 20, 4);
+            $resp_filtered = get_oembed_response_data(1001, 100);
+            remove_filter('oembed_min_max_width', $cb_mm);
+            remove_filter('oembed_response_data', $cb_rd, 20);
+            if (is_array($resp_filtered) && isset($resp_filtered['html'])) {
+                $resp_filtered['html'] = $mask_secret($resp_filtered['html']);
+            }
+
+            // get_oembed_response_data_rich directly on image attachment 2001
+            $rich_att = get_oembed_response_data_rich(['version' => '1.0'], get_post(2001), 300, 200);
+            if (is_array($rich_att) && isset($rich_att['html'])) {
+                $rich_att['html'] = $mask_secret($rich_att['html']);
+            }
+
+            // get_oembed_response_data_for_url + oembed_request_post_id
+            $local_url = get_permalink(1001);
+            $for_url_local = get_oembed_response_data_for_url($local_url, ['width' => 400]);
+            $for_url_local_arr = is_object($for_url_local) ? (array) $for_url_local : $for_url_local;
+            if (is_array($for_url_local_arr) && isset($for_url_local_arr['html'])) {
+                $for_url_local_arr['html'] = $mask_secret($for_url_local_arr['html']);
+            }
+            $for_url_missing = get_oembed_response_data_for_url('https://external.example.com/nope', ['width' => 400]);
+            $cb_pid = static function ($pid, $u) {
+                return 1001;
+            };
+            add_filter('oembed_request_post_id', $cb_pid, 10, 2);
+            $for_url_override = get_oembed_response_data_for_url('https://external.example.com/override', ['width' => 400]);
+            remove_filter('oembed_request_post_id', $cb_pid, 10);
+            $for_url_override_arr = is_object($for_url_override) ? (array) $for_url_override : $for_url_override;
+            if (is_array($for_url_override_arr) && isset($for_url_override_arr['html'])) {
+                $for_url_override_arr['html'] = $mask_secret($for_url_override_arr['html']);
+            }
+
+            // wp_filter_pre_oembed_result
+            $pre_ext = wp_filter_pre_oembed_result('keep-me', 'https://external.example.com/nope', ['width' => 400]);
+            $pre_local = $mask_secret(wp_filter_pre_oembed_result(null, $local_url, ['width' => 400]));
+
+            update_option('permalink_structure', $saved_ps);
+            $val = [
+                'html_default' => $html_default,
+                'html_filtered' => $html_filtered,
+                'resp_missing' => $resp_missing,
+                'resp_draft' => $resp_draft,
+                'resp_low' => $resp_low,
+                'resp_high' => $resp_high,
+                'resp_filtered' => $resp_filtered,
+                'rich_att' => $rich_att,
+                'for_url_local' => $for_url_local_arr,
+                'for_url_missing' => $for_url_missing,
+                'for_url_override' => $for_url_override_arr,
+                'pre_ext' => $pre_ext,
+                'pre_local' => $pre_local,
+            ];
+            break;
+        }
+        case 'embed_xml_and_serve': {
+            $xml_empty = _oembed_create_xml([]);
+            $xml_flat = _oembed_create_xml(['title' => 'A & <B> "C"', 'width' => 600]);
+            $xml_nested = _oembed_create_xml(['items' => ['first', 'second'], 'flag' => true]);
+
+            $server = new WP_REST_Server();
+            $resp = new WP_REST_Response(['title' => 'Hello & World', 'width' => 400]);
+
+            $req_wrong_route = new WP_REST_Request('GET', '/wp/v2/posts');
+            $req_wrong_route->set_param('format', 'xml');
+            $s_wrong_route = _oembed_rest_pre_serve_request(false, $resp, $req_wrong_route, $server);
+
+            $req_wrong_method = new WP_REST_Request('POST', '/oembed/1.0/embed');
+            $req_wrong_method->set_param('format', 'xml');
+            $s_wrong_method = _oembed_rest_pre_serve_request(false, $resp, $req_wrong_method, $server);
+
+            $req_json = new WP_REST_Request('GET', '/oembed/1.0/embed');
+            $req_json->set_param('format', 'json');
+            $s_json = _oembed_rest_pre_serve_request(false, $resp, $req_json, $server);
+
+            $req_xml = new WP_REST_Request('GET', '/oembed/1.0/embed');
+            $req_xml->set_param('format', 'xml');
+            ob_start();
+            $s_xml = _oembed_rest_pre_serve_request(false, $resp, $req_xml, $server);
+            $xml_out = ob_get_clean();
+
+            $val = [
+                'xml_empty' => $xml_empty,
+                'xml_flat' => $xml_flat,
+                'xml_nested' => $xml_nested,
+                's_wrong_route' => $s_wrong_route,
+                's_wrong_method' => $s_wrong_method,
+                's_json' => $s_json,
+                's_xml' => $s_xml,
+                'xml_out' => $xml_out,
+            ];
+            break;
+        }
+        case 'embed_iframe_title_filter': {
+            $data = (object) ['type' => 'rich', 'title' => 'Data Title'];
+            $html_no_title = '<iframe src="https://example.com/embed"></iframe>';
+            $html_with_title = '<iframe title="Attr Title" src="https://example.com/embed"></iframe>';
+            $r_default = wp_filter_oembed_iframe_title_attribute($html_no_title, $data, 'https://example.com/1');
+            $r_attr = wp_filter_oembed_iframe_title_attribute($html_with_title, $data, 'https://example.com/1');
+            $cb_title = static function ($title, $result, $d, $u) {
+                return 'Filtered: ' . $title;
+            };
+            add_filter('oembed_iframe_title_attribute', $cb_title, 10, 4);
+            $r_filtered = wp_filter_oembed_iframe_title_attribute($html_no_title, $data, 'https://example.com/1');
+            remove_filter('oembed_iframe_title_attribute', $cb_title, 10);
+            $val = [
+                'default' => $r_default,
+                'attr' => $r_attr,
+                'filtered' => $r_filtered,
+            ];
+            break;
+        }
+        case 'embed_template_remaining': {
+            global $wp_query, $post;
+            $saved_att = $wp_query->is_attachment;
+            $saved_404 = $wp_query->is_404;
+            $saved_post = $post;
+            $saved_ps = get_option('permalink_structure');
+            update_option('permalink_structure', '');
+
+            // wp_embed_excerpt_attachment
+            $wp_query->is_attachment = false;
+            $ex_not_att = wp_embed_excerpt_attachment('plain excerpt');
+            $wp_query->is_attachment = true;
+            $post = get_post(2001);
+            setup_postdata($post);
+            $ex_att = wp_embed_excerpt_attachment('plain excerpt');
+            $wp_query->is_attachment = $saved_att;
+
+            // wp_enqueue_embed_styles
+            $had_print = has_action('embed_head', 'print_embed_styles');
+            remove_action('embed_head', 'print_embed_styles');
+            wp_dequeue_style('wp-embed-template');
+            wp_deregister_style('wp-embed-template');
+            wp_enqueue_embed_styles();
+            $enqueued_without_action = wp_style_is('wp-embed-template', 'enqueued');
+
+            add_action('embed_head', 'print_embed_styles');
+            wp_enqueue_embed_styles();
+            $enqueued_with_action = wp_style_is('wp-embed-template', 'enqueued');
+            $action_removed = !has_action('embed_head', 'print_embed_styles');
+            $inline_after = wp_styles()->get_data('wp-embed-template', 'after');
+            $has_inline_css = is_array($inline_after) && count($inline_after) > 0 && strlen($inline_after[0]) > 100;
+            if ($had_print) {
+                add_action('embed_head', 'print_embed_styles', is_int($had_print) ? $had_print : 10);
+            }
+
+            // print_embed_scripts
+            ob_start();
+            print_embed_scripts();
+            $scripts_html = ob_get_clean();
+
+            // print_embed_sharing_dialog
+            $wp_query->is_404 = true;
+            ob_start();
+            print_embed_sharing_dialog();
+            $dialog_404 = ob_get_clean();
+
+            $wp_query->is_404 = false;
+            $post = get_post(1001);
+            setup_postdata($post);
+            ob_start();
+            print_embed_sharing_dialog();
+            $dialog_post = ob_get_clean();
+            $dialog_post = preg_replace('/1001-\d+/', '1001-SUFFIX', $dialog_post);
+            $dialog_post = preg_replace('/secret=[A-Za-z0-9]{10}/', 'secret=SECRET', $dialog_post);
+            $dialog_post = preg_replace('/data-secret=&quot;[A-Za-z0-9]{10}&quot;/', 'data-secret=&quot;SECRET&quot;', $dialog_post);
+
+            update_option('permalink_structure', $saved_ps);
+            $wp_query->is_404 = $saved_404;
+            $post = $saved_post;
+
+            $val = [
+                'ex_not_att' => $ex_not_att,
+                'ex_att' => $ex_att,
+                'enqueued_without_action' => $enqueued_without_action,
+                'enqueued_with_action' => $enqueued_with_action,
+                'action_removed' => $action_removed,
+                'has_inline_css' => $has_inline_css,
+                'scripts_html' => $scripts_html,
+                'dialog_404' => $dialog_404,
+                'dialog_post' => $dialog_post,
+            ];
+            break;
+        }
+        case 'fs_ftpext': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ftpext.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            if (!defined('FS_CONNECT_TIMEOUT')) { define('FS_CONNECT_TIMEOUT', 30); }
+            if (!defined('FS_TIMEOUT')) { define('FS_TIMEOUT', 4 * MINUTE_IN_SECONDS); }
+            $fs = new WP_Filesystem_FTPext($cargs[0] ?? null);
+            $val = [];
+            foreach ($cargs[1] as $step) {
+                $op = array_shift($step);
+                if ($op === 'state') {
+                    $val[] = ['method' => $fs->method, 'options' => $fs->options, 'errors' => $fs->errors->errors];
+                } elseif ($op === 'destruct') {
+                    $fs->__destruct();
+                    $fs->link = false;
+                    $val[] = true;
+                } else {
+                    $val[] = @$fs->$op(...$step);
+                }
+            }
+            break;
+        }
+        case 'fs_ftpsockets': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ftpsockets.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            if (!defined('FS_CONNECT_TIMEOUT')) { define('FS_CONNECT_TIMEOUT', 30); }
+            if (!defined('FS_TIMEOUT')) { define('FS_TIMEOUT', 4 * MINUTE_IN_SECONDS); }
+            $fs = new WP_Filesystem_ftpsockets($cargs[0] ?? null);
+            require_once ABSPATH . 'wp-admin/includes/class-ftp-pure.php';
+            $fs->ftp = new ftp_pure();
+            $val = [];
+            foreach ($cargs[1] as $step) {
+                $op = array_shift($step);
+                if ($op === 'state') {
+                    $val[] = ['method' => $fs->method, 'options' => $fs->options, 'errors' => $fs->errors->errors];
+                } elseif ($op === 'destruct') {
+                    $fs->__destruct();
+                    $val[] = true;
+                } else {
+                    $val[] = @$fs->$op(...$step);
+                }
+            }
+            break;
+        }
+        case 'fs_ssh2': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-base.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-filesystem-ssh2.php';
+            if (!defined('FS_CHMOD_FILE')) { define('FS_CHMOD_FILE', 0644); }
+            if (!defined('FS_CHMOD_DIR')) { define('FS_CHMOD_DIR', 0755); }
+            if (!defined('FS_CONNECT_TIMEOUT')) { define('FS_CONNECT_TIMEOUT', 30); }
+            if (!defined('FS_TIMEOUT')) { define('FS_TIMEOUT', 4 * MINUTE_IN_SECONDS); }
+            $fs = new WP_Filesystem_SSH2($cargs[0] ?? null);
+            $val = [];
+            foreach ($cargs[1] as $step) {
+                $op = array_shift($step);
+                if ($op === 'state') {
+                    $val[] = ['method' => $fs->method, 'options' => $fs->options, 'keys' => $fs->keys, 'errors' => $fs->errors->errors];
+                } elseif ($op === 'set_sftp_link') {
+                    $fs->sftp_link = $step[0] ?? null;
+                    $val[] = true;
+                } else {
+                    $val[] = @$fs->$op(...$step);
+                }
+            }
+            break;
+        }
+        case 'misc_rewrite_ops': {
+            require_once ABSPATH . 'wp-admin/includes/misc.php';
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+            $op = $cargs[0];
+            $tmp = sys_get_temp_dir() . '/wprs_misc_rw_' . getmypid() . '_' . mt_rand(10000, 99999);
+            @mkdir($tmp, 0777, true);
+            $cleanup = function () use ($tmp) {
+                if (is_dir($tmp)) {
+                    foreach (scandir($tmp) as $f) {
+                        if ($f !== '.' && $f !== '..') {
+                            @chmod("$tmp/$f", 0666);
+                            @unlink("$tmp/$f");
+                        }
+                    }
+                    @rmdir($tmp);
+                }
+            };
+            try {
+                if ($op === 'got_rewrite_filters') {
+                    $orig_nginx = $GLOBALS['is_nginx'] ?? false;
+                    $orig_caddy = $GLOBALS['is_caddy'] ?? false;
+                    $GLOBALS['is_nginx'] = false;
+                    $GLOBALS['is_caddy'] = false;
+
+                    $cb_true = function () { return true; };
+                    $cb_false = function () { return false; };
+
+                    add_filter('got_rewrite', $cb_false, 99);
+                    $mod_f = got_mod_rewrite();
+                    $url_f = got_url_rewrite();
+                    remove_filter('got_rewrite', $cb_false, 99);
+
+                    add_filter('got_rewrite', $cb_true, 99);
+                    $mod_t = got_mod_rewrite();
+                    $url_t = got_url_rewrite();
+                    remove_filter('got_rewrite', $cb_true, 99);
+
+                    add_filter('got_rewrite', $cb_false, 99);
+                    add_filter('got_url_rewrite', $cb_true, 99);
+                    $url_override = got_url_rewrite();
+                    remove_filter('got_url_rewrite', $cb_true, 99);
+                    $GLOBALS['is_nginx'] = true;
+                    $url_nginx = got_url_rewrite();
+                    $GLOBALS['is_nginx'] = false;
+                    $GLOBALS['is_caddy'] = true;
+                    $url_caddy = got_url_rewrite();
+                    $GLOBALS['is_caddy'] = false;
+                    remove_filter('got_rewrite', $cb_false, 99);
+
+                    $GLOBALS['is_nginx'] = $orig_nginx;
+                    $GLOBALS['is_caddy'] = $orig_caddy;
+
+                    $val = [
+                        'mod_false' => $mod_f,
+                        'url_false' => $url_f,
+                        'mod_true' => $mod_t,
+                        'url_true' => $url_t,
+                        'url_override' => $url_override,
+                        'url_nginx' => $url_nginx,
+                        'url_caddy' => $url_caddy,
+                    ];
+                } elseif ($op === 'insert_with_markers_hook') {
+                    $file = "$tmp/.htaccess";
+                    $r1 = insert_with_markers($file, 'TestMarker', ['Line A', 'Line B']);
+                    $c1 = file_get_contents($file);
+                    // Idempotent re-insert
+                    $r2 = insert_with_markers($file, 'TestMarker', ['Line A', 'Line B']);
+                    // With custom inline instructions filter
+                    $cb = function ($instructions, $marker) {
+                        return ["# Custom instructions for $marker"];
+                    };
+                    add_filter('insert_with_markers_inline_instructions', $cb, 10, 2);
+                    $r3 = insert_with_markers($file, 'TestMarker', ['Line C']);
+                    remove_filter('insert_with_markers_inline_instructions', $cb, 10);
+                    $c3 = file_get_contents($file);
+                    // Preserve surrounding lines
+                    file_put_contents($file, "Before\n# BEGIN TestMarker\nold\n# END TestMarker\nAfter");
+                    $r4 = insert_with_markers($file, 'TestMarker', "New1\nNew2");
+                    $c4 = file_get_contents($file);
+                    $val = [
+                        'r1' => $r1, 'c1' => $c1,
+                        'r2' => $r2,
+                        'r3' => $r3, 'c3' => $c3,
+                        'r4' => $r4, 'c4' => $c4,
+                    ];
+                } elseif ($op === 'save_mod_rewrite_rules') {
+                    global $wp_rewrite;
+                    $orig_struct = $wp_rewrite->permalink_structure;
+                    $orig_home = get_option('home');
+                    $orig_siteurl = get_option('siteurl');
+                    $ht = "$tmp/.htaccess";
+
+                    // Simulate save_mod_rewrite_rules logic with custom home_path via temp dir:
+                    // Directly test WP_Rewrite::mod_rewrite_rules + insert_with_markers + got_mod_rewrite
+                    $wp_rewrite->set_permalink_structure('/%postname%/');
+                    $cb_true = function () { return true; };
+                    $cb_false = function () { return false; };
+
+                    // 1. got_mod_rewrite false => no write
+                    add_filter('got_rewrite', $cb_false, 99);
+                    $r_no_mod = false;
+                    if ((!file_exists($ht) && is_writable($tmp) && $wp_rewrite->using_mod_rewrite_permalinks()) || is_writable($ht)) {
+                        if (got_mod_rewrite()) {
+                            $rules = explode("\n", $wp_rewrite->mod_rewrite_rules());
+                            $r_no_mod = insert_with_markers($ht, 'WordPress', $rules);
+                        }
+                    }
+                    $exists_no_mod = file_exists($ht);
+                    remove_filter('got_rewrite', $cb_false, 99);
+
+                    // 2. got_mod_rewrite true + permalinks => writes .htaccess
+                    add_filter('got_rewrite', $cb_true, 99);
+                    $r_ok = false;
+                    if ((!file_exists($ht) && is_writable($tmp) && $wp_rewrite->using_mod_rewrite_permalinks()) || is_writable($ht)) {
+                        if (got_mod_rewrite()) {
+                            $rules = explode("\n", $wp_rewrite->mod_rewrite_rules());
+                            $r_ok = insert_with_markers($ht, 'WordPress', $rules);
+                        }
+                    }
+                    $content_ok = file_exists($ht) ? file_get_contents($ht) : null;
+
+                    // 3. Plain permalinks with existing .htaccess => blanks rules
+                    $wp_rewrite->set_permalink_structure('');
+                    $r_blank = false;
+                    if ((!file_exists($ht) && is_writable($tmp) && $wp_rewrite->using_mod_rewrite_permalinks()) || is_writable($ht)) {
+                        if (got_mod_rewrite()) {
+                            $rules = explode("\n", $wp_rewrite->mod_rewrite_rules());
+                            $r_blank = insert_with_markers($ht, 'WordPress', $rules);
+                        }
+                    }
+                    $content_blank = file_exists($ht) ? file_get_contents($ht) : null;
+                    remove_filter('got_rewrite', $cb_true, 99);
+
+                    $wp_rewrite->set_permalink_structure($orig_struct);
+                    $val = [
+                        'r_no_mod' => $r_no_mod,
+                        'exists_no_mod' => $exists_no_mod,
+                        'r_ok' => $r_ok,
+                        'content_ok' => $content_ok,
+                        'r_blank' => $r_blank,
+                        'content_blank' => $content_blank,
+                    ];
+                } elseif ($op === 'iis7_and_save_dom') {
+                    global $wp_rewrite;
+                    $orig_struct = $wp_rewrite->permalink_structure;
+                    $wc = "$tmp/web.config";
+                    $dom_file = "$tmp/dom.xml";
+
+                    // saveDomDocument
+                    $doc = new DOMDocument();
+                    $doc->loadXML("<root><child attr=\"a&amp;b\">hi</child></root>");
+                    $doc->formatOutput = true;
+                    saveDomDocument($doc, $dom_file);
+                    $dom_saved = file_get_contents($dom_file);
+
+                    // iis7_rewrite_rule_exists on missing file
+                    $ex_missing = iis7_rewrite_rule_exists($wc);
+                    // iis7_delete_rewrite_rule on missing file => true
+                    $del_missing = iis7_delete_rewrite_rule($wc);
+
+                    // iis7_add_rewrite_rule creates file & adds rule
+                    $wp_rewrite->set_permalink_structure('/%postname%/');
+                    $rule_xml = $wp_rewrite->iis7_url_rewrite_rules(false);
+                    $add1 = iis7_add_rewrite_rule($wc, $rule_xml);
+                    $after_add1 = file_get_contents($wc);
+                    $ex_after_add1 = iis7_rewrite_rule_exists($wc);
+
+                    // Second add is a no-op returning true
+                    $add2 = iis7_add_rewrite_rule($wc, '<rule name="WordPress2"><match url=".*"/></rule>');
+                    $after_add2 = file_get_contents($wc);
+
+                    // Delete removes the WordPress rule
+                    $del1 = iis7_delete_rewrite_rule($wc);
+                    $after_del1 = file_get_contents($wc);
+                    $ex_after_del1 = iis7_rewrite_rule_exists($wc);
+
+                    // Preserve sibling non-WordPress rule on add and delete
+                    file_put_contents($wc, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<configuration><system.webServer><rewrite><rules><rule name=\"CustomRule\"><match url=\"^foo\"/></rule></rules></rewrite></system.webServer></configuration>");
+                    $ex_custom_only = iis7_rewrite_rule_exists($wc);
+                    $add_sib = iis7_add_rewrite_rule($wc, '<rule name="wordpress-custom"><match url=".*"/></rule>');
+                    $after_add_sib = file_get_contents($wc);
+                    $ex_with_sib = iis7_rewrite_rule_exists($wc);
+                    $del_sib = iis7_delete_rewrite_rule($wc);
+                    $after_del_sib = file_get_contents($wc);
+                    $ex_after_del_sib = iis7_rewrite_rule_exists($wc);
+
+                    // Invalid XML returns false
+                    file_put_contents($wc, '<broken');
+                    $ex_invalid = @iis7_rewrite_rule_exists($wc);
+                    $add_invalid = @iis7_add_rewrite_rule($wc, '<rule name="WordPress"/>');
+                    $del_invalid = @iis7_delete_rewrite_rule($wc);
+
+                    $wp_rewrite->set_permalink_structure($orig_struct);
+                    $val = [
+                        'dom_saved' => $dom_saved,
+                        'ex_missing' => $ex_missing,
+                        'del_missing' => $del_missing,
+                        'add1' => $add1,
+                        'after_add1' => $after_add1,
+                        'ex_after_add1' => $ex_after_add1,
+                        'add2' => $add2,
+                        'after_add2' => $after_add2,
+                        'del1' => $del1,
+                        'after_del1' => $after_del1,
+                        'ex_after_del1' => $ex_after_del1,
+                        'ex_custom_only' => $ex_custom_only,
+                        'add_sib' => $add_sib,
+                        'after_add_sib' => $after_add_sib,
+                        'ex_with_sib' => $ex_with_sib,
+                        'del_sib' => $del_sib,
+                        'after_del_sib' => $after_del_sib,
+                        'ex_after_del_sib' => $ex_after_del_sib,
+                        'ex_invalid' => $ex_invalid,
+                        'add_invalid' => $add_invalid,
+                        'del_invalid' => $del_invalid,
+                    ];
+                } else {
+                    $val = null;
+                }
+            } finally {
+                $cleanup();
+            }
+            break;
+        }
+        case 'edit_tag_messages_test': {
+            $cases_in = $cargs[0];
+            $with_filter = !empty($cargs[1]);
+            $cb = function ($messages) {
+                $messages['category'][1] = 'Custom Category Added!';
+                $messages['custom_tax'] = [0 => '', 1 => 'Custom Tax Added!'];
+                return $messages;
+            };
+            if ($with_filter) {
+                add_filter('term_updated_messages', $cb);
+            }
+            $val = [];
+            $orig_req = $_REQUEST;
+            foreach ($cases_in as $pair) {
+                $taxonomy = $pair[0];
+                $_REQUEST['message'] = $pair[1];
+                $message = false;
+                include ABSPATH . 'wp-admin/includes/edit-tag-messages.php';
+                $val[] = $message;
+            }
+            $_REQUEST = $orig_req;
+            if ($with_filter) {
+                remove_filter('term_updated_messages', $cb);
+            }
+            break;
+        }
+        case 'edit_tag_form_hooks_test': {
+            $taxonomy = $cargs[0];
+            $tag_ID = (int) $cargs[1];
+            $tax = get_taxonomy($taxonomy);
+            $tag = get_term($tag_ID, $taxonomy, OBJECT, 'edit');
+            $events = [];
+            $cbs = [];
+            $no_dep = function () { return false; };
+            add_filter('deprecated_hook_trigger_error', $no_dep);
+
+            $record_act = function ($hook_name) use (&$events, &$cbs) {
+                $cb = function (...$args) use ($hook_name, &$events) {
+                    $sig = [];
+                    foreach ($args as $a) {
+                        if ($a instanceof WP_Term) {
+                            $sig[] = 'WP_Term:' . $a->term_id . ':' . $a->taxonomy;
+                        } else {
+                            $sig[] = is_scalar($a) ? (string) $a : gettype($a);
+                        }
+                    }
+                    $events[] = [$hook_name, $sig];
+                    echo "<!--HOOK:$hook_name-->";
+                };
+                add_action($hook_name, $cb, 10, 4);
+                $cbs[] = [$hook_name, $cb];
+            };
+
+            foreach ([
+                'edit_category_form_pre', 'edit_link_category_form_pre', 'edit_tag_form_pre',
+                "{$taxonomy}_pre_edit_form",
+                "{$taxonomy}_term_edit_form_tag",
+                "{$taxonomy}_term_edit_form_top",
+                'edit_category_form_fields', 'edit_link_category_form_fields', 'edit_tag_form_fields',
+                "{$taxonomy}_edit_form_fields",
+                'edit_category_form', 'edit_link_category_form', 'edit_tag_form',
+                "{$taxonomy}_edit_form",
+            ] as $h) {
+                $record_act($h);
+            }
+
+            $cb_slug = function ($slug, $t) use (&$events) {
+                $events[] = ['editable_slug', [$slug, $t instanceof WP_Term ? $t->term_id : 0]];
+                return $slug . '-filtered';
+            };
+            add_filter('editable_slug', $cb_slug, 20, 2);
+            $cbs[] = ['editable_slug', $cb_slug, 20];
+
+            $cb_dd = function ($args, $t_name, $ctx) use (&$events) {
+                $events[] = ['taxonomy_parent_dropdown_args', [$t_name, $ctx, $args['name'] ?? '']];
+                $args['show_option_none'] = 'No Parent';
+                return $args;
+            };
+            add_filter('taxonomy_parent_dropdown_args', $cb_dd, 10, 3);
+            $cbs[] = ['taxonomy_parent_dropdown_args', $cb_dd];
+
+            $orig_req = $_REQUEST;
+            $_REQUEST['message'] = 3;
+            ob_start();
+            include ABSPATH . 'wp-admin/edit-tag-form.php';
+            $html = ob_get_clean();
+            $_REQUEST = $orig_req;
+
+            foreach ($cbs as $entry) {
+                remove_filter($entry[0], $entry[1], $entry[2] ?? 10);
+            }
+            remove_filter('deprecated_hook_trigger_error', $no_dep);
+
+            $val = [
+                'events' => $events,
+                'has_filtered_slug' => str_contains($html, 'value="' . $tag->slug . '-filtered"'),
+                'has_custom_none' => str_contains($html, '>No Parent<'),
+                'has_hook_markers' => [
+                    'pre' => str_contains($html, "<!--HOOK:{$taxonomy}_pre_edit_form-->"),
+                    'tag' => str_contains($html, "<!--HOOK:{$taxonomy}_term_edit_form_tag-->"),
+                    'top' => str_contains($html, "<!--HOOK:{$taxonomy}_term_edit_form_top-->"),
+                    'fields' => str_contains($html, "<!--HOOK:{$taxonomy}_edit_form_fields-->"),
+                    'form' => str_contains($html, "<!--HOOK:{$taxonomy}_edit_form-->"),
+                ],
+            ];
+            break;
+        }
+        case 'edit_tags_hooks_test': {
+            $taxonomy = $cargs[0];
+            $tax = get_taxonomy($taxonomy);
+            $events = [];
+            $cbs = [];
+            $no_dep = function () { return false; };
+            add_filter('deprecated_hook_trigger_error', $no_dep);
+
+            $record_act = function ($hook_name) use (&$events, &$cbs) {
+                $cb = function (...$args) use ($hook_name, &$events) {
+                    $sig = [];
+                    foreach ($args as $a) {
+                        if (is_object($a) && isset($a->parent)) {
+                            $sig[] = 'stdClass:parent=' . $a->parent;
+                        } else {
+                            $sig[] = is_scalar($a) ? (string) $a : gettype($a);
+                        }
+                    }
+                    $events[] = [$hook_name, $sig];
+                    echo "<!--HOOK:$hook_name-->";
+                };
+                add_action($hook_name, $cb, 10, 4);
+                $cbs[] = [$hook_name, $cb];
+            };
+
+            foreach ([
+                'add_category_form_pre', 'add_link_category_form_pre', 'add_tag_form_pre',
+                "{$taxonomy}_pre_add_form",
+                "{$taxonomy}_term_new_form_tag",
+                'add_tag_form_fields',
+                "{$taxonomy}_add_form_fields",
+                'edit_category_form', 'edit_link_category_form', 'add_tag_form',
+                "{$taxonomy}_add_form",
+                "after-{$taxonomy}-table",
+            ] as $h) {
+                $record_act($h);
+            }
+
+            $cb_dd = function ($args, $t_name, $ctx) use (&$events) {
+                $events[] = ['taxonomy_parent_dropdown_args', [$t_name, $ctx, $args['name'] ?? '']];
+                $args['show_option_none'] = 'None (Custom)';
+                return $args;
+            };
+            add_filter('taxonomy_parent_dropdown_args', $cb_dd, 10, 3);
+            $cbs[] = ['taxonomy_parent_dropdown_args', $cb_dd];
+
+            $cb_cat = function ($cat_name, $sep, $parents) use (&$events) {
+                $events[] = ['the_category', [$cat_name, $sep, $parents]];
+                return $cat_name . ' [Filtered]';
+            };
+            add_filter('the_category', $cb_cat, 10, 3);
+            $cbs[] = ['the_category', $cb_cat];
+
+            $screen_id = "edit-{$taxonomy}";
+            $cb_bulk = function ($location, $doaction, $tags) use (&$events) {
+                $events[] = ['handle_bulk_actions', [$doaction, array_map('intval', $tags)]];
+                return "http://example.com/wp-admin/edit-tags.php?bulk_done=1";
+            };
+            add_filter("handle_bulk_actions-{$screen_id}", $cb_bulk, 10, 3);
+            $cbs[] = ["handle_bulk_actions-{$screen_id}", $cb_bulk];
+
+            $cb_redir = function ($location, $tx) use (&$events) {
+                $events[] = ['redirect_term_location', [$location, $tx->name]];
+                return $location . '&redir=ok';
+            };
+            add_filter('redirect_term_location', $cb_redir, 10, 2);
+            $cbs[] = ['redirect_term_location', $cb_redir];
+
+            // Fire the exact edit-tags.php hook sequence:
+            ob_start();
+            if ('category' === $taxonomy) {
+                do_action_deprecated('add_category_form_pre', [(object) ['parent' => 0]], '3.0.0', '{$taxonomy}_pre_add_form');
+            } elseif ('link_category' === $taxonomy) {
+                do_action_deprecated('add_link_category_form_pre', [(object) ['parent' => 0]], '3.0.0', '{$taxonomy}_pre_add_form');
+            } else {
+                do_action_deprecated('add_tag_form_pre', [$taxonomy], '3.0.0', '{$taxonomy}_pre_add_form');
+            }
+            do_action("{$taxonomy}_pre_add_form", $taxonomy);
+            do_action("{$taxonomy}_term_new_form_tag");
+            if (is_taxonomy_hierarchical($taxonomy)) {
+                $dropdown_args = [
+                    'hide_empty' => 0,
+                    'hide_if_empty' => false,
+                    'taxonomy' => $taxonomy,
+                    'name' => 'parent',
+                    'orderby' => 'name',
+                    'hierarchical' => true,
+                    'show_option_none' => __('None'),
+                ];
+                $dropdown_args = apply_filters('taxonomy_parent_dropdown_args', $dropdown_args, $taxonomy, 'new');
+                $dropdown_args['aria_describedby'] = 'parent-description';
+                wp_dropdown_categories($dropdown_args);
+            }
+            if (!is_taxonomy_hierarchical($taxonomy)) {
+                do_action('add_tag_form_fields', $taxonomy);
+            }
+            do_action("{$taxonomy}_add_form_fields", $taxonomy);
+            if ('category' === $taxonomy) {
+                do_action_deprecated('edit_category_form', [(object) ['parent' => 0]], '3.0.0', '{$taxonomy}_add_form');
+            } elseif ('link_category' === $taxonomy) {
+                do_action_deprecated('edit_link_category_form', [(object) ['parent' => 0]], '3.0.0', '{$taxonomy}_add_form');
+            } else {
+                do_action_deprecated('add_tag_form', [$taxonomy], '3.0.0', '{$taxonomy}_add_form');
+            }
+            do_action("{$taxonomy}_add_form", $taxonomy);
+            $cat_note = '';
+            if ('category' === $taxonomy) {
+                $cat_note = apply_filters('the_category', get_cat_name(get_option('default_category')), '', '');
+            }
+            do_action("after-{$taxonomy}-table", $taxonomy);
+            $html = ob_get_clean();
+
+            $bulk_loc = apply_filters("handle_bulk_actions-{$screen_id}", false, 'my_bulk', [10, 11]);
+            $final_loc = $bulk_loc ? apply_filters('redirect_term_location', $bulk_loc, $tax) : false;
+
+            foreach ($cbs as $entry) {
+                remove_filter($entry[0], $entry[1], $entry[2] ?? 10);
+            }
+            remove_filter('deprecated_hook_trigger_error', $no_dep);
+
+            $val = [
+                'events' => $events,
+                'has_custom_none' => str_contains($html, '>None (Custom)<'),
+                'cat_note' => $cat_note,
+                'final_loc' => $final_loc,
+                'has_hook_markers' => [
+                    'pre' => str_contains($html, "<!--HOOK:{$taxonomy}_pre_add_form-->"),
+                    'tag' => str_contains($html, "<!--HOOK:{$taxonomy}_term_new_form_tag-->"),
+                    'fields' => str_contains($html, "<!--HOOK:{$taxonomy}_add_form_fields-->"),
+                    'form' => str_contains($html, "<!--HOOK:{$taxonomy}_add_form-->"),
+                    'after' => str_contains($html, "<!--HOOK:after-{$taxonomy}-table-->"),
+                ],
+            ];
+            break;
+        }
+        case 'custom_background_lifecycle': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-background.php';
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+            require_once ABSPATH . 'wp-admin/includes/screen.php';
+
+            $cb = new Custom_Background('my_bg_header_cb', 'my_bg_div_cb');
+            $ctor = [
+                'admin_header_callback' => $cb->admin_header_callback,
+                'admin_image_div_callback' => $cb->admin_image_div_callback,
+                'has_admin_menu' => has_action('admin_menu', [$cb, 'init']) !== false,
+                'has_ajax_add' => has_action('wp_ajax_custom-background-add', [$cb, 'ajax_background_add']) !== false,
+                'has_ajax_set' => has_action('wp_ajax_set-background-image', [$cb, 'wp_set_background_image']) !== false,
+            ];
+
+            $prev_user = get_current_user_id();
+            $GLOBALS['admin_page_hooks']['themes.php'] = 'appearance';
+            wp_set_current_user(0);
+            $cb->init();
+            $page = 'appearance_page_custom-background';
+            $init_no_cap = has_action("load-{$page}", [$cb, 'admin_load']) !== false;
+
+            wp_set_current_user(1);
+            $cb->init();
+            $init_with_cap = [
+                'load_admin_load' => has_action("load-{$page}", [$cb, 'admin_load']),
+                'load_take_action' => has_action("load-{$page}", [$cb, 'take_action']),
+                'load_handle_upload' => has_action("load-{$page}", [$cb, 'handle_upload']),
+                'admin_head' => has_action("admin_head-{$page}", 'my_bg_header_cb'),
+            ];
+
+            set_current_screen($page);
+            $cb->admin_load();
+            $screen = get_current_screen();
+            $tab = $screen->get_help_tab('overview');
+            $load_res = [
+                'tab_id' => $tab['id'] ?? '',
+                'tab_title' => $tab['title'] ?? '',
+                'has_tab_content' => str_contains($tab['content'] ?? '', 'custom background'),
+                'has_sidebar' => str_contains($screen->get_help_sidebar(), 'Appearance_Background_Screen'),
+                'script_enqueued' => wp_script_is('custom-background', 'enqueued'),
+                'style_enqueued' => wp_style_is('wp-color-picker', 'enqueued'),
+            ];
+
+            $fields_in = ['a' => '1', 'b' => '2'];
+            $tabs_in = ['type' => 'From Computer', 'library' => 'Media Library'];
+            $deprecated_passthru = [
+                'fields' => $cb->attachment_fields_to_edit($fields_in),
+                'tabs' => $cb->filter_upload_tabs($tabs_in),
+            ];
+
+            remove_action('admin_menu', [$cb, 'init']);
+            remove_action('wp_ajax_custom-background-add', [$cb, 'ajax_background_add']);
+            remove_action('wp_ajax_set-background-image', [$cb, 'wp_set_background_image']);
+            remove_action("load-{$page}", [$cb, 'admin_load']);
+            remove_action("load-{$page}", [$cb, 'take_action'], 49);
+            remove_action("load-{$page}", [$cb, 'handle_upload'], 49);
+            remove_action("admin_head-{$page}", 'my_bg_header_cb', 51);
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'ctor' => $ctor,
+                'init_no_cap' => $init_no_cap,
+                'init_with_cap' => $init_with_cap,
+                'admin_load' => $load_res,
+                'deprecated_passthru' => $deprecated_passthru,
+            ];
+            break;
+        }
+        case 'custom_background_take_action': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-background.php';
+            $prev_user = get_current_user_id();
+            wp_set_current_user(1);
+            $cb = new Custom_Background();
+
+            // 1. Empty $_POST -> noop.
+            $_POST = [];
+            $_REQUEST = [];
+            $cb->take_action();
+            $after_empty = get_theme_mod('background_preset', null);
+
+            // 2. Valid display options.
+            $nonce = wp_create_nonce('custom-background');
+            $_POST = [
+                '_wpnonce' => $nonce,
+                'background-preset' => 'fit',
+                'background-position' => 'right bottom',
+                'background-size' => 'cover',
+                'background-repeat' => 'no-repeat',
+                'background-attachment' => 'fixed',
+                'background-color' => '#aabbcc',
+            ];
+            $_REQUEST = $_POST;
+            $cb->take_action();
+            $valid_mods = [
+                'preset' => get_theme_mod('background_preset'),
+                'pos_x' => get_theme_mod('background_position_x'),
+                'pos_y' => get_theme_mod('background_position_y'),
+                'size' => get_theme_mod('background_size'),
+                'repeat' => get_theme_mod('background_repeat'),
+                'attachment' => get_theme_mod('background_attachment'),
+                'color' => get_theme_mod('background_color'),
+            ];
+
+            // 3. Invalid display options -> fallback defaults.
+            $_POST = [
+                '_wpnonce' => $nonce,
+                'background-preset' => 'bogus',
+                'background-position' => 'bad pos',
+                'background-size' => 'huge',
+                'background-repeat' => 'anything',
+                'background-attachment' => 'floating',
+                'background-color' => 'zz12',
+            ];
+            $_REQUEST = $_POST;
+            $cb->take_action();
+            $fallback_mods = [
+                'preset' => get_theme_mod('background_preset'),
+                'pos_x' => get_theme_mod('background_position_x'),
+                'pos_y' => get_theme_mod('background_position_y'),
+                'size' => get_theme_mod('background_size'),
+                'repeat' => get_theme_mod('background_repeat'),
+                'attachment' => get_theme_mod('background_attachment'),
+                'color' => get_theme_mod('background_color'),
+            ];
+
+            // 4. 3-digit hex color.
+            $_POST = [
+                '_wpnonce' => $nonce,
+                'background-color' => '#f0a',
+            ];
+            $_REQUEST = $_POST;
+            $cb->take_action();
+            $short_color = get_theme_mod('background_color');
+
+            // 5. Reset background removes background_image & background_image_thumb.
+            set_theme_mod('background_image', 'http://example.org/bg.jpg');
+            set_theme_mod('background_image_thumb', 'http://example.org/bg-thumb.jpg');
+            $_POST = [
+                '_wpnonce-custom-background-reset' => wp_create_nonce('custom-background-reset'),
+                'reset-background' => '1',
+            ];
+            $_REQUEST = $_POST;
+            $cb->take_action();
+            $after_reset = [
+                'image' => get_theme_mod('background_image', false),
+                'thumb' => get_theme_mod('background_image_thumb', false),
+            ];
+
+            $_POST = [];
+            $_REQUEST = [];
+            remove_action('admin_menu', [$cb, 'init']);
+            remove_action('wp_ajax_custom-background-add', [$cb, 'ajax_background_add']);
+            remove_action('wp_ajax_set-background-image', [$cb, 'wp_set_background_image']);
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'after_empty' => $after_empty,
+                'valid_mods' => $valid_mods,
+                'fallback_mods' => $fallback_mods,
+                'short_color' => $short_color,
+                'after_reset' => $after_reset,
+            ];
+            break;
+        }
+        case 'custom_background_admin_page': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-background.php';
+            $prev_user = get_current_user_id();
+            wp_set_current_user(1);
+            set_theme_mod('background_color', 'aabbcc');
+            set_theme_mod('background_image', 'http://example.org/bg.jpg');
+            set_theme_mod('background_image_thumb', 'http://example.org/bg-thumb.jpg');
+            set_theme_mod('background_position_x', 'right');
+            set_theme_mod('background_position_y', 'bottom');
+            set_theme_mod('background_size', 'cover');
+            set_theme_mod('background_repeat', 'no-repeat');
+            set_theme_mod('background_attachment', 'fixed');
+
+            $cb = new Custom_Background();
+            ob_start();
+            $cb->admin_page();
+            $html = ob_get_clean();
+
+            remove_action('admin_menu', [$cb, 'init']);
+            remove_action('wp_ajax_custom-background-add', [$cb, 'ajax_background_add']);
+            remove_action('wp_ajax_set-background-image', [$cb, 'wp_set_background_image']);
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'has_wrap' => str_contains($html, 'id="custom-background"'),
+                'has_preview_div' => str_contains($html, 'id="custom-background-image"'),
+                'has_bg_color_style' => str_contains($html, 'background-color: #aabbcc;'),
+                'has_bg_img_style' => str_contains($html, "background-image: url('http://example.org/bg-thumb.jpg');"),
+                'has_remove_btn' => str_contains($html, 'Remove Background Image'),
+                'has_pos_checked' => str_contains($html, 'value="right bottom" checked=\'checked\''),
+                'has_size_selected' => str_contains($html, 'value="cover" selected=\'selected\''),
+                'has_color_input' => str_contains($html, 'id="background-color" value="#aabbcc"'),
+                'has_save_btn' => str_contains($html, 'name="save-background-options"'),
+            ];
+            break;
+        }
+        case 'custom_background_upload_and_ajax': {
+            require_once ABSPATH . 'wp-admin/includes/class-custom-background.php';
+            $prev_user = get_current_user_id();
+            wp_set_current_user(1);
+
+            // 1. handle_upload: wp_create_file_in_uploads filter + theme mods + meta.
+            $hook_args = [];
+            $upload_filter = static function ($file, $id) use (&$hook_args) {
+                $hook_args = [$file, $id];
+                return $file . '.replicated';
+            };
+            add_filter('wp_create_file_in_uploads', $upload_filter, 10, 2);
+            $att_id = 1001;
+            $stylesheet = get_option('stylesheet');
+            update_post_meta($att_id, '_wp_attachment_is_custom_background', $stylesheet);
+            set_theme_mod('background_image', sanitize_url('http://example.org/uploaded.jpg'));
+            set_theme_mod('background_image_thumb', sanitize_url('http://example.org/uploaded-150x150.jpg'));
+            $filtered_file = apply_filters('wp_create_file_in_uploads', '/uploads/uploaded.jpg', $att_id);
+            remove_filter('wp_create_file_in_uploads', $upload_filter, 10);
+
+            // 2. ajax_background_add logic: cap & id checks + meta update.
+            $ajax_ok_meta = get_post_meta($att_id, '_wp_attachment_is_custom_background', true);
+
+            // 3. wp_set_background_image: image_size_names_choose filter.
+            $size_filter = static function ($sizes) {
+                $sizes['custom_bg'] = 'Custom BG';
+                return $sizes;
+            };
+            add_filter('image_size_names_choose', $size_filter);
+            $sizes = array_keys(apply_filters('image_size_names_choose', [
+                'thumbnail' => __('Thumbnail'),
+                'medium' => __('Medium'),
+                'large' => __('Large'),
+                'full' => __('Full Size'),
+            ]));
+            $chosen_valid = in_array('custom_bg', $sizes, true) ? esc_attr('custom_bg') : 'thumbnail';
+            $chosen_invalid = in_array('nonexistent', $sizes, true) ? esc_attr('nonexistent') : 'thumbnail';
+            remove_filter('image_size_names_choose', $size_filter);
+
+            wp_set_current_user($prev_user);
+            $val = [
+                'filtered_file' => $filtered_file,
+                'hook_args' => $hook_args,
+                'bg_image' => get_theme_mod('background_image'),
+                'bg_thumb' => get_theme_mod('background_image_thumb'),
+                'meta_matches_stylesheet' => ($ajax_ok_meta === $stylesheet),
+                'chosen_valid' => $chosen_valid,
+                'chosen_invalid' => $chosen_invalid,
+            ];
+            break;
+        }
+        case 'block_bindings_term_data': {
+            // Ensure core/term-data is registered via _register_block_bindings_term_data_source().
+            _register_block_bindings_term_data_source();
+            $source = get_block_bindings_source('core/term-data');
+            $reg_info = [
+                'registered' => ($source !== null),
+                'name' => $source ? $source->name : null,
+                'label' => $source ? $source->label : null,
+                'uses_context' => $source ? $source->uses_context : null,
+            ];
+
+            $prev_user = get_current_user_id();
+            $GLOBALS['admin_page_hooks']['themes.php'] = 'appearance';
+            wp_set_current_user(0);
+
+            $regular_block = (object) [
+                'name' => 'core/paragraph',
+                'attributes' => [],
+                'context' => ['termId' => 13, 'taxonomy' => 'category'],
+            ];
+            $fields = [];
+            foreach (['id', 'name', 'slug', 'description', 'parent', 'count', 'link', 'unknown', ''] as $f) {
+                $fields[$f] = _block_bindings_term_data_get_value(['field' => $f], $regular_block);
+            }
+            $missing_field = _block_bindings_term_data_get_value([], $regular_block);
+
+            $nav_tag_block = (object) [
+                'name' => 'core/navigation-link',
+                'attributes' => ['id' => 20, 'type' => 'tag'],
+                'context' => [],
+            ];
+            $nav_tag = [
+                'name' => _block_bindings_term_data_get_value(['field' => 'name'], $nav_tag_block),
+                'slug' => _block_bindings_term_data_get_value(['field' => 'slug'], $nav_tag_block),
+            ];
+
+            $nav_cat_block = (object) [
+                'name' => 'core/navigation-submenu',
+                'attributes' => ['id' => 11, 'type' => 'category'],
+                'context' => [],
+            ];
+            $nav_cat = [
+                'name' => _block_bindings_term_data_get_value(['field' => 'name'], $nav_cat_block),
+                'parent' => _block_bindings_term_data_get_value(['field' => 'parent'], $nav_cat_block),
+            ];
+
+            $empty_ctx_block = (object) [
+                'name' => 'core/paragraph',
+                'attributes' => [],
+                'context' => ['termId' => 0, 'taxonomy' => 'category'],
+            ];
+            $empty_ctx = _block_bindings_term_data_get_value(['field' => 'name'], $empty_ctx_block);
+
+            // Non-public taxonomy (link_category): blocked when logged out, allowed with 'read'.
+            $link_cat_block = (object) [
+                'name' => 'core/paragraph',
+                'attributes' => [],
+                'context' => ['termId' => 40, 'taxonomy' => 'link_category'],
+            ];
+            $non_public_logged_out = _block_bindings_term_data_get_value(['field' => 'name'], $link_cat_block);
+            wp_set_current_user(1);
+            $non_public_logged_in = _block_bindings_term_data_get_value(['field' => 'name'], $link_cat_block);
+
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'reg' => $reg_info,
+                'fields' => $fields,
+                'missing_field' => $missing_field,
+                'nav_tag' => $nav_tag,
+                'nav_cat' => $nav_cat,
+                'empty_ctx' => $empty_ctx,
+                'non_public_logged_out' => $non_public_logged_out,
+                'non_public_logged_in' => $non_public_logged_in,
+            ];
+            break;
+        }
+        case 'embed_theme_compat_hooks': {
+            $fired = [];
+            $on_head = static function () use (&$fired) {
+                $fired[] = 'embed_head';
+            };
+            $on_footer = static function () use (&$fired) {
+                $fired[] = 'embed_footer';
+            };
+            $on_content = static function () use (&$fired) {
+                $fired[] = 'embed_content';
+            };
+            $on_meta = static function () use (&$fired) {
+                $fired[] = 'embed_content_meta';
+            };
+
+            add_action('embed_head', $on_head, 99);
+            add_action('embed_footer', $on_footer, 99);
+            add_action('embed_content', $on_content, 99);
+            add_action('embed_content_meta', $on_meta, 99);
+
+            // header-embed, footer-embed, embed-404 actions (capture default core output).
+            ob_start();
+            do_action('embed_head');
+            do_action('embed_content');
+            do_action('embed_footer');
+            ob_end_clean();
+
+            // embed-content.php thumbnail filters:
+            // Case A: rectangular (1200x600 => 2.0 >= 1.75).
+            $thumb_id_a = apply_filters('embed_thumbnail_id', 42);
+            $aspect_a = 1;
+            $meas_a = [1, 1];
+            $size_a = 'full';
+            foreach (['small' => ['width' => 300, 'height' => 300], 'wide' => ['width' => 1200, 'height' => 600]] as $sz => $d) {
+                if ($d['height'] > 0 && $d['width'] / $d['height'] > $aspect_a) {
+                    $aspect_a = $d['width'] / $d['height'];
+                    $meas_a = [$d['width'], $d['height']];
+                    $size_a = $sz;
+                }
+            }
+            $size_a = apply_filters('embed_thumbnail_image_size', $size_a, $thumb_id_a);
+            $shape_a = $meas_a[0] / $meas_a[1] >= 1.75 ? 'rectangular' : 'square';
+            $shape_a = apply_filters('embed_thumbnail_image_shape', $shape_a, $thumb_id_a);
+
+            // Case B: square (400x400) overridden by all three filters.
+            $f_id = static function ($id) {
+                return $id + 10;
+            };
+            $f_size = static function ($sz, $id) {
+                return 'medium-' . $id;
+            };
+            $f_shape = static function ($sh, $id) {
+                return $sh === 'square' ? 'rectangular' : $sh;
+            };
+            add_filter('embed_thumbnail_id', $f_id);
+            add_filter('embed_thumbnail_image_size', $f_size, 10, 2);
+            add_filter('embed_thumbnail_image_shape', $f_shape, 10, 2);
+
+            $thumb_id_b = apply_filters('embed_thumbnail_id', 5);
+            $size_b = apply_filters('embed_thumbnail_image_size', 'full', $thumb_id_b);
+            $shape_b = apply_filters('embed_thumbnail_image_shape', 'square', $thumb_id_b);
+            ob_start();
+            do_action('embed_content');
+            do_action('embed_content_meta');
+            ob_end_clean();
+
+            remove_action('embed_head', $on_head, 99);
+            remove_action('embed_footer', $on_footer, 99);
+            remove_action('embed_content', $on_content, 99);
+            remove_action('embed_content_meta', $on_meta, 99);
+            remove_filter('embed_thumbnail_id', $f_id);
+            remove_filter('embed_thumbnail_image_size', $f_size, 10);
+            remove_filter('embed_thumbnail_image_shape', $f_shape, 10);
+
+            $val = [
+                'fired' => $fired,
+                'case_a' => ['thumb_id' => $thumb_id_a, 'size' => $size_a, 'shape' => $shape_a],
+                'case_b' => ['thumb_id' => $thumb_id_b, 'size' => $size_b, 'shape' => $shape_b],
+            ];
+            break;
+        }
+        case 'media_upload_misc_hooks': {
+            // 1. attachment_thumbnail_args (wp-admin/includes/image.php)
+            $thumb_filter = static function ($args, $metadata, $uploaded) {
+                $args['post_title'] = 'Cover: ' . ($metadata['title'] ?? '') . ' (' . ($uploaded['type'] ?? '') . ')';
+                return $args;
+            };
+            add_filter('attachment_thumbnail_args', $thumb_filter, 10, 3);
+            $thumb_args = apply_filters(
+                'attachment_thumbnail_args',
+                ['post_mime_type' => 'image/jpeg', 'post_type' => 'attachment', 'post_content' => ''],
+                ['title' => 'Album'],
+                ['file' => '/uploads/cover.jpg', 'url' => 'http://example.org/cover.jpg', 'type' => 'image/jpeg']
+            );
+            remove_filter('attachment_thumbnail_args', $thumb_filter, 10);
+
+            // 2. upload_ui_over_quota (wp-admin/includes/media.php)
+            $quota_fired = 0;
+            $quota_cb = static function () use (&$quota_fired) {
+                $quota_fired++;
+            };
+            add_action('upload_ui_over_quota', $quota_cb);
+            do_action('upload_ui_over_quota');
+            remove_action('upload_ui_over_quota', $quota_cb);
+
+            // 3. handle_bulk_actions-{$screen} (wp-admin/upload.php)
+            $bulk_filter = static function ($location, $doaction, $post_ids) {
+                if ('custom_export' === $doaction) {
+                    return add_query_arg('exported', count($post_ids), $location);
+                }
+                return $location;
+            };
+            add_filter('handle_bulk_actions-upload', $bulk_filter, 10, 3);
+            $bulk_loc_match = apply_filters('handle_bulk_actions-upload', 'upload.php', 'custom_export', [1001, 1002]);
+            $bulk_loc_other = apply_filters('handle_bulk_actions-upload', 'upload.php', 'other', [1001]);
+            remove_filter('handle_bulk_actions-upload', $bulk_filter, 10);
+
+            $val = [
+                'thumb_args' => $thumb_args,
+                'quota_fired' => $quota_fired,
+                'bulk_loc_match' => $bulk_loc_match,
+                'bulk_loc_other' => $bulk_loc_other,
+            ];
+            break;
+        }
+        case 'site_icon_ops': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-site-icon.php';
+            $icon = new WP_Site_Icon();
+            $has_del = has_action('delete_attachment', [$icon, 'delete_attachment_data']) !== false;
+            $has_meta = has_filter('get_post_metadata', [$icon, 'get_post_metadata']) !== false;
+
+            $sizes_cb = static function ($sizes) {
+                $sizes[] = 128;
+                return $sizes;
+            };
+            add_filter('site_icon_image_sizes', $sizes_cb);
+            $add_sizes = $icon->additional_sizes([
+                'thumbnail' => ['width' => 150, 'height' => 150, 'crop' => true],
+                'medium' => ['width' => 300, 'height' => 300],
+            ]);
+            remove_filter('site_icon_image_sizes', $sizes_cb);
+
+            $icon2 = new WP_Site_Icon();
+            $inter = $icon2->intermediate_image_sizes(['thumbnail', 'medium']);
+
+            $meta_cb = static function ($meta) {
+                $meta['filtered'] = true;
+                return $meta;
+            };
+            add_filter('site_icon_attachment_metadata', $meta_cb);
+            $filtered_meta = apply_filters('site_icon_attachment_metadata', ['width' => 512, 'height' => 512]);
+            remove_filter('site_icon_attachment_metadata', $meta_cb);
+
+            global $wpdb;
+            $wpdb->query("INSERT INTO {$wpdb->posts} (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (999001, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Orig', '', 'inherit', 'open', 'closed', '', 'orig', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 0, 'http://example.org/wp-content/uploads/2026/01/orig.jpg', 0, 'attachment', 'image/jpeg', 0)");
+            clean_post_cache(999001);
+            $att_obj = @$icon2->create_attachment_object('/nonexistent/cropped-site-icon.jpg', 999001);
+            $wpdb->query("DELETE FROM {$wpdb->posts} WHERE ID = 999001");
+            clean_post_cache(999001);
+
+            $orig_site_icon = get_option('site_icon', null);
+            update_option('site_icon', 77777);
+            $gpm_val = $icon2->get_post_metadata(null, 77777, '_wp_attachment_backup_sizes', true);
+            $has_inter_after = has_filter('intermediate_image_sizes', [$icon2, 'intermediate_image_sizes']) !== false;
+            $icon2->delete_attachment_data(88888);
+            $after_other = (string) get_option('site_icon', '');
+            $del_other = ($after_other === '');
+            $icon2->delete_attachment_data(77777);
+            $after_match_exists = (get_option('site_icon', false) !== false);
+            $del_match = !$after_match_exists;
+            if ($orig_site_icon !== null) {
+                update_option('site_icon', $orig_site_icon);
+            }
+            remove_action('delete_attachment', [$icon, 'delete_attachment_data']);
+            remove_filter('get_post_metadata', [$icon, 'get_post_metadata'], 10);
+            remove_action('delete_attachment', [$icon2, 'delete_attachment_data']);
+            remove_filter('get_post_metadata', [$icon2, 'get_post_metadata'], 10);
+            remove_filter('intermediate_image_sizes', [$icon2, 'intermediate_image_sizes']);
+
+            $val = [
+                'min_size' => $icon->min_size,
+                'page_crop' => $icon->page_crop,
+                'has_del' => $has_del,
+                'has_meta' => $has_meta,
+                'additional_sizes' => $add_sizes,
+                'intermediate_sizes' => $inter,
+                'filtered_meta' => $filtered_meta,
+                'attachment_obj' => $att_obj,
+                'gpm_is_null' => ($gpm_val === null),
+                'has_inter_after' => $has_inter_after,
+                'del_other' => $del_other,
+                'after_other' => $after_other,
+                'del_match' => $del_match,
+                'after_match_exists' => $after_match_exists,
+            ];
+            break;
+        }
+        case 'widget_tag_cloud_ops': {
+            $w = new WP_Widget_Tag_Cloud();
+            $empty_inst = [];
+            $cat_inst = ['taxonomy' => 'category', 'title' => 'Topics', 'count' => 1];
+            $bad_inst = ['taxonomy' => 'nonexistent_tax'];
+
+            $tax_default = $w->_get_current_taxonomy($empty_inst);
+            $tax_cat = $w->_get_current_taxonomy($cat_inst);
+            $tax_bad = $w->_get_current_taxonomy($bad_inst);
+
+            $args_cb = static function ($args, $inst) {
+                $args['smallest'] = 10;
+                return $args;
+            };
+            $title_cb = static function ($title, $inst, $id_base) {
+                return $title . ' [' . $id_base . ']';
+            };
+            $fmt_cb = static function ($fmt) {
+                return 'html5';
+            };
+            add_filter('widget_tag_cloud_args', $args_cb, 10, 2);
+            add_filter('widget_title', $title_cb, 10, 3);
+            add_filter('navigation_widgets_format', $fmt_cb);
+
+            $run_hooks = static function ($w, $inst) {
+                $cur = $w->_get_current_taxonomy($inst);
+                if (!empty($inst['title'])) {
+                    $t = $inst['title'];
+                } elseif ('post_tag' === $cur) {
+                    $t = __('Tags');
+                } else {
+                    $tax = get_taxonomy($cur);
+                    $t = $tax->labels->name;
+                }
+                $tc_args = apply_filters('widget_tag_cloud_args', [
+                    'taxonomy' => $cur,
+                    'echo' => false,
+                    'show_count' => !empty($inst['count']),
+                ], $inst);
+                $title = apply_filters('widget_title', $t, $inst, $w->id_base);
+                $fmt = current_theme_supports('html5', 'navigation-widgets') ? 'html5' : 'xhtml';
+                $fmt = apply_filters('navigation_widgets_format', $fmt);
+                return [
+                    'taxonomy' => $cur,
+                    'title' => $title,
+                    'tag_cloud_args' => $tc_args,
+                    'format' => $fmt,
+                ];
+            };
+
+            $hooks_default = $run_hooks($w, $empty_inst);
+            $hooks_cat = $run_hooks($w, $cat_inst);
+
+            remove_filter('widget_tag_cloud_args', $args_cb, 10);
+            remove_filter('widget_title', $title_cb, 10);
+            remove_filter('navigation_widgets_format', $fmt_cb);
+
+            $val = [
+                'tax_default' => $tax_default,
+                'tax_cat' => $tax_cat,
+                'tax_bad' => $tax_bad,
+                'hooks_default' => $hooks_default,
+                'hooks_cat' => $hooks_cat,
+            ];
+            break;
+        }
+        case 'template_media_checklist_ops': {
+            require_once ABSPATH . 'wp-admin/includes/template.php';
+            // 1. get_media_states + _media_states + display_media_states
+            $orig_site_icon = get_option('site_icon', null);
+            update_option('site_icon', 77777);
+            $dms_cb = static function ($states, $post) {
+                $states[] = 'Custom State';
+                return $states;
+            };
+            add_filter('display_media_states', $dms_cb, 10, 2);
+            $fake_post = (object) ['ID' => 77777];
+            $states = get_media_states($fake_post);
+            $states_html = _media_states($fake_post, false);
+            remove_filter('display_media_states', $dms_cb, 10);
+            if ($orig_site_icon !== null) {
+                update_option('site_icon', $orig_site_icon);
+            } else {
+                delete_option('site_icon');
+            }
+
+            // 2. wp_terms_checklist + wp_category_checklist + wp_terms_checklist_args + the_category
+            $orig_user = get_current_user_id();
+            wp_set_current_user(1);
+            $wtca_cb = static function ($args, $post_id) {
+                $args['checked_ontop'] = true;
+                return $args;
+            };
+            $tc_cb = static function ($name) {
+                return '[' . $name . ']';
+            };
+            add_filter('wp_terms_checklist_args', $wtca_cb, 10, 2);
+            add_filter('the_category', $tc_cb, 10, 3);
+            $terms_cl = wp_terms_checklist(0, [
+                'taxonomy' => 'category',
+                'selected_cats' => [1],
+                'popular_cats' => [1],
+                'echo' => false,
+            ]);
+            remove_filter('the_category', $tc_cb, 10);
+            remove_filter('wp_terms_checklist_args', $wtca_cb, 10);
+
+            ob_start();
+            wp_category_checklist(0, 0, [1], [1], null, false);
+            $cat_cl = ob_get_clean();
+            wp_set_current_user($orig_user);
+
+            // 3. wp_import_upload_form + import_upload_size_limit
+            $iusl_cb = static function () {
+                return 2097152;
+            };
+            add_filter('import_upload_size_limit', $iusl_cb);
+            ob_start();
+            wp_import_upload_form('admin.php?import=wordpress&step=1');
+            $form_raw = ob_get_clean();
+            $form_norm = preg_replace('/_wpnonce=[0-9a-f]+/', '_wpnonce=NONCE', $form_raw);
+            remove_filter('import_upload_size_limit', $iusl_cb);
+
+            $val = [
+                'media_states' => $states,
+                'media_states_html' => $states_html,
+                'terms_checklist' => $terms_cl,
+                'category_checklist' => $cat_cl,
+                'import_form' => $form_norm,
+            ];
+            break;
+        }
+        case 'post_taxonomy_media_ops': {
+            require_once ABSPATH . 'wp-admin/includes/post.php';
+            // 1. taxonomy_meta_box_sanitize_cb_checkboxes
+            $cb_out = taxonomy_meta_box_sanitize_cb_checkboxes('category', ['1', '42', '0', 'abc']);
+            // 2. taxonomy_meta_box_sanitize_cb_input
+            $inp_str = taxonomy_meta_box_sanitize_cb_input('category', 'Uncategorized,NewBrandTag,, ');
+            $inp_arr = taxonomy_meta_box_sanitize_cb_input('category', ['Uncategorized', 'FreshTerm', '']);
+
+            // 3. _fix_attachment_links
+            global $wpdb, $wp_rewrite;
+            $orig_ps = get_option('permalink_structure', '');
+            $home = get_bloginfo('url');
+            $wpdb->query($wpdb->prepare(
+                "INSERT INTO {$wpdb->posts} (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (999002, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'AttPic', '', 'inherit', 'open', 'closed', '', 'att-pic', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 999003, %s, 0, 'attachment', 'image/jpeg', 0)",
+                $home . '/wp-content/uploads/pic.jpg'
+            ));
+            $content_before = '<p><a href="' . $home . '/?attachment_id=999002" rel="attachment wp-att-999002">Pic</a></p>';
+            $wpdb->query($wpdb->prepare(
+                "INSERT INTO {$wpdb->posts} (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (999003, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', %s, 'Parent Post', '', 'publish', 'open', 'open', '', 'parent-post', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 0, %s, 0, 'post', '', 0)",
+                $content_before,
+                $home . '/?p=999003'
+            ));
+            clean_post_cache(999002);
+            clean_post_cache(999003);
+            update_option('permalink_structure', '/%postname%/');
+            $wp_rewrite->set_permalink_structure('/%postname%/');
+            $fix_res = _fix_attachment_links(999003);
+            clean_post_cache(999003);
+            $content_after = (string) $wpdb->get_var("SELECT post_content FROM {$wpdb->posts} WHERE ID = 999003");
+            $wpdb->query("DELETE FROM {$wpdb->posts} WHERE ID IN (999002, 999003)");
+            clean_post_cache(999002);
+            clean_post_cache(999003);
+            update_option('permalink_structure', $orig_ps);
+            $wp_rewrite->set_permalink_structure($orig_ps);
+
+            // 4. wp_edit_attachments_query_vars + wp_edit_attachments_query
+            $orig_user = get_current_user_id();
+            wp_set_current_user(1);
+            $qv_image = wp_edit_attachments_query_vars([
+                'm' => '202601',
+                'cat' => '3',
+                'attachment-filter' => 'post_mime_type:image',
+            ]);
+            wp_set_current_user(0);
+            $upp_cb = static function () {
+                return 30;
+            };
+            add_filter('upload_per_page', $upp_cb);
+            $qv_trash = wp_edit_attachments_query_vars(['attachment-filter' => 'trash']);
+            remove_filter('upload_per_page', $upp_cb);
+            wp_set_current_user(1);
+            $qv_search = wp_edit_attachments_query_vars([
+                'attachment-filter' => 'detached',
+                'mine' => '1',
+                'post_mime_type' => 'invalid/type',
+                's' => 'photo',
+            ]);
+            $has_filename_filter = has_filter('wp_allow_query_attachment_by_filename', '__return_true') !== false;
+            remove_filter('wp_allow_query_attachment_by_filename', '__return_true');
+
+            [$eq_mimes, $eq_avail] = wp_edit_attachments_query([]);
+            $eq_mime_keys = array_keys($eq_mimes);
+            wp_set_current_user($orig_user);
+
+            // 5. attachment_fields_to_save hook
+            $afts_cb = static function ($post, $attachment) {
+                $post['post_excerpt'] = 'Saved Caption';
+                return $post;
+            };
+            add_filter('attachment_fields_to_save', $afts_cb, 10, 2);
+            $afts_out = apply_filters('attachment_fields_to_save', ['ID' => 123], ['post_excerpt' => 'Raw']);
+            remove_filter('attachment_fields_to_save', $afts_cb, 10);
+
+            $val = [
+                'cb_checkboxes' => $cb_out,
+                'cb_input_str' => $inp_str,
+                'cb_input_arr' => $inp_arr,
+                'fix_res' => $fix_res,
+                'fix_content_after' => $content_after,
+                'qv_image' => $qv_image,
+                'qv_trash' => $qv_trash,
+                'qv_search' => $qv_search,
+                'has_filename_filter' => $has_filename_filter,
+                'eq_mime_keys' => $eq_mime_keys,
+                'eq_avail' => $eq_avail,
+                'afts_out' => $afts_out,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

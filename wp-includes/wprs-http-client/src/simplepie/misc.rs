@@ -1717,3 +1717,180 @@ pub fn encoding(charset: &Value) -> Result<Vec<u8>, Thrown> {
         .find(|(alias, _)| alias.as_bytes() == key.as_slice())
         .map_or(original, |(_, canonical)| canonical.as_bytes().to_vec()))
 }
+
+/// `SimplePie\Misc::parse_date(string $dt)`.
+pub fn parse_date(dt: &Value) -> Result<Value, Thrown> {
+    let s = string_param("parse_date", 1, "dt", dt)?;
+    let parser = crate::simplepie::date::ParseDate::get_singleton();
+    Ok(match parser.parse_bytes(&s) {
+        Some(ts) => Value::Int(ts),
+        None => Value::Bool(false),
+    })
+}
+
+/// `SimplePie\Misc::entities_decode(string $data)`.
+pub fn entities_decode(data: &Value) -> Result<Vec<u8>, Thrown> {
+    let s = string_param("entities_decode", 1, "data", data)?;
+    let mut dec = crate::simplepie::decode_entities::DecodeHtmlEntities::from_bytes(s);
+    Ok(dec.parse())
+}
+
+/// `SimplePie\Misc::silence_errors(int $num, string $str)`.
+pub fn silence_errors(num: &Value, msg: &Value) -> Result<bool, Thrown> {
+    let _ = int_param("silence_errors", 1, "num", num)?;
+    let _ = string_param("silence_errors", 2, "str", msg)?;
+    Ok(true)
+}
+
+fn is_html_ws(b: u8) -> bool {
+    matches!(b, 0x09..=0x0D | 0x20)
+}
+
+fn scan_html_attr(s: &[u8], start: usize) -> Option<(usize, Vec<u8>, Vec<u8>)> {
+    let mut i = start;
+    let ws_start = i;
+    while i < s.len() && is_html_ws(s[i]) {
+        i += 1;
+    }
+    if i == ws_start || i >= s.len() {
+        return None;
+    }
+    if is_html_ws(s[i]) || s[i] == b'/' || s[i] == b'>' {
+        return None;
+    }
+    let name_start = i;
+    i += 1;
+    while i < s.len() && !is_html_ws(s[i]) && s[i] != b'/' && s[i] != b'=' && s[i] != b'>' {
+        i += 1;
+    }
+    let name = s[name_start..i].to_vec();
+    let mut j = i;
+    while j < s.len() && is_html_ws(s[j]) {
+        j += 1;
+    }
+    if s.get(j) == Some(&b'=') {
+        j += 1;
+        while j < s.len() && is_html_ws(s[j]) {
+            j += 1;
+        }
+        if j < s.len() && (s[j] == b'"' || s[j] == b'\'') {
+            let q = s[j];
+            j += 1;
+            let val_start = j;
+            if let Some(rel) = s[j..].iter().position(|&b| b == q) {
+                let val = s[val_start..j + rel].to_vec();
+                return Some((j + rel + 1, name, val));
+            }
+            // Unclosed quote: fallback to unquoted/empty value after '='
+            return Some((j - 1, name, Vec::new()));
+        }
+        if j < s.len() && !is_html_ws(s[j]) && s[j] != b'"' && s[j] != b'\'' && s[j] != b'>' {
+            let val_start = j;
+            j += 1;
+            while j < s.len() && !is_html_ws(s[j]) && s[j] != b'>' {
+                j += 1;
+            }
+            return Some((j, name, s[val_start..j].to_vec()));
+        }
+        return Some((j, name, Vec::new()));
+    }
+    Some((i, name.clone(), name))
+}
+
+/// `SimplePie\Misc::get_element(string $realname, string $string)`.
+pub fn get_element(realname: &Value, input: &Value) -> Result<PhpArray, Thrown> {
+    let name = string_param("get_element", 1, "realname", realname)?;
+    let s = string_param("get_element", 2, "string", input)?;
+    let mut out = PhpArray::new();
+    if name.is_empty() {
+        return Ok(out);
+    }
+    let mut closing = Vec::with_capacity(name.len() + 3);
+    closing.extend_from_slice(b"</");
+    closing.extend_from_slice(&name);
+    closing.push(b'>');
+
+    let mut pos = 0usize;
+    let mut idx = 0i64;
+    while pos < s.len() {
+        let Some(rel) = s[pos..].iter().position(|&b| b == b'<') else {
+            break;
+        };
+        let tag_start = pos + rel;
+        let name_start = tag_start + 1;
+        if name_start + name.len() > s.len()
+            || !s[name_start..name_start + name.len()].eq_ignore_ascii_case(&name)
+        {
+            pos = name_start;
+            continue;
+        }
+        let attrs_start = name_start + name.len();
+        let mut cur = attrs_start;
+        let mut parsed_attrs: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        while let Some((next, k, v)) = scan_html_attr(&s, cur) {
+            parsed_attrs.push((k, v));
+            cur = next;
+        }
+        let mut ws_end = cur;
+        while ws_end < s.len() && is_html_ws(s[ws_end]) {
+            ws_end += 1;
+        }
+        let (end_pos, self_closing, content) = if s.get(ws_end) == Some(&b'>') {
+            let after_gt = ws_end + 1;
+            // Try matching `>(.*)</$name>` (case-insensitive, shortest match)
+            let mut found_close = None;
+            if after_gt + closing.len() <= s.len() {
+                for p in after_gt..=s.len() - closing.len() {
+                    if s[p..p + closing.len()].eq_ignore_ascii_case(&closing) {
+                        found_close = Some(p);
+                        break;
+                    }
+                }
+            }
+            if let Some(cp) = found_close {
+                (cp + closing.len(), false, Some(s[after_gt..cp].to_vec()))
+            } else {
+                (after_gt, true, None)
+            }
+        } else if s.get(ws_end) == Some(&b'/') && s.get(ws_end + 1) == Some(&b'>') {
+            (ws_end + 2, true, None)
+        } else {
+            pos = name_start;
+            continue;
+        };
+
+        let mut item = PhpArray::new();
+        item.insert(
+            Key::from_bytes(b"tag".to_vec()),
+            Value::String(name.clone()),
+        );
+        item.insert(
+            Key::from_bytes(b"full".to_vec()),
+            Value::String(s[tag_start..end_pos].to_vec()),
+        );
+        item.insert(
+            Key::from_bytes(b"offset".to_vec()),
+            Value::Int(tag_start as i64),
+        );
+        item.insert(
+            Key::from_bytes(b"self_closing".to_vec()),
+            Value::Bool(self_closing),
+        );
+        if let Some(c) = content {
+            item.insert(Key::from_bytes(b"content".to_vec()), Value::String(c));
+        }
+        let mut attribs = PhpArray::new();
+        for (k, v) in parsed_attrs {
+            let mut entry = PhpArray::new();
+            let decoded =
+                crate::simplepie::decode_entities::DecodeHtmlEntities::from_bytes(v).parse();
+            entry.insert(Key::from_bytes(b"data".to_vec()), Value::String(decoded));
+            attribs.insert(Key::from_bytes(k.to_ascii_lowercase()), Value::Array(entry));
+        }
+        item.insert(Key::from_bytes(b"attribs".to_vec()), Value::Array(attribs));
+        out.insert(Key::Int(idx), Value::Array(item));
+        idx += 1;
+        pos = end_pos;
+    }
+    Ok(out)
+}

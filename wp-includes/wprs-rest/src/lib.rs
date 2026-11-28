@@ -23,7 +23,9 @@ pub use comment_deletes::{
 mod comment_note_meta;
 mod comment_writes;
 mod comments;
+pub mod controller;
 pub mod cron;
+pub mod meta_fields;
 pub mod post_formats;
 pub mod post_meta;
 pub mod request;
@@ -87,8 +89,10 @@ mod registries;
 mod revisions;
 pub mod routes;
 mod search;
+pub mod search_controller;
 mod settings;
 mod sidebars;
+pub mod sidebars_controller;
 pub mod user_api;
 pub use sidebars::{registered_sidebars, retrieve_widgets};
 mod site_health;
@@ -97,25 +101,33 @@ mod templates;
 mod term_writes;
 mod widget_media;
 mod widget_types;
+pub mod widget_types_controller;
 mod widget_update;
 pub use widget_update::{
     factory_has as widget_factory_has, factory_update as widget_factory_update,
 };
 mod widget_writes;
 mod widgets;
+pub mod widgets_controller;
 pub use term_writes::wp_get_nav_menu_object_id;
 pub use term_writes::{
     Deleted, TermError, TermUpdate, clean_term_cache, delete_menu_item_post, wp_delete_nav_menu,
     wp_delete_term, wp_insert_term, wp_insert_term_suspended, wp_update_nav_menu_name,
     wp_update_term,
 };
+pub mod ability_categories;
+pub mod attachments_controller;
 mod block_directory;
+pub mod block_patterns_controller;
+pub mod navigation_fallback_controller;
+pub mod taxonomy_controllers;
 mod terms;
 mod themes;
 mod type_objects;
 pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;
 mod url_details;
+pub mod url_details_controller;
 pub mod user_requests;
 pub use user_requests::{
     REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
@@ -129,6 +141,7 @@ mod users_create;
 mod users_delete;
 mod users_update;
 mod view_config;
+pub mod view_config_controller;
 
 use indexmap::IndexMap;
 use std::fmt;

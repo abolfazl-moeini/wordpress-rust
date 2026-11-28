@@ -1,4 +1,5 @@
 """Differential golden inputs for wp-includes/sodium_compat."""
+import base64
 import hashlib
 import json
 import random
@@ -211,6 +212,58 @@ for _m in SMTP_METHODS:
     COUNTS['PHPMailer\\PHPMailer\\SMTP::' + _m] = 64
     SOURCES['PHPMailer\\PHPMailer\\SMTP::' + _m] = 'wp-includes/PHPMailer/SMTP.php'
 
+# Slice 36: PHPMailer OAuth, OAuthTokenProvider, POP3 (net), SMTP (net) (33 methods + 4 classes = 37 symbols)
+SMTP_NET_METHODS = [
+    'connect', 'getSMTPConnection', 'startTLS', 'authenticate', 'connected', 'close',
+    'data', 'hello', 'sendHello', 'mail', 'quit', 'recipient', 'xclient', 'reset',
+    'sendCommand', 'sendAndMail', 'verify', 'noop', 'turn', 'client_send', 'get_lines',
+]
+for _m in SMTP_NET_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\SMTP::' + _m] = 10
+    SOURCES['PHPMailer\\PHPMailer\\SMTP::' + _m] = 'wp-includes/PHPMailer/SMTP.php'
+
+OAUTH_METHODS = ['__construct', 'getGrant', 'getToken', 'getOauth64']
+for _m in OAUTH_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\OAuth::' + _m] = 10
+    SOURCES['PHPMailer\\PHPMailer\\OAuth::' + _m] = 'wp-includes/PHPMailer/OAuth.php'
+
+COUNTS['PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64'] = 10
+SOURCES['PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64'] = 'wp-includes/PHPMailer/OAuthTokenProvider.php'
+
+POP3_NET_METHODS = ['popBeforeSmtp', 'authorise', 'connect', 'login', 'disconnect', 'getResponse', 'sendString']
+for _m in POP3_NET_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\POP3::' + _m] = 10
+    SOURCES['PHPMailer\\PHPMailer\\POP3::' + _m] = 'wp-includes/PHPMailer/POP3.php'
+
+# Slice 37: PHPMailer remaining 16 methods + class = 17 symbols (100% of PHPMailer!)
+MAILER_SEND_METHODS = [
+    'DKIM_Add', 'DKIM_Sign', '__destruct', 'getSMTPInstance', 'getSmtpErrorMessage',
+    'mailPassthru', 'mailSend', 'postSend', 'preSend', 'send', 'sendmailSend',
+    'setOAuth', 'setSMTPInstance', 'smtpClose', 'smtpConnect', 'smtpSend',
+]
+for _m in MAILER_SEND_METHODS:
+    COUNTS['PHPMailer\\PHPMailer\\PHPMailer::' + _m] = 8
+    SOURCES['PHPMailer\\PHPMailer\\PHPMailer::' + _m] = 'wp-includes/PHPMailer/PHPMailer.php'
+
+# Slice 38: getid3_lib remaining (10 + class) + getid3_handler (14 + class) + getid3_exception (class) = 27 symbols
+ID3_LIB_EXTRA_METHODS = [
+    'XML2array', 'SimpleXMLelement2array', 'hash_data', 'CopyFileParts',
+    'iconv_fallback', 'GetDataImageSize', 'CopyTagsToComments',
+    'IncludeDependency', 'getFileSizeSyscall', 'truepath',
+]
+for _m in ID3_LIB_EXTRA_METHODS:
+    COUNTS['getid3_lib::' + _m] = 8
+    SOURCES['getid3_lib::' + _m] = 'wp-includes/ID3/getid3.lib.php'
+
+ID3_HANDLER_METHODS = [
+    '__construct', 'Analyze', 'AnalyzeString', 'setStringMode',
+    'ftell', 'fread', 'fseek', 'fgets', 'feof',
+    'isDependencyFor', 'error', 'warning', 'notice', 'saveAttachment',
+]
+for _m in ID3_HANDLER_METHODS:
+    COUNTS['getid3_handler::' + _m] = 8
+    SOURCES['getid3_handler::' + _m] = 'wp-includes/ID3/getid3.php'
+
 
 # Slice 18: ParagonIE_Sodium_File (21 methods)
 register('ParagonIE_Sodium_File', 'src/File.php', [
@@ -297,6 +350,23 @@ register('ParagonIE_Sodium_Core32_Curve25519', 'src/Core32/Curve25519.php', [
     'ge_p3_to_p2', 'ge_p3_tobytes', 'ge_precomp_0', 'ge_scalarmult_base', 'ge_select',
     'ge_sub', 'ge_tobytes', 'negative', 'sc_muladd', 'sc_reduce', 'slide',
 ], 16)
+register('ParagonIE_Sodium_Crypto32', 'src/Crypto32.php', [
+    'aead_chacha20poly1305_decrypt', 'aead_chacha20poly1305_encrypt',
+    'aead_chacha20poly1305_ietf_decrypt', 'aead_chacha20poly1305_ietf_encrypt',
+    'aead_xchacha20poly1305_ietf_decrypt', 'aead_xchacha20poly1305_ietf_encrypt',
+    'auth', 'auth_verify', 'box', 'box_beforenm', 'box_keypair',
+    'box_keypair_from_secretkey_and_publickey', 'box_open', 'box_publickey',
+    'box_publickey_from_secretkey', 'box_seal', 'box_seal_open', 'box_secretkey',
+    'box_seed_keypair', 'generichash', 'generichash_final', 'generichash_init',
+    'generichash_init_salt_personal', 'generichash_update', 'keyExchange',
+    'scalarmult', 'scalarmult_base', 'scalarmult_throw_if_zero', 'secretbox',
+    'secretbox_open', 'secretbox_xchacha20poly1305', 'secretbox_xchacha20poly1305_open',
+    'secretstream_xchacha20poly1305_init_pull', 'secretstream_xchacha20poly1305_init_push',
+    'secretstream_xchacha20poly1305_pull', 'secretstream_xchacha20poly1305_push',
+    'secretstream_xchacha20poly1305_rekey', 'sign', 'sign_detached', 'sign_open',
+    'sign_verify_detached',
+], 16)
+register(None, 'autoload.php', ['sodiumCompatAutoloader'], 24)
 register('ParagonIE_Sodium_Compat', 'src/Compat.php', [
     'crypto_aead_aes256gcm_is_available', 'crypto_aead_aes256gcm_encrypt', 'crypto_aead_aes256gcm_decrypt',
 ], 64)
@@ -3289,11 +3359,763 @@ def spl_programs(rng, method, n):
     return out
 
 
+def oauth_programs(rng, cls, method, n):
+    out = []
+    if cls == 'PHPMailer\\PHPMailer\\OAuthTokenProvider':
+        fixed = [
+            {'provider_token': 'dXNlcj1hQGIuY29tAWF1dGg9QmVhcmVyIHRvazEBAQ=='},
+            {'provider_token': ''},
+            {'provider_token': 'abc123'},
+            {'provider_token': None, 'provider_err': 'token failed'},
+        ]
+        for f in fixed:
+            out.append({'oauth': f})
+        while len(out) < n:
+            tok = base64.b64encode(f'user=u{rng.randint(1,99)}@ex.com\x01auth=Bearer t{rng.randint(1,999)}\x01\x01'.encode()).decode()
+            out.append({'oauth': {'provider_token': tok}})
+        return out[:n]
+
+    if method == '__construct':
+        ops_list = [['getGrant'], ['getOauth64']]
+    elif method == 'getGrant':
+        ops_list = [['getGrant']]
+    elif method == 'getToken':
+        ops_list = [['getToken'], ['getToken']]
+    else:  # getOauth64
+        ops_list = [['getOauth64'], ['getOauth64'], ['expire'], ['getOauth64']]
+
+    fixed = [
+        {'userName': 'alice@example.com', 'clientSecret': 'sec', 'clientId': 'cid', 'refreshToken': 'ref1',
+         'tokens': [{'token': 'tokA', 'expired': False}, {'token': 'tokB', 'expired': False}, {'token': 'tokC', 'expired': False}], 'ops': ops_list},
+        {'userName': 'bob@example.org', 'clientSecret': 's2', 'clientId': 'c2', 'refreshToken': 'ref2',
+         'tokens': [{'token': 'expTok', 'expired': True}, {'token': 'freshTok', 'expired': False}, {'token': 'thirdTok', 'expired': False}], 'ops': ops_list},
+        {'userName': '', 'clientSecret': '', 'clientId': '', 'refreshToken': '',
+         'tokens': [{'token': '', 'expired': False}, {'token': 't2', 'expired': False}, {'token': 't3', 'expired': False}], 'ops': ops_list},
+        {'userName': 'err@example.com', 'clientSecret': 's', 'clientId': 'c', 'refreshToken': 'r',
+         'tokens': [{'throw': 'bad grant'}], 'ops': [['getOauth64']] if method != 'getToken' else [['getToken']]},
+    ]
+    for f in fixed:
+        out.append({'oauth': f})
+    while len(out) < n:
+        u = f'u{rng.randint(1,999)}@example.test'
+        t1 = f'tok_{rng.randint(1000,9999)}'
+        t2 = f'tok_{rng.randint(1000,9999)}'
+        t3 = f'tok_{rng.randint(1000,9999)}'
+        out.append({'oauth': {
+            'userName': u, 'clientSecret': 'cs', 'clientId': 'ci', 'refreshToken': f'rf_{rng.randint(1,99)}',
+            'tokens': [{'token': t1, 'expired': bool(rng.randint(0, 1))}, {'token': t2, 'expired': False}, {'token': t3, 'expired': False}],
+            'ops': ops_list,
+        }})
+    return out[:n]
+
+
+def pop3_net_programs(rng, method, n):
+    out = []
+    P = {'port': True}
+    if method == 'popBeforeSmtp':
+        fixed = [
+            {'server': {'greeting': '+OK POP3 ready\r\n', 'replies': [['line', '+OK user ok\r\n'], ['line', '+OK logged in\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['static', 'popBeforeSmtp', '127.0.0.1', P, 5, 'alice', 'secret', 0]]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '-ERR bad pass\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['static', 'popBeforeSmtp', '127.0.0.1', P, 5, 'alice', 'wrong', 2]]},
+            {'server': {'greeting': '-ERR busy\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['static', 'popBeforeSmtp', '127.0.0.1', P, 5, 'alice', 'secret', 1]]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '-ERR unknown user\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['static', 'popBeforeSmtp', '127.0.0.1', P, 5, 'bob\r\nINJECT', 'pw\x00x', 0]]},
+        ]
+    elif method == 'authorise':
+        fixed = [
+            {'server': {'greeting': '+OK POP3 ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '+OK\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'authorise', '127.0.0.1', P, 5, 'user1', 'pass1', 0]]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '-ERR denied\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'authorise', '127.0.0.1', P, 5, 'user1', 'bad', 2]]},
+            {'server': {'greeting': '-ERR maintenance\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['call', 'authorise', '127.0.0.1', P, 5, 'user1', 'pass1', 1]]},
+        ]
+    elif method == 'connect':
+        fixed = [
+            {'server': {'greeting': '+OK POP3 server ready\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'disconnect']]},
+            {'server': {'greeting': '-ERR unavailable\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'disconnect']]},
+            {'ops': [['set', 'connected', True], ['call', 'connect', '127.0.0.1', 110, 1]]},
+        ]
+    elif method == 'login':
+        fixed = [
+            {'ops': [['call', 'login', 'alice', 'secret']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '+OK\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'login', 'alice', 'secret'], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '+OK\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['set', 'username', 'defu'], ['set', 'password', 'defp'], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'login', '', ''], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '-ERR no user\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'login', 'bad', 'pw'], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '-ERR bad pw\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'login', 'u\n1', 'p\r2'], ['call', 'disconnect']]},
+        ]
+    elif method == 'disconnect':
+        fixed = [
+            {'ops': [['set', 'pop_conn', False], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'disconnect'], ['call', 'disconnect']]},
+        ]
+    elif method == 'getResponse':
+        fixed = [
+            {'server': {'greeting': '+OK hello world\r\n', 'replies': [['line', '+OK second line\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['set', 'do_debug', 1], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendString', 'NOOP\r\n'], ['call', 'getResponse', 128], ['call', 'disconnect']]},
+            {'server': {'greeting': '+OK 0123456789abcdef\r\n', 'replies': [['line', '+OK 1234567890\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendString', 'STAT\r\n'], ['call', 'getResponse', 8], ['call', 'getResponse', 64], ['call', 'disconnect']]},
+        ]
+    else:  # sendString
+        fixed = [
+            {'ops': [['call', 'sendString', 'NOOP\r\n']]},
+            {'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK ok\r\n'], ['line', '+OK bye\r\n']]},
+             'ops': [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendString', 'NOOP\r\n'], ['call', 'getResponse', 128], ['call', 'disconnect']]},
+        ]
+    for f in fixed:
+        out.append({'pop3_net': f})
+    while len(out) < n:
+        u = f'u{rng.randint(1,999)}'
+        p = f'p{rng.randint(1,999)}'
+        ok = bool(rng.randint(0, 1))
+        out.append({'pop3_net': {
+            'server': {'greeting': '+OK ready\r\n', 'replies': [['line', '+OK\r\n'], ['line', '+OK\r\n' if ok else '-ERR nope\r\n'], ['line', '+OK bye\r\n']]},
+            'ops': [['call', 'authorise', '127.0.0.1', P, 5, u, p, rng.choice([0, 1, 2])]],
+        }})
+    return out[:n]
+
+
+def smtp_net_programs(rng, method, n):
+    P = {'port': True}
+    ehlo_full = '250-smtp.example.com\r\n250-SIZE 35882577\r\n250-AUTH CRAM-MD5 LOGIN PLAIN XOAUTH2\r\n250 STARTTLS\r\n'
+    out = []
+
+    def wrap(server, ops):
+        d = {'ops': ops + [['state']]}
+        if server is not None:
+            d['server'] = server
+        return {'smtp': d}
+
+    if method == 'connect':
+        out = [
+            wrap({'greeting': '220 smtp.example.com ESMTP\r\n', 'replies': []},
+                 [['set', 'do_debug', 3], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'connected'], ['call', 'connect', '127.0.0.1', P, 5]]),
+            wrap({'greeting': '554 Transaction failed\r\n', 'replies': [['line', '221 Bye\r\n']]},
+                 [['set', 'do_debug', 3], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'connected']]),
+            wrap({'greeting': '421 Service not available\r\n', 'replies': []},
+                 [['set', 'do_debug', 3], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'connected']]),
+            wrap({'greeting': '220-Line 1\r\n220 Line 2\r\n', 'replies': []},
+                 [['call', 'connect', '127.0.0.1', P, 5]]),
+        ]
+    elif method == 'getSMTPConnection':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': []},
+                 [['call', 'getSMTPConnection', '127.0.0.1', P, 5], ['call', 'connected'], ['call', 'get_lines']]),
+            wrap({'greeting': '220-a\r\n220 b\r\n', 'replies': []},
+                 [['call', 'getSMTPConnection', '127.0.0.1', P, 5], ['call', 'get_lines'], ['call', 'close']]),
+        ]
+    elif method == 'startTLS':
+        out = [
+            wrap(None, [['call', 'startTLS']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '454 TLS not available\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'startTLS']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '502 Command not implemented\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'startTLS']]),
+        ]
+    elif method == 'authenticate':
+        chal = base64.b64encode(b'<1896.697170952@postoffice.example.net>').decode()
+        long_tok = 'A' * 500
+        out = [
+            wrap(None, [['call', 'authenticate', 'u', 'p']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '250-smtp.example.com\r\n250 PIPELINING\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'client.local'], ['call', 'authenticate', 'u', 'p']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '334 \r\n'], ['line', '235 2.7.0 Auth ok\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'alice', 'secret', 'PLAIN']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '334 VXNlcm5hbWU6\r\n'], ['line', '334 UGFzc3dvcmQ6\r\n'], ['line', '235 ok\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'alice', 'secret', 'LOGIN']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', f'334 {chal}\r\n'], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'alice', 'secret', 'CRAM-MD5']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', f'334 {chal}\r\n'], ['line', '235 ok\r\n']]},
+                 [['set', 'do_debug', 4], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'alice', 'secret']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', '', '', 'XOAUTH2', {'oauth': {'ok': 'dG9r'}}]]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', '', '', 'XOAUTH2', {'oauth': {'ok': ''}}]]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full], ['line', '334 \r\n'], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', '', '', 'XOAUTH2', {'oauth': {'ok': long_tok}}]]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', ehlo_full]]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', '', '', 'XOAUTH2', {'oauth': {'throw': 'boom'}}]]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '250-smtp.example.com\r\n250 AUTH GSSAPI\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'u', 'p']]),
+            wrap({'greeting': '220 ready\r\n', 'replies': [['line', '500 nope\r\n'], ['line', '250 smtp.example.com\r\n'], ['line', '334 u\r\n'], ['line', '334 p\r\n'], ['line', '235 ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'authenticate', 'u', 'p']]),
+        ]
+    elif method == 'connected':
+        out = [
+            wrap(None, [['call', 'connected']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': []},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'connected'], ['call', 'close'], ['call', 'connected']]),
+        ]
+    elif method == 'close':
+        out = [
+            wrap(None, [['set', 'helo_rply', '250 hi'], ['call', 'close']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', ehlo_full]]},
+                 [['set', 'do_debug', 3], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'c.local'], ['call', 'close'], ['call', 'connected']]),
+        ]
+    elif method == 'data':
+        long_hdr = 'Subject: ' + ('word ' * 240) + '\r\n\r\n' + ('.dotline\r\n' + ('x' * 1010) + '\nplain')
+        out = [
+            wrap(None, [['call', 'data', 'hello']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '354 Go ahead\r\n'], ['dot', '250 2.0.0 Ok: queued as ABC123\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'data', 'From: a@b.com\r\nSubject: Hi\r\n\r\nHello\r\n.dot\r\n..two']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '354 Go ahead\r\n'], ['dot', '250 OK id=MSG99\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'data', long_hdr]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '503 Bad sequence\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'data', 'body only']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '354 Go\r\n'], ['dot', '550 5.7.1 Rejected\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'data', 'no header line\nsecond line']]),
+        ]
+    elif method == 'hello':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', ehlo_full]]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'myhost.test']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '502 EHLO not supported\r\n'], ['line', '250 smtp.example.com\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'myhost.test']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '421 Shutting down\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'hello', 'myhost.test']]),
+        ]
+    elif method == 'sendHello':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', ehlo_full]]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendHello', 'EHLO', 'h1.test']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 ok.example\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendHello', 'HELO', 'h2.test']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '500 Syntax error\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendHello', 'EHLO', 'bad']]),
+        ]
+    elif method == 'mail':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 2.1.0 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'mail', 'a@example.com']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['set', 'do_verp', True], ['set', 'do_smtputf8', True], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'mail', 'a@example.com']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '550 5.1.7 Bad sender\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'mail', 'bad@example.com']]),
+        ]
+    elif method == 'quit':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '221 2.0.0 Bye\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'quit'], ['call', 'connected']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '500 Nope\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'quit', True], ['call', 'connected']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '500 Nope\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'quit', False], ['call', 'connected']]),
+        ]
+    elif method == 'recipient':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'recipient', 'to@example.com']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '251 User not local\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'recipient', 'to@example.com', 'success,delay']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'recipient', 'to@example.com', 'never,failure']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '550 5.1.1 No such user\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'recipient', 'nobody@example.com', 'FAILURE']]),
+        ]
+    elif method == 'xclient':
+        out = [
+            wrap(None, [['call', 'xclient', {'array': [['UNKNOWN', '1']]}]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'xclient', {'array': [['NAME', 'host.test'], ['ADDR', '1.2.3.4'], ['BAD', 'x']]}]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '550 Not allowed\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'xclient', {'array': [['PORT', '2525'], ['PROTO', 'ESMTP']]}]]),
+        ]
+    elif method == 'reset':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'setError', 'keep me'], ['call', 'reset']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '500 Err\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'reset']]),
+        ]
+    elif method == 'sendCommand':
+        out = [
+            wrap(None, [['call', 'sendCommand', 'NOOP', 'NOOP', 250]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': []},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendCommand', 'BAD', 'A\r\nB', 250]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 2.0.0 OK\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendCommand', 'NOOP', 'NOOP', 250]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '550-5.1.1 Line1\r\n550 5.1.1 Line2\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendCommand', 'RCPT TO', 'RCPT TO:<x>', {'array': [[0, 250], [1, 251]]}]]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', 'weirdreply\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendCommand', 'X', 'X', 250]]),
+        ]
+    elif method == 'sendAndMail':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendAndMail', 'a@b.com']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '502 Not implemented\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'sendAndMail', 'a@b.com']]),
+        ]
+    elif method == 'verify':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Alice <alice@example.com>\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'verify', 'alice']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '251 Will forward\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'verify', 'bob']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '252 Cannot VRFY\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'verify', 'carol']]),
+        ]
+    elif method == 'noop':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'noop']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '421 Timeout\r\n']]},
+                 [['call', 'connect', '127.0.0.1', P, 5], ['call', 'noop']]),
+        ]
+    elif method == 'turn':
+        out = [
+            wrap(None, [['call', 'turn']]),
+            wrap(None, [['set', 'do_debug', 1], ['call', 'turn']]),
+            wrap(None, [['set', 'do_debug', 2], ['set', 'Debugoutput', 'html'], ['call', 'turn']]),
+        ]
+    elif method == 'client_send':
+        out = [
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '250 Ok\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'client_send', 'NOOP\r\n', 'NOOP'], ['call', 'get_lines']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '235 Ok\r\n']]},
+                 [['set', 'do_debug', 2], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'client_send', 'c2VjcmV0\r\n', 'Password'], ['call', 'get_lines']]),
+            wrap({'greeting': '220 hi\r\n', 'replies': [['line', '235 Ok\r\n']]},
+                 [['set', 'do_debug', 4], ['call', 'connect', '127.0.0.1', P, 5], ['call', 'client_send', 'c2VjcmV0\r\n', 'Password'], ['call', 'get_lines']]),
+        ]
+    else:  # get_lines
+        out = [
+            wrap(None, [['call', 'get_lines']]),
+            wrap({'greeting': '220-first\r\n220-second\r\n220 third\r\n', 'replies': []},
+                 [['set', 'do_debug', 4], ['call', 'getSMTPConnection', '127.0.0.1', P, 5], ['call', 'get_lines']]),
+            wrap({'greeting': '220\r\n', 'replies': []},
+                 [['call', 'getSMTPConnection', '127.0.0.1', P, 5], ['call', 'get_lines']]),
+        ]
+
+    while len(out) < n:
+        code = rng.choice([250, 500, 421])
+        out.append(wrap(
+            {'greeting': '220 ready\r\n', 'replies': [['line', f'{code} msg {rng.randint(1,99)}\r\n']]},
+            [['call', 'connect', '127.0.0.1', P, 5], ['call', 'noop']],
+        ))
+    return out[:n]
+
+
+DKIM_TEST_KEY = (
+    "-----BEGIN PRIVATE KEY-----\n"
+    "MIICdgIBADANBgkqhkiG9w0BAQEFAASCAmAwggJcAgEAAoGBAMkhb/7YnqQSi38f\n"
+    "MRfc+07D62GF1K5inF0XKWq6wUoYdNnELFUDpREWPW02p/tRT4DIelzbyjimQ+HK\n"
+    "RRafF68NLlGxZnLkzbi1eev0Gx0P7KH2P5IthUpODTo3tfrJLn6OBdc1WS/rsKlE\n"
+    "527vFV3SFG69G7Tl5CtvBI1EC0Y7AgMBAAECgYBFSbicUaGtIhpeS6+M6frFMqc2\n"
+    "7HTNMnltdFo3Q2jtDqnKj1M6YkwOK9wzcH3EDUnXMrk8nhb3FwgRk63jUiFE9x9W\n"
+    "DQmyDFdx25LxgoPdCkyARNo88K9n1MILWjej46miLH+/nn5HlNTlsqrRHInW8X1D\n"
+    "3yalyrmIEThABroByQJBAPF92Zqkz79AYNeSQaslMtN2ZVAJ3WI3WRqhbFjBEPv2\n"
+    "e2Q/BN+UmQk7FiHSOXL8CF6cnt+3biprZkRJ0TdrGc0CQQDVNtV+v74iDdtdW3Uz\n"
+    "utUnumOYORw6qRzu9TKAWCmAJFGDlQrM5XXRo13qtgJo9ZZ/vuoh6yduudXn81vN\n"
+    "67gnAkEAz/1BduSuHR2YivJn5ryiGujk91uXtejPsJUJWSPnuesfeUahruMwL3gZ\n"
+    "ZsXGPxd9KeehGjPFCXn42aXuMNnonQJAE8btUL96ZHBCm8tC+NRotzGr0U/i1XIg\n"
+    "U+38jDkhSFiWEw19Hfpezl5H9OCDIrc9CYZs8057ruKf+87wAg7OWwJAa8Ctzlou\n"
+    "gpiFZjF8zKMAKfpw1Lo4rVMdpylfV00S2UB9bAehRiP/T9jiJY8iZUhz91hlLG3Z\n"
+    "DRGuJ4x8PyJ8IA==\n"
+    "-----END PRIVATE KEY-----\n"
+)
+
+DKIM_TEST_KEY_ENC = (
+    "-----BEGIN ENCRYPTED PRIVATE KEY-----\n"
+    "MIIC5TBfBgkqhkiG9w0BBQ0wUjAxBgkqhkiG9w0BBQwwJAQQmekPQw57lK7jLaRp\n"
+    "jVppBQICCAAwDAYIKoZIhvcNAgkFADAdBglghkgBZQMEASoEEMmfLsqaEsyIkmu0\n"
+    "pbj2MVcEggKArd5LOXU494MziHdoD39+IefAlyFZu6ie/YP/w5h0FDnNSPGJe1Wj\n"
+    "Gc1cTMGSVO2CD7eRwWhudI6/xFZZG7JHMnTMFXVdvAdsfD1XVWx2+TU02MxNa+XA\n"
+    "btAh3sohNz2cePnFYZ9CSzXTPKG7UJwtwvqlI/tmPRZyGUy2of9V6stovoEmiF9V\n"
+    "fW8ZVXYzJf70ZyNsG2DSt3eLm2IQEmiLHER8Rxi+KuCf/M5yGOhUkriHMO6T543D\n"
+    "cel79c2jDb5KZMActKWwlKW+DLjHOVeqKfEF/qOaxk496+VO/K6xAelcIZkBEIUO\n"
+    "4u+yK9D39s+jQEZLcFr/1zjrXk69w8c1qvX/20iJmjb48dyVjliBer/85rjET7Ot\n"
+    "dLPHVwNAxcyBrNGauJc1g4UyI3YSZyTJ6kiGUAmDQkRcpYztaTWUu2MWYKMCGtQt\n"
+    "jOaCkW2e7sZFaqKk/l9bP8gJzRdbLzmUg+/9TuSuTZVcLFDzVrX9gkIWGmTY/HPo\n"
+    "sR5k+wLXdEt0B/0raMqz3uKTd0Z2CsFjoa0tkk/P/sKAPHCNU4vV/7hfLEsp8q3W\n"
+    "Xz6yWP6NoPDRIsDYsXaOHqrfWY6IeGdS3/QgEBdCL40EjrMpU2izoY6+8wiqvT2Z\n"
+    "n5j24q9wUygFhlXIqzCXH+lGpTN6uAQBpwOg3ItEp6WeD1FvwWvRT4OCv5MRGlG5\n"
+    "YBobBRzaCgJmPv9cESYRI/4ki2RvxYgjlcV8Q1eAt6a/DJgC4Wk8A6QT8ctcVdPH\n"
+    "9gIMWfG8V9yE3t3XmUGgSsVR64PYZTAGZN+YdNvLEkeV8xFPyNJ5EbQiWbNLLhsS\n"
+    "jD+9Ay2UZvfgxe647i5VoyALZwEbLaomVQ==\n"
+    "-----END ENCRYPTED PRIVATE KEY-----\n"
+)
+
+
+def mailer_send_programs(rng, method, n):
+    P = {'port': True}
+    ehlo_plain = '250-smtp.example.com\r\n250-AUTH PLAIN LOGIN XOAUTH2\r\n250 SMTPUTF8\r\n'
+    base_prep = [
+        ['set', 'MessageDate', 'Tue, 14 Nov 2023 22:13:20 +0000'],
+        ['set', 'MessageID', '<fixed-id@example.com>'],
+        ['set', 'Hostname', 'example.com'],
+        ['set', 'From', 'from@example.com'],
+        ['set', 'FromName', 'Sender'],
+        ['call', 'addAddress', 'to@example.com', 'Recipient'],
+        ['set', 'Subject', 'Hello Subject'],
+        ['set', 'Body', 'Hello Body'],
+    ]
+
+    def wrap(ops, server=None, exceptions=False, mail_result=True, now=1700000000):
+        d = {'ops': ops + [['state']], 'exceptions': exceptions, 'mail_result': mail_result, 'now': now}
+        if server is not None:
+            d['server'] = server
+        return {'mailer_send': d}
+
+    out = []
+    if method == 'DKIM_Sign':
+        out = [
+            wrap([['set', 'DKIM_private_string', DKIM_TEST_KEY], ['call', 'DKIM_Sign', 'from:a@b.com\r\nsubject:Hi']]),
+            wrap([['set', 'DKIM_private_string', DKIM_TEST_KEY_ENC], ['set', 'DKIM_passphrase', 'secret'], ['call', 'DKIM_Sign', 'from:a@b.com\r\nsubject:Encrypted']]),
+            wrap([['set', 'DKIM_private_string', 'not-a-valid-key'], ['call', 'DKIM_Sign', 'data']]),
+            wrap([['set', 'DKIM_private_string', DKIM_TEST_KEY], ['call', 'DKIM_Sign', '']]),
+        ]
+    elif method == 'DKIM_Add':
+        hdrs = 'Date: Thu, 14 Nov 2023 22:13:20 +0000\r\nFrom: from@example.com\r\nTo: to@example.com\r\nMessage-ID: <1@example.com>\r\n'
+        out = [
+            wrap([['set', 'DKIM_domain', 'example.com'], ['set', 'DKIM_selector', 'sel1'], ['set', 'DKIM_private_string', DKIM_TEST_KEY],
+                  ['call', 'DKIM_Add', hdrs, 'Subj', 'Hello\r\n']]),
+            wrap([['set', 'DKIM_domain', 'example.com'], ['set', 'DKIM_selector', 'sel2'], ['set', 'DKIM_identity', 'id@example.com'],
+                  ['set', 'DKIM_copyHeaderFields', False], ['set', 'DKIM_private_string', DKIM_TEST_KEY],
+                  ['call', 'DKIM_Add', hdrs + 'Subject: HasSub\r\n', 'Ignored', 'Body']]),
+            wrap([['set', 'DKIM_domain', 'example.com'], ['set', 'DKIM_selector', 'sel3'], ['set', 'DKIM_private_string', DKIM_TEST_KEY],
+                  ['call', 'addCustomHeader', 'X-Custom', 'val|pipe'], ['set', 'DKIM_extraHeaders', {'array': [[0, 'X-Custom']]}],
+                  ['call', 'DKIM_Add', hdrs + 'X-Custom: val|pipe\r\n', 'Sub', '']]),
+        ]
+    elif method == '__destruct':
+        out = [
+            wrap([['call', '__destruct']]),
+            wrap([['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['call', 'smtpConnect'], ['call', '__destruct']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '221 bye\r\n']]}),
+        ]
+    elif method == 'getSMTPInstance':
+        out = [
+            wrap([['call', 'getSMTPInstance'], ['call', 'getSMTPInstance']]),
+        ]
+    elif method == 'setSMTPInstance':
+        out = [
+            wrap([['call', 'setSMTPInstance', {'smtp_new': True}], ['call', 'getSMTPInstance']]),
+        ]
+    elif method == 'setOAuth':
+        out = [
+            wrap([['call', 'setOAuth', {'oauth': {'ok': 'dG9r'}}], ['call', 'getOAuth']]),
+        ]
+    elif method == 'getSmtpErrorMessage':
+        out = [
+            wrap([['call', 'getSMTPInstance'], ['call', 'getSmtpErrorMessage', 'connect_host']]),
+            wrap([['smtp_error', 'Auth failed', '535 bad creds', '535', '5.7.8'], ['call', 'getSmtpErrorMessage', 'authenticate']]),
+            wrap([['smtp_error', 'Only error', '', '', ''], ['call', 'getSmtpErrorMessage', 'connect_host']]),
+        ]
+    elif method == 'smtpClose':
+        out = [
+            wrap([['call', 'smtpClose']]),
+            wrap([['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['call', 'smtpConnect'], ['call', 'smtpClose'], ['call', 'smtpClose']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '221 bye\r\n']]}),
+        ]
+    elif method == 'smtpConnect':
+        out = [
+            wrap([['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['call', 'smtpConnect'], ['call', 'smtpConnect']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '221 bye\r\n']]}),
+            wrap([['set', 'Host', '127.0.0.1:<PORT>'], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['set', 'SMTPAuth', True], ['set', 'AuthType', 'PLAIN'], ['set', 'Username', 'u'], ['set', 'Password', 'p'],
+                  ['call', 'smtpConnect']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '334 \r\n'], ['line', '235 ok\r\n'], ['line', '221 bye\r\n']]}),
+            wrap([['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                  ['set', 'SMTPAuth', True], ['set', 'AuthType', 'PLAIN'], ['set', 'Username', 'u'], ['set', 'Password', 'bad'],
+                  ['call', 'smtpConnect']],
+                 server={'greeting': '220 hi\r\n', 'replies': [['line', ehlo_plain], ['line', '334 \r\n'], ['line', '535 nope\r\n'], ['line', '221 bye\r\n']]},
+                 exceptions=True),
+            wrap([['set', 'Host', 'bad host!'], ['call', 'smtpConnect']], exceptions=False),
+            wrap([['set', 'Host', 'bad host!'], ['call', 'smtpConnect']], exceptions=True),
+        ]
+    elif method == 'smtpSend':
+        out = [
+            wrap(base_prep + [
+                ['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P],
+                ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                ['call', 'smtpSend', 'From: from@example.com\r\nTo: to@example.com\r\n', 'Hello SMTP'],
+            ], server={'greeting': '220 hi\r\n', 'replies': [
+                ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '250 ok\r\n'],
+                ['line', '354 go\r\n'], ['dot', '250 2.0.0 Ok: queued as ID1\r\n'], ['line', '221 bye\r\n'],
+            ]}),
+            wrap(base_prep + [
+                ['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P],
+                ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'], ['set', 'SMTPKeepAlive', True],
+                ['call', 'smtpSend', 'From: from@example.com\r\n', 'KeepAlive'],
+            ], server={'greeting': '220 hi\r\n', 'replies': [
+                ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '250 ok\r\n'],
+                ['line', '354 go\r\n'], ['dot', '250 OK\r\n'], ['line', '250 rset ok\r\n'], ['line', '221 bye\r\n'],
+            ]}),
+            wrap(base_prep + [
+                ['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P],
+                ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                ['call', 'smtpSend', 'From: from@example.com\r\n', 'BadFrom'],
+            ], server={'greeting': '220 hi\r\n', 'replies': [
+                ['line', ehlo_plain], ['line', '550 5.1.7 Bad sender\r\n'], ['line', '221 bye\r\n'],
+            ]}, exceptions=True),
+            wrap(base_prep + [
+                ['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P],
+                ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                ['call', 'smtpSend', 'From: from@example.com\r\n', 'BadRcpt'],
+            ], server={'greeting': '220 hi\r\n', 'replies': [
+                ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '550 5.1.1 No user\r\n'], ['line', '221 bye\r\n'],
+            ]}, exceptions=True),
+        ]
+    elif method == 'sendmailSend':
+        out = [
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['set', 'Sendmail', '/usr/bin/true'],
+                              ['call', 'sendmailSend', 'From: a@b.com\n', 'body']]),
+            wrap(base_prep + [['set', 'Mailer', 'qmail'], ['set', 'Sendmail', '/usr/bin/true'], ['set', 'Sender', 'env@example.com'],
+                              ['call', 'sendmailSend', 'From: a@b.com\n', 'body']]),
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['set', 'Sendmail', '/usr/bin/false'],
+                              ['call', 'sendmailSend', 'From: a@b.com\n', 'body']], exceptions=True),
+        ]
+    elif method == 'mailPassthru':
+        out = [
+            wrap([['set', 'Sender', 's@example.com'], ['call', 'mailPassthru', 'to@example.com', 'Subj', 'Body', 'X-A: 1\r\n', '-fs@example.com']], mail_result=True),
+            wrap([['set', 'UseSendmailOptions', False], ['call', 'mailPassthru', 'to@example.com', 'Subj', 'Body', 'X-A: 1\r\n', '-fs@example.com']], mail_result=True),
+            wrap([['set', 'SMTPDebug', 2], ['call', 'mailPassthru', 'to@example.com', 'Subj', 'Body', 'X-A: 1\r\n', None]], mail_result=False),
+        ]
+    elif method == 'mailSend':
+        out = [
+            wrap(base_prep + [['call', 'mailSend', 'From: from@example.com\r\n', 'Hello']], mail_result=True),
+            wrap(base_prep + [['set', 'Sender', 'env@example.com'], ['call', 'mailSend', 'From: from@example.com\r\n', 'Hello']], mail_result=True),
+            wrap(base_prep + [['call', 'clearAddresses'], ['call', 'mailSend', 'From: from@example.com\r\n', 'Bcc only']], mail_result=True),
+            wrap(base_prep + [['call', 'addAddress', 'two@example.com'], ['set', 'SingleTo', True], ['call', 'mailSend', 'From: from@example.com\r\n', 'Multi']], mail_result=True),
+            wrap(base_prep + [['call', 'mailSend', 'From: from@example.com\r\n', 'Fail']], mail_result=False, exceptions=True),
+        ]
+    elif method == 'preSend':
+        out = [
+            wrap(base_prep + [['call', 'preSend']]),
+            wrap(base_prep + [['set', 'Mailer', 'smtp'], ['call', 'preSend']]),
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['call', 'preSend']]),
+            wrap(base_prep + [['call', 'clearAllRecipients'], ['call', 'preSend']], exceptions=False),
+            wrap(base_prep + [['call', 'clearAllRecipients'], ['call', 'preSend']], exceptions=True),
+            wrap(base_prep + [['set', 'Body', ''], ['call', 'preSend']], exceptions=False),
+            wrap(base_prep + [['set', 'From', 'not-an-email'], ['call', 'preSend']], exceptions=False),
+            wrap(base_prep + [['set', 'DKIM_domain', 'example.com'], ['set', 'DKIM_selector', 's1'], ['set', 'DKIM_private_string', DKIM_TEST_KEY], ['call', 'preSend']]),
+        ]
+    elif method == 'postSend':
+        out = [
+            wrap(base_prep + [['call', 'preSend'], ['call', 'postSend']], mail_result=True),
+            wrap(base_prep + [['call', 'preSend'], ['call', 'postSend']], mail_result=False, exceptions=False),
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['set', 'Sendmail', '/usr/bin/true'], ['call', 'preSend'], ['call', 'postSend']]),
+            wrap(base_prep + [['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                              ['call', 'preSend'], ['call', 'postSend']],
+                 server={'greeting': '220 hi\r\n', 'replies': [
+                     ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '250 ok\r\n'],
+                     ['line', '354 go\r\n'], ['dot', '250 OK\r\n'], ['line', '221 bye\r\n'],
+                 ]}),
+        ]
+    else:  # send
+        out = [
+            wrap(base_prep + [['call', 'send']], mail_result=True),
+            wrap(base_prep + [['call', 'send']], mail_result=False, exceptions=False),
+            wrap(base_prep + [['call', 'send']], mail_result=False, exceptions=True),
+            wrap(base_prep + [['call', 'clearAllRecipients'], ['call', 'send']], exceptions=False),
+            wrap(base_prep + [['set', 'Mailer', 'sendmail'], ['set', 'Sendmail', '/usr/bin/true'], ['call', 'send']]),
+            wrap(base_prep + [['set', 'Mailer', 'smtp'], ['set', 'Host', '127.0.0.1'], ['set', 'Port', P], ['set', 'SMTPAutoTLS', False], ['set', 'Helo', 'c.test'],
+                              ['call', 'send']],
+                 server={'greeting': '220 hi\r\n', 'replies': [
+                     ['line', ehlo_plain], ['line', '250 ok\r\n'], ['line', '250 ok\r\n'],
+                     ['line', '354 go\r\n'], ['dot', '250 OK\r\n'], ['line', '221 bye\r\n'],
+                 ]}),
+        ]
+
+    while len(out) < n:
+        out.append(wrap(base_prep + [['set', 'Subject', f'Sub {rng.randint(1,999)}'], ['call', 'preSend']]))
+    return out[:n]
+
+
+# 1x1 PNG, 2x3 GIF89a, 1x1 JPEG (minimal valid headers)
+TEST_PNG_HEX = (
+    '89504e470d0a1a0a0000000d4948445200000004000000050802000000'
+    '000000000000000049454e44ae426082'
+)
+TEST_GIF_HEX = '47494638396102000300800000000000ffffff21f90401000000002c00000000020003000002024c01003b'
+TEST_JPG_HEX = 'ffd8ffe000104a46494600010100000100010000ffc0000b080007000603011100021101031101ffd9'
+
+
+def id3_lib_extra_programs(rng, method, n):
+    out = []
+    if method == 'XML2array':
+        xmls = [
+            '<root><a>1</a><b>two</b></root>',
+            '<root><item>x</item><item>y</item></root>',
+            '<root id="7"><child k="v">hi</child></root>',
+            '<?xml version="1.0"?><doc><empty/></doc>',
+            '<doc><c><![CDATA[a & b < c]]></c></doc>',
+            '<root>plain</root>',
+            'not xml at all',
+            '<unclosed><a>1</b>',
+        ]
+        for x in xmls:
+            out.append({'id3_lib': {'fn': 'XML2array', 'args': [x]}})
+    elif method == 'SimpleXMLelement2array':
+        out = [
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'args': ['plain']}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'args': [42]}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'args': [True]}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'args': [{'array': [['a', 1], ['b', {'array': [['c', 'hi']]}]]}]}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'from_xml': True, 'args': ['<r><x>1</x><y>2</y></r>']}},
+            {'id3_lib': {'fn': 'SimpleXMLelement2array', 'from_xml': True, 'args': ['<r><i a="1">v</i><i>w</i></r>']}},
+        ]
+    elif method == 'hash_data':
+        out = [
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 0, 11, 'md5']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 0, 11, 'sha1']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 6, 11, 'md5']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 0, 0, 'sha1']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'a.bin': 'hello world'}, 'args': ['<TMP>/a.bin', 0, 5, 'sha256']}},
+            {'id3_lib': {'fn': 'hash_data', 'files': {'big.bin': 'x' * 40000}, 'args': ['<TMP>/big.bin', 100, 39000, 'md5']}},
+        ]
+    elif method == 'CopyFileParts':
+        out = [
+            {'id3_lib': {'fn': 'CopyFileParts', 'files': {'src.bin': '0123456789abcdef'}, 'args': ['<TMP>/src.bin', '<TMP>/dst.bin', 4, 6]}},
+            {'id3_lib': {'fn': 'CopyFileParts', 'files': {'src.bin': 'hello'}, 'args': ['<TMP>/src.bin', '<TMP>/dst.bin', 0, 5]}},
+            {'id3_lib': {'fn': 'CopyFileParts', 'files': {'src.bin': 'hello'}, 'args': ['<TMP>/src.bin', '<TMP>/dst.bin', 2, 0]}},
+            {'id3_lib': {'fn': 'CopyFileParts', 'files': {}, 'args': ['<TMP>/missing.bin', '<TMP>/dst.bin', 0, 5]}},
+        ]
+    elif method == 'iconv_fallback':
+        out = [
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-8', 'UTF-8', 'hello']}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['ISO-8859-1', 'UTF-8', {'hex': '636166e9'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-8', 'ISO-8859-1', 'café']}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-16LE', 'UTF-8', {'hex': '68006900'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-16BE', 'UTF-8', {'hex': '00680069'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-16', 'UTF-8', {'hex': 'fffe'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-16', 'UTF-8', {'hex': 'feff00610062'}]}},
+            {'id3_lib': {'fn': 'iconv_fallback', 'args': ['UTF-8', 'ASCII', 'hello']}},
+        ]
+    elif method == 'GetDataImageSize':
+        out = [
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': [{'hex': TEST_PNG_HEX}]}},
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': [{'hex': TEST_GIF_HEX}]}},
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': [{'hex': TEST_JPG_HEX}]}},
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': ['not an image']}},
+            {'id3_lib': {'fn': 'GetDataImageSize', 'args': ['']}},
+        ]
+    elif method == 'CopyTagsToComments':
+        info1 = {'array': [
+            ['encoding', 'UTF-8'],
+            ['tags', {'array': [
+                ['id3v2', {'array': [['title', {'array': [[0, '  My Song  ']]}], ['tracknumber', {'array': [[0, '3']]}]]}],
+                ['id3v1', {'array': [['title', {'array': [[0, 'My Song']]}], ['artist', {'array': [[0, 'Band']]}]]}],
+            ]}],
+            ['id3v1', {'array': [['encoding', 'ISO-8859-1']]}],
+        ]}
+        info2 = {'array': [
+            ['encoding', 'UTF-8'],
+            ['tags', {'array': [
+                ['vorbiscomment', {'array': [['title', {'array': [[0, 'Caf&é']]}], ['picture', {'array': [[0, {'array': [['data', 'raw']]}]]}]]}],
+            ]}],
+        ]}
+        out = [
+            {'id3_lib': {'fn': 'CopyTagsToComments', 'args': [info1, True]}},
+            {'id3_lib': {'fn': 'CopyTagsToComments', 'args': [info1, False]}},
+            {'id3_lib': {'fn': 'CopyTagsToComments', 'args': [info2, True]}},
+            {'id3_lib': {'fn': 'CopyTagsToComments', 'args': [{'array': []}, True]}},
+        ]
+    elif method == 'IncludeDependency':
+        out = [
+            {'id3_lib': {'fn': 'IncludeDependency', 'files': {'dep.php': '<?php return 1;'}, 'args': ['<TMP>/dep.php', '/a/b/caller.php', False]}},
+            {'id3_lib': {'fn': 'IncludeDependency', 'files': {}, 'args': ['<TMP>/nope.php', '/a/b/caller.php', False]}},
+            {'id3_lib': {'fn': 'IncludeDependency', 'files': {}, 'args': ['<TMP>/nope.php', '/a/b/caller.php', True]}},
+        ]
+    elif method == 'getFileSizeSyscall':
+        out = [
+            {'id3_lib': {'fn': 'getFileSizeSyscall', 'files': {'a.txt': 'hello world'}, 'args': ['<TMP>/a.txt']}},
+            {'id3_lib': {'fn': 'getFileSizeSyscall', 'files': {'empty.txt': ''}, 'args': ['<TMP>/empty.txt']}},
+            {'id3_lib': {'fn': 'getFileSizeSyscall', 'files': {}, 'args': ['<TMP>/nonexistent.txt']}},
+        ]
+    else:  # truepath
+        out = [
+            {'id3_lib': {'fn': 'truepath', 'files': {'a.txt': 'x'}, 'args': ['<TMP>/a.txt']}},
+            {'id3_lib': {'fn': 'truepath', 'files': {'a.txt': 'x'}, 'args': ['<TMP>/./a.txt']}},
+            {'id3_lib': {'fn': 'truepath', 'files': {}, 'args': ['<TMP>/missing.txt']}},
+            {'id3_lib': {'fn': 'truepath', 'files': {}, 'args': ['//server/share/a/../b/./c']}},
+            {'id3_lib': {'fn': 'truepath', 'files': {}, 'args': ['\\\\server\\share\\a\\..\\b']}},
+        ]
+    while len(out) < n:
+        out.append(out[len(out) % len(out)])
+    return out[:n]
+
+
+def id3_handler_programs(rng, method, n):
+    out = []
+    if method in ('__construct', 'isDependencyFor'):
+        out = [
+            {'id3_handler': {'call_module': None, 'ops': [['isDependencyFor', 'mp3'], ['isDependencyFor', '']]}},
+            {'id3_handler': {'call_module': 'getid3_mp3', 'ops': [['isDependencyFor', 'mp3'], ['isDependencyFor', 'ogg']]}},
+            {'id3_handler': {'call_module': 'flac', 'ops': [['isDependencyFor', 'flac'], ['isDependencyFor', 'mp3']]}},
+        ]
+    elif method in ('Analyze', 'AnalyzeString', 'setStringMode'):
+        out = [
+            {'id3_handler': {'ops': [['AnalyzeString', 'abcdef'], ['ftell'], ['feof']]}},
+            {'id3_handler': {'files': {'a.bin': '0123456789'}, 'open_file': '<TMP>/a.bin',
+                             'ops': [['Analyze'], ['AnalyzeString', 'xyz']]}},
+            {'id3_handler': {'ops': [['setStringMode', 'hello world'], ['ftell'], ['fread', 5], ['ftell'], ['feof']]}},
+        ]
+    elif method in ('ftell', 'fread', 'fseek', 'feof'):
+        out = [
+            {'id3_handler': {'ops': [['setStringMode', '0123456789'], ['ftell'], ['fread', 4], ['ftell'], ['fseek', 2, 1], ['fread', 3], ['fseek', -2, 2], ['fread', 5], ['feof']]}},
+            {'id3_handler': {'files': {'f.bin': 'abcdefghij'}, 'open_file': '<TMP>/f.bin',
+                             'ops': [['ftell'], ['fread', 0], ['fread', 4], ['ftell'], ['fseek', 2, 1], ['fread', 2], ['fseek', -3, 2], ['fread', 10], ['feof']]}},
+            {'id3_handler': {'files': {'f.bin': 'abc'}, 'open_file': '<TMP>/f.bin', 'ops': [['fread', -1]]}},
+            {'id3_handler': {'files': {'f.bin': 'abc'}, 'open_file': '<TMP>/f.bin', 'memory_limit': 100, 'ops': [['fread', 100]]}},
+            {'id3_handler': {'files': {'f.bin': 'abc'}, 'open_file': '<TMP>/f.bin', 'ops': [['fseek', -5, 0]]}},
+        ]
+    elif method == 'fgets':
+        out = [
+            {'id3_handler': {'ops': [['setStringMode', 'a\nb\r\nc\rd'], ['fgets'], ['fgets'], ['fgets'], ['fgets'], ['feof']]}},
+            {'id3_handler': {'files': {'l.txt': 'line1\nline2\r\nline3\rline4'}, 'open_file': '<TMP>/l.txt',
+                             'ops': [['fgets'], ['fgets'], ['fgets'], ['fgets'], ['feof']]}},
+        ]
+    elif method in ('error', 'warning', 'notice'):
+        out = [
+            {'id3_handler': {'ops': [['error', 'bad header'], ['warning', 'minor issue'], ['notice', 'fyi']]}},
+            {'id3_handler': {'ops': [['warning', 'w1'], ['warning', 'w2'], ['error', 'e1']]}},
+        ]
+    else:  # saveAttachment
+        out = [
+            {'id3_handler': {'save_attachments': False, 'ops': [['setStringMode', '0123456789'], ['saveAttachment', 'pic', 2, 4, 'image/png'], ['ftell']]}},
+            {'id3_handler': {'save_attachments': True, 'ops': [['setStringMode', '0123456789'], ['saveAttachment', 'pic', 2, 4, 'image/png'], ['ftell']]}},
+            {'id3_handler': {'save_attachments': True, 'ops': [['setStringMode', '0123'], ['saveAttachment', 'pic', 2, 10, None], ['ftell']]}},
+            {'id3_handler': {'save_attachments': '<TMP>', 'check_file': '<TMP>/cover.jpg',
+                             'ops': [['setStringMode', '0123456789'], ['saveAttachment', 'cover', 2, 5, 'image/jpeg'], ['ftell']]}},
+            {'id3_handler': {'save_attachments': '<TMP>/no_such_dir',
+                             'ops': [['setStringMode', '0123456789'], ['saveAttachment', 'cover', 2, 5, 'image/jpeg'], ['ftell']]}},
+            {'id3_handler': {'save_attachments': '<TMP>', 'files': {'f.bin': 'hello_attachment_data'}, 'open_file': '<TMP>/f.bin', 'check_file': '<TMP>/att.png',
+                             'ops': [['saveAttachment', 'att', 6, 10, 'image/png'], ['ftell']]}},
+        ]
+    while len(out) < n:
+        out.append(out[len(out) % len(out)])
+    return out[:n]
+
+
 def programs_for(function):
     rng = random.Random(f'sodium:{function}')
     n = COUNTS[function]
     cls, method = function.split('::', 1) if '::' in function else ('', function)
-    if function.startswith('PHPMailer\\PHPMailer\\SMTP::'):
+    if cls == 'getid3_lib':
+        return id3_lib_extra_programs(rng, method, n)
+    if cls == 'getid3_handler':
+        return id3_handler_programs(rng, method, n)
+    if cls == 'PHPMailer\\PHPMailer\\PHPMailer':
+        return mailer_send_programs(rng, method, n)
+    if cls in ('PHPMailer\\PHPMailer\\OAuth', 'PHPMailer\\PHPMailer\\OAuthTokenProvider'):
+        return oauth_programs(rng, cls, method, n)
+    if cls == 'PHPMailer\\PHPMailer\\POP3':
+        return pop3_net_programs(rng, method, n)
+    if cls == 'PHPMailer\\PHPMailer\\SMTP':
+        if method in SMTP_NET_METHODS:
+            return smtp_net_programs(rng, method, n)
         return smtp_programs(rng, method, n)
     if function in LIB_TABLE:
         return lib_programs(rng, function, n)
@@ -3332,6 +4154,36 @@ def programs_for(function):
         out = curve_programs(rng, cls.replace('_Core32_', '_Core_'), method, n)
         for item in out:
             item['curve']['op'] = 'c32_ge_ctor'
+        return out
+    if function == 'sodiumCompatAutoloader':
+        names = [
+            'ParagonIE_Sodium_Compat', 'ParagonIE_Sodium_Crypto', 'ParagonIE_Sodium_Crypto32',
+            'ParagonIE_Sodium_File', 'ParagonIE_Sodium_Core_Util', 'ParagonIE_Sodium_Core_BLAKE2b',
+            'ParagonIE_Sodium_Core32_Int32', 'ParagonIE_Sodium_Core32_Curve25519_Fe',
+            'ParagonIE_Sodium_Core32_Curve25519_Ge_P3', 'ParagonIE_Sodium_Core_AES_Block',
+            'ParagonIE_Sodium_Core_ChaCha20_Ctx', 'ParagonIE_Sodium_Core_Base64_UrlSafe',
+            'ParagonIE_Sodium_NonExistent', 'ParagonIE_Sodium_Core_Missing', 'ParagonIE_Sodium_',
+            'ParagonIE_Sodium', '', 'SodiumException', 'WP_Post', 'Other_ParagonIE_Sodium_Compat',
+            'paragonie_sodium_compat', 'ParagonIE_Sodium_PHP52_SplFixedArray',
+            'ParagonIE_Sodium_Core32_SecretStream_State', 'ParagonIE_Sodium_Core_Ristretto255',
+        ]
+        return [{'autoload': x} for x in names[:n]]
+    if cls == 'ParagonIE_Sodium_Crypto32':
+        out = crypto_programs(rng, method, n)
+        for item in out:
+            c = item['curve']
+            if c.get('op') == 'stream_ops':
+                c['core32'] = True
+            else:
+                c['cls'] = 'Wprs_Crypto32_Expose'
+                if method == 'sign_open':
+                    a0 = c['args'][0]
+                    if isinstance(a0, dict) and 'sig_msg' in a0 and a0['sig_msg'][0][:8] == '1f70ac39':
+                        alt = hashlib.sha256(bytes.fromhex(a0['sig_msg'][0])).hexdigest()
+                        a0['sig_msg'][0] = alt
+                        a1 = c['args'][1]
+                        if isinstance(a1, dict) and 'pk_of' in a1 and a1['pk_of'][:8] == '1f70ac39':
+                            a1['pk_of'] = alt
         return out
     if cls == 'ParagonIE_Sodium_Core32_Curve25519':
         def clamp_fe(arr):

@@ -12,7 +12,9 @@ pub mod editor;
 pub mod embed;
 pub mod exif;
 pub mod filename;
+pub mod getid3_extra;
 pub mod getid3_flv;
+pub mod getid3_handler;
 pub mod getid3_lib;
 pub mod getid3_modules;
 pub mod getid3_tables;
@@ -20,6 +22,8 @@ pub mod id3;
 pub mod image;
 pub mod mime;
 pub mod pclzip;
+pub mod pclzip_archive;
+pub mod pclzip_ops;
 pub mod srcset;
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -1095,8 +1095,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     require_unhooked(ctx, "export_args")?;
     admin.title = "Export".into();
     admin.admin_head.push_str(EXPORT_JS);
-    admin.screen.help_tabs.push(("overview".into(), "Overview".into(), "<p>You can export a file of your site&#8217;s content in order to import it into another installation or platform. The export file will be an XML file format called WXR. Posts, pages, comments, custom fields, categories, and tags can be included. You can choose for the WXR file to include only certain posts or pages by setting the dropdown filters to limit the export by category, author, date range by month, or publishing status.</p><p>Once generated, your WXR file can be imported by another WordPress site or by another blogging platform able to access this format.</p>".into()));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/tools-export-screen/\">Documentation on Export</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    admin.screen.add_help(("overview".into(), "Overview".into(), "<p>You can export a file of your site&#8217;s content in order to import it into another installation or platform. The export file will be an XML file format called WXR. Posts, pages, comments, custom fields, categories, and tags can be included. You can choose for the WXR file to include only certain posts or pages by setting the dropdown filters to limit the export by category, author, date range by month, or publishing status.</p><p>Once generated, your WXR file can be imported by another WordPress site or by another blogging platform able to access this format.</p>".into()));
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/tools-export-screen/\">Documentation on Export</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     if request
         .get
         .get(&Key::from_bytes(b"download".to_vec()))

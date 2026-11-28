@@ -405,17 +405,17 @@ pub(crate) fn prepare(
     admin
         .scripts
         .localize_raw("media-grid", "_wpMediaGridSettings", &settings);
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         "<p>All the files you&#8217;ve uploaded are listed in the Media Library, with the most recent uploads listed first.</p><p>You can view your media in a simple visual grid or a list with columns. Switch between these views using the icons to the left above the media.</p><p>To delete media items, click the <strong>Bulk select</strong> button at the top of the screen. Select any items you wish to delete, then click the <strong>Delete permanently</strong> button. Clicking the <strong>Cancel</strong> button takes you back to viewing your media.</p>".into(),
     ));
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "attachment-details".into(),
         "Attachment Details".into(),
         "<p>Clicking an item will display an Attachment Details dialog, which allows you to preview media and make quick edits. Any changes you make to the attachment details will be automatically saved.</p><p>Use the buttons at the top of the dialog, or <code>alt</code>/<code>option</code> plus the left or right arrow keys on your keyboard, to navigate between media items quickly.</p><p>You can also delete individual items and access the extended edit screen from the details dialog.</p>".into(),
     ));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/media-library-screen/\">Documentation on Media Library</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/media-library-screen/\">Documentation on Media Library</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     admin.title = "Media Library".into();
     admin.parent_file = "upload.php".into();
     Ok(Ok(Mode::Grid(message)))
@@ -581,6 +581,40 @@ fn bulk(ctx: &mut Ctx, request: &Request, action: &[u8]) -> Result<Mode> {
             let location = login::add_query_arg(ctx, &[(key, Value::Int(changed))], &location)?;
             Ok(Mode::Redirect(lossy(&location)))
         }
-        _ => unsupported("upload.php bulk actions other than delete, attach and detach"),
+        _ => {
+            let filtered = apply_upload_bulk_actions_filter(
+                ctx,
+                "upload",
+                &lossy(&location),
+                &lossy(action),
+                &ids,
+            );
+            Ok(Mode::Redirect(filtered))
+        }
     }
+}
+
+/// Applies `wp-admin/upload.php`'s `handle_bulk_actions-{$screen}` filter.
+pub(crate) fn apply_upload_bulk_actions_filter(
+    ctx: &mut Ctx,
+    screen: &str,
+    location: &str,
+    action: &str,
+    post_ids: &[i64],
+) -> String {
+    let mut ids_arr = PhpArray::new();
+    for (i, id) in post_ids.iter().enumerate() {
+        ids_arr.insert(Key::Int(i as i64), Value::Int(*id));
+    }
+    let hook = format!("handle_bulk_actions-{screen}");
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        &hook,
+        Value::String(location.as_bytes().to_vec()),
+        &[
+            Value::String(action.as_bytes().to_vec()),
+            Value::Array(ids_arr),
+        ],
+    );
+    lossy(&filtered.to_string_bytes())
 }

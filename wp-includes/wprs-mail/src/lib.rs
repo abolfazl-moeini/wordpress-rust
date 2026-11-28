@@ -9,8 +9,10 @@
 pub mod dsn;
 mod mailer_mime;
 pub mod mailer_obj;
+pub mod mailer_send;
 mod mailer_tables;
 pub mod notify;
+pub mod oauth;
 pub mod phpmailer;
 pub mod phpmailer_lib;
 pub mod pop3;

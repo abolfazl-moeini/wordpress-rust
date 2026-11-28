@@ -1,0 +1,8 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Requests.php::WpOrg\\Requests\\Requests::set_certificate_path","function":"WpOrg\\Requests\\Requests::set_certificate_path",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Requests::set_certificate_path:0000","input":{"path":"/tmp/test-ca.pem"},"expected":{"path":"/tmp/test-ca.pem"}},
+{"id":"golden:WpOrg\\Requests\\Requests::set_certificate_path:0001","input":{"path":true},"expected":{"path":true}},
+{"id":"golden:WpOrg\\Requests\\Requests::set_certificate_path:0002","input":{"path":false},"expected":{"path":false}},
+{"id":"golden:WpOrg\\Requests\\Requests::set_certificate_path:0003","input":{"path":123},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Requests::set_certificate_path(): Argument #1 ($path) must be of type string|Stringable|bool, integer given"}},
+{"id":"golden:WpOrg\\Requests\\Requests::set_certificate_path:0004","input":{"path":null},"expected":{"exception":"WpOrg\\Requests\\Exception\\InvalidArgument","message":"WpOrg\\Requests\\Requests::set_certificate_path(): Argument #1 ($path) must be of type string|Stringable|bool, NULL given"}}
+]}

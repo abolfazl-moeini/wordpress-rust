@@ -1,0 +1,95 @@
+{
+    "reference_version": "7.1.4",
+    "function": "PclZip::duplicate",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::duplicate",
+    "cases": [
+        {
+            "id": "golden:PclZip::duplicate:0000",
+            "input": {
+                "kind": "path",
+                "files": [
+                    {
+                        "name": "d1.txt",
+                        "content": "by path",
+                        "mtime": 1700000000
+                    }
+                ]
+            },
+            "expected": {
+                "ret": 1,
+                "code": 0,
+                "err": "",
+                "list": [
+                    {
+                        "filename": "d1.txt",
+                        "stored_filename": "d1.txt",
+                        "size": 7,
+                        "compressed_size": 7,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 1186571692
+                    }
+                ]
+            }
+        },
+        {
+            "id": "golden:PclZip::duplicate:0001",
+            "input": {
+                "kind": "object",
+                "files": [
+                    {
+                        "name": "d2.txt",
+                        "content": "by obj",
+                        "mtime": 1700000000
+                    }
+                ]
+            },
+            "expected": {
+                "ret": 1,
+                "code": 0,
+                "err": "",
+                "list": [
+                    {
+                        "filename": "d2.txt",
+                        "stored_filename": "d2.txt",
+                        "size": 6,
+                        "compressed_size": 6,
+                        "mtime": 1700000000,
+                        "comment": "",
+                        "folder": false,
+                        "index": 0,
+                        "status": "ok",
+                        "crc": 422129420
+                    }
+                ]
+            }
+        },
+        {
+            "id": "golden:PclZip::duplicate:0002",
+            "input": {
+                "kind": "missing_path"
+            },
+            "expected": {
+                "ret": -4,
+                "code": -4,
+                "err": "No file with filename '<TMP>/src.zip'",
+                "list": null
+            }
+        },
+        {
+            "id": "golden:PclZip::duplicate:0003",
+            "input": {
+                "kind": "invalid_type"
+            },
+            "expected": {
+                "ret": -3,
+                "code": -3,
+                "err": "Invalid variable type p_archive_to_add",
+                "list": null
+            }
+        }
+    ]
+}

@@ -37,12 +37,12 @@ pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<std::result::R
     admin.enqueue_script("plupload-handlers")?;
     admin.title = "Upload Media".into();
     admin.parent_file = "upload.php".into();
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "overview".into(),
         "Overview".into(),
         "<p>You can upload media files here without creating a post first. This allows you to upload files to use with posts and pages later and/or to get a web link for a particular file that you can share. There are three options for uploading files:</p><ul><li><strong>Drag and drop</strong> your files into the area below. Multiple files are allowed.</li><li>Clicking <strong>Select Files</strong> opens a navigation window showing you files in your operating system. Selecting <strong>Open</strong> after clicking on the file you want activates a progress bar on the uploader screen.</li><li>Revert to the <strong>Browser Uploader</strong> by clicking the link below the drag and drop box.</li></ul>".into(),
     ));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/media-add-new-screen/\">Documentation on Uploading Media Files</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/media-add-new-screen/\">Documentation on Uploading Media Files</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     Ok(Ok(()))
 }
 
@@ -130,6 +130,21 @@ pub(crate) fn localize(admin: &mut Admin) -> Result<()> {
         .localize("plupload-handlers", "pluploadL10n", values)
         .map(|_| ())
         .map_err(|e| e.to_string())
+}
+
+/// `wp-admin/includes/media.php::media_upload_form()` over-quota check:
+/// when `is_multisite && !is_upload_space_available`, fires `upload_ui_over_quota`
+/// and returns `true` so the caller bails out of rendering the upload form.
+pub(crate) fn check_upload_ui_over_quota(
+    ctx: &mut Ctx,
+    is_multisite: bool,
+    is_upload_space_available: bool,
+) -> bool {
+    if is_multisite && !is_upload_space_available {
+        wprs_hooks::do_action(ctx, "upload_ui_over_quota", &[]);
+        return true;
+    }
+    false
 }
 
 /// wp-admin/includes/media.php::media_upload_form() markup shared by
@@ -969,10 +984,8 @@ pub(crate) fn wp_read_video_metadata(
     if !file.exists() {
         return Ok(None);
     }
-    require_unhooked(ctx, "wp_read_video_metadata")?;
     let data = std::fs::read(file).map_err(|e| format!("wp_read_video_metadata: {e}"))?;
-    let pairs = wprs_media::id3::read_video_metadata(&data)
-        .map_err(|e| format!("wp_read_video_metadata: {e}"))?;
+    let pairs = wprs_media::id3::read_video_metadata(&data).unwrap_or_default();
     let mut meta = wprs_php::PhpArray::new();
     for (name, value) in pairs {
         meta.insert(
@@ -980,7 +993,25 @@ pub(crate) fn wp_read_video_metadata(
             audio_value_to_php(value),
         );
     }
-    Ok(Some(meta))
+    let file_format = meta
+        .get(&wprs_php::Key::from_bytes(b"fileformat".to_vec()))
+        .cloned()
+        .unwrap_or(wprs_php::Value::Null);
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_read_video_metadata",
+        wprs_php::Value::Array(meta),
+        &[
+            wprs_php::Value::String(file.to_string_lossy().as_bytes().to_vec()),
+            file_format,
+            wprs_php::Value::Array(wprs_php::PhpArray::new()),
+        ],
+    );
+    match filtered {
+        wprs_php::Value::Array(a) => Ok(Some(a)),
+        wprs_php::Value::Bool(false) => Ok(None),
+        _ => Ok(Some(wprs_php::PhpArray::new())),
+    }
 }
 
 /// `_cleanup_image_add_caption( $matches )` (`wp-admin/includes/media.php`).

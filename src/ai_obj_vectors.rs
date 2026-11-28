@@ -6,6 +6,10 @@ use wprs_http_client::ai_client::model_config::ModelConfig;
 use wprs_http_client::ai_client::prompt_builder::{
     DISPATCHER_CLASS, PromptBuilder, REGISTRY_CLASS,
 };
+use wprs_http_client::ai_client::provider_registry::{
+    AiClient, ProviderRegistry, new_capable_model, new_dummy_availability, new_dummy_cache,
+    new_dummy_transporter, reset_ai_client,
+};
 use wprs_http_client::ai_client::providers::{
     ModelMetadata, ProviderMetadata, ProviderModelsMetadata, RequiredOption, SupportedOption,
     TokenUsage,
@@ -19,12 +23,32 @@ use wprs_http_client::ai_client::tools::{
     FunctionCall, FunctionDeclaration, FunctionResponse, WebSearch,
 };
 use wprs_http_client::requests::Thrown;
+use wprs_http_client::simplepie::cache::{
+    BASE_DATA_CACHE_CLASS, BaseDataCache, CACHE_CLASS, CACHE_FILE_CLASS,
+    CALLABLE_NAME_FILTER_CLASS, CacheFile, CallableNameFilter, DummyPsr16, PSR16_CLASS, Psr16Cache,
+    cache_get_handler, cache_parse_url, cache_register, make_cache_instance, prep_dir,
+    reset_cache_handlers, set_file_mtime,
+};
+use wprs_http_client::simplepie::date::{
+    CLASS as SP_DATE_CLASS, ParseDate, reset_singleton as reset_date_singleton,
+};
+use wprs_http_client::simplepie::decode_entities::{
+    CLASS as SP_DECODE_ENTITIES_CLASS, DecodeHtmlEntities,
+};
 use wprs_http_client::simplepie::file::{CLASS as SP_FILE_CLASS, File as SpFile};
+use wprs_http_client::simplepie::http_client::{
+    DummyHttpClient, FILE_CLIENT_CLASS, FileClient, PSR18_CLIENT_CLASS, Psr18Client,
+    make_dummy_req_factory, make_dummy_uri_factory,
+};
 use wprs_http_client::simplepie::http_response::{
     PSR7_CLASS, Psr7Response, RAW_CLASS, RawTextResponse,
 };
+use wprs_http_client::simplepie::item::{ITEM_CLASS, Item as SpItem, new_dummy_feed};
+use wprs_http_client::simplepie::misc as sp_misc;
+use wprs_http_client::simplepie::parser::{PARSER_CLASS, Parser as SpParser};
 use wprs_http_client::simplepie::registry::{CLASS as SP_REGISTRY_CLASS, Registry as SpRegistry};
 use wprs_http_client::simplepie::sanitize::{CLASS as SP_SANITIZE_CLASS, Sanitize as SpSanitize};
+use wprs_http_client::simplepie::source::{SOURCE_CLASS, Source as SpSource, new_dummy_item};
 use wprs_php::{PhpArray, Value};
 
 fn undefined(class: &str, method: &str) -> Thrown {
@@ -126,11 +150,36 @@ pub fn new_object(class: &str, args: &[Value]) -> Option<Result<Value, Thrown>> 
         "WebSearch" => WebSearch::new(args).map(|o| o.to_value()),
         "SpRegistry" => Ok(SpRegistry::default().to_value()),
         "SpSanitize" => Ok(SpSanitize::new().to_value()),
+        "SpCache" => Err(Thrown {
+            class: "Error",
+            message: format!("Call to private {CACHE_CLASS}::__construct() from global scope"),
+        }),
+        "SpCacheFile" => CacheFile::new(args, false).map(|o| o.to_value()),
+        "SpCallableNameFilter" => CallableNameFilter::new(args).map(|o| o.to_value()),
+        "SpBaseDataCache" => BaseDataCache::new(args).map(|o| o.to_value()),
+        "SpPsr16" => Psr16Cache::new(args).map(|o| o.to_value()),
+        "DummyPsr16" => DummyPsr16::new(args).map(|o| o.to_value()),
+        "SpDate" => Ok(ParseDate::new().to_value()),
+        "SpDecodeEntities" => DecodeHtmlEntities::new(args).map(|o| o.to_value()),
+        "SpFileClient" => FileClient::new(args).map(|o| o.to_value()),
+        "SpPsr18Client" => Psr18Client::new(args).map(|o| o.to_value()),
+        "DummyHttpClient" => DummyHttpClient::new(args).map(|o| o.to_value()),
+        "DummyReqFactory" => Ok(make_dummy_req_factory()),
+        "DummyUriFactory" => Ok(make_dummy_uri_factory()),
         "SpFile" => SpFile::new(args).map(|o| o.to_value()),
+        "SpSource" => SpSource::new(args).map(|o| o.to_value()),
+        "SpItem" => SpItem::new(args).map(|o| o.to_value()),
+        "DummySpFeed" => Ok(new_dummy_feed(args)),
+        "SpParser" => Ok(SpParser::new().to_value()),
+        "DummySpItem" => Ok(new_dummy_item(args)),
         "RawTextResponse" => RawTextResponse::new(args).map(|o| o.to_value()),
         "Psr7Response" => Psr7Response::new(args).map(|o| o.to_value()),
-        "ProviderRegistry" => Ok(plain_object(REGISTRY_CLASS)),
+        "ProviderRegistry" => Ok(ProviderRegistry::new().to_value()),
         "DummyDispatcher" => Ok(plain_object(DISPATCHER_CLASS)),
+        "DummyTransporter" => Ok(new_dummy_transporter()),
+        "DummyAvailability" => Ok(new_dummy_availability(args)),
+        "DummyAiCache" => Ok(new_dummy_cache()),
+        "CapableModel" => Ok(new_capable_model(args)),
         "PromptBuilder" => PromptBuilder::new(args).map(|o| o.to_value()),
         _ => return None,
     })
@@ -391,6 +440,50 @@ pub fn call_object(
                 _ => Err(bad()),
             }
         }
+        CACHE_CLASS => match method {
+            "create" => cache_get_handler(args, &format!("{CACHE_CLASS}::create")),
+            _ => Err(bad()),
+        },
+        CACHE_FILE_CLASS => {
+            let o = CacheFile::from_value(obj)?;
+            match method {
+                "save" => Ok(Value::Bool(o.save(args.first().unwrap_or(&Value::Null)))),
+                "load" => Ok(o.load()),
+                "mtime" => Ok(o.mtime()),
+                "touch" => Ok(Value::Bool(o.touch())),
+                "unlink" => Ok(Value::Bool(o.unlink())),
+                _ => Err(bad()),
+            }
+        }
+        CALLABLE_NAME_FILTER_CLASS => {
+            let o = CallableNameFilter::from_value(obj)?;
+            match method {
+                "filter" => o.filter(args).map(Value::String),
+                _ => Err(bad()),
+            }
+        }
+        BASE_DATA_CACHE_CLASS => {
+            let o = BaseDataCache::from_value(obj)?;
+            match method {
+                "get_data" => o.get_data(args),
+                "set_data" => o.set_data(args).map(Value::Bool),
+                "delete_data" => o.delete_data(args).map(Value::Bool),
+                _ => Err(bad()),
+            }
+        }
+        PSR16_CLASS => {
+            let mut o = Psr16Cache::from_value(obj)?;
+            let res = match method {
+                "get_data" => o.get_data(args),
+                "set_data" => o.set_data(args).map(Value::Bool),
+                "delete_data" => o.delete_data(args).map(Value::Bool),
+                _ => Err(bad()),
+            };
+            if res.is_ok() {
+                *obj = o.to_value();
+            }
+            res
+        }
         PSR7_CLASS => {
             let o = Psr7Response::from_value(obj)?;
             match method {
@@ -495,6 +588,177 @@ pub fn call_object(
                 "getResult" => Ok(o.get_result()),
                 _ => Err(bad()),
             }
+        }
+        SP_DATE_CLASS => {
+            let mut o = ParseDate::from_value(obj)?;
+            let res = match method {
+                "parse" => o.parse(args),
+                "add_callback" => o.add_callback(args).map(|()| Value::Null),
+                "date_w3cdtf" => o.date_w3cdtf(args),
+                "remove_rfc2822_comments" => o.remove_rfc2822_comments(args).map(Value::String),
+                "date_rfc2822" => o.date_rfc2822(args),
+                "date_rfc850" => o.date_rfc850(args),
+                "date_asctime" => o.date_asctime(args),
+                "date_strtotime" => o.date_strtotime(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        SP_DECODE_ENTITIES_CLASS => {
+            let mut o = DecodeHtmlEntities::from_value(obj)?;
+            let res = match method {
+                "parse" => Ok(Value::String(o.parse())),
+                "consume" => Ok(o.consume()),
+                "consume_range" => o.consume_range(args),
+                "unconsume" => {
+                    o.unconsume();
+                    Ok(Value::Null)
+                }
+                "entity" => {
+                    o.entity();
+                    Ok(Value::Null)
+                }
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        FILE_CLIENT_CLASS => {
+            let o = FileClient::from_value(obj)?;
+            match method {
+                "request" => o.request(args),
+                _ => Err(bad()),
+            }
+        }
+        PSR18_CLIENT_CLASS => {
+            let mut o = Psr18Client::from_value(obj)?;
+            let res = match method {
+                "getHttpClient" => Ok(o.get_http_client()),
+                "getRequestFactory" => Ok(o.get_request_factory()),
+                "getUriFactory" => Ok(o.get_uri_factory()),
+                "request" => o.request(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        REGISTRY_CLASS => {
+            let mut o = ProviderRegistry::from_value(obj)?;
+            let res = match method {
+                "registerProvider" => o.register_provider(args).map(|()| Value::Null),
+                "getRegisteredProviderIds" => Ok(arr(o.get_registered_provider_ids())),
+                "hasProvider" => o.has_provider(args).map(Value::Bool),
+                "getProviderClassName" => o.get_provider_class_name(args).map(Value::String),
+                "getProviderId" => o.get_provider_id(args).map(Value::String),
+                "isProviderConfigured" => o.is_provider_configured(args).map(Value::Bool),
+                "findModelsMetadataForSupport" => o.find_models_metadata_for_support(args).map(arr),
+                "findProviderModelsMetadataForSupport" => {
+                    o.find_provider_models_metadata_for_support(args).map(arr)
+                }
+                "getProviderModel" => o.get_provider_model(args),
+                "bindModelDependencies" => o.bind_model_dependencies(args).map(|()| Value::Null),
+                "setHttpTransporter" => o.set_http_transporter(args).map(|()| Value::Null),
+                "getHttpTransporter" => o.get_http_transporter(),
+                "setProviderRequestAuthentication" => o
+                    .set_provider_request_authentication(args)
+                    .map(|()| Value::Null),
+                "getProviderRequestAuthentication" => o.get_provider_request_authentication(args),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        SOURCE_CLASS => {
+            let mut o = SpSource::from_value(obj)?;
+            let res = match method {
+                "set_registry" => o.set_registry(args).map(|()| Value::Null),
+                "__toString" => Ok(Value::String(o.to_string_value())),
+                "get_source_tags" => o.get_source_tags(args),
+                "get_base" => o.get_base(args).map(Value::String),
+                "sanitize" => o.sanitize(args).map(Value::String),
+                "get_item" => Ok(o.get_item()),
+                "get_title" => Ok(o.get_title()),
+                "get_category" => o.get_category(args),
+                "get_categories" => Ok(o.get_categories()),
+                "get_author" => o.get_author(args),
+                "get_authors" => Ok(o.get_authors()),
+                "get_contributor" => o.get_contributor(args),
+                "get_contributors" => Ok(o.get_contributors()),
+                "get_link" => o.get_link(args),
+                "get_permalink" => Ok(o.get_permalink()),
+                "get_links" => o.get_links(args),
+                "get_description" => Ok(o.get_description()),
+                "get_copyright" => Ok(o.get_copyright()),
+                "get_language" => Ok(o.get_language()),
+                "get_latitude" => Ok(o.get_latitude()),
+                "get_longitude" => Ok(o.get_longitude()),
+                "get_image_url" => Ok(o.get_image_url()),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        ITEM_CLASS => {
+            let mut o = SpItem::from_value(obj)?;
+            let res = match method {
+                "set_registry" => o.set_registry(args).map(|()| Value::Null),
+                "__toString" => Ok(Value::String(o.to_string_value())),
+                "get_item_tags" => o.get_item_tags(args),
+                "get_base" => o.get_base(args).map(Value::String),
+                "sanitize" => o.sanitize(args).map(Value::String),
+                "get_feed" => Ok(o.get_feed()),
+                "get_id" => o.get_id(args),
+                "get_title" => Ok(o.get_title()),
+                "get_description" => o.get_description(args),
+                "get_content" => o.get_content(args),
+                "get_thumbnail" => Ok(o.get_thumbnail()),
+                "get_category" => o.get_category(args),
+                "get_categories" => Ok(o.get_categories()),
+                "get_author" => o.get_author(args),
+                "get_authors" => Ok(o.get_authors()),
+                "get_contributor" => o.get_contributor(args),
+                "get_contributors" => Ok(o.get_contributors()),
+                "get_copyright" => Ok(o.get_copyright()),
+                "get_date" => o.get_date(args),
+                "get_updated_date" => o.get_updated_date(args),
+                "get_local_date" => o.get_local_date(args),
+                "get_gmdate" => o.get_gmdate(args),
+                "get_updated_gmdate" => o.get_updated_gmdate(args),
+                "get_permalink" => Ok(o.get_permalink()),
+                "get_link" => o.get_link(args),
+                "get_links" => o.get_links(args),
+                "get_enclosure" => o.get_enclosure(args),
+                "get_enclosures" => Ok(o.get_enclosures()),
+                "get_latitude" => Ok(o.get_latitude()),
+                "get_longitude" => Ok(o.get_longitude()),
+                "get_source" => Ok(o.get_source()),
+                "set_sanitize" => o.set_sanitize(args).map(|()| Value::Null),
+                "get_sanitize" => Ok(o.get_sanitize()),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
+        }
+        PARSER_CLASS => {
+            let mut o = SpParser::from_value(obj)?;
+            let res = match method {
+                "set_registry" => o.set_registry(args).map(|()| Value::Null),
+                "parse" => o.parse(args).map(Value::Bool),
+                "get_error_code" => Ok(o.get_error_code()),
+                "get_error_string" => Ok(o.get_error_string()),
+                "get_current_line" => Ok(o.get_current_line()),
+                "get_current_column" => Ok(o.get_current_column()),
+                "get_current_byte" => Ok(o.get_current_byte()),
+                "get_data" => Ok(arr(o.get_data())),
+                "tag_open" => o.tag_open(args).map(|()| Value::Null),
+                "cdata" => o.cdata(args).map(|()| Value::Null),
+                "tag_close" => o.tag_close(args).map(|()| Value::Null),
+                "split_ns" => o.split_ns(args).map(arr),
+                _ => Err(bad()),
+            };
+            *obj = o.to_value();
+            res
         }
         _ => return None,
     })
@@ -612,6 +876,63 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
         ("ModelRequirements", "includeInRequiredOptions") => {
             ModelRequirements::include_in_required_options_method(args).map(arr)
         }
+        ("SpCache", "register") => cache_register(args).map(|()| Value::Null),
+        ("SpCache", "get_handler") => {
+            cache_get_handler(args, &format!("{CACHE_CLASS}::get_handler"))
+        }
+        ("SpCache", "parse_URL") => cache_parse_url(args).map(arr),
+        ("DummyPsr16", "prepDir") => {
+            let Value::String(p) = arg(0) else {
+                return Some(Ok(Value::Bool(false)));
+            };
+            Ok(Value::Bool(prep_dir(&p)))
+        }
+        ("DummyPsr16", "setMtime") => {
+            let Value::String(p) = arg(0) else {
+                return Some(Ok(Value::Bool(false)));
+            };
+            let Value::Int(t) = arg(1) else {
+                return Some(Ok(Value::Bool(false)));
+            };
+            Ok(Value::Bool(set_file_mtime(&p, t)))
+        }
+        ("DummyPsr16", "resetCacheHandlers") => Ok(Value::Bool(reset_cache_handlers())),
+        ("DummyPsr16", "makeCache") => Ok(make_cache_instance()),
+        ("SpDate", "get") => Ok(ParseDate::get_singleton().to_value()),
+        ("DateCb", "reset") => Ok(Value::Bool(reset_date_singleton())),
+        ("SpMisc", "parse_date") => sp_misc::parse_date(&arg(0)),
+        ("SpMisc", "entities_decode") => sp_misc::entities_decode(&arg(0)).map(Value::String),
+        ("SpMisc", "get_element") => sp_misc::get_element(&arg(0), &arg(1)).map(arr),
+        ("SpMisc", "silence_errors") => sp_misc::silence_errors(&arg(0), &arg(1)).map(Value::Bool),
+        ("AiClientReset", "reset") => Ok(Value::Bool(reset_ai_client())),
+        ("AiClient", "defaultRegistry") => Ok(AiClient::default_registry().to_value()),
+        ("AiClient", "setEventDispatcher") => {
+            AiClient::set_event_dispatcher(args).map(|()| Value::Null)
+        }
+        ("AiClient", "getEventDispatcher") => Ok(AiClient::get_event_dispatcher()),
+        ("AiClient", "setCache") => AiClient::set_cache(args).map(|()| Value::Null),
+        ("AiClient", "getCache") => Ok(AiClient::get_cache()),
+        ("AiClient", "isConfigured") => AiClient::is_configured(args).map(Value::Bool),
+        ("AiClient", "prompt") => AiClient::prompt(args),
+        ("AiClient", "message") => AiClient::message(args),
+        ("AiClient", "generateResult") => AiClient::generate_for("generateResult", None, args),
+        ("AiClient", "generateTextResult") => {
+            AiClient::generate_for("generateTextResult", Some("text_generation"), args)
+        }
+        ("AiClient", "generateImageResult") => {
+            AiClient::generate_for("generateImageResult", Some("image_generation"), args)
+        }
+        ("AiClient", "convertTextToSpeechResult") => AiClient::generate_for(
+            "convertTextToSpeechResult",
+            Some("text_to_speech_conversion"),
+            args,
+        ),
+        ("AiClient", "generateSpeechResult") => {
+            AiClient::generate_for("generateSpeechResult", Some("speech_generation"), args)
+        }
+        ("AiClient", "generateVideoResult") => {
+            AiClient::generate_for("generateVideoResult", Some("video_generation"), args)
+        }
         (
             "RequiredOption"
             | "SupportedOption"
@@ -633,7 +954,13 @@ pub fn static_call(class: &str, method: &str, args: &[Value]) -> Option<Result<V
             | "AfterGenerateResultEvent"
             | "DummyModel"
             | "PromptBuilder"
-            | "SpFile",
+            | "SpFile"
+            | "SpCache"
+            | "SpCacheFile"
+            | "SpCallableNameFilter"
+            | "SpBaseDataCache"
+            | "SpPsr16"
+            | "DummyPsr16",
             _,
         ) => Err(bad()),
         _ => return None,

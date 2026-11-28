@@ -101,8 +101,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         require_unhooked(ctx, hook)?;
     }
     admin.title = "Import".into();
-    admin.screen.help_tabs.push(("overview".into(), "Overview".into(), "<p>This screen lists links to plugins to import data from blogging/content management platforms. Choose the platform you want to import from, and click Install Now when you are prompted in the popup window. If your platform is not listed, click the link to search the plugin directory for other importer plugins to see if there is one for your platform.</p><p>In previous versions of WordPress, all importers were built-in. They have been turned into plugins since most people only use them once or infrequently.</p>".into()));
-    admin.screen.help_sidebar = "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/tools-import-screen/\">Documentation on Import</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into();
+    admin.screen.add_help(("overview".into(), "Overview".into(), "<p>This screen lists links to plugins to import data from blogging/content management platforms. Choose the platform you want to import from, and click Install Now when you are prompted in the popup window. If your platform is not listed, click the link to search the plugin directory for other importer plugins to see if there is one for your platform.</p><p>In previous versions of WordPress, all importers were built-in. They have been turned into plugins since most people only use them once or infrequently.</p>".into()));
+    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/tools-import-screen/\">Documentation on Import</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
     let can_install = admin.can(ctx, "install_plugins")?;
     if can_install {
         // A cached copy of wordpress.org's list would be used instead.

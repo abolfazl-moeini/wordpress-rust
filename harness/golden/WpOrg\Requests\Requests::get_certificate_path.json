@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-includes/Requests/src/Requests.php::WpOrg\\Requests\\Requests::get_certificate_path","function":"WpOrg\\Requests\\Requests::get_certificate_path",
+"cases":[
+{"id":"golden:WpOrg\\Requests\\Requests::get_certificate_path:0000","input":{"op":"default_suffix"},"expected":{"ends_with_cacert":true}},
+{"id":"golden:WpOrg\\Requests\\Requests::get_certificate_path:0001","input":{"set":"/tmp/custom-ca.pem"},"expected":{"path":"/tmp/custom-ca.pem"}},
+{"id":"golden:WpOrg\\Requests\\Requests::get_certificate_path:0002","input":{"set":false},"expected":{"path":false}}
+]}

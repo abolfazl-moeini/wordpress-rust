@@ -43,7 +43,7 @@ fn legacy_widget_settings(ctx: &mut Ctx) -> Result<Vec<(String, Value)>> {
 
 /// widgets-form-blocks.php up to admin-header.php; returns the page markup.
 fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
-    admin.block_editor = true;
+    admin.screen.set_block_editor(true);
     let paths: Vec<(String, &str)> = vec![
         ("/wp/v2/media".into(), "OPTIONS"),
         ("/wp/v2/widget-types?context=edit&per_page=-1".into(), "GET"),
@@ -267,7 +267,7 @@ pub(crate) fn admin_print_scripts(ctx: &mut Ctx, admin: &mut Admin) -> Result<()
     let content = format!(
         "<p>Use the Custom HTML widget to add arbitrary HTML code to your widget areas.</p><p>The edit field automatically highlights code syntax. You can disable this in your <a href=\"{profile}\" class=\"external-link\" target=\"_blank\">user profile<span class=\"screen-reader-text\"> (opens in a new tab)</span></a> to work in plain text mode.</p><p id=\"editor-keyboard-trap-help-1\">When using a keyboard to navigate:</p><ul><li id=\"editor-keyboard-trap-help-2\">In the editing area, the Tab key enters a tab character.</li><li id=\"editor-keyboard-trap-help-3\">To move away from this area, press the Esc key followed by the Tab key.</li><li id=\"editor-keyboard-trap-help-4\">Screen reader users: when in forms mode, you may need to press the Esc key twice.</li></ul>"
     );
-    admin.screen.help_tabs.push((
+    admin.screen.add_help((
         "custom_html_widget".into(),
         "Custom HTML Widget".into(),
         content,

@@ -1,0 +1,35 @@
+{
+    "reference_version": "7.1.4",
+    "function": "PclZip::privExtractFileInOutput",
+    "reference": "wp-admin/includes/class-pclzip.php::PclZip::privExtractFileInOutput",
+    "cases": [
+        {
+            "id": "golden:PclZip::privExtractFileInOutput:0000",
+            "input": {
+                "name": "out_stored.txt",
+                "content": "direct output stored",
+                "mtime": 1700000000,
+                "no_comp": true
+            },
+            "expected": {
+                "ret": 1,
+                "status": "ok",
+                "output": "direct output stored"
+            }
+        },
+        {
+            "id": "golden:PclZip::privExtractFileInOutput:0001",
+            "input": {
+                "name": "out_deflated.txt",
+                "content": "direct output deflated payload direct output deflated payload direct output deflated payload direct output deflated payload ",
+                "mtime": 1700000000,
+                "no_comp": false
+            },
+            "expected": {
+                "ret": 1,
+                "status": "ok",
+                "output": "direct output deflated payload direct output deflated payload direct output deflated payload direct output deflated payload "
+            }
+        }
+    ]
+}

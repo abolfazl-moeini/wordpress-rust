@@ -305,7 +305,7 @@ fn editor(ctx: &mut Ctx, admin: &mut Admin, ty: &'static EditorType, post: Row) 
     ] {
         require_unhooked(ctx, hook)?;
     }
-    admin.block_editor = true;
+    admin.screen.set_block_editor(true);
     // admin_body_class: "$classes is-fullscreen-mode".
     admin.admin_body_class.push_str(" is-fullscreen-mode");
     // remove_action( 'admin_print_scripts', 'print_emoji_detection_script' ).

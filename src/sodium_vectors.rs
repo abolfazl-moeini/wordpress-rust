@@ -2052,7 +2052,11 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
                     _ => {}
                 }
             }
-            if cls == "ParagonIE_Sodium_Core32_Ed25519" || cls == "ParagonIE_Sodium_Core32_X25519" {
+            if cls == "ParagonIE_Sodium_Core32_Ed25519"
+                || cls == "ParagonIE_Sodium_Core32_X25519"
+                || (cls == "Wprs_Crypto32_Expose"
+                    && matches!(name, "sign" | "sign_detached" | "sign_open"))
+            {
                 use wprs_auth::sodium::core32_curve as c32v;
                 let decoded: Vec<CurveArg> =
                     args.iter().map(curve_arg).collect::<Result<_, _>>()?;
@@ -2118,73 +2122,86 @@ fn replay_curve(spec: &Json) -> Result<Json, String> {
                 Some(h) => Some(hex_decode(h).map_err(SodiumError::runtime)?),
                 None => None,
             };
-            curve_fn(name, args, open_seed)
+            if cls == "Wprs_Crypto32_Expose" {
+                cr::with_core32(|| curve_fn(name, args, open_seed))
+            } else {
+                curve_fn(name, args, open_seed)
+            }
         }
         "stream_ops" => {
-            let key = curve_hex(&spec["key"])?;
-            let header = curve_hex(&spec["header"])?;
-            let mut push = cr::secretstream_xchacha20poly1305_init_pull(&key, &header)?;
-            let mut pull = push.clone();
-            let mut last: Vec<u8> = Vec::new();
-            let steps = spec["ops"]
-                .as_array()
-                .ok_or_else(|| SodiumError::runtime("ops"))?;
-            let mut results = Vec::with_capacity(steps.len());
-            for step in steps {
-                let a = step
+            let run_stream = || -> Result<Json, SodiumError> {
+                let key = curve_hex(&spec["key"])?;
+                let header = curve_hex(&spec["header"])?;
+                let mut push = cr::secretstream_xchacha20poly1305_init_pull(&key, &header)?;
+                let mut pull = push.clone();
+                let mut last: Vec<u8> = Vec::new();
+                let steps = spec["ops"]
                     .as_array()
-                    .ok_or_else(|| SodiumError::runtime("step"))?;
-                let r: Result<Json, SodiumError> = (|| match a[0].as_str().unwrap_or("") {
-                    "push" => {
-                        let tag = a[3].as_i64().unwrap_or(0);
-                        last = cr::secretstream_xchacha20poly1305_push(
-                            &mut push,
-                            &curve_hex(&a[1])?,
-                            &curve_hex(&a[2])?,
-                            tag,
-                        )?;
-                        Ok(json!({"ct": hex_encode(&last)}))
-                    }
-                    "pull" => {
-                        let mut ct = if a[1].as_str() == Some("last") {
-                            last.clone()
-                        } else {
-                            curve_hex(&a[1])?
-                        };
-                        if let Some(t) = a.get(3).and_then(Json::as_u64)
-                            && !ct.is_empty()
-                        {
-                            let i = t as usize % ct.len();
-                            ct[i] ^= 1;
-                        }
-                        Ok(
-                            match cr::secretstream_xchacha20poly1305_pull(
-                                &mut pull,
-                                &ct,
+                    .ok_or_else(|| SodiumError::runtime("ops"))?;
+                let mut results = Vec::with_capacity(steps.len());
+                for step in steps {
+                    let a = step
+                        .as_array()
+                        .ok_or_else(|| SodiumError::runtime("step"))?;
+                    let r: Result<Json, SodiumError> = (|| match a[0].as_str().unwrap_or("") {
+                        "push" => {
+                            let tag = a[3].as_i64().unwrap_or(0);
+                            last = cr::secretstream_xchacha20poly1305_push(
+                                &mut push,
+                                &curve_hex(&a[1])?,
                                 &curve_hex(&a[2])?,
-                            )? {
-                                None => json!({"failed": true}),
-                                Some((m, tag)) => json!({"msg": hex_encode(&m), "tag": tag}),
-                            },
-                        )
-                    }
-                    "rekey" => {
-                        let target = if a[1].as_str() == Some("push") {
-                            &mut push
-                        } else {
-                            &mut pull
-                        };
-                        cr::secretstream_xchacha20poly1305_rekey(target)?;
-                        Ok(json!({"hex": hex_encode(target)}))
-                    }
-                    other => Err(SodiumError::runtime(format!("unknown stream op: {other}"))),
-                })();
-                results.push(match r {
-                    Ok(v) => json!({"ok": v}),
-                    Err(e) => json!({"thrown": [e.class, e.message]}),
-                });
+                                tag,
+                            )?;
+                            Ok(json!({"ct": hex_encode(&last)}))
+                        }
+                        "pull" => {
+                            let mut ct = if a[1].as_str() == Some("last") {
+                                last.clone()
+                            } else {
+                                curve_hex(&a[1])?
+                            };
+                            if let Some(t) = a.get(3).and_then(Json::as_u64)
+                                && !ct.is_empty()
+                            {
+                                let i = t as usize % ct.len();
+                                ct[i] ^= 1;
+                            }
+                            Ok(
+                                match cr::secretstream_xchacha20poly1305_pull(
+                                    &mut pull,
+                                    &ct,
+                                    &curve_hex(&a[2])?,
+                                )? {
+                                    None => json!({"failed": true}),
+                                    Some((m, tag)) => json!({"msg": hex_encode(&m), "tag": tag}),
+                                },
+                            )
+                        }
+                        "rekey" => {
+                            let target = if a[1].as_str() == Some("push") {
+                                &mut push
+                            } else {
+                                &mut pull
+                            };
+                            cr::secretstream_xchacha20poly1305_rekey(target)?;
+                            Ok(json!({"hex": hex_encode(target)}))
+                        }
+                        other => Err(SodiumError::runtime(format!("unknown stream op: {other}"))),
+                    })();
+                    results.push(match r {
+                        Ok(v) => json!({"ok": v}),
+                        Err(e) => json!({"thrown": [e.class, e.message]}),
+                    });
+                }
+                Ok(
+                    json!({"results": results, "push": hex_encode(&push), "pull": hex_encode(&pull)}),
+                )
+            };
+            if spec.get("core32").and_then(Json::as_bool).unwrap_or(false) {
+                cr::with_core32(run_stream)
+            } else {
+                run_stream()
             }
-            Ok(json!({"results": results, "push": hex_encode(&push), "pull": hex_encode(&pull)}))
         }
         "c32_fe_ops" => {
             use wprs_auth::sodium::core32_curve::Core32Fe;
@@ -2543,20 +2560,820 @@ fn smtp_normalize_output(out: &[u8]) -> Vec<u8> {
     result
 }
 
-fn replay_smtp(spec: &Json) -> Result<Json, String> {
+struct MockTcpServer {
+    port: u16,
+    handle: std::thread::JoinHandle<Vec<u8>>,
+}
+
+impl MockTcpServer {
+    fn start(spec: &Json) -> Result<Self, String> {
+        use std::io::{BufRead, BufReader, Read, Write};
+        use std::net::TcpListener;
+        use std::time::Duration;
+
+        let greeting: Vec<u8> = spec
+            .get("greeting")
+            .and_then(Json::as_str)
+            .map(|s| s.chars().map(|c| c as u8).collect())
+            .unwrap_or_default();
+        let mut replies: Vec<(String, Vec<u8>)> = Vec::new();
+        if let Some(arr) = spec.get("replies").and_then(Json::as_array) {
+            for step in arr {
+                let a = step.as_array().ok_or("mock reply step")?;
+                let mode = a[0].as_str().unwrap_or("").to_string();
+                let reply: Vec<u8> = a
+                    .get(1)
+                    .and_then(Json::as_str)
+                    .map(|s| s.chars().map(|c| c as u8).collect())
+                    .unwrap_or_default();
+                replies.push((mode, reply));
+            }
+        }
+        let listener = TcpListener::bind("127.0.0.1:0").map_err(|e| e.to_string())?;
+        let port = listener.local_addr().map_err(|e| e.to_string())?.port();
+        let handle = std::thread::spawn(move || {
+            let mut received = Vec::new();
+            let Ok((mut stream, _)) = listener.accept() else {
+                return received;
+            };
+            let _ = stream.set_read_timeout(Some(Duration::from_secs(2)));
+            let _ = stream.set_write_timeout(Some(Duration::from_secs(2)));
+            if !greeting.is_empty() {
+                let _ = stream.write_all(&greeting);
+            }
+            let Ok(read_stream) = stream.try_clone() else {
+                return received;
+            };
+            let mut reader = BufReader::new(read_stream);
+            for (mode, reply) in replies {
+                match mode.as_str() {
+                    "line" => {
+                        let mut line = Vec::new();
+                        if reader.read_until(b'\n', &mut line).is_ok() {
+                            received.extend_from_slice(&line);
+                        }
+                    }
+                    "dot" => loop {
+                        let mut line = Vec::new();
+                        match reader.read_until(b'\n', &mut line) {
+                            Ok(0) | Err(_) => break,
+                            Ok(_) => {
+                                let done = line == b".\r\n" || line == b".\n";
+                                received.extend_from_slice(&line);
+                                if done {
+                                    break;
+                                }
+                            }
+                        }
+                    },
+                    "raw" => {
+                        let mut buf = [0u8; 4096];
+                        if let Ok(n) = reader.read(&mut buf) {
+                            received.extend_from_slice(&buf[..n]);
+                        }
+                    }
+                    _ => {}
+                }
+                if !reply.is_empty() {
+                    let _ = stream.write_all(&reply);
+                }
+                if mode == "close" {
+                    break;
+                }
+            }
+            received
+        });
+        Ok(Self { port, handle })
+    }
+
+    fn finish(self) -> String {
+        let received = self.handle.join().unwrap_or_default();
+        hex_encode(&received)
+    }
+}
+
+fn smtp_arg_in(v: &Json) -> Result<Value, String> {
+    match v {
+        Json::String(s) => Ok(Value::String(s.as_bytes().to_vec())),
+        Json::Object(map) if map.contains_key("array") => {
+            let mut arr = PhpArray::new();
+            for pair in map["array"].as_array().ok_or("array pairs")? {
+                let pair = pair.as_array().ok_or("pair")?;
+                let k = match &pair[0] {
+                    Json::Number(n) => Key::Int(n.as_i64().ok_or("int key")?),
+                    Json::String(s) => Key::from_bytes(s.as_bytes().to_vec()),
+                    other => Key::from_bytes(smtp_arg_in(other)?.to_string_bytes()),
+                };
+                arr.insert(k, smtp_arg_in(&pair[1])?);
+            }
+            Ok(Value::Array(arr))
+        }
+        other => value_in(other),
+    }
+}
+
+fn id3_make_tmp(
+    files: Option<&serde_json::Map<String, Json>>,
+) -> Result<std::path::PathBuf, String> {
+    use std::sync::atomic::{AtomicU64, Ordering};
+    static COUNTER: AtomicU64 = AtomicU64::new(0);
+    let id = COUNTER.fetch_add(1, Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!("wprs-id3-rs-{}-{id}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    if let Some(map) = files {
+        for (name, content) in map {
+            let bytes = if let Some(hx) = content.get("hex").and_then(Json::as_str) {
+                hex_decode(hx)?
+            } else {
+                content.as_str().unwrap_or("").as_bytes().to_vec()
+            };
+            std::fs::write(dir.join(name), bytes).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(dir)
+}
+
+fn id3_sub_tmp(v: &Json, dir: &str) -> Result<Value, String> {
+    match v {
+        Json::String(s) => Ok(Value::String(s.replace("<TMP>", dir).into_bytes())),
+        Json::Object(map) if map.contains_key("hex") => value_in(v),
+        Json::Object(map) if map.contains_key("array") => {
+            let mut arr = PhpArray::new();
+            for pair in map["array"].as_array().ok_or("array pairs")? {
+                let pair = pair.as_array().ok_or("pair")?;
+                let k = match &pair[0] {
+                    Json::Number(n) => Key::Int(n.as_i64().ok_or("int key")?),
+                    Json::String(s) => Key::from_bytes(s.replace("<TMP>", dir).into_bytes()),
+                    other => Key::from_bytes(id3_sub_tmp(other, dir)?.to_string_bytes()),
+                };
+                arr.insert(k, id3_sub_tmp(&pair[1], dir)?);
+            }
+            Ok(Value::Array(arr))
+        }
+        other => value_in(other),
+    }
+}
+
+fn id3_norm_str(s: &str, dir: &str, real: &str) -> String {
+    s.replace(real, "<TMP>").replace(dir, "<TMP>")
+}
+
+fn id3_norm_val(v: Value, dir: &str, real: &str) -> Value {
+    match v {
+        Value::String(b) => {
+            if let Ok(s) = std::str::from_utf8(&b) {
+                Value::String(id3_norm_str(s, dir, real).into_bytes())
+            } else {
+                Value::String(b)
+            }
+        }
+        Value::Array(a) => {
+            let mut out = PhpArray::new();
+            for (k, val) in a.iter() {
+                out.insert(k.clone(), id3_norm_val(val.clone(), dir, real));
+            }
+            Value::Array(out)
+        }
+        other => other,
+    }
+}
+
+fn replay_id3_lib(spec: &Json) -> Result<Json, String> {
+    use wprs_media::getid3_extra as ge;
+    use wprs_media::getid3_lib::Thrown;
+
+    let dir_path = id3_make_tmp(spec.get("files").and_then(Json::as_object))?;
+    let dir = dir_path.to_string_lossy().into_owned();
+    let real = std::fs::canonicalize(&dir_path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| dir.clone());
+    let fn_name = spec["fn"].as_str().ok_or("id3_lib fn")?;
+    let mut args = Vec::new();
+    if let Some(arr) = spec.get("args").and_then(Json::as_array) {
+        for x in arr {
+            args.push(id3_sub_tmp(x, &dir)?);
+        }
+    }
+    let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+    let mut extra = serde_json::Map::new();
+
+    let res: Result<Value, Thrown> = (|| match fn_name {
+        "XML2array" => Ok(ge::xml2array(&arg(0).to_string_bytes())),
+        "SimpleXMLelement2array" => {
+            if spec
+                .get("from_xml")
+                .and_then(Json::as_bool)
+                .unwrap_or(false)
+            {
+                Ok(ge::xml2array(&arg(0).to_string_bytes()))
+            } else {
+                Ok(ge::simple_xml_element2array(&arg(0)))
+            }
+        }
+        "hash_data" => ge::hash_data(
+            &arg(0).to_string_bytes(),
+            arg(1).to_int(),
+            arg(2).to_int(),
+            &arg(3).to_string_bytes(),
+        ),
+        "CopyFileParts" => {
+            let ok = ge::copy_file_parts(
+                &arg(0).to_string_bytes(),
+                &arg(1).to_string_bytes(),
+                arg(2).to_int(),
+                arg(3).to_int(),
+            )?;
+            if ok
+                && let Ok(bytes) =
+                    std::fs::read(String::from_utf8_lossy(&arg(1).to_string_bytes()).as_ref())
+            {
+                extra.insert("dest".into(), Json::String(hex_encode(&bytes)));
+            }
+            Ok(Value::Bool(ok))
+        }
+        "iconv_fallback" => Ok(Value::String(ge::iconv_fallback(
+            &arg(0).to_string_bytes(),
+            &arg(1).to_string_bytes(),
+            &arg(2).to_string_bytes(),
+        ))),
+        "GetDataImageSize" => Ok(ge::get_data_image_size(&arg(0).to_string_bytes())),
+        "CopyTagsToComments" => {
+            let mut info = match arg(0) {
+                Value::Array(a) => a,
+                _ => PhpArray::new(),
+            };
+            let opt = args.get(1).is_none_or(Value::to_bool);
+            let ok = ge::copy_tags_to_comments(&mut info, opt)?;
+            extra.insert("info".into(), smtp_value_json(&Value::Array(info)));
+            Ok(Value::Bool(ok))
+        }
+        "IncludeDependency" => {
+            let die = args.get(2).is_some_and(Value::to_bool);
+            let mut errs = Vec::new();
+            let r = ge::include_dependency(
+                &arg(0).to_string_bytes(),
+                &arg(1).to_string_bytes(),
+                die,
+                &mut errs,
+            );
+            let mut err_arr = PhpArray::new();
+            for (i, e) in errs.into_iter().enumerate() {
+                let s = id3_norm_str(&String::from_utf8_lossy(&e), &dir, &real);
+                err_arr.insert(Key::Int(i as i64), Value::String(s.into_bytes()));
+            }
+            extra.insert("errors".into(), smtp_value_json(&Value::Array(err_arr)));
+            r.map(Value::Bool)
+        }
+        "getFileSizeSyscall" => Ok(ge::get_file_size_syscall(&arg(0).to_string_bytes())),
+        "truepath" => Ok(ge::truepath(&arg(0).to_string_bytes())),
+        other => Err(Thrown::new("Error", format!("unknown id3_lib fn {other}"))),
+    })();
+    let _ = std::fs::remove_dir_all(&dir_path);
+
+    let ret_json = match res {
+        Ok(v) => json!({"ok": value_out(&id3_norm_val(v, &dir, &real))}),
+        Err(e) => json!({"thrown": [e.class, id3_norm_str(&e.message, &dir, &real)]}),
+    };
+    let extra_json = if extra.is_empty() {
+        json!([])
+    } else {
+        Json::Object(extra)
+    };
+    Ok(json!({"ok": {"result": ret_json, "extra": extra_json}}))
+}
+
+fn replay_id3_handler(spec: &Json) -> Result<Json, String> {
+    use wprs_media::getid3_handler::{AttachmentMode, GetId3Handler, HandlerHost, SEEK_SET};
+    use wprs_media::getid3_lib::Thrown;
+
+    let dir_path = id3_make_tmp(spec.get("files").and_then(Json::as_object))?;
+    let dir = dir_path.to_string_lossy().into_owned();
+    let real = std::fs::canonicalize(&dir_path)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_else(|_| dir.clone());
+
+    let mut host = HandlerHost::new();
+    if let Some(ml) = spec.get("memory_limit").and_then(Json::as_i64) {
+        host.memory_limit = ml;
+    }
+    if let Some(sa) = spec.get("save_attachments") {
+        host.option_save_attachments = match sa {
+            Json::Bool(false) => AttachmentMode::None,
+            Json::Bool(true) => AttachmentMode::Inline,
+            Json::String(s) => AttachmentMode::Directory(s.replace("<TMP>", &dir)),
+            _ => AttachmentMode::Inline,
+        };
+    }
+    if let Some(of) = spec.get("open_file").and_then(Json::as_str) {
+        let p = of.replace("<TMP>", &dir);
+        host.open_file(&p).map_err(|e| e.to_string())?;
+    }
+    let call_mod = spec
+        .get("call_module")
+        .and_then(Json::as_str)
+        .map(str::as_bytes);
+    let mut h = GetId3Handler::new(host, call_mod);
+
+    let mut results = Vec::new();
+    for step in spec["ops"].as_array().ok_or("id3_handler ops")? {
+        let a = step.as_array().ok_or("step")?;
+        let m = a[0].as_str().unwrap_or("");
+        let mut args = Vec::new();
+        for x in a.iter().skip(1) {
+            args.push(id3_sub_tmp(x, &dir)?);
+        }
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let res: Result<Value, Thrown> = match m {
+            "Analyze" => h.analyze().map(Value::Bool),
+            "AnalyzeString" => h
+                .analyze_string(&arg(0).to_string_bytes())
+                .map(|()| Value::Null),
+            "setStringMode" => {
+                h.set_string_mode(&arg(0).to_string_bytes());
+                Ok(Value::Null)
+            }
+            "ftell" => h.ftell().map(Value::Int),
+            "fread" => h.fread(arg(0).to_int()).map(Value::String),
+            "fseek" => h
+                .fseek(arg(0).to_int(), args.get(1).map_or(SEEK_SET, Value::to_int))
+                .map(Value::Int),
+            "fgets" => h.fgets().map(Value::String),
+            "feof" => h.feof().map(Value::Bool),
+            "isDependencyFor" => Ok(Value::Bool(h.is_dependency_for(&arg(0).to_string_bytes()))),
+            "error" => Ok(Value::Bool(h.error(&arg(0).to_string_bytes()))),
+            "warning" => Ok(Value::Bool(h.warning(&arg(0).to_string_bytes()))),
+            "notice" => {
+                h.notice(&arg(0).to_string_bytes());
+                Ok(Value::Null)
+            }
+            "saveAttachment" => {
+                let mime = match args.get(3) {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.to_string_bytes()),
+                };
+                h.save_attachment(
+                    &arg(0).to_string_bytes(),
+                    arg(1).to_int(),
+                    arg(2).to_int(),
+                    mime.as_deref(),
+                )
+            }
+            other => return Err(format!("unknown id3_handler method {other}")),
+        };
+        results.push(match res {
+            Ok(v) => json!({"ok": value_out(&id3_norm_val(v, &dir, &real))}),
+            Err(e) => json!({"thrown": [e.class, id3_norm_str(&e.message, &dir, &real)]}),
+        });
+    }
+
+    let mut saved = serde_json::Map::new();
+    if let Some(cf) = spec.get("check_file").and_then(Json::as_str) {
+        let cp = cf.replace("<TMP>", &dir);
+        let val = match std::fs::read(&cp) {
+            Ok(b) => Json::String(hex_encode(&b)),
+            Err(_) => Json::Null,
+        };
+        saved.insert(cf.to_string(), val);
+    }
+    let info_norm = id3_norm_val(Value::Array(h.host.info), &dir, &real);
+    let _ = std::fs::remove_dir_all(&dir_path);
+
+    let saved_json = if saved.is_empty() {
+        json!([])
+    } else {
+        Json::Object(saved)
+    };
+    Ok(json!({
+        "ok": {
+            "results": results,
+            "info": smtp_value_json(&info_norm),
+            "saved": saved_json,
+        }
+    }))
+}
+
+fn replay_mailer_send(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::mailer_send::MailerSession;
+    use wprs_mail::oauth::StaticOAuthProvider;
+    use wprs_mail::phpmailer_lib::Thrown;
     use wprs_mail::smtp_state::Smtp;
+
+    let now = spec.get("now").and_then(Json::as_i64).unwrap_or(1700000000);
+    let exc = spec
+        .get("exceptions")
+        .and_then(Json::as_bool)
+        .unwrap_or(false);
+    let srv = match spec.get("server") {
+        Some(s) => Some(MockTcpServer::start(s)?),
+        None => None,
+    };
+    let port = srv.as_ref().map_or(0, |s| s.port);
+
+    let mut sess = MailerSession::new(&Value::Bool(exc), now);
+    if let Some(mr) = spec.get("mail_result").and_then(Json::as_bool) {
+        sess.mail_result = mr;
+    }
+
+    let mut results = Vec::new();
+    for step in spec["ops"].as_array().ok_or("mailer_send ops")? {
+        let a = step.as_array().ok_or("mailer_send step")?;
+        let kind = a[0].as_str().unwrap_or("");
+        if kind == "set" {
+            let prop = a[1].as_str().unwrap_or("");
+            let val = if a[2].get("port").is_some() {
+                Value::Int(i64::from(port))
+            } else if let Some(st) = a[2].as_str() {
+                let replaced = if port > 0 {
+                    st.replace("<PORT>", &port.to_string())
+                } else {
+                    st.to_string()
+                };
+                Value::String(replaced.into_bytes())
+            } else {
+                smtp_arg_in(&a[2])?
+            };
+            sess.mailer.assign(prop, val);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        if kind == "smtp_error" {
+            let empty = Value::String(Vec::new());
+            let arg = |i: usize| -> Result<Value, String> {
+                match a.get(i) {
+                    Some(x) => smtp_arg_in(x),
+                    None => Ok(empty.clone()),
+                }
+            };
+            sess.get_smtp_instance()
+                .set_error(arg(1)?, arg(2)?, arg(3)?, arg(4)?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        if kind == "state" {
+            let default_keys = [
+                "ErrorInfo",
+                "error_count",
+                "MIMEHeader",
+                "MIMEBody",
+                "mailHeader",
+                "UseSMTPUTF8",
+            ];
+            let keys: Vec<&str> = match a.get(1).and_then(Json::as_array) {
+                Some(arr) => arr.iter().filter_map(Json::as_str).collect(),
+                None => default_keys.to_vec(),
+            };
+            let mut map = serde_json::Map::new();
+            for k in keys {
+                let v = sess.mailer.get(k);
+                map.insert(k.to_string(), smtp_value_json(&v));
+            }
+            results.push(json!({"ok": Json::Object(map)}));
+            continue;
+        }
+        let method = a[1].as_str().unwrap_or("");
+        let mut args = Vec::new();
+        let mut oauth_arg: Option<StaticOAuthProvider> = None;
+        for x in a.iter().skip(2) {
+            if x.get("port").is_some() {
+                args.push(Value::Int(i64::from(port)));
+            } else if let Some(o) = x.get("oauth") {
+                oauth_arg = Some(StaticOAuthProvider {
+                    result: match o.get("throw").and_then(Json::as_str) {
+                        Some(msg) => Err(Thrown {
+                            class: "RuntimeException",
+                            message: msg.to_string(),
+                        }),
+                        None => Ok(o
+                            .get("ok")
+                            .and_then(Json::as_str)
+                            .unwrap_or("")
+                            .as_bytes()
+                            .to_vec()),
+                    },
+                });
+                args.push(Value::Null);
+            } else if x.get("smtp_new").is_some() {
+                args.push(Value::Null);
+            } else {
+                args.push(smtp_arg_in(x)?);
+            }
+        }
+        let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
+        let res: Result<Value, Thrown> = match method {
+            "DKIM_Sign" => sess.dkim_sign(&arg(0).to_string_bytes()).map(Value::String),
+            "DKIM_Add" => sess
+                .dkim_add(
+                    &arg(0).to_string_bytes(),
+                    &arg(1).to_string_bytes(),
+                    &arg(2).to_string_bytes(),
+                )
+                .map(Value::String),
+            "__destruct" => {
+                sess.destruct();
+                Ok(Value::Null)
+            }
+            "getSMTPInstance" => {
+                let _ = sess.get_smtp_instance();
+                Ok(Value::String(b"SMTP".to_vec()))
+            }
+            "setSMTPInstance" => {
+                sess.set_smtp_instance(Smtp::new());
+                Ok(Value::String(b"SMTP".to_vec()))
+            }
+            "getSmtpErrorMessage" => Ok(Value::String(
+                sess.get_smtp_error_message(&arg(0).to_string_bytes()),
+            )),
+            "setOAuth" => {
+                if let Some(o) = oauth_arg.take() {
+                    sess.set_oauth(o);
+                }
+                Ok(Value::Null)
+            }
+            "getOAuth" => {
+                if sess.oauth.is_some() {
+                    Ok(Value::String(b"OAuthTokenProvider".to_vec()))
+                } else {
+                    Ok(Value::Null)
+                }
+            }
+            "smtpClose" => {
+                sess.smtp_close();
+                Ok(Value::Null)
+            }
+            "smtpConnect" => sess.smtp_connect(args.first()).map(Value::Bool),
+            "smtpSend" => sess
+                .smtp_send(&arg(0).to_string_bytes(), &arg(1).to_string_bytes())
+                .map(Value::Bool),
+            "sendmailSend" => sess
+                .sendmail_send(&arg(0).to_string_bytes(), &arg(1).to_string_bytes())
+                .map(Value::Bool),
+            "mailSend" => sess
+                .mail_send(&arg(0).to_string_bytes(), &arg(1).to_string_bytes())
+                .map(Value::Bool),
+            "mailPassthru" => {
+                let params = match args.get(4) {
+                    None | Some(Value::Null) => None,
+                    Some(v) => Some(v.to_string_bytes()),
+                };
+                sess.mail_passthru(
+                    &arg(0).to_string_bytes(),
+                    &arg(1).to_string_bytes(),
+                    &arg(2).to_string_bytes(),
+                    &arg(3).to_string_bytes(),
+                    params.as_deref(),
+                )
+                .map(Value::Bool)
+            }
+            "preSend" => sess.pre_send().map(Value::Bool),
+            "postSend" => sess.post_send().map(Value::Bool),
+            "send" => sess.send().map(Value::Bool),
+            other => sess.mailer.call(other, &args),
+        };
+        match res {
+            Ok(v) => results.push(json!({"ok": smtp_value_json(&v)})),
+            Err(e) => results.push(json!({"thrown": [e.class, e.message]})),
+        }
+    }
+    sess.smtp_close();
+    let sent = srv.map(MockTcpServer::finish).unwrap_or_default();
+    let norm_out = smtp_normalize_output(&sess.output);
+    let mut out_str = String::from_utf8_lossy(&norm_out).into_owned();
+    if port > 0 {
+        out_str = out_str.replace(&port.to_string(), "<PORT>");
+    }
+    let mut mail_calls = PhpArray::new();
+    for (i, mc) in sess.mail_calls.iter().enumerate() {
+        let mut row = PhpArray::new();
+        row.insert(Key::Int(0), Value::String(mc.to.clone()));
+        row.insert(Key::Int(1), Value::String(mc.subject.clone()));
+        row.insert(Key::Int(2), Value::String(mc.body.clone()));
+        row.insert(Key::Int(3), Value::String(mc.header.clone()));
+        row.insert(
+            Key::Int(4),
+            match &mc.params {
+                Some(p) => Value::String(p.clone()),
+                None => Value::Null,
+            },
+        );
+        mail_calls.insert(Key::Int(i as i64), Value::Array(row));
+    }
+    Ok(json!({
+        "ok": {
+            "results": results,
+            "output": out_str,
+            "sent": sent,
+            "mail_calls": smtp_value_json(&Value::Array(mail_calls)),
+        }
+    }))
+}
+
+fn replay_oauth(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::oauth::{
+        AccessToken, OAuth, OAuthProvider, OAuthTokenProvider, RefreshTokenGrant,
+        StaticOAuthProvider,
+    };
+    use wprs_mail::phpmailer_lib::Thrown;
+
+    if let Some(tok) = spec.get("provider_token") {
+        let err = spec.get("provider_err").and_then(Json::as_str);
+        let mut p = StaticOAuthProvider {
+            result: match err {
+                Some(e) => Err(Thrown {
+                    class: "RuntimeException",
+                    message: e.to_string(),
+                }),
+                None => Ok(tok.as_str().unwrap_or("").as_bytes().to_vec()),
+            },
+        };
+        let r = match p.get_oauth64() {
+            Ok(b) => json!({"ok": {"hex": hex_encode(&b)}}),
+            Err(e) => json!({"thrown": [e.class, e.message]}),
+        };
+        return Ok(json!({"ok": {"results": [r]}}));
+    }
+
+    struct MockProvider {
+        queue: std::collections::VecDeque<Json>,
+        calls: Vec<Json>,
+    }
+    impl OAuthProvider for MockProvider {
+        fn get_access_token(
+            &mut self,
+            _grant: RefreshTokenGrant,
+            refresh_token: &[u8],
+        ) -> Result<AccessToken, Thrown> {
+            self.calls.push(json!([
+                "League\\OAuth2\\Client\\Grant\\RefreshToken",
+                String::from_utf8_lossy(refresh_token)
+            ]));
+            let item = self.queue.pop_front().unwrap_or(json!({}));
+            if let Some(err) = item.get("throw").and_then(Json::as_str) {
+                return Err(Thrown {
+                    class: "RuntimeException",
+                    message: err.to_string(),
+                });
+            }
+            let tok = item
+                .get("token")
+                .and_then(Json::as_str)
+                .unwrap_or("")
+                .as_bytes()
+                .to_vec();
+            let expired = item.get("expired").and_then(Json::as_bool).unwrap_or(false);
+            Ok(AccessToken::new(tok, expired))
+        }
+    }
+
+    let queue = spec
+        .get("tokens")
+        .and_then(Json::as_array)
+        .cloned()
+        .unwrap_or_default()
+        .into();
+    let prov = MockProvider {
+        queue,
+        calls: Vec::new(),
+    };
+    let mut opts = PhpArray::new();
+    for k in ["userName", "clientSecret", "clientId", "refreshToken"] {
+        let v = spec.get(k).and_then(Json::as_str).unwrap_or("");
+        opts.insert(
+            Key::String(k.as_bytes().to_vec()),
+            Value::String(v.as_bytes().to_vec()),
+        );
+    }
+    let mut oauth = OAuth::new(prov, &opts);
+    let mut results = Vec::new();
+    for op in spec["ops"].as_array().ok_or("oauth ops")? {
+        let op_name = op[0].as_str().unwrap_or("");
+        let res = match op_name {
+            "getGrant" => {
+                let _ = oauth.get_grant();
+                json!({"ok": {"hex": hex_encode(b"League\\OAuth2\\Client\\Grant\\RefreshToken")}})
+            }
+            "getToken" => match oauth.get_token() {
+                Ok(t) => json!({"ok": {"hex": hex_encode(t.as_bytes())}}),
+                Err(e) => json!({"thrown": [e.class, e.message]}),
+            },
+            "getOauth64" => match oauth.get_oauth64() {
+                Ok(b) => json!({"ok": {"hex": hex_encode(&b)}}),
+                Err(e) => json!({"thrown": [e.class, e.message]}),
+            },
+            "expire" => {
+                if let Some(ref mut t) = oauth.oauth_token {
+                    t.expired = true;
+                }
+                json!({"ok": null})
+            }
+            other => return Err(format!("unknown oauth op {other}")),
+        };
+        results.push(res);
+    }
+    Ok(json!({"ok": {"results": results, "calls": oauth.provider.calls}}))
+}
+
+fn replay_pop3_net(spec: &Json) -> Result<Json, String> {
+    let srv = match spec.get("server") {
+        Some(s) => Some(MockTcpServer::start(s)?),
+        None => None,
+    };
+    let port = srv.as_ref().map_or(0, |s| s.port);
+    let mut pop = wprs_mail::pop3::Pop3::new();
+    let mut results = Vec::new();
+    for step in spec["ops"].as_array().ok_or("pop3_net ops")? {
+        let a = step.as_array().ok_or("pop3_net step")?;
+        let kind = a[0].as_str().unwrap_or("");
+        if kind == "set" {
+            pop.assign(a[1].as_str().unwrap_or(""), smtp_arg_in(&a[2])?);
+            results.push(json!({"ok": null}));
+            continue;
+        }
+        let method = a[1].as_str().unwrap_or("");
+        let mut args = Vec::new();
+        for x in a.iter().skip(2) {
+            if x.get("port").is_some() {
+                args.push(Value::Int(i64::from(port)));
+            } else {
+                args.push(smtp_arg_in(x)?);
+            }
+        }
+        match pop.call(method, &args) {
+            Ok(v) => results.push(json!({"ok": smtp_value_json(&v)})),
+            Err(e) => results.push(json!({"thrown": [e.class, e.message]})),
+        }
+    }
+    let sent = srv.map(MockTcpServer::finish).unwrap_or_default();
+    let mut out = String::from_utf8_lossy(&pop.output).into_owned();
+    let mut props = pop.properties();
+    if port > 0 {
+        out = out.replace(&port.to_string(), "<PORT>");
+        if matches!(
+            props.get(&Key::String(b"port".to_vec())),
+            Some(Value::Int(p)) if *p == i64::from(port)
+        ) {
+            props.insert(
+                Key::String(b"port".to_vec()),
+                Value::String(b"<PORT>".to_vec()),
+            );
+        }
+    }
+    Ok(json!({
+        "ok": {
+            "results": results,
+            "state": smtp_value_json(&Value::Array(props)),
+            "output": out,
+            "sent": sent,
+        }
+    }))
+}
+
+fn replay_smtp(spec: &Json) -> Result<Json, String> {
+    use wprs_mail::oauth::StaticOAuthProvider;
+    use wprs_mail::phpmailer_lib::Thrown;
+    use wprs_mail::smtp_state::Smtp;
+
+    let srv = match spec.get("server") {
+        Some(s) => Some(MockTcpServer::start(s)?),
+        None => None,
+    };
+    let port = srv.as_ref().map_or(0, |s| s.port);
     let mut smtp = Smtp::new();
     let steps = spec["ops"].as_array().ok_or("smtp ops")?;
     let mut results = Vec::with_capacity(steps.len());
+    let mut all_out = Vec::new();
     for step in steps {
         let a = step.as_array().ok_or("smtp step")?;
         let name = a[0].as_str().unwrap_or("");
-        let args: Vec<Value> = a.iter().skip(2).map(value_in).collect::<Result<_, _>>()?;
+        let mut args: Vec<Value> = Vec::new();
+        let mut oauth_arg: Option<StaticOAuthProvider> = None;
+        for x in a.iter().skip(2) {
+            if x.get("port").is_some() {
+                args.push(Value::Int(i64::from(port)));
+            } else if let Some(o) = x.get("oauth") {
+                oauth_arg = Some(StaticOAuthProvider {
+                    result: match o.get("throw").and_then(Json::as_str) {
+                        Some(msg) => Err(Thrown {
+                            class: "RuntimeException",
+                            message: msg.to_string(),
+                        }),
+                        None => Ok(o
+                            .get("ok")
+                            .and_then(Json::as_str)
+                            .unwrap_or("")
+                            .as_bytes()
+                            .to_vec()),
+                    },
+                });
+                args.push(Value::Null);
+            } else {
+                args.push(smtp_arg_in(x)?);
+            }
+        }
         let arg = |i: usize| args.get(i).cloned().unwrap_or(Value::Null);
         let or_default = |i: usize, d: Value| args.get(i).cloned().unwrap_or(d);
-        let r: Json = match name {
+        let step_res: Result<Json, Thrown> = match name {
             "set" => {
-                let v = value_in(&a[2])?;
+                let v = smtp_arg_in(&a[2])?;
                 match a[1].as_str().unwrap_or("") {
                     "do_debug" => smtp.do_debug = v,
                     "Debugoutput" => smtp.debugoutput = v,
@@ -2569,9 +3386,9 @@ fn replay_smtp(spec: &Json) -> Result<Json, String> {
                     "last_reply" => smtp.last_reply = v,
                     other => return Err(format!("unknown smtp property {other}")),
                 }
-                Json::Null
+                Ok(Json::Null)
             }
-            "state" => json!({
+            "state" => Ok(json!({
                 "do_debug": smtp_value_json(&smtp.do_debug),
                 "Debugoutput": smtp_value_json(&smtp.debugoutput),
                 "do_verp": smtp_value_json(&smtp.do_verp),
@@ -2583,36 +3400,36 @@ fn replay_smtp(spec: &Json) -> Result<Json, String> {
                 "helo_rply": smtp_value_json(&smtp.helo_rply),
                 "server_caps": smtp_value_json(&smtp.server_caps),
                 "last_reply": smtp_value_json(&smtp.last_reply),
-            }),
+            })),
             "call" => {
                 let method = a[1].as_str().unwrap_or("");
-                let v = match method {
-                    "getDebugLevel" => smtp.get_debug_level(),
+                let v: Result<Value, Thrown> = match method {
+                    "getDebugLevel" => Ok(smtp.get_debug_level()),
                     "setDebugLevel" => {
                         smtp.set_debug_level(or_default(0, Value::Int(0)));
-                        Value::Null
+                        Ok(Value::Null)
                     }
-                    "getDebugOutput" => smtp.get_debug_output(),
+                    "getDebugOutput" => Ok(smtp.get_debug_output()),
                     "setDebugOutput" => {
                         smtp.set_debug_output(or_default(0, Value::String(b"echo".to_vec())));
-                        Value::Null
+                        Ok(Value::Null)
                     }
-                    "getVerp" => smtp.get_verp(),
+                    "getVerp" => Ok(smtp.get_verp()),
                     "setVerp" => {
                         smtp.set_verp(or_default(0, Value::Bool(false)));
-                        Value::Null
+                        Ok(Value::Null)
                     }
-                    "getSMTPUTF8" => smtp.get_smtputf8(),
+                    "getSMTPUTF8" => Ok(smtp.get_smtputf8()),
                     "setSMTPUTF8" => {
                         smtp.set_smtputf8(or_default(0, Value::Bool(false)));
-                        Value::Null
+                        Ok(Value::Null)
                     }
-                    "getTimeout" => smtp.get_timeout(),
+                    "getTimeout" => Ok(smtp.get_timeout()),
                     "setTimeout" => {
                         smtp.set_timeout(or_default(0, Value::Int(0)));
-                        Value::Null
+                        Ok(Value::Null)
                     }
-                    "getError" => smtp.get_error(),
+                    "getError" => Ok(smtp.get_error()),
                     "setError" => {
                         let empty = Value::String(Vec::new());
                         smtp.set_error(
@@ -2621,22 +3438,22 @@ fn replay_smtp(spec: &Json) -> Result<Json, String> {
                             or_default(2, empty.clone()),
                             or_default(3, empty),
                         );
-                        Value::Null
+                        Ok(Value::Null)
                     }
-                    "getServerExtList" => smtp.get_server_ext_list(),
-                    "getServerExt" => smtp.get_server_ext(&arg(0)),
-                    "getLastReply" => smtp.get_last_reply(),
-                    "getLastTransactionID" => smtp.get_last_transaction_id(),
-                    "recordLastTransactionID" => smtp.record_last_transaction_id(),
+                    "getServerExtList" => Ok(smtp.get_server_ext_list()),
+                    "getServerExt" => Ok(smtp.get_server_ext(&arg(0))),
+                    "getLastReply" => Ok(smtp.get_last_reply()),
+                    "getLastTransactionID" => Ok(smtp.get_last_transaction_id()),
+                    "recordLastTransactionID" => Ok(smtp.record_last_transaction_id()),
                     "parseHelloFields" => {
                         smtp.parse_hello_fields(&arg(0));
-                        Value::Null
+                        Ok(Value::Null)
                     }
-                    "hmac" => Value::String(Smtp::hmac(
+                    "hmac" => Ok(Value::String(Smtp::hmac(
                         &arg(0).to_string_bytes(),
                         &arg(1).to_string_bytes(),
-                    )),
-                    "iterateLines" => Value::Array({
+                    ))),
+                    "iterateLines" => Ok(Value::Array({
                         let mut list = PhpArray::new();
                         for (i, line) in Smtp::iterate_lines(&arg(0).to_string_bytes())
                             .into_iter()
@@ -2645,14 +3462,16 @@ fn replay_smtp(spec: &Json) -> Result<Json, String> {
                             list.insert(Key::Int(i as i64), Value::String(line));
                         }
                         list
-                    }),
+                    })),
                     "edebug" => {
                         smtp.edebug(
                             &arg(0).to_string_bytes(),
                             or_default(1, Value::Int(0)).to_int(),
                             0,
                         );
-                        Value::String(smtp_normalize_output(&std::mem::take(&mut smtp.output)))
+                        Ok(Value::String(smtp_normalize_output(&std::mem::take(
+                            &mut smtp.output,
+                        ))))
                     }
                     "errorHandler" => {
                         let empty = Value::String(Vec::new());
@@ -2663,15 +3482,132 @@ fn replay_smtp(spec: &Json) -> Result<Json, String> {
                             &or_default(3, Value::Int(0)),
                             0,
                         );
-                        Value::String(smtp_normalize_output(&std::mem::take(&mut smtp.output)))
+                        Ok(Value::String(smtp_normalize_output(&std::mem::take(
+                            &mut smtp.output,
+                        ))))
                     }
+                    "connect" => {
+                        let p = match args.get(1) {
+                            None | Some(Value::Null) => None,
+                            Some(v) => Some(v.to_int()),
+                        };
+                        let t = or_default(2, Value::Int(30)).to_int();
+                        Ok(Value::Bool(smtp.connect(
+                            &arg(0).to_string_bytes(),
+                            p,
+                            t,
+                            None,
+                            0,
+                        )))
+                    }
+                    "getSMTPConnection" => {
+                        let p = or_default(1, Value::Int(25)).to_int();
+                        let t = or_default(2, Value::Int(30)).to_int();
+                        Ok(Value::Bool(smtp.get_smtp_connection(
+                            &arg(0).to_string_bytes(),
+                            p,
+                            t,
+                            0,
+                        )))
+                    }
+                    "startTLS" => Ok(Value::Bool(smtp.start_tls(0))),
+                    "authenticate" => {
+                        let at = match args.get(2) {
+                            None | Some(Value::Null) => None,
+                            Some(v) => Some(v.to_string_bytes()),
+                        };
+                        let oauth_ref = oauth_arg
+                            .as_mut()
+                            .map(|p| p as &mut dyn wprs_mail::oauth::OAuthTokenProvider);
+                        smtp.authenticate(
+                            &arg(0).to_string_bytes(),
+                            &arg(1).to_string_bytes(),
+                            at.as_deref(),
+                            oauth_ref,
+                            0,
+                        )
+                        .map(Value::Bool)
+                    }
+                    "connected" => Ok(Value::Bool(smtp.connected(0))),
+                    "close" => {
+                        smtp.close(0);
+                        Ok(Value::Null)
+                    }
+                    "data" => Ok(Value::Bool(smtp.data(&arg(0).to_string_bytes(), 0))),
+                    "hello" => Ok(Value::Bool(smtp.hello(
+                        &or_default(0, Value::String(Vec::new())).to_string_bytes(),
+                        0,
+                    ))),
+                    "sendHello" => Ok(Value::Bool(smtp.send_hello(
+                        &arg(0).to_string_bytes(),
+                        &arg(1).to_string_bytes(),
+                        0,
+                    ))),
+                    "mail" => Ok(Value::Bool(smtp.mail(&arg(0).to_string_bytes(), 0))),
+                    "quit" => Ok(Value::Bool(
+                        smtp.quit(or_default(0, Value::Bool(true)).to_bool(), 0),
+                    )),
+                    "recipient" => Ok(Value::Bool(smtp.recipient(
+                        &arg(0).to_string_bytes(),
+                        &or_default(1, Value::String(Vec::new())).to_string_bytes(),
+                        0,
+                    ))),
+                    "xclient" => {
+                        let vars = match arg(0) {
+                            Value::Array(arr) => arr,
+                            _ => PhpArray::new(),
+                        };
+                        Ok(Value::Bool(smtp.xclient(&vars, 0)))
+                    }
+                    "reset" => Ok(Value::Bool(smtp.reset(0))),
+                    "sendCommand" => {
+                        let expect: Vec<i64> = match arg(2) {
+                            Value::Array(arr) => arr.iter().map(|(_, v)| v.to_int()).collect(),
+                            v => vec![v.to_int()],
+                        };
+                        Ok(Value::Bool(smtp.send_command(
+                            &arg(0).to_string_bytes(),
+                            &arg(1).to_string_bytes(),
+                            &expect,
+                            0,
+                        )))
+                    }
+                    "sendAndMail" => Ok(Value::Bool(
+                        smtp.send_and_mail(&arg(0).to_string_bytes(), 0),
+                    )),
+                    "verify" => Ok(Value::Bool(smtp.verify(&arg(0).to_string_bytes(), 0))),
+                    "noop" => Ok(Value::Bool(smtp.noop(0))),
+                    "turn" => Ok(Value::Bool(smtp.turn(0))),
+                    "client_send" => Ok(smtp.client_send(
+                        &arg(0).to_string_bytes(),
+                        &or_default(1, Value::String(Vec::new())).to_string_bytes(),
+                        0,
+                    )),
+                    "get_lines" => Ok(Value::String(smtp.get_lines(0))),
                     other => return Err(format!("unknown smtp method {other}")),
                 };
-                smtp_value_json(&v)
+                if !matches!(method, "edebug" | "errorHandler") {
+                    all_out.extend_from_slice(&smtp_normalize_output(&std::mem::take(
+                        &mut smtp.output,
+                    )));
+                }
+                v.map(|val| smtp_value_json(&val))
             }
             other => return Err(format!("unknown smtp op {other}")),
         };
-        results.push(json!({"ok": r}));
+        match step_res {
+            Ok(r) => results.push(json!({"ok": r})),
+            Err(e) => results.push(json!({"thrown": [e.class, e.message]})),
+        }
+    }
+    if let Some(srv) = srv {
+        smtp.close(0);
+        let sent = srv.finish();
+        let mut out_str = String::from_utf8_lossy(&all_out).into_owned();
+        if port > 0 {
+            out_str = out_str.replace(&port.to_string(), "<PORT>");
+        }
+        return Ok(json!({"ok": {"results": results, "output": out_str, "sent": sent}}));
     }
     Ok(json!({"ok": {"results": results}}))
 }
@@ -3104,6 +4040,21 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     if let Some(spec) = input.get("file") {
         return replay_file(spec);
     }
+    if let Some(spec) = input.get("id3_lib") {
+        return replay_id3_lib(spec);
+    }
+    if let Some(spec) = input.get("id3_handler") {
+        return replay_id3_handler(spec);
+    }
+    if let Some(spec) = input.get("mailer_send") {
+        return replay_mailer_send(spec);
+    }
+    if let Some(spec) = input.get("oauth") {
+        return replay_oauth(spec);
+    }
+    if let Some(spec) = input.get("pop3_net") {
+        return replay_pop3_net(spec);
+    }
     if let Some(spec) = input.get("smtp") {
         return replay_smtp(spec);
     }
@@ -3124,6 +4075,12 @@ pub fn replay(function: &str, input: &Json) -> Result<Json, String> {
     }
     if let Some(spec) = input.get("blake2b") {
         return replay_blake2b(spec);
+    }
+    if let Some(cls) = input.get("autoload").and_then(Json::as_str) {
+        let src_dir = std::path::Path::new("reference/wordpress/wp-includes/sodium_compat/src");
+        return Ok(
+            json!({"ok": wprs_auth::sodium::core32_curve::sodium_compat_autoloader(cls, src_dir)}),
+        );
     }
     if let Some(spec) = input.get("secretstream") {
         return replay_secretstream(spec);
