@@ -117,9 +117,6 @@ fn fields_has_strict(fields: &PhpArray, needle: &[u8]) -> bool {
 
 /// `wp_xmlrpc_server::_prepare_user( $user, $fields )`.
 pub fn prepare_user(ctx: &mut Ctx, user_id: i64, fields: &PhpArray) -> Result<Value, String> {
-    if ctx.hooks().has("xmlrpc_prepare_user", None, None).to_bool() {
-        return Err("xmlrpc_prepare_user callbacks".into());
-    }
     let Some(user) = load_user_record(ctx, user_id)? else {
         return Err("missing user record".into());
     };
@@ -176,7 +173,18 @@ pub fn prepare_user(ctx: &mut Ctx, user_id: i64, fields: &PhpArray) -> Result<Va
         }
     }
 
-    Ok(Value::Array(out))
+    let mut user_obj = PhpArray::new();
+    user_obj.insert(key("ID"), Value::Int(user.id));
+    let user_val = Value::Object {
+        class: "WP_User".into(),
+        properties: user_obj,
+    };
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_user",
+        Value::Array(out),
+        &[user_val, Value::Array(fields.clone())],
+    ))
 }
 
 fn fields_arg(ctx: &mut Ctx, args: &Value, index: i64, method: &str) -> Result<PhpArray, String> {

@@ -8,7 +8,7 @@ use super::server::{WpXmlrpcServer, extract_credentials};
 use crate::{Ctx, login};
 use wprs_auth::capabilities::current_user_can;
 use wprs_formatting::deep::wp_unslash;
-use wprs_hooks::{HookContext, do_action};
+use wprs_hooks::{HookContext, apply_filters, do_action};
 use wprs_php::{Key, PhpArray, Value};
 
 const WP_VERSION: &str = "7.1.4";
@@ -16,205 +16,219 @@ const WP_VERSION: &str = "7.1.4";
 #[derive(Clone, Debug)]
 pub enum OptionSource {
     Static(Value),
-    Option(&'static str),
+    Option(String),
 }
 
 #[derive(Clone, Debug)]
 pub struct BlogOption {
-    pub name: &'static str,
-    pub desc: &'static str,
+    pub name: String,
+    pub desc: String,
     pub readonly: bool,
     pub source: OptionSource,
 }
 
+fn static_opt(name: &str, desc: &str, readonly: bool, value: Value) -> BlogOption {
+    BlogOption {
+        name: name.to_owned(),
+        desc: desc.to_owned(),
+        readonly,
+        source: OptionSource::Static(value),
+    }
+}
+
+fn db_opt(name: &str, desc: &str, readonly: bool, opt_name: &str) -> BlogOption {
+    BlogOption {
+        name: name.to_owned(),
+        desc: desc.to_owned(),
+        readonly,
+        source: OptionSource::Option(opt_name.to_owned()),
+    }
+}
+
 /// `wp_xmlrpc_server::initialise_blog_option_info()`.
 pub fn initialise_blog_option_info(ctx: &mut Ctx) -> Result<Vec<BlogOption>, String> {
-    if ctx.hooks().has("xmlrpc_blog_options", None, None).to_bool() {
-        return Err("xmlrpc_blog_options callbacks".into());
-    }
     let login_url = login::wp_login_url(ctx)?;
     let admin_url = login::admin_url(ctx, "", "admin")?;
     let post_thumbnail = wprs_theme::theme_info::current_theme_supports(ctx, "post-thumbnails")
         .map_err(|e| format!("{e:?}"))?;
 
-    Ok(vec![
+    let defaults = vec![
         // Read-only options.
-        BlogOption {
-            name: "software_name",
-            desc: "Software Name",
-            readonly: true,
-            source: OptionSource::Static(text("WordPress")),
-        },
-        BlogOption {
-            name: "software_version",
-            desc: "Software Version",
-            readonly: true,
-            source: OptionSource::Static(text(WP_VERSION)),
-        },
-        BlogOption {
-            name: "blog_url",
-            desc: "WordPress Address (URL)",
-            readonly: true,
-            source: OptionSource::Option("siteurl"),
-        },
-        BlogOption {
-            name: "home_url",
-            desc: "Site Address (URL)",
-            readonly: true,
-            source: OptionSource::Option("home"),
-        },
-        BlogOption {
-            name: "login_url",
-            desc: "Login Address (URL)",
-            readonly: true,
-            source: OptionSource::Static(Value::String(login_url)),
-        },
-        BlogOption {
-            name: "admin_url",
-            desc: "The URL to the admin area",
-            readonly: true,
-            source: OptionSource::Static(Value::String(admin_url)),
-        },
-        BlogOption {
-            name: "image_default_link_type",
-            desc: "Image default link type",
-            readonly: true,
-            source: OptionSource::Option("image_default_link_type"),
-        },
-        BlogOption {
-            name: "image_default_size",
-            desc: "Image default size",
-            readonly: true,
-            source: OptionSource::Option("image_default_size"),
-        },
-        BlogOption {
-            name: "image_default_align",
-            desc: "Image default align",
-            readonly: true,
-            source: OptionSource::Option("image_default_align"),
-        },
-        BlogOption {
-            name: "template",
-            desc: "Template",
-            readonly: true,
-            source: OptionSource::Option("template"),
-        },
-        BlogOption {
-            name: "stylesheet",
-            desc: "Stylesheet",
-            readonly: true,
-            source: OptionSource::Option("stylesheet"),
-        },
-        BlogOption {
-            name: "post_thumbnail",
-            desc: "Post Thumbnail",
-            readonly: true,
-            source: OptionSource::Static(Value::Bool(post_thumbnail)),
-        },
+        static_opt("software_name", "Software Name", true, text("WordPress")),
+        static_opt(
+            "software_version",
+            "Software Version",
+            true,
+            text(WP_VERSION),
+        ),
+        db_opt("blog_url", "WordPress Address (URL)", true, "siteurl"),
+        db_opt("home_url", "Site Address (URL)", true, "home"),
+        static_opt(
+            "login_url",
+            "Login Address (URL)",
+            true,
+            Value::String(login_url),
+        ),
+        static_opt(
+            "admin_url",
+            "The URL to the admin area",
+            true,
+            Value::String(admin_url),
+        ),
+        db_opt(
+            "image_default_link_type",
+            "Image default link type",
+            true,
+            "image_default_link_type",
+        ),
+        db_opt(
+            "image_default_size",
+            "Image default size",
+            true,
+            "image_default_size",
+        ),
+        db_opt(
+            "image_default_align",
+            "Image default align",
+            true,
+            "image_default_align",
+        ),
+        db_opt("template", "Template", true, "template"),
+        db_opt("stylesheet", "Stylesheet", true, "stylesheet"),
+        static_opt(
+            "post_thumbnail",
+            "Post Thumbnail",
+            true,
+            Value::Bool(post_thumbnail),
+        ),
         // Updatable options.
-        BlogOption {
-            name: "time_zone",
-            desc: "Time Zone",
-            readonly: false,
-            source: OptionSource::Option("gmt_offset"),
-        },
-        BlogOption {
-            name: "blog_title",
-            desc: "Site Title",
-            readonly: false,
-            source: OptionSource::Option("blogname"),
-        },
-        BlogOption {
-            name: "blog_tagline",
-            desc: "Site Tagline",
-            readonly: false,
-            source: OptionSource::Option("blogdescription"),
-        },
-        BlogOption {
-            name: "date_format",
-            desc: "Date Format",
-            readonly: false,
-            source: OptionSource::Option("date_format"),
-        },
-        BlogOption {
-            name: "time_format",
-            desc: "Time Format",
-            readonly: false,
-            source: OptionSource::Option("time_format"),
-        },
-        BlogOption {
-            name: "users_can_register",
-            desc: "Allow new users to sign up",
-            readonly: false,
-            source: OptionSource::Option("users_can_register"),
-        },
-        BlogOption {
-            name: "thumbnail_size_w",
-            desc: "Thumbnail Width",
-            readonly: false,
-            source: OptionSource::Option("thumbnail_size_w"),
-        },
-        BlogOption {
-            name: "thumbnail_size_h",
-            desc: "Thumbnail Height",
-            readonly: false,
-            source: OptionSource::Option("thumbnail_size_h"),
-        },
-        BlogOption {
-            name: "thumbnail_crop",
-            desc: "Crop thumbnail to exact dimensions",
-            readonly: false,
-            source: OptionSource::Option("thumbnail_crop"),
-        },
-        BlogOption {
-            name: "medium_size_w",
-            desc: "Medium size image width",
-            readonly: false,
-            source: OptionSource::Option("medium_size_w"),
-        },
-        BlogOption {
-            name: "medium_size_h",
-            desc: "Medium size image height",
-            readonly: false,
-            source: OptionSource::Option("medium_size_h"),
-        },
-        BlogOption {
-            name: "medium_large_size_w",
-            desc: "Medium-Large size image width",
-            readonly: false,
-            source: OptionSource::Option("medium_large_size_w"),
-        },
-        BlogOption {
-            name: "medium_large_size_h",
-            desc: "Medium-Large size image height",
-            readonly: false,
-            source: OptionSource::Option("medium_large_size_h"),
-        },
-        BlogOption {
-            name: "large_size_w",
-            desc: "Large size image width",
-            readonly: false,
-            source: OptionSource::Option("large_size_w"),
-        },
-        BlogOption {
-            name: "large_size_h",
-            desc: "Large size image height",
-            readonly: false,
-            source: OptionSource::Option("large_size_h"),
-        },
-        BlogOption {
-            name: "default_comment_status",
-            desc: "Allow people to submit comments on new posts.",
-            readonly: false,
-            source: OptionSource::Option("default_comment_status"),
-        },
-        BlogOption {
-            name: "default_ping_status",
-            desc: "Allow link notifications from other blogs (pingbacks and trackbacks) on new posts.",
-            readonly: false,
-            source: OptionSource::Option("default_ping_status"),
-        },
-    ])
+        db_opt("time_zone", "Time Zone", false, "gmt_offset"),
+        db_opt("blog_title", "Site Title", false, "blogname"),
+        db_opt("blog_tagline", "Site Tagline", false, "blogdescription"),
+        db_opt("date_format", "Date Format", false, "date_format"),
+        db_opt("time_format", "Time Format", false, "time_format"),
+        db_opt(
+            "users_can_register",
+            "Allow new users to sign up",
+            false,
+            "users_can_register",
+        ),
+        db_opt(
+            "thumbnail_size_w",
+            "Thumbnail Width",
+            false,
+            "thumbnail_size_w",
+        ),
+        db_opt(
+            "thumbnail_size_h",
+            "Thumbnail Height",
+            false,
+            "thumbnail_size_h",
+        ),
+        db_opt(
+            "thumbnail_crop",
+            "Crop thumbnail to exact dimensions",
+            false,
+            "thumbnail_crop",
+        ),
+        db_opt(
+            "medium_size_w",
+            "Medium size image width",
+            false,
+            "medium_size_w",
+        ),
+        db_opt(
+            "medium_size_h",
+            "Medium size image height",
+            false,
+            "medium_size_h",
+        ),
+        db_opt(
+            "medium_large_size_w",
+            "Medium-Large size image width",
+            false,
+            "medium_large_size_w",
+        ),
+        db_opt(
+            "medium_large_size_h",
+            "Medium-Large size image height",
+            false,
+            "medium_large_size_h",
+        ),
+        db_opt(
+            "large_size_w",
+            "Large size image width",
+            false,
+            "large_size_w",
+        ),
+        db_opt(
+            "large_size_h",
+            "Large size image height",
+            false,
+            "large_size_h",
+        ),
+        db_opt(
+            "default_comment_status",
+            "Allow people to submit comments on new posts.",
+            false,
+            "default_comment_status",
+        ),
+        db_opt(
+            "default_ping_status",
+            "Allow link notifications from other blogs (pingbacks and trackbacks) on new posts.",
+            false,
+            "default_ping_status",
+        ),
+    ];
+
+    if !ctx.hooks().has("xmlrpc_blog_options", None, None).to_bool() {
+        return Ok(defaults);
+    }
+
+    let mut php_opts = PhpArray::new();
+    for opt in defaults {
+        let mut entry = PhpArray::new();
+        entry.insert(key("desc"), text(&opt.desc));
+        entry.insert(key("readonly"), Value::Bool(opt.readonly));
+        match opt.source {
+            OptionSource::Static(v) => entry.insert(key("value"), v),
+            OptionSource::Option(o) => entry.insert(key("option"), text(&o)),
+        }
+        php_opts.insert(key(&opt.name), Value::Array(entry));
+    }
+
+    let filtered = apply_filters(ctx, "xmlrpc_blog_options", Value::Array(php_opts), &[]);
+    let mut out = Vec::new();
+    if let Value::Array(map) = filtered {
+        for (k, v) in map.iter() {
+            let name = match k {
+                Key::Int(i) => i.to_string(),
+                Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+            };
+            let Value::Array(entry) = v else {
+                continue;
+            };
+            let desc = entry
+                .get(&key("desc"))
+                .map(|x| String::from_utf8_lossy(&x.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let readonly = entry.get(&key("readonly")).is_some_and(Value::to_bool);
+            let source = if let Some(opt_val) = entry.get(&key("option")) {
+                OptionSource::Option(
+                    String::from_utf8_lossy(&opt_val.to_string_bytes()).into_owned(),
+                )
+            } else {
+                OptionSource::Static(entry.get(&key("value")).cloned().unwrap_or(Value::Null))
+            };
+            out.push(BlogOption {
+                name,
+                desc,
+                readonly,
+                source,
+            });
+        }
+    }
+    Ok(out)
 }
 
 /// `wp_timezone_override_offset()` on `pre_option_gmt_offset`.
@@ -253,22 +267,22 @@ pub fn get_options_list(
     let can_manage = current_user_can(ctx, b"manage_options", &[]).map_err(|e| format!("{e:?}"))?;
     let mut data = PhpArray::new();
     for name in option_names {
-        let Some(opt) = server.blog_options.iter().find(|o| o.name == name) else {
+        let Some(opt) = server.blog_options.iter().find(|o| o.name == *name) else {
             continue;
         };
         let value = match &opt.source {
             OptionSource::Static(v) => v.clone(),
-            OptionSource::Option("gmt_offset") => get_gmt_offset(ctx)?,
+            OptionSource::Option(opt_name) if opt_name == "gmt_offset" => get_gmt_offset(ctx)?,
             OptionSource::Option(opt_name) => {
                 wprs_options::get(ctx, opt_name, None).map_err(|e| e.to_string())?
             }
         };
         let readonly = if !can_manage { true } else { opt.readonly };
         let mut entry = PhpArray::new();
-        entry.insert(key("desc"), text(opt.desc));
+        entry.insert(key("desc"), text(&opt.desc));
         entry.insert(key("readonly"), Value::Bool(readonly));
         entry.insert(key("value"), value);
-        data.insert(key(opt.name), Value::Array(entry));
+        data.insert(key(&opt.name), Value::Array(entry));
     }
     Ok(Value::Array(data))
 }
@@ -350,7 +364,7 @@ pub fn wp_set_options(server: &mut WpXmlrpcServer, ctx: &mut Ctx, mut args: Valu
         if opt.readonly {
             continue;
         }
-        let OptionSource::Option(wp_opt) = opt.source else {
+        let OptionSource::Option(ref wp_opt) = opt.source else {
             continue;
         };
         let unslashed = wp_unslash(v.clone());

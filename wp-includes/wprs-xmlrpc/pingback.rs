@@ -10,7 +10,7 @@ use crate::comment_post::insert_admin_reply;
 use wprs_formatting::deep::wp_slash;
 use wprs_formatting::escaping::esc_html;
 use wprs_formatting::url_parse::wp_parse_url;
-use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_hooks::{apply_filters, do_action};
 use wprs_http_client::{
     HttpContext, RequestArgs, wp_http_validate_url, wp_remote_retrieve_body, wp_safe_remote_get,
 };
@@ -44,14 +44,10 @@ pub fn xmlrpc_pingback_error(err: IxrError) -> IxrError {
 
 /// `wp_xmlrpc_server::pingback_error( $code, $message )`.
 pub fn pingback_error(ctx: &mut Ctx, code: i64, message: impl AsRef<[u8]>) -> CallOutcome {
-    if ctx
-        .hooks()
-        .has("xmlrpc_pingback_error", None, None)
-        .to_bool()
-    {
-        return CallOutcome::Unsupported("xmlrpc_pingback_error callbacks".into());
-    }
-    CallOutcome::Fault(xmlrpc_pingback_error(IxrError::new(code, message)))
+    let masked = xmlrpc_pingback_error(IxrError::new(code, message));
+    let filtered = apply_filters(ctx, "xmlrpc_pingback_error", masked.to_value(), &[]);
+    let err = IxrError::from_value(&filtered).unwrap_or(masked);
+    CallOutcome::Fault(err)
 }
 
 fn replace_bytes(haystack: &[u8], needle: &[u8], replacement: &[u8]) -> Vec<u8> {

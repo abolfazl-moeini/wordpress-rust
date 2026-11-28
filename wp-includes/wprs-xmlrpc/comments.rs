@@ -13,7 +13,7 @@ use wprs_feeds::rss2::comments_open;
 use wprs_formatting::deep::wp_unslash;
 use wprs_formatting::email::is_email;
 use wprs_formatting::time::get_date_from_gmt;
-use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_hooks::{apply_filters, do_action};
 use wprs_http_client::ixr_classes::date_get_iso;
 use wprs_model::comment_api::get_comment_statuses;
 use wprs_php::{Key, PhpArray, Value};
@@ -72,13 +72,6 @@ fn get_post_row(ctx: &mut Ctx, post_id: i64) -> Result<Option<Row>, String> {
 
 /// `wp_xmlrpc_server::_prepare_comment( $comment )`.
 pub fn prepare_comment(ctx: &mut Ctx, comment: &Row) -> Result<Value, String> {
-    if ctx
-        .hooks()
-        .has("xmlrpc_prepare_comment", None, None)
-        .to_bool()
-    {
-        return Err("xmlrpc_prepare_comment callbacks".into());
-    }
     let comment_date = row_field(comment, "comment_date");
     let comment_date_gmt = row_field(comment, "comment_date_gmt");
     let date_gmt = convert_date_gmt(ctx, &comment_date_gmt, &comment_date)?;
@@ -140,7 +133,16 @@ pub fn prepare_comment(ctx: &mut Ctx, comment: &Row) -> Result<Value, String> {
         key("type"),
         Value::String(row_field(comment, "comment_type")),
     );
-    Ok(Value::Array(out))
+    let mut comment_arr = PhpArray::new();
+    for (k, v) in comment {
+        comment_arr.insert(key(k), Value::String(v.clone().unwrap_or_default()));
+    }
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_comment",
+        Value::Array(out),
+        &[Value::Array(comment_arr)],
+    ))
 }
 
 /// `wp_xmlrpc_server::wp_getComment( $args )`.

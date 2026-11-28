@@ -748,6 +748,23 @@ def _ping_ops(base, uploads):
         {'op': 'call', 'add': custom_adds, 'method': 'no.such', 'msg_method': 'no.such', 'args': []},
     ):
         ops.append(_op('wprs_ixr_introspection', sc))
+
+    # Remaining XML-RPC hooks & edge symbols (IXR_Message, wp_xmlrpc_server, xmlrpc.php, post.php)
+    sample_call = '<?xml version="1.0"?><methodCall><methodName>demo.sayHello</methodName><params></params></methodCall>'
+    for sc in (
+        {'op': 'ixr_message_hooks', 'xml': sample_call, 'limit': 2, 'chunk': 16},
+        {'op': 'ixr_message_hooks', 'xml': sample_call, 'limit': 100, 'chunk': 16},
+        {'op': 'xmlrpc_methods'},
+        {'op': 'xmlrpc_login_error'},
+        {'op': 'xmlrpc_blog_options'},
+        {'op': 'xmlrpc_pingback_error'},
+        {'op': 'xmlrpc_prepare_all'},
+        {'op': 'xmlrpc_insert_and_publish'},
+        {'op': 'magic_call', 'name': 'nonexistent_legacy_method'},
+        {'op': 'log_io'},
+        {'op': 'entry_hooks'},
+    ):
+        ops.append(_op('wprs_xmlrpc_hooks', sc))
     return ops
 
 

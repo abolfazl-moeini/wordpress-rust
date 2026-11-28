@@ -7,7 +7,7 @@
 use super::comments;
 use super::ixr_server::{
     CallOutcome, IxrError, capabilities, encode_response_xml, key, list_methods, output,
-    parse_request, text, unwrap_single_arg,
+    parse_request_with_hooks, text, unwrap_single_arg,
 };
 use super::legacy;
 use super::media;
@@ -115,6 +115,7 @@ pub const BUILTIN_METHODS: &[&str] = &[
 ];
 
 pub struct WpXmlrpcServer {
+    pub methods: Vec<String>,
     pub blog_options: Vec<BlogOption>,
     pub auth_failed: bool,
     pub is_enabled: bool,
@@ -130,9 +131,25 @@ pub fn serve_post(ctx: &mut Ctx, raw_body: &[u8]) -> Result<Response, String> {
 impl WpXmlrpcServer {
     /// `wp_xmlrpc_server::__construct()`.
     pub fn new(ctx: &mut Ctx) -> Result<Self, String> {
+        let mut method_map = PhpArray::new();
+        for &m in BUILTIN_METHODS {
+            method_map.insert(key(m), text(m));
+        }
+        let filtered = apply_filters(ctx, "xmlrpc_methods", Value::Array(method_map), &[]);
+        let methods: Vec<String> = match filtered {
+            Value::Array(a) => a
+                .iter()
+                .map(|(k, _)| match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         let blog_options = options::initialise_blog_option_info(ctx)?;
         let is_enabled = set_is_enabled(ctx)?;
         Ok(Self {
+            methods,
             blog_options,
             auth_failed: false,
             is_enabled,
@@ -144,7 +161,7 @@ impl WpXmlrpcServer {
     pub fn serve_request(&mut self, ctx: &mut Ctx, raw_body: &[u8]) -> Result<Response, String> {
         // xmlrpc.php trims `$HTTP_RAW_POST_DATA` before bootstrap, and
         // IXR_Message::parse() also trims leading/trailing whitespace.
-        let (method_name, params) = match parse_request(raw_body) {
+        let (method_name, params) = match parse_request_with_hooks(ctx, raw_body) {
             Ok(parsed) => parsed,
             Err(err) => return self.error_response(ctx, &err),
         };
@@ -176,7 +193,7 @@ impl WpXmlrpcServer {
         matches!(
             method,
             "system.getCapabilities" | "system.listMethods" | "system.multicall"
-        ) || BUILTIN_METHODS.contains(&method)
+        ) || self.methods.iter().any(|m| m == method)
     }
 
     /// `IXR_Server::call($methodname, $args)`.
@@ -191,7 +208,7 @@ impl WpXmlrpcServer {
         match method {
             // IXR_Server built-in system.* callbacks.
             "system.getCapabilities" => CallOutcome::Value(capabilities()),
-            "system.listMethods" => CallOutcome::Value(list_methods(BUILTIN_METHODS)),
+            "system.listMethods" => CallOutcome::Value(list_methods(&self.methods)),
             "system.multicall" => self.multi_call(ctx, args),
 
             // Demo methods.
@@ -412,12 +429,7 @@ impl WpXmlrpcServer {
             return Err(LoginFailure::Fault(err));
         }
 
-        for hook in [
-            "authenticate",
-            "wp_authenticate_user",
-            "wp_login_failed",
-            "xmlrpc_login_error",
-        ] {
+        for hook in ["authenticate", "wp_authenticate_user", "wp_login_failed"] {
             if ctx.hooks().has(hook, None, None).to_bool() {
                 return Err(LoginFailure::Unsupported(format!("{hook} callbacks")));
             }
@@ -428,6 +440,26 @@ impl WpXmlrpcServer {
             self.error = Some(err.clone());
             return Err(LoginFailure::Fault(err));
         }
+
+        let fail_login = |server: &mut Self, ctx: &mut Ctx, wp_code: &str| -> LoginFailure {
+            server.auth_failed = true;
+            let base = IxrError::new(403, "Incorrect username or password.");
+            let mut wp_err_props = PhpArray::new();
+            let mut errors = PhpArray::new();
+            let mut msgs = PhpArray::new();
+            msgs.insert(Key::Int(0), text("Incorrect username or password."));
+            errors.insert(key(wp_code), Value::Array(msgs));
+            wp_err_props.insert(key("errors"), Value::Array(errors));
+            wp_err_props.insert(key("error_data"), Value::Array(PhpArray::new()));
+            let wp_err = Value::Object {
+                class: "WP_Error".into(),
+                properties: wp_err_props,
+            };
+            let filtered = apply_filters(ctx, "xmlrpc_login_error", base.to_value(), &[wp_err]);
+            let err = IxrError::from_value(&filtered).unwrap_or(base);
+            server.error = Some(err.clone());
+            LoginFailure::Fault(err)
+        };
 
         // wp_authenticate( $username, $password ):
         //   $username = sanitize_user( $username );
@@ -441,10 +473,7 @@ impl WpXmlrpcServer {
             || clean_pass.is_empty()
             || clean_pass == b"0"
         {
-            self.auth_failed = true;
-            let err = IxrError::new(403, "Incorrect username or password.");
-            self.error = Some(err.clone());
-            return Err(LoginFailure::Fault(err));
+            return Err(fail_login(self, ctx, "empty_username"));
         }
 
         // Try username lookup first (wp_authenticate_username_password), then email
@@ -457,10 +486,7 @@ impl WpXmlrpcServer {
         }
 
         let Some((user_id, hash)) = found else {
-            self.auth_failed = true;
-            let err = IxrError::new(403, "Incorrect username or password.");
-            self.error = Some(err.clone());
-            return Err(LoginFailure::Fault(err));
+            return Err(fail_login(self, ctx, "invalid_username"));
         };
 
         let valid = wprs_auth::pluggable::check_password(clean_pass, &hash);
@@ -477,10 +503,7 @@ impl WpXmlrpcServer {
         .to_bool();
 
         if !valid {
-            self.auth_failed = true;
-            let err = IxrError::new(403, "Incorrect username or password.");
-            self.error = Some(err.clone());
-            return Err(LoginFailure::Fault(err));
+            return Err(fail_login(self, ctx, "incorrect_password"));
         }
 
         ctx.current_user = user_id;
@@ -543,7 +566,7 @@ impl WpXmlrpcServer {
             &[text("mt.supportedMethods"), Value::Array(PhpArray::new())],
         );
         let mut out = PhpArray::new();
-        for (i, name) in BUILTIN_METHODS.iter().enumerate() {
+        for (i, name) in self.methods.iter().enumerate() {
             out.insert(Key::Int(i as i64), text(name));
         }
         CallOutcome::Value(Value::Array(out))

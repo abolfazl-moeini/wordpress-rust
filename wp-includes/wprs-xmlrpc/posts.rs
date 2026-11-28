@@ -347,13 +347,6 @@ pub fn prepare_media_item(
     media_item: Option<&Row>,
     thumbnail_size: &[u8],
 ) -> Result<Value, String> {
-    if ctx
-        .hooks()
-        .has("xmlrpc_prepare_media_item", None, None)
-        .to_bool()
-    {
-        return Err("xmlrpc_prepare_media_item callbacks".into());
-    }
     let Some(media_item) = media_item else {
         // PHP calls _prepare_media_item( null, $thumbnail_size ) when a post's
         // _thumbnail_id meta points to a missing attachment.
@@ -370,7 +363,12 @@ pub fn prepare_media_item(
         out.insert(key("type"), Value::Null);
         out.insert(key("alt"), Value::Bool(false));
         out.insert(key("thumbnail"), Value::Bool(false));
-        return Ok(Value::Array(out));
+        return Ok(apply_filters(
+            ctx,
+            "xmlrpc_prepare_media_item",
+            Value::Array(out),
+            &[Value::Null, Value::String(thumbnail_size.to_vec())],
+        ));
     };
     let id = row_int(media_item, "ID");
     let post_date = row_field(media_item, "post_date");
@@ -426,14 +424,26 @@ pub fn prepare_media_item(
     );
     out.insert(key("alt"), Value::String(alt));
     out.insert(key("thumbnail"), thumbnail_val);
-    Ok(Value::Array(out))
+    let mut media_arr = PhpArray::new();
+    for (k, v) in media_item {
+        media_arr.insert(key(k), Value::String(v.clone().unwrap_or_default()));
+    }
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_media_item",
+        Value::Array(out),
+        &[
+            Value::Object {
+                class: "WP_Post".into(),
+                properties: media_arr,
+            },
+            Value::String(thumbnail_size.to_vec()),
+        ],
+    ))
 }
 
 /// `wp_xmlrpc_server::_prepare_post( $post, $fields )`.
 pub fn prepare_post(ctx: &mut Ctx, post: &Row, fields: &[Vec<u8>]) -> Result<Value, String> {
-    if ctx.hooks().has("xmlrpc_prepare_post", None, None).to_bool() {
-        return Err("xmlrpc_prepare_post callbacks".into());
-    }
     let post_id = row_int(post, "ID");
     let post_type_bytes = row_field(post, "post_type");
     let post_type_str = String::from_utf8_lossy(&post_type_bytes).into_owned();
@@ -597,14 +607,24 @@ pub fn prepare_post(ctx: &mut Ctx, post: &Row, fields: &[Vec<u8>]) -> Result<Val
         out.insert(key("enclosure"), Value::Array(enc_out));
     }
 
-    Ok(Value::Array(out))
+    let mut post_arr = PhpArray::new();
+    for (k, v) in post {
+        post_arr.insert(key(k), Value::String(v.clone().unwrap_or_default()));
+    }
+    let mut fields_arr = PhpArray::new();
+    for (i, f) in fields.iter().enumerate() {
+        fields_arr.insert(Key::Int(i as i64), Value::String(f.clone()));
+    }
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_post",
+        Value::Array(out),
+        &[Value::Array(post_arr), Value::Array(fields_arr)],
+    ))
 }
 
 /// `wp_xmlrpc_server::_prepare_page( $page )`.
 pub fn prepare_page(ctx: &mut Ctx, page: &Row) -> Result<Value, String> {
-    if ctx.hooks().has("xmlrpc_prepare_page", None, None).to_bool() {
-        return Err("xmlrpc_prepare_page callbacks".into());
-    }
     let page_id = row_int(page, "ID");
     let post_content = row_field(page, "post_content");
     let full_page = get_extended(&post_content);
@@ -711,7 +731,19 @@ pub fn prepare_page(ctx: &mut Ctx, page: &Row) -> Result<Value, String> {
     out.insert(key("custom_fields"), get_custom_fields(ctx, page_id)?);
     out.insert(key("wp_page_template"), Value::String(page_template));
 
-    Ok(Value::Array(out))
+    let mut page_arr = PhpArray::new();
+    for (k, v) in page {
+        page_arr.insert(key(k), Value::String(v.clone().unwrap_or_default()));
+    }
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_page",
+        Value::Array(out),
+        &[Value::Object {
+            class: "WP_Post".into(),
+            properties: page_arr,
+        }],
+    ))
 }
 
 /// `wp_xmlrpc_server::_is_greater_than_one( $count )`.
@@ -1349,13 +1381,16 @@ fn insert_post(ctx: &mut Ctx, user_id: u64, content_struct: &PhpArray) -> CallOu
         return CallOutcome::Unsupported(e);
     }
 
-    if ctx
-        .hooks()
-        .has("xmlrpc_wp_insert_post_data", None, None)
-        .to_bool()
-    {
-        return CallOutcome::Unsupported("xmlrpc_wp_insert_post_data callbacks".into());
-    }
+    let filtered_post_data = apply_filters(
+        ctx,
+        "xmlrpc_wp_insert_post_data",
+        Value::Array(post_data),
+        &[Value::Array(content_struct.clone())],
+    );
+    let post_data = match filtered_post_data {
+        Value::Array(a) => a,
+        _ => PhpArray::new(),
+    };
 
     // Build the unslashed $postarr for wprs_rest::wp_save_post_array.
     // Note: when `!update`, PHP calls `wp_insert_post($post_data, true)` WITH
@@ -1411,12 +1446,23 @@ fn insert_post(ctx: &mut Ctx, user_id: u64, content_struct: &PhpArray) -> CallOu
                     CallOutcome::Fault(IxrError::new(401, "Sorry, the post could not be created."))
                 }
             } else {
+                if save_arr
+                    .get(&key("post_status"))
+                    .is_some_and(|v| v.to_string_bytes() == b"publish")
+                {
+                    do_action(ctx, "xmlrpc_publish_post", &[Value::Int(saved_id)]);
+                }
                 CallOutcome::Value(Value::String(saved_id.to_string().into_bytes()))
             }
         }
         Ok(Err(msg)) => CallOutcome::Fault(IxrError::new(500, msg)),
         Err(e) => CallOutcome::Unsupported(format!("{e:?}")),
     }
+}
+
+/// Exposes `insert_post` for differential hook verification (`wprs_xmlrpc_hooks`).
+pub fn insert_post_for_test(ctx: &mut Ctx, user_id: u64, content_struct: &PhpArray) -> CallOutcome {
+    insert_post(ctx, user_id, content_struct)
 }
 
 fn tax_cap_bytes(ctx: &mut Ctx, tax_name: &str, cap: &str) -> Result<Vec<u8>, String> {

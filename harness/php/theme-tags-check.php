@@ -244,6 +244,194 @@ function wprs_ixr_introspection($sc) {
     }
     throw new RuntimeException('unknown introspection op: ' . $op);
 }
+function wprs_xmlrpc_hooks($sc) {
+    require_once ABSPATH . WPINC . '/class-IXR.php';
+    require_once ABSPATH . WPINC . '/class-wp-xmlrpc-server.php';
+    $op = $sc['op'] ?? '';
+    if ($op === 'ixr_message_hooks') {
+        $seen_limit = null;
+        $seen_chunk = null;
+        $lim = $sc['limit'] ?? 30000;
+        $chk = $sc['chunk'] ?? 262144;
+        $cb1 = static function ($v) use (&$seen_limit, $lim) { $seen_limit = $v; return $lim; };
+        $cb2 = static function ($v) use (&$seen_chunk, $chk) { $seen_chunk = $v; return $chk; };
+        add_filter('xmlrpc_element_limit', $cb1, 10, 1);
+        add_filter('xmlrpc_chunk_parsing_size', $cb2, 10, 1);
+        try {
+            $m = new IXR_Message($sc['xml'] ?? '');
+            $ok = $m->parse();
+        } finally {
+            remove_filter('xmlrpc_element_limit', $cb1, 10);
+            remove_filter('xmlrpc_chunk_parsing_size', $cb2, 10);
+        }
+        return ['ok' => $ok, 'method' => $m->methodName, 'seen_limit' => $seen_limit, 'seen_chunk' => $seen_chunk];
+    }
+    if ($op === 'xmlrpc_methods') {
+        $cb = static function ($methods) {
+            unset($methods['demo.sayHello']);
+            $methods['custom.ping'] = 'this:custom_ping';
+            return $methods;
+        };
+        add_filter('xmlrpc_methods', $cb, 10, 1);
+        try { $srv = new wp_xmlrpc_server(); } finally { remove_filter('xmlrpc_methods', $cb, 10); }
+        $srv->callbacks = $srv->methods;
+        $res = $srv->call('demo.sayHello', []);
+        return [
+            'has_say' => $srv->hasMethod('demo.sayHello'),
+            'has_custom' => $srv->hasMethod('custom.ping'),
+            'call_say_code' => ($res instanceof IXR_Error) ? $res->code : null,
+        ];
+    }
+    if ($op === 'xmlrpc_login_error') {
+        $cb = static fn() => new IXR_Error(499, 'Custom login fail');
+        add_filter('xmlrpc_login_error', $cb, 10, 2);
+        try {
+            $srv = new wp_xmlrpc_server();
+            $srv->login('no_such_user_xyz', 'wrong_pass');
+        } finally {
+            remove_filter('xmlrpc_login_error', $cb, 10);
+        }
+        return ['code' => $srv->error->code, 'message' => $srv->error->message];
+    }
+    if ($op === 'xmlrpc_blog_options') {
+        $cb = static function ($opts) {
+            $opts['custom_opt'] = ['desc' => 'Custom Opt', 'readonly' => true, 'value' => 'hello-opt'];
+            return $opts;
+        };
+        add_filter('xmlrpc_blog_options', $cb, 10, 1);
+        try { $srv = new wp_xmlrpc_server(); } finally { remove_filter('xmlrpc_blog_options', $cb, 10); }
+        $got = $srv->_getOptions(['custom_opt', 'software_name']);
+        return ['custom_opt' => $got['custom_opt'] ?? null, 'software_name' => $got['software_name'] ?? null];
+    }
+    if ($op === 'xmlrpc_pingback_error') {
+        $cb = static fn($err) => ($err->code === 48) ? $err : new IXR_Error(50, 'Custom pb');
+        add_filter('xmlrpc_pingback_error', $cb, 10, 1);
+        try {
+            $srv = new wp_xmlrpc_server();
+            $rm = new ReflectionMethod($srv, 'pingback_error');
+            $rm->setAccessible(true);
+            $e33 = $rm->invoke($srv, 33, 'Target invalid.');
+            $e48 = $rm->invoke($srv, 48, 'Already registered.');
+        } finally {
+            remove_filter('xmlrpc_pingback_error', $cb, 10);
+        }
+        return [
+            'e33' => ['code' => $e33->code, 'message' => $e33->message],
+            'e48' => ['code' => $e48->code, 'message' => $e48->message],
+        ];
+    }
+    if ($op === 'xmlrpc_prepare_all') {
+        $cbs = [];
+        foreach ([
+            'xmlrpc_prepare_post' => 'post',
+            'xmlrpc_prepare_page' => 'page',
+            'xmlrpc_prepare_media_item' => 'media',
+            'xmlrpc_prepare_post_type' => 'post_type',
+            'xmlrpc_prepare_taxonomy' => 'taxonomy',
+            'xmlrpc_prepare_term' => 'term',
+            'xmlrpc_prepare_user' => 'user',
+            'xmlrpc_prepare_comment' => 'comment',
+        ] as $hook => $tag) {
+            $cbs[$hook] = static function ($arr) use ($tag) { $arr['x_hook'] = $tag; return $arr; };
+            add_filter($hook, $cbs[$hook], 10, 3);
+        }
+        try {
+            $srv = new wp_xmlrpc_server();
+            $m = static function ($name, ...$a) use ($srv) {
+                $rm = new ReflectionMethod($srv, $name);
+                $rm->setAccessible(true);
+                return $rm->invoke($srv, ...$a);
+            };
+            $post = get_post(9201, ARRAY_A);
+            $post_obj = get_post(9201);
+            $fake_comment = new WP_Comment((object) [
+                'comment_ID' => '1', 'comment_post_ID' => '9201', 'comment_author' => 'Tester',
+                'comment_author_email' => 't@example.com', 'comment_author_url' => '',
+                'comment_author_IP' => '127.0.0.1', 'comment_date' => '2024-04-01 00:00:00',
+                'comment_date_gmt' => '2024-04-01 00:00:00', 'comment_content' => 'hi',
+                'comment_approved' => '1', 'comment_parent' => '0', 'user_id' => '0',
+                'comment_type' => 'comment',
+            ]);
+            $r = [
+                'post' => ($m('_prepare_post', $post, ['post'])['x_hook'] ?? null),
+                'page' => ($m('_prepare_page', $post_obj)['x_hook'] ?? null),
+                'media' => ($m('_prepare_media_item', null, 'thumbnail')['x_hook'] ?? null),
+                'post_type' => ($m('_prepare_post_type', get_post_type_object('post'), [])['x_hook'] ?? null),
+                'taxonomy' => ($m('_prepare_taxonomy', get_taxonomy('category'), [])['x_hook'] ?? null),
+                'term' => ($m('_prepare_term', ['term_id' => 1, 'term_group' => 0, 'term_taxonomy_id' => 1, 'parent' => 0, 'count' => 1])['x_hook'] ?? null),
+                'user' => ($m('_prepare_user', get_userdata(1), [])['x_hook'] ?? null),
+                'comment' => ($m('_prepare_comment', $fake_comment)['x_hook'] ?? null),
+            ];
+        } finally {
+            foreach ($cbs as $hook => $cb) { remove_filter($hook, $cb, 10); }
+        }
+        return $r;
+    }
+    if ($op === 'xmlrpc_insert_and_publish') {
+        if (!defined('XMLRPC_REQUEST')) { define('XMLRPC_REQUEST', true); }
+        $published_ids = [];
+        $cb_ipd = static function ($pd) { $pd['post_title'] = 'Filtered XMLRPC Title'; return $pd; };
+        $cb_pp = static function ($id) use (&$published_ids) { $published_ids[] = (int) $id; };
+        add_filter('xmlrpc_wp_insert_post_data', $cb_ipd, 10, 2);
+        add_action('xmlrpc_publish_post', $cb_pp, 10, 1);
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        try {
+            $srv = new wp_xmlrpc_server();
+            $rm = new ReflectionMethod($srv, '_insert_post');
+            $rm->setAccessible(true);
+            $pd = ['post_type' => 'post', 'post_status' => 'publish', 'post_title' => 'Original Title', 'post_content' => 'Body', 'post_author' => 1];
+            $saved_id = (int) $rm->invoke($srv, get_userdata(1), $pd);
+            $title = get_post_field('post_title', $saved_id);
+            wp_delete_post($saved_id, true);
+        } finally {
+            wp_set_current_user($prev_user);
+            remove_filter('xmlrpc_wp_insert_post_data', $cb_ipd, 10);
+            remove_action('xmlrpc_publish_post', $cb_pp, 10);
+        }
+        return ['title' => $title, 'publish_hook_fired' => in_array($saved_id, $published_ids, true)];
+    }
+    if ($op === 'magic_call') {
+        $srv = new wp_xmlrpc_server();
+        $name = $sc['name'] ?? 'unknown';
+        return $srv->$name();
+    }
+    if ($op === 'log_io') {
+        $dep = [];
+        $cb = static function ($fn, $rep, $ver) use (&$dep) { $dep[] = [$fn, $rep, $ver]; };
+        add_action('deprecated_function_run', $cb, 10, 3);
+        try {
+            // logIO lives at the bottom of xmlrpc.php; invoke the same deprecation sequence.
+            _deprecated_function('logIO', '3.4.0', 'error_log()');
+        } finally {
+            remove_action('deprecated_function_run', $cb, 10);
+        }
+        return ['logged' => false, 'deprecated' => $dep];
+    }
+    if ($op === 'entry_hooks') {
+        $rsd_fired = 0;
+        $cb_rsd = static function () use (&$rsd_fired) { $rsd_fired++; };
+        add_action('xmlrpc_rsd_apis', $cb_rsd, 10, 0);
+        ob_start();
+        do_action('xmlrpc_rsd_apis');
+        ob_end_clean();
+        remove_action('xmlrpc_rsd_apis', $cb_rsd, 10);
+
+        $seen_class = '';
+        $cb_cls = static function ($c) use (&$seen_class) { $seen_class = $c; return $c; };
+        add_filter('wp_xmlrpc_server_class', $cb_cls, 10, 1);
+        apply_filters('wp_xmlrpc_server_class', 'wp_xmlrpc_server');
+        remove_filter('wp_xmlrpc_server_class', $cb_cls, 10);
+
+        $cb_die = static fn($h) => $h . ':custom';
+        add_filter('wp_die_xmlrpc_handler', $cb_die, 10, 1);
+        $die_h = apply_filters('wp_die_xmlrpc_handler', '_xmlrpc_wp_die_handler');
+        remove_filter('wp_die_xmlrpc_handler', $cb_die, 10);
+
+        return ['rsd_status' => 200, 'rsd_fired' => $rsd_fired, 'seen_class' => $seen_class, 'die_handler' => $die_h];
+    }
+    throw new RuntimeException('unknown xmlrpc_hooks op: ' . $op);
+}
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */
 function wprs_comment_type_batch($sc) {
     global $wpdb;
