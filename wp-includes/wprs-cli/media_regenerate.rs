@@ -12,11 +12,11 @@ fn key(name: &str) -> Key {
 }
 
 /// Utils\get_flag_value(), as PHP truthiness.
-fn flag(assoc: &Assoc, name: &str) -> bool {
+pub(super) fn flag(assoc: &Assoc, name: &str) -> bool {
     assoc.get(name).is_some_and(|v| truthy(&arg_string(v)))
 }
 
-fn query_error(e: wprs_query::QueryError) -> Halt {
+pub(super) fn query_error(e: wprs_query::QueryError) -> Halt {
     match e {
         wprs_query::QueryError::Unsupported(what) => unsupported(format_args!("{what}")),
         other => super::error(&format!("wprs: {other:?}")),
@@ -40,7 +40,7 @@ struct Options {
 }
 
 /// Hooks whose callbacks would change what regeneration reads or writes.
-const UNHOOKED: &[&str] = &[
+pub(super) const UNHOOKED: &[&str] = &[
     "intermediate_image_sizes",
     "intermediate_image_sizes_advanced",
     "fallback_intermediate_image_sizes",
@@ -167,9 +167,13 @@ fn registered_size_names(cli: &mut Cli) -> Result<Vec<String>, Halt> {
         .collect())
 }
 
-/// Media_Command::get_images(): a WP_Query for attachment IDs with an image
-/// or PDF MIME type, in any status that is not excluded from search.
-fn get_images(cli: &mut Cli, args: &[String]) -> Result<Vec<i64>, Halt> {
+/// Media_Command::get_images(): a WP_Query for attachment IDs with `image`
+/// plus any additional MIME types, in any status that is not excluded from search.
+pub(super) fn get_images_with_mimes(
+    cli: &mut Cli,
+    args: &[String],
+    additional_mime_types: &[&str],
+) -> Result<Vec<i64>, Halt> {
     let list = |items: Vec<Value>| {
         let mut array = PhpArray::new();
         for (i, item) in items.into_iter().enumerate() {
@@ -177,6 +181,10 @@ fn get_images(cli: &mut Cli, args: &[String]) -> Result<Vec<i64>, Halt> {
         }
         Value::Array(array)
     };
+    let mut mimes = vec![Value::String(b"image".to_vec())];
+    for mime in additional_mime_types {
+        mimes.push(Value::String(mime.as_bytes().to_vec()));
+    }
     let mut vars = PhpArray::new();
     vars.insert(key("post_type"), Value::String(b"attachment".to_vec()));
     vars.insert(
@@ -187,13 +195,7 @@ fn get_images(cli: &mut Cli, args: &[String]) -> Result<Vec<i64>, Halt> {
                 .collect(),
         ),
     );
-    vars.insert(
-        key("post_mime_type"),
-        list(vec![
-            Value::String(b"image".to_vec()),
-            Value::String(b"application/pdf".to_vec()),
-        ]),
-    );
+    vars.insert(key("post_mime_type"), list(mimes));
     vars.insert(key("post_status"), Value::String(b"any".to_vec()));
     vars.insert(key("posts_per_page"), Value::Int(-1));
     vars.insert(key("fields"), Value::String(b"ids".to_vec()));
@@ -208,7 +210,11 @@ fn get_images(cli: &mut Cli, args: &[String]) -> Result<Vec<i64>, Halt> {
         .collect())
 }
 
-fn meta_values(cli: &mut Cli, id: i64, meta_key: &str) -> Result<Vec<Vec<u8>>, Halt> {
+fn get_images(cli: &mut Cli, args: &[String]) -> Result<Vec<i64>, Halt> {
+    get_images_with_mimes(cli, args, &["application/pdf"])
+}
+
+pub(super) fn meta_values(cli: &mut Cli, id: i64, meta_key: &str) -> Result<Vec<Vec<u8>>, Halt> {
     let prefix = cli.ctx.table_prefix();
     let quoted = String::from_utf8_lossy(&wprs_db::esc_sql(meta_key.as_bytes())).into_owned();
     cli.ctx
@@ -219,14 +225,14 @@ fn meta_values(cli: &mut Cli, id: i64, meta_key: &str) -> Result<Vec<Vec<u8>>, H
 }
 
 /// wp_get_attachment_metadata( $id ): the unserialized meta, or false.
-fn attachment_metadata(cli: &mut Cli, id: i64) -> Result<Option<Value>, Halt> {
+pub(super) fn attachment_metadata(cli: &mut Cli, id: i64) -> Result<Option<Value>, Halt> {
     Ok(meta_values(cli, id, "_wp_attachment_metadata")?
         .into_iter()
         .next()
         .map(|raw| wprs_php::storage::decode_stored(&raw)))
 }
 
-fn post_row(cli: &mut Cli, id: i64) -> Result<Row, Halt> {
+pub(super) fn post_row(cli: &mut Cli, id: i64) -> Result<Row, Halt> {
     wprs_query::cache::get_post(&mut cli.ctx, id)
         .map_err(query_error)?
         .ok_or_else(|| super::error("wprs: the attachment vanished."))
@@ -234,7 +240,7 @@ fn post_row(cli: &mut Cli, id: i64) -> Result<Row, Halt> {
 
 /// Media_Command::get_attached_file(): wp_get_original_image_path(), then
 /// get_attached_file().
-fn attached_file(cli: &mut Cli, post: &Row, id: i64) -> Result<Option<PathBuf>, Halt> {
+pub(super) fn attached_file(cli: &mut Cli, post: &Row, id: i64) -> Result<Option<PathBuf>, Halt> {
     let file = wprs_rest::media_writes::get_attached_file(&mut cli.ctx, id)
         .map_err(super::term::rest_error)?;
     let is_image = super::post::row_text(post, "post_mime_type").starts_with(b"image/");
@@ -258,6 +264,23 @@ fn attached_file(cli: &mut Cli, post: &Row, id: i64) -> Result<Option<PathBuf>, 
     Ok(file)
 }
 
+/// Attachment description used by Media_Command::process_regeneration() and
+/// Media_Command::process_orientation_fix().
+pub(super) fn att_desc(cli: &mut Cli, post: &Row, id: i64) -> Result<String, Halt> {
+    let title = wprs_feeds::content::get_the_title(&mut cli.ctx, post)
+        .map_err(|e| unsupported(format_args!("get_the_title here ({e:?})")))?;
+    let title = String::from_utf8_lossy(&title).into_owned();
+    Ok(if title.is_empty() {
+        if meta_values(cli, id, "_cover_hash")?.is_empty() {
+            format!("\"(no title)\" (ID {id})")
+        } else {
+            format!("cover attachment (ID {id})")
+        }
+    } else {
+        format!("\"{title}\" (ID {id})")
+    })
+}
+
 /// Media_Command::process_regeneration().
 fn process_regeneration(
     cli: &mut Cli,
@@ -267,18 +290,7 @@ fn process_regeneration(
     tally: &mut Tally,
 ) -> Result<(), Halt> {
     let post = post_row(cli, id)?;
-    let title = wprs_feeds::content::get_the_title(&mut cli.ctx, &post)
-        .map_err(|e| unsupported(format_args!("get_the_title here ({e:?})")))?;
-    let title = String::from_utf8_lossy(&title).into_owned();
-    let att_desc = if title.is_empty() {
-        if meta_values(cli, id, "_cover_hash")?.is_empty() {
-            format!("\"(no title)\" (ID {id})")
-        } else {
-            format!("cover attachment (ID {id})")
-        }
-    } else {
-        format!("\"{title}\" (ID {id})")
-    };
+    let att_desc = att_desc(cli, &post, id)?;
     let thumbnail_desc = if options.image_size.is_empty() {
         "thumbnail".to_string()
     } else {

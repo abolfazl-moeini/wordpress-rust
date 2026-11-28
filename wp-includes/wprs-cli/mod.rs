@@ -20,6 +20,8 @@ mod format;
 mod init;
 mod maintenance_mode;
 mod media;
+mod media_fix_orientation;
+mod media_import;
 mod media_regenerate;
 mod menu;
 mod menu_item;

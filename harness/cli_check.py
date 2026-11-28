@@ -11,16 +11,19 @@ a case whose databases differ re-transfers the reference before the next.
 All mutation is restricted to the named disposable fixture databases.
 """
 
+import base64
 import contextlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixed_clock  # noqa: E402
+import media_upload_check  # noqa: E402
 
 # A 21x15 PNG in this checkout, read in place by both programs.
 # A scratch directory for wp export's files, shared by both programs.
@@ -44,6 +47,32 @@ IMPORT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-import-'))
     'harness_csv_f,csv-f@example.test,"author,bogus",x,,,\n'
     ',csv-g@example.test,,x,,,\n'
     'harness_csv_b,csv-b2@example.test,0,y,http://b.test,,\n')
+
+# Media files for wp media import and wp media fix-orientation.
+_TINY_JPEG = base64.b64decode(
+    '/9j/4AAQSkZJRgABAQEAYABgAAD//gA7Q1JFQVRPUjogZ2QtanBlZyB2MS4wICh1c2luZyBJSkcgSlBFRyB2NjIpLCBxdWFsaXR5ID0gNzUK'
+    '/9sAQwAIBgYHBgUIBwcHCQkICgwUDQwLCwwZEhMPFB0aHx4dGhwcICQuJyAiLCMcHCg3KSwwMTQ0NB8nOT04MjwuMzQy'
+    '/9sAQwEJCQkMCwwYDQ0YMiEcITIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy'
+    '/8AAEQgADAAQAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC/'
+    '/EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v'
+    '/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC/'
+    '/EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v'
+    '/aAAwDAQACEQMRAD8AyKKKK+vPlT//2Q=='
+)
+shutil.copyfile(SMALL_IMAGE, IMPORT_DIR / 'sample.png')
+os.utime(IMPORT_DIR / 'sample.png', (1700000000, 1700000000))
+(IMPORT_DIR / 'empty.png').write_bytes(b'')
+(IMPORT_DIR / 'bad.php').write_bytes(b'<?php echo 1;')
+(IMPORT_DIR / 'note.txt').write_text('Hello world from CLI import.\n')
+(IMPORT_DIR / 'exif-meta.jpg').write_bytes(
+    media_upload_check.with_exif(
+        media_upload_check.with_iptc(_TINY_JPEG, [(5, 'Alpine Lake')]),
+        [(0x010E, 2, 'Lakeside sunset')],
+    )
+)
+(IMPORT_DIR / 'orient6.jpg').write_bytes(
+    media_upload_check.with_exif(_TINY_JPEG, [(0x0112, 3, 6)])
+)
 
 # (case name, [invocation]); an invocation is an argv list or
 # {'argv': [...], 'stdin': text, 'clock': True}; 'clock' runs both programs
@@ -1310,6 +1339,56 @@ CASES = [
         ['media', 'regenerate', '35', '28', '--skip-delete'],
         ['media', 'regenerate', '35', '35', '--image_size=medium', '--only-missing'],
     ]),
+    ('media:import', [
+        ['media', 'import'],
+        ['media', 'import', SMALL_IMAGE, '--porcelain=bogus'],
+        {'argv': ['media', 'import', SMALL_IMAGE, '--no-porcelain'], 'clock': True},
+        ['media', 'import', str(IMPORT_DIR / 'missing.png')],
+        ['media', 'import', str(IMPORT_DIR / 'missing.png'), '--porcelain'],
+        ['media', 'import', str(IMPORT_DIR / 'missing.png'), '--alt=Alt text'],
+        ['media', 'import', str(IMPORT_DIR / 'empty.png')],
+        ['media', 'import', str(IMPORT_DIR / 'bad.php')],
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png')], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--file_name=renamed',
+                  '--title=Custom <b>Title</b>', '--caption=My caption',
+                  '--desc=My description & more', '--alt=Alt text',
+                  '--post_name=my-custom-slug'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--post_id=1',
+                  '--featured_image'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--post_id=999999',
+                  '--file_name=fallback'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--post_id=1',
+                  '--file_name=both-flags'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--preserve-filetime'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--porcelain'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--porcelain=url'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--quiet'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'note.txt'), '--porcelain=url'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'exif-meta.jpg')], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'orient6.jpg'), '--porcelain=url'], 'clock': True},
+        {'argv': ['media', 'import', SMALL_IMAGE, '--skip-copy', '--title=In Place',
+                  '--post_id=1'], 'clock': True},
+        {'argv': ['media', 'import', SMALL_IMAGE, '--skip-copy', '--porcelain=url'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--skip-copy',
+                  '--preserve-filetime'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'),
+                  str(IMPORT_DIR / 'missing.png')], 'clock': True},
+    ]),
+    ('media:fix-orientation', [
+        ['media', 'fix-orientation', '1'],
+        ['media', 'fix-orientation', '999999'],
+        ['media', 'fix-orientation'],
+        ['media', 'fix-orientation', '--dry-run'],
+        ['media', 'fix-orientation', '28', '--quiet'],
+        ['post', 'meta', 'add', '35', '_wp_attached_file', SMALL_IMAGE],
+        ['media', 'fix-orientation', '35'],
+        ['media', 'fix-orientation', '35', '--dry-run'],
+        ['media', 'fix-orientation', '35', '28'],
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'orient6.jpg'), '--title=Rotated Six'], 'clock': True},
+        ['media', 'fix-orientation', '59'],
+        ['media', 'fix-orientation', '59', '--dry-run'],
+        ['media', 'fix-orientation', '--dry-run'],
+    ]),
     # wp export: the WXR on stdout, the argument checks and the split-file
     # writer's log lines (files land in a scratch directory both share).
     ('export', [
@@ -1814,8 +1893,33 @@ PHP_PLUGINS_ASIDE = {'plugin:manage'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate',
+RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:import',
+                 'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search'}
+
+# Cases that write uploaded files into wp-content/uploads: newly created files
+# are removed on both sides after the case so repeated runs stay deterministic.
+CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation'}
+
+
+@contextlib.contextmanager
+def clean_uploads(roots):
+    def list_files(base):
+        return {p for p in base.rglob('*') if p.is_file()} if base.exists() else set()
+    before = {base: list_files(base) for base in roots}
+    try:
+        yield
+    finally:
+        for base in roots:
+            if not base.exists():
+                continue
+            for p in list_files(base) - before[base]:
+                p.unlink(missing_ok=True)
+            for d in sorted((p for p in base.rglob('*') if p.is_dir()), reverse=True):
+                try:
+                    d.rmdir()
+                except OSError:
+                    pass
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -1861,7 +1965,11 @@ def cases(native, root, local, binary, config, selected, fetch):
             if name in PHP_PLUGINS_ASIDE:
                 import admin_core_check
                 aside = admin_core_check.no_php_plugins(local)
-            with aside:
+            uploads_guard = (
+                clean_uploads([native.SITE / 'wp-content/uploads', root / 'wp-content/uploads'])
+                if name in CLEAN_UPLOADS_AFTER else contextlib.nullcontext()
+            )
+            with aside, uploads_guard:
                 for step in steps:
                     if isinstance(step, dict) and step.get('clock'):
                         # Both programs stamp the same second (harness/fixed_clock.py).
@@ -1872,15 +1980,15 @@ def cases(native, root, local, binary, config, selected, fetch):
                     if name in MIRROR_PATTERN_CACHES:
                         import admin_core_check
                         admin_core_check.mirror_pattern_caches(native)
-            database = snapshot('compare')
-            if not database['passed']:
-                differences.append({'database': database})
-                snapshot('transfer')
-            if name in RESTORE_AFTER:
-                # The restore consumes the checkpoint: save it again.
-                native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
-                native.wp('eval-file', checkpoint_php, 'save', str(pristine))
-                snapshot('transfer')
+                database = snapshot('compare')
+                if not database['passed']:
+                    differences.append({'database': database})
+                    snapshot('transfer')
+                if name in RESTORE_AFTER:
+                    # The restore consumes the checkpoint: save it again.
+                    native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
+                    native.wp('eval-file', checkpoint_php, 'save', str(pristine))
+                    snapshot('transfer')
             rows.append({'id': prefix + name, 'kind': 'cli', 'passed': not differences,
                          'programs': len(steps), 'differences': differences})
     finally:

@@ -13882,10 +13882,22 @@
       "cli:post-type:get"
     ]
   },
+  "cli-command:WP-CLI:wp media fix-orientation": {
+    "rust": "wp-includes/wprs-cli/media_fix_orientation.rs (Media_Command::fix_orientation, process_orientation_fix, flip_rotate_image, calculate_transformation)",
+    "cases": [
+      "cli:media:fix-orientation"
+    ]
+  },
   "cli-command:WP-CLI:wp media image-size": {
     "rust": "wp-includes/wprs-cli/media.rs (Media_Command::image_size, get_registered_image_sizes, get_ratio)",
     "cases": [
       "cli:media:image-size"
+    ]
+  },
+  "cli-command:WP-CLI:wp media import": {
+    "rust": "wp-includes/wprs-cli/media_import.rs (Media_Command::import, get_image_name, get_real_attachment_url)",
+    "cases": [
+      "cli:media:import"
     ]
   },
   "cli-command:WP-CLI:wp media regenerate": {
