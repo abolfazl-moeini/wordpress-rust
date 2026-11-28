@@ -116,6 +116,7 @@ mod post_updates;
 mod post_writes;
 #[path = "endpoints/wp_rest_posts_controller/read.rs"]
 mod posts;
+pub mod posts_tax_media;
 #[path = "query.rs"]
 pub mod query_api;
 pub mod registries;
