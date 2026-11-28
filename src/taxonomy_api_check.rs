@@ -334,66 +334,259 @@ fn register_default_term_filters(registry: &mut Registry<Ctx>) {
     );
 
     // term_name: wptexturize (10), convert_chars (10), esc_html (10), _wp_specialchars (30)
-    registry.add(
-        "term_name",
-        "wptexturize",
-        10,
-        Callback {
-            accepted_args: 1,
-            function: Arc::new(|ctx, args| {
-                let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
-                wprs_formatting::texturize::wptexturize(ctx, &s)
+    for hook in ["term_name", "link_name"] {
+        registry.add(
+            hook,
+            "wptexturize",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::texturize::wptexturize(ctx, &s)
+                        .map(Value::String)
+                        .unwrap_or_else(|_| Value::String(s))
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "convert_chars",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|_, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::chars::convert_chars(&s)
+                        .map(Value::String)
+                        .unwrap_or_else(|_| Value::String(s))
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "esc_html",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::escaping::esc_html(ctx, &s).unwrap_or(Value::String(s))
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "_wp_specialchars",
+            30,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::escaping::specialchars(
+                        ctx,
+                        &s,
+                        &Value::Int(0),
+                        &Value::Bool(false),
+                        false,
+                    )
                     .map(Value::String)
                     .unwrap_or_else(|_| Value::String(s))
-            }),
-        },
-    );
-    registry.add(
-        "term_name",
-        "convert_chars",
-        10,
-        Callback {
-            accepted_args: 1,
-            function: Arc::new(|_, args| {
-                let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
-                wprs_formatting::chars::convert_chars(&s)
+                }),
+            },
+        );
+    }
+
+    // Bookmark default filters from wp-includes/default-filters.php
+    for hook in ["pre_link_name", "pre_link_target", "pre_link_rel"] {
+        let hook_bytes = hook.as_bytes().to_vec();
+        registry.add(
+            hook,
+            "sanitize_text_field",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::text::sanitize_text_field(ctx, Value::String(s.clone()))
+                        .unwrap_or(Value::String(s))
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "wp_filter_kses",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(move |ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::comment::wp_filter_kses(ctx, &s, &hook_bytes)
+                        .map(Value::String)
+                        .unwrap_or_else(|_| Value::String(s))
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "_wp_specialchars",
+            30,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::escaping::specialchars(
+                        ctx,
+                        &s,
+                        &Value::Int(0),
+                        &Value::Bool(false),
+                        false,
+                    )
                     .map(Value::String)
                     .unwrap_or_else(|_| Value::String(s))
-            }),
-        },
-    );
-    registry.add(
-        "term_name",
-        "esc_html",
-        10,
-        Callback {
-            accepted_args: 1,
-            function: Arc::new(|ctx, args| {
-                let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
-                wprs_formatting::escaping::esc_html(ctx, &s).unwrap_or(Value::String(s))
-            }),
-        },
-    );
-    registry.add(
-        "term_name",
-        "_wp_specialchars",
-        30,
-        Callback {
-            accepted_args: 1,
-            function: Arc::new(|ctx, args| {
-                let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
-                wprs_formatting::escaping::specialchars(
-                    ctx,
-                    &s,
-                    &Value::Int(0),
-                    &Value::Bool(false),
-                    false,
-                )
-                .map(Value::String)
-                .unwrap_or_else(|_| Value::String(s))
-            }),
-        },
-    );
+                }),
+            },
+        );
+    }
+    for hook in ["pre_link_description", "pre_link_notes"] {
+        let hook_bytes = hook.as_bytes().to_vec();
+        registry.add(
+            hook,
+            "wp_filter_kses",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(move |ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::comment::wp_filter_kses(ctx, &s, &hook_bytes)
+                        .map(Value::String)
+                        .unwrap_or_else(|_| Value::String(s))
+                }),
+            },
+        );
+    }
+    for hook in ["pre_link_url", "pre_link_image", "pre_link_rss"] {
+        let hook_bytes = hook.as_bytes().to_vec();
+        registry.add(
+            hook,
+            "wp_strip_all_tags",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|_, args| {
+                    let v = args.first().cloned().unwrap_or_else(|| text(""));
+                    wprs_formatting::text::strip_all_tags::<String>(&v, false)
+                        .map(Value::String)
+                        .unwrap_or(v)
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "sanitize_url",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let v = args.first().cloned().unwrap_or_else(|| text(""));
+                    wprs_formatting::url::sanitize_url(ctx, v.clone(), Value::Null).unwrap_or(v)
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "wp_filter_kses",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(move |ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::comment::wp_filter_kses(ctx, &s, &hook_bytes)
+                        .map(Value::String)
+                        .unwrap_or_else(|_| Value::String(s))
+                }),
+            },
+        );
+    }
+    for hook in ["link_target", "link_rel"] {
+        registry.add(
+            hook,
+            "_wp_specialchars",
+            30,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::escaping::specialchars(
+                        ctx,
+                        &s,
+                        &Value::Int(0),
+                        &Value::Bool(false),
+                        false,
+                    )
+                    .map(Value::String)
+                    .unwrap_or_else(|_| Value::String(s))
+                }),
+            },
+        );
+    }
+    for hook in ["link_description", "link_notes"] {
+        registry.add(
+            hook,
+            "wptexturize",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::texturize::wptexturize(ctx, &s)
+                        .map(Value::String)
+                        .unwrap_or_else(|_| Value::String(s))
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "convert_chars",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|_, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::chars::convert_chars(&s)
+                        .map(Value::String)
+                        .unwrap_or_else(|_| Value::String(s))
+                }),
+            },
+        );
+        registry.add(
+            hook,
+            "esc_html",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    wprs_formatting::escaping::esc_html(ctx, &s).unwrap_or(Value::String(s))
+                }),
+            },
+        );
+    }
+    for hook in ["link_url", "link_image", "link_rss"] {
+        registry.add(
+            hook,
+            "esc_url",
+            10,
+            Callback {
+                accepted_args: 1,
+                function: Arc::new(|ctx, args| {
+                    let v = args.first().cloned().unwrap_or_else(|| text(""));
+                    wprs_formatting::url::esc_url(ctx, v.clone(), Value::Null, Value::Null)
+                        .unwrap_or(v)
+                }),
+            },
+        );
+    }
 
     // term_description: wptexturize (10), convert_chars (10), wpautop (10), shortcode_unautop (10)
     registry.add(
@@ -14443,6 +14636,628 @@ fn dispatch(
             put(&mut out, "fm_set_ok", fm_set_ok);
             put(&mut out, "fm_set_dup", fm_set_dup);
             put(&mut out, "fm_del_ok", fm_del_ok);
+            Value::Array(out)
+        }
+        "bookmarks_suite" => {
+            use crate::admin::links::bookmark_api as bm;
+            use wprs_query::QueryContext as _;
+            let push = |arr: &mut PhpArray, v: Value| {
+                arr.insert(Key::Int(arr.iter().count() as i64), v);
+            };
+
+            // 1. sanitize_bookmark_field & sanitize_bookmark + dynamic hooks
+            let hook_log: Arc<Mutex<Vec<Value>>> = Arc::new(Mutex::new(Vec::new()));
+            {
+                let log = hook_log.clone();
+                ctx.hooks.add(
+                    "edit_link_name",
+                    "bm_test_edit",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_, args| {
+                            let val = args.first().cloned().unwrap_or(Value::Null);
+                            let id = args.get(1).cloned().unwrap_or(Value::Int(0));
+                            let mut entry = PhpArray::new();
+                            entry.insert(Key::Int(0), text("edit_link_name"));
+                            entry.insert(Key::Int(1), val.clone());
+                            entry.insert(Key::Int(2), id);
+                            log.lock().unwrap().push(Value::Array(entry));
+                            let mut s = val.to_string_bytes();
+                            s.extend_from_slice(b" [edit]");
+                            Value::String(s)
+                        }),
+                    },
+                );
+            }
+            {
+                let log = hook_log.clone();
+                ctx.hooks.add(
+                    "pre_link_name",
+                    "bm_test_pre",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(move |_, args| {
+                            let val = args.first().cloned().unwrap_or(Value::Null);
+                            let mut entry = PhpArray::new();
+                            entry.insert(Key::Int(0), text("pre_link_name"));
+                            entry.insert(Key::Int(1), val.clone());
+                            log.lock().unwrap().push(Value::Array(entry));
+                            let mut s = val.to_string_bytes();
+                            s.extend_from_slice(b" [pre]");
+                            Value::String(s)
+                        }),
+                    },
+                );
+            }
+            {
+                let log = hook_log.clone();
+                ctx.hooks.add(
+                    "link_name",
+                    "bm_test_disp",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            let val = args.first().cloned().unwrap_or(Value::Null);
+                            let id = args.get(1).cloned().unwrap_or(Value::Int(0));
+                            let c = args.get(2).cloned().unwrap_or(Value::Null);
+                            let mut entry = PhpArray::new();
+                            entry.insert(Key::Int(0), text("link_name"));
+                            entry.insert(Key::Int(1), val.clone());
+                            entry.insert(Key::Int(2), id);
+                            entry.insert(Key::Int(3), c);
+                            log.lock().unwrap().push(Value::Array(entry));
+                            let mut s = val.to_string_bytes();
+                            s.extend_from_slice(b" [disp]");
+                            Value::String(s)
+                        }),
+                    },
+                );
+            }
+
+            let mut cats_in = PhpArray::new();
+            push(&mut cats_in, text("-4"));
+            push(&mut cats_in, text("40"));
+
+            let mut san_fields = PhpArray::new();
+            put(
+                &mut san_fields,
+                "raw_int",
+                bm::sanitize_bookmark_field(ctx, "link_rating", text("7"), 5, "raw")?,
+            );
+            put(
+                &mut san_fields,
+                "raw_cats",
+                bm::sanitize_bookmark_field(ctx, "link_category", Value::Array(cats_in), 5, "raw")?,
+            );
+            put(
+                &mut san_fields,
+                "raw_vis",
+                bm::sanitize_bookmark_field(ctx, "link_visible", text("YxZ!n"), 5, "raw")?,
+            );
+            put(
+                &mut san_fields,
+                "raw_target_ok",
+                bm::sanitize_bookmark_field(ctx, "link_target", text("_blank"), 5, "raw")?,
+            );
+            put(
+                &mut san_fields,
+                "raw_target_bad",
+                bm::sanitize_bookmark_field(ctx, "link_target", text("_self"), 5, "raw")?,
+            );
+            put(
+                &mut san_fields,
+                "edit_name",
+                bm::sanitize_bookmark_field(ctx, "link_name", text("A & \"B\""), 5, "edit")?,
+            );
+            put(
+                &mut san_fields,
+                "edit_notes",
+                bm::sanitize_bookmark_field(
+                    ctx,
+                    "link_notes",
+                    text("<p>Hi & \"bye\"</p>"),
+                    5,
+                    "edit",
+                )?,
+            );
+            put(
+                &mut san_fields,
+                "db_name",
+                bm::sanitize_bookmark_field(ctx, "link_name", text("<b>Bold</b>"), 5, "db")?,
+            );
+            put(
+                &mut san_fields,
+                "display_name",
+                bm::sanitize_bookmark_field(ctx, "link_name", text("My Link"), 5, "display")?,
+            );
+            put(
+                &mut san_fields,
+                "attr_name",
+                bm::sanitize_bookmark_field(ctx, "link_name", text("My \"Link\""), 5, "attribute")?,
+            );
+            put(
+                &mut san_fields,
+                "js_name",
+                bm::sanitize_bookmark_field(ctx, "link_name", text("O'Brien"), 5, "js")?,
+            );
+
+            let mut bm_in = PhpArray::new();
+            put(&mut bm_in, "link_id", text("9"));
+            put(&mut bm_in, "link_name", text("Test"));
+            put(&mut bm_in, "link_rating", text("4"));
+            put(&mut bm_in, "link_visible", text("Y!"));
+            put(&mut bm_in, "link_target", text("_invalid"));
+            let mut bm_cats = PhpArray::new();
+            push(&mut bm_cats, text("40"));
+            put(&mut bm_in, "link_category", Value::Array(bm_cats));
+            let san_bm = bm::sanitize_bookmark(ctx, &Value::Array(bm_in), "raw")?;
+
+            ctx.hooks.remove("edit_link_name", "bm_test_edit", 10);
+            ctx.hooks.remove("pre_link_name", "bm_test_pre", 10);
+            ctx.hooks.remove("link_name", "bm_test_disp", 10);
+
+            // 2. wp_insert_link, wp_update_link, wp_get_link_cats, wp_set_link_cats, action hooks
+            let _ =
+                wprs_options::update(ctx, "default_link_category", Value::Int(40), &Value::Null);
+            let prev_user = ctx.current_user;
+            ctx.current_user = 1;
+
+            let action_log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+            for act in ["add_link", "edit_link", "delete_link", "deleted_link"] {
+                let log = action_log.clone();
+                let act_name = act.to_string();
+                ctx.hooks.add(
+                    act,
+                    "bm_test_act",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(move |_, _| {
+                            log.lock().unwrap().push(act_name.clone());
+                            Value::Null
+                        }),
+                    },
+                );
+            }
+
+            let mut empty_data = PhpArray::new();
+            put(&mut empty_data, "link_name", text(""));
+            put(&mut empty_data, "link_url", text(""));
+            let ins_empty = bm::wp_insert_link(ctx, reg, &Value::Array(empty_data), false)?;
+
+            let mut noname_data = PhpArray::new();
+            put(
+                &mut noname_data,
+                "link_url",
+                text("https://example.org/noname"),
+            );
+            let ins_no_name = bm::wp_insert_link(ctx, reg, &Value::Array(noname_data), false)?;
+
+            let mut d1 = PhpArray::new();
+            put(&mut d1, "link_url", text("https://example.org/alpha"));
+            put(&mut d1, "link_name", text("Alpha Link"));
+            put(&mut d1, "link_description", text("First bookmark"));
+            put(&mut d1, "link_rating", Value::Int(5));
+            put(&mut d1, "link_target", text("_blank"));
+            put(&mut d1, "link_rel", text("me"));
+            put(&mut d1, "link_image", text("https://example.org/a.png"));
+            put(&mut d1, "link_visible", text("Y"));
+            let mut c40 = PhpArray::new();
+            push(&mut c40, Value::Int(40));
+            put(&mut d1, "link_category", Value::Array(c40));
+            let id1 = bm::wp_insert_link(ctx, reg, &Value::Array(d1), false)?;
+
+            let mut d2 = PhpArray::new();
+            put(&mut d2, "link_url", text("https://example.org/beta"));
+            put(&mut d2, "link_name", text("Beta Hidden"));
+            put(&mut d2, "link_description", text("Hidden bookmark"));
+            put(&mut d2, "link_rating", Value::Int(2));
+            put(&mut d2, "link_image", text("/img/b.png"));
+            put(&mut d2, "link_visible", text("N"));
+            let id2 = bm::wp_insert_link(ctx, reg, &Value::Array(d2), false)?;
+
+            let bm1_raw_ts = bm::get_bookmark(ctx, reg, &Value::Int(id1), "OBJECT", "raw")?;
+            let ts_str = match &bm1_raw_ts {
+                Value::Array(a) => a
+                    .get_bytes(b"link_updated")
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let ts_valid = ts_str.len() == 19
+                && &ts_str[4..5] == "-"
+                && &ts_str[7..8] == "-"
+                && &ts_str[10..11] == " "
+                && &ts_str[13..14] == ":"
+                && &ts_str[16..17] == ":";
+
+            let prefix = ctx.table_prefix();
+            ctx.query_rows(&format!(
+                "UPDATE {prefix}links SET link_updated = '2025-01-01 12:00:00'"
+            ))?;
+            bm::clean_bookmark_cache(ctx, id1);
+            bm::clean_bookmark_cache(ctx, id2);
+            bm::clean_bookmark_cache(ctx, ins_no_name);
+
+            let bm_obj = bm::get_bookmark(ctx, reg, &Value::Int(id1), "OBJECT", "raw")?;
+            let bm_arr_a = bm::get_bookmark(ctx, reg, &Value::Int(id1), "ARRAY_A", "display")?;
+            let bm_arr_n = bm::get_bookmark(ctx, reg, &Value::Int(id1), "ARRAY_N", "raw")?;
+            let bm_missing = bm::get_bookmark(ctx, reg, &Value::Int(999999), "OBJECT", "raw")?;
+            let bm_edit = bm::get_link_to_edit(ctx, reg, &Value::Int(id1))?;
+            let bm_field_name = bm::get_bookmark_field(ctx, reg, "link_name", id1, "display")?;
+            let bm_field_missing =
+                bm::get_bookmark_field(ctx, reg, "no_such_field", id1, "display")?;
+            let bm_field_no_bm = bm::get_bookmark_field(ctx, reg, "link_name", 999999, "display")?;
+
+            let cats_before = Value::Array(bm::wp_get_link_cats(ctx, reg, id1)?);
+            bm::wp_set_link_cats(ctx, reg, id1, &Value::Array(PhpArray::new()))?;
+            let cats_default = Value::Array(bm::wp_get_link_cats(ctx, reg, id1)?);
+
+            let mut upd = PhpArray::new();
+            put(&mut upd, "link_id", Value::Int(id1));
+            put(&mut upd, "link_rating", Value::Int(9));
+            put(&mut upd, "link_description", text("Updated first bookmark"));
+            let upd_id = bm::wp_update_link(ctx, reg, &upd)?;
+            ctx.query_rows(&format!(
+                "UPDATE {prefix}links SET link_updated = '2025-01-01 12:00:00'"
+            ))?;
+            bm::clean_bookmark_cache(ctx, id1);
+            let bm1_after_upd = bm::get_bookmark(ctx, reg, &Value::Int(id1), "OBJECT", "raw")?;
+
+            // 3. get_bookmarks queries + filter
+            {
+                let log = hook_log.clone();
+                ctx.hooks.add(
+                    "get_bookmarks",
+                    "bm_test_gb",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_, args| {
+                            let bms = args.first().cloned().unwrap_or(Value::Null);
+                            let count = match &bms {
+                                Value::Array(a) => a.iter().count() as i64,
+                                _ => 0,
+                            };
+                            let orderby = match args.get(1) {
+                                Some(Value::Array(a)) => {
+                                    a.get_bytes(b"orderby").cloned().unwrap_or(Value::Null)
+                                }
+                                _ => Value::Null,
+                            };
+                            let mut entry = PhpArray::new();
+                            entry.insert(Key::Int(0), text("get_bookmarks"));
+                            entry.insert(Key::Int(1), Value::Int(count));
+                            entry.insert(Key::Int(2), orderby);
+                            log.lock().unwrap().push(Value::Array(entry));
+                            bms
+                        }),
+                    },
+                );
+            }
+
+            let map_names = |v: Value| -> Value {
+                let mut out = PhpArray::new();
+                if let Value::Array(a) = v {
+                    for (_, item) in a.iter() {
+                        if let Value::Array(obj) = item {
+                            push(
+                                &mut out,
+                                obj.get_bytes(b"link_name").cloned().unwrap_or(Value::Null),
+                            );
+                        }
+                    }
+                }
+                Value::Array(out)
+            };
+
+            let gb_default = map_names(bm::get_bookmarks(ctx, reg, &text(""))?);
+
+            let mut a_all = PhpArray::new();
+            put(&mut a_all, "hide_invisible", Value::Int(0));
+            put(&mut a_all, "orderby", text("rating"));
+            put(&mut a_all, "order", text("DESC"));
+            let gb_all = map_names(bm::get_bookmarks(ctx, reg, &Value::Array(a_all))?);
+
+            let mut a_len = PhpArray::new();
+            put(&mut a_len, "orderby", text("length"));
+            put(&mut a_len, "order", text("ASC"));
+            let gb_len_raw = bm::get_bookmarks(ctx, reg, &Value::Array(a_len))?;
+            let mut gb_len_arr = PhpArray::new();
+            if let Value::Array(a) = gb_len_raw {
+                for (_, item) in a.iter() {
+                    if let Value::Array(obj) = item {
+                        let mut pair = PhpArray::new();
+                        push(
+                            &mut pair,
+                            obj.get_bytes(b"link_name").cloned().unwrap_or(Value::Null),
+                        );
+                        push(
+                            &mut pair,
+                            obj.get_bytes(b"length").cloned().unwrap_or(Value::Null),
+                        );
+                        push(&mut gb_len_arr, Value::Array(pair));
+                    }
+                }
+            }
+            let gb_len = Value::Array(gb_len_arr);
+
+            let mut a_lim = PhpArray::new();
+            put(&mut a_lim, "limit", Value::Int(1));
+            let gb_limit = map_names(bm::get_bookmarks(ctx, reg, &Value::Array(a_lim))?);
+
+            let mut a_inc = PhpArray::new();
+            put(&mut a_inc, "include", text(&format!("{id1},{id2}")));
+            put(&mut a_inc, "hide_invisible", Value::Int(0));
+            let gb_inc = map_names(bm::get_bookmarks(ctx, reg, &Value::Array(a_inc))?);
+
+            let mut a_exc = PhpArray::new();
+            put(&mut a_exc, "exclude", text(&format!("{ins_no_name}")));
+            let gb_exc = map_names(bm::get_bookmarks(ctx, reg, &Value::Array(a_exc))?);
+
+            let mut a_cat = PhpArray::new();
+            put(&mut a_cat, "category", text("40"));
+            let gb_cat = map_names(bm::get_bookmarks(ctx, reg, &Value::Array(a_cat))?);
+
+            let mut a_cname = PhpArray::new();
+            put(&mut a_cname, "category_name", text("Blogroll"));
+            let gb_cat_name = map_names(bm::get_bookmarks(ctx, reg, &Value::Array(a_cname))?);
+
+            let mut a_cmiss = PhpArray::new();
+            put(&mut a_cmiss, "category_name", text("DoesNotExist"));
+            let gb_cat_missing = bm::get_bookmarks(ctx, reg, &Value::Array(a_cmiss))?;
+
+            let mut a_search = PhpArray::new();
+            put(&mut a_search, "search", text("Updated first"));
+            let gb_search = map_names(bm::get_bookmarks(ctx, reg, &Value::Array(a_search))?);
+
+            let mut a_upd = PhpArray::new();
+            put(&mut a_upd, "include", text(&format!("{id1}")));
+            put(&mut a_upd, "show_updated", Value::Int(1));
+            let gb_updated = bm::get_bookmarks(ctx, reg, &Value::Array(a_upd))?;
+            let mut gb_updated_info = PhpArray::new();
+            if let Value::Array(ref a) = gb_updated
+                && let Some((_, Value::Array(first))) = a.iter().next()
+            {
+                put(
+                    &mut gb_updated_info,
+                    "recently_updated",
+                    first
+                        .get_bytes(b"recently_updated")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                );
+                let has_f = first
+                    .get_bytes(b"link_updated_f")
+                    .is_some_and(|v| v.to_bool());
+                put(&mut gb_updated_info, "has_updated_f", Value::Bool(has_f));
+            }
+            ctx.hooks.remove("get_bookmarks", "bm_test_gb", 10);
+
+            // 4. _walk_bookmarks & wp_list_bookmarks + hooks
+            let mut w1 = PhpArray::new();
+            put(&mut w1, "show_images", Value::Int(0));
+            put(&mut w1, "show_description", Value::Int(1));
+            put(&mut w1, "show_rating", Value::Int(1));
+            let walk_plain = bm::walk_bookmarks(ctx, &gb_updated, &Value::Array(w1))?;
+
+            let mut a_img_q = PhpArray::new();
+            put(&mut a_img_q, "hide_invisible", Value::Int(0));
+            put(&mut a_img_q, "include", text(&format!("{id1},{id2}")));
+            let bms_img = bm::get_bookmarks(ctx, reg, &Value::Array(a_img_q))?;
+            let mut w2 = PhpArray::new();
+            put(&mut w2, "show_images", Value::Int(1));
+            put(&mut w2, "show_name", Value::Int(1));
+            put(&mut w2, "link_before", text("["));
+            put(&mut w2, "link_after", text("]"));
+            let walk_img = bm::walk_bookmarks(ctx, &bms_img, &Value::Array(w2))?;
+
+            ctx.hooks.add(
+                "link_category",
+                "bm_test_lcat",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, args| {
+                        let mut s = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        s.extend_from_slice(b" *");
+                        Value::String(s)
+                    }),
+                },
+            );
+            ctx.hooks.add(
+                "wp_list_bookmarks",
+                "bm_test_wlb",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, args| {
+                        let mut s = b"<!--list-->".to_vec();
+                        s.extend_from_slice(
+                            &args.first().map(Value::to_string_bytes).unwrap_or_default(),
+                        );
+                        Value::String(s)
+                    }),
+                },
+            );
+            let mut l1 = PhpArray::new();
+            put(&mut l1, "echo", Value::Int(0));
+            put(&mut l1, "categorize", Value::Int(1));
+            put(&mut l1, "show_images", Value::Int(0));
+            let list_cat = bm::wp_list_bookmarks(ctx, reg, &Value::Array(l1))?;
+
+            let mut l2 = PhpArray::new();
+            put(&mut l2, "echo", Value::Int(0));
+            put(&mut l2, "categorize", Value::Int(0));
+            put(&mut l2, "title_li", text("My Links"));
+            put(&mut l2, "show_images", Value::Int(0));
+            let list_uncat = bm::wp_list_bookmarks(ctx, reg, &Value::Array(l2))?;
+
+            let mut l3 = PhpArray::new();
+            put(&mut l3, "echo", Value::Int(0));
+            put(&mut l3, "categorize", Value::Int(0));
+            put(&mut l3, "title_li", text(""));
+            put(&mut l3, "show_images", Value::Int(0));
+            let list_bare = bm::wp_list_bookmarks(ctx, reg, &Value::Array(l3))?;
+
+            ctx.hooks.remove("link_category", "bm_test_lcat", 10);
+            ctx.hooks.remove("wp_list_bookmarks", "bm_test_wlb", 10);
+
+            // 5. get_default_link_to_edit
+            let def_empty = Value::Array(bm::get_default_link_to_edit(ctx, &PhpArray::new())?);
+            let mut get_p = PhpArray::new();
+            put(&mut get_p, "linkurl", text("https://example.org/new"));
+            put(&mut get_p, "name", text("New \"Site\""));
+            let def_filled = Value::Array(bm::get_default_link_to_edit(ctx, &get_p)?);
+
+            // 6. add_link & edit_link (denied + allowed) & wp_link_manager_disabled_message
+            ctx.current_user = 0;
+            let mut post_denied = PhpArray::new();
+            put(&mut post_denied, "link_url", text("https://example.org/p"));
+            put(&mut post_denied, "link_name", text("Post Link"));
+            put(&mut post_denied, "link_image", text(""));
+            put(&mut post_denied, "link_rss", text(""));
+            let add_denied_raw = bm::add_link(ctx, reg, &post_denied)?;
+            let mut add_denied = PhpArray::new();
+            if let Value::Array(a) = add_denied_raw {
+                put(
+                    &mut add_denied,
+                    "message",
+                    a.get_bytes(b"message").cloned().unwrap_or(Value::Null),
+                );
+                put(
+                    &mut add_denied,
+                    "status",
+                    a.get_bytes(b"status").cloned().unwrap_or(Value::Int(500)),
+                );
+            }
+
+            let dis_other = match bm::wp_link_manager_disabled_message(ctx, "index.php")? {
+                Some(m) => {
+                    let mut a = PhpArray::new();
+                    put(&mut a, "message", text(&m));
+                    put(&mut a, "status", Value::Int(500));
+                    Value::Array(a)
+                }
+                None => Value::Null,
+            };
+            let dis_anon = match bm::wp_link_manager_disabled_message(ctx, "link-manager.php")? {
+                Some(m) => {
+                    let mut a = PhpArray::new();
+                    put(&mut a, "message", text(&m));
+                    put(&mut a, "status", Value::Int(500));
+                    Value::Array(a)
+                }
+                None => Value::Null,
+            };
+
+            ctx.current_user = 1;
+            let dis_admin_has_install_link =
+                bm::wp_link_manager_disabled_message(ctx, "link-manager.php")?.is_some_and(|m| {
+                    m.contains("update.php?action=install-plugin&amp;plugin=link-manager")
+                });
+
+            let _ = wprs_options::update(ctx, "link_manager_enabled", Value::Int(1), &Value::Null);
+            let mut post_add = PhpArray::new();
+            put(&mut post_add, "link_url", text("https://example.org/added"));
+            put(&mut post_add, "link_name", text("Added <b>Link</b>"));
+            put(&mut post_add, "link_image", text(""));
+            put(&mut post_add, "link_rss", text(""));
+            let id3 = bm::add_link(ctx, reg, &post_add)?.to_int();
+
+            let mut post_edit = PhpArray::new();
+            put(
+                &mut post_edit,
+                "link_url",
+                text("https://example.org/added"),
+            );
+            put(&mut post_edit, "link_name", text("Edited Link"));
+            put(&mut post_edit, "link_image", text(""));
+            put(&mut post_edit, "link_rss", text(""));
+            put(&mut post_edit, "link_visible", text("N"));
+            let id3_edited = bm::edit_link(ctx, reg, &post_edit, id3)?.to_int();
+
+            // 7. wp_delete_link
+            let del_res = bm::wp_delete_link(ctx, reg, id3)?;
+            let bm3_after_del = bm::get_bookmark(ctx, reg, &Value::Int(id3), "OBJECT", "raw")?;
+
+            // Cleanup hooks & user
+            for act in ["add_link", "edit_link", "delete_link", "deleted_link"] {
+                ctx.hooks.remove(act, "bm_test_act", 10);
+            }
+            ctx.current_user = prev_user;
+
+            let mut hook_log_arr = PhpArray::new();
+            for item in hook_log.lock().unwrap().drain(..) {
+                push(&mut hook_log_arr, item);
+            }
+            let act_names = action_log.lock().unwrap().clone();
+            let mut act_names_arr = PhpArray::new();
+            for n in &act_names {
+                push(&mut act_names_arr, text(n));
+            }
+
+            let mut out = PhpArray::new();
+            put(&mut out, "san_fields", Value::Array(san_fields));
+            put(&mut out, "san_bm", san_bm);
+            put(&mut out, "hook_log", Value::Array(hook_log_arr));
+            put(&mut out, "ins_empty", Value::Int(ins_empty));
+            put(&mut out, "ins_no_name_ok", Value::Bool(ins_no_name > 0));
+            put(&mut out, "ts_valid", Value::Bool(ts_valid));
+            put(&mut out, "bm_obj", bm_obj);
+            put(&mut out, "bm_arr_a", bm_arr_a);
+            put(&mut out, "bm_arr_n", bm_arr_n);
+            put(&mut out, "bm_missing", bm_missing);
+            put(&mut out, "bm_edit", bm_edit);
+            put(&mut out, "bm_field_name", bm_field_name);
+            put(&mut out, "bm_field_missing", bm_field_missing);
+            put(&mut out, "bm_field_no_bm", bm_field_no_bm);
+            put(&mut out, "cats_before", cats_before);
+            put(&mut out, "cats_default", cats_default);
+            put(&mut out, "upd_same_id", Value::Bool(upd_id == id1));
+            put(&mut out, "bm1_after_upd", bm1_after_upd);
+            put(&mut out, "gb_default", gb_default);
+            put(&mut out, "gb_all", gb_all);
+            put(&mut out, "gb_len", gb_len);
+            put(&mut out, "gb_limit", gb_limit);
+            put(&mut out, "gb_inc", gb_inc);
+            put(&mut out, "gb_exc", gb_exc);
+            put(&mut out, "gb_cat", gb_cat);
+            put(&mut out, "gb_cat_name", gb_cat_name);
+            put(&mut out, "gb_cat_missing", gb_cat_missing);
+            put(&mut out, "gb_search", gb_search);
+            put(&mut out, "gb_updated_info", Value::Array(gb_updated_info));
+            put(&mut out, "walk_plain", text(&walk_plain));
+            put(&mut out, "walk_img", text(&walk_img));
+            put(&mut out, "list_cat", text(&list_cat));
+            put(&mut out, "list_uncat", text(&list_uncat));
+            put(&mut out, "list_bare", text(&list_bare));
+            put(&mut out, "def_empty", def_empty);
+            put(&mut out, "def_filled", def_filled);
+            put(&mut out, "add_denied", Value::Array(add_denied));
+            put(&mut out, "dis_other", dis_other);
+            put(&mut out, "dis_anon", dis_anon);
+            put(
+                &mut out,
+                "dis_admin_has_install_link",
+                Value::Bool(dis_admin_has_install_link),
+            );
+            put(
+                &mut out,
+                "id3_edited_same",
+                Value::Bool(id3 > 0 && id3_edited == id3),
+            );
+            put(&mut out, "del_res", Value::Bool(del_res));
+            put(&mut out, "bm3_after_del", bm3_after_del);
+            put(
+                &mut out,
+                "action_log_len",
+                Value::Int(act_names.len() as i64),
+            );
+            put(&mut out, "action_log_names", Value::Array(act_names_arr));
             Value::Array(out)
         }
         _ => {

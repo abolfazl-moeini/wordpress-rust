@@ -7784,6 +7784,281 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'bookmarks_suite': {
+            require_once ABSPATH . 'wp-admin/includes/bookmark.php';
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+            // 1. sanitize_bookmark_field & sanitize_bookmark + dynamic hooks
+            $hook_log = [];
+            $f_edit = function ($val, $id) use (&$hook_log) {
+                $hook_log[] = ['edit_link_name', $val, $id];
+                return $val . ' [edit]';
+            };
+            $f_pre = function ($val) use (&$hook_log) {
+                $hook_log[] = ['pre_link_name', $val];
+                return $val . ' [pre]';
+            };
+            $f_disp = function ($val, $id, $ctx) use (&$hook_log) {
+                $hook_log[] = ['link_name', $val, $id, $ctx];
+                return $val . ' [disp]';
+            };
+            add_filter('edit_link_name', $f_edit, 10, 2);
+            add_filter('pre_link_name', $f_pre, 10, 1);
+            add_filter('link_name', $f_disp, 10, 3);
+
+            $san_fields = [
+                'raw_int' => sanitize_bookmark_field('link_rating', '7', 5, 'raw'),
+                'raw_cats' => sanitize_bookmark_field('link_category', ['-4', '40'], 5, 'raw'),
+                'raw_vis' => sanitize_bookmark_field('link_visible', 'YxZ!n', 5, 'raw'),
+                'raw_target_ok' => sanitize_bookmark_field('link_target', '_blank', 5, 'raw'),
+                'raw_target_bad' => sanitize_bookmark_field('link_target', '_self', 5, 'raw'),
+                'edit_name' => sanitize_bookmark_field('link_name', 'A & "B"', 5, 'edit'),
+                'edit_notes' => sanitize_bookmark_field('link_notes', '<p>Hi & "bye"</p>', 5, 'edit'),
+                'db_name' => sanitize_bookmark_field('link_name', '<b>Bold</b>', 5, 'db'),
+                'display_name' => sanitize_bookmark_field('link_name', 'My Link', 5, 'display'),
+                'attr_name' => sanitize_bookmark_field('link_name', 'My "Link"', 5, 'attribute'),
+                'js_name' => sanitize_bookmark_field('link_name', "O'Brien", 5, 'js'),
+            ];
+
+            $san_bm = sanitize_bookmark([
+                'link_id' => '9',
+                'link_name' => 'Test',
+                'link_rating' => '4',
+                'link_visible' => 'Y!',
+                'link_target' => '_invalid',
+                'link_category' => ['40'],
+            ], 'raw');
+
+            remove_filter('edit_link_name', $f_edit, 10);
+            remove_filter('pre_link_name', $f_pre, 10);
+            remove_filter('link_name', $f_disp, 10);
+
+            // 2. wp_insert_link, wp_update_link, wp_get_link_cats, wp_set_link_cats, action hooks
+            update_option('default_link_category', 40);
+            $prev_user = get_current_user_id();
+            wp_set_current_user(1);
+
+            $action_log = [];
+            $a_add = function ($id) use (&$action_log) { $action_log[] = ['add_link', $id]; };
+            $a_edit = function ($id) use (&$action_log) { $action_log[] = ['edit_link', $id]; };
+            $a_del = function ($id) use (&$action_log) { $action_log[] = ['delete_link', $id]; };
+            $a_deld = function ($id) use (&$action_log) { $action_log[] = ['deleted_link', $id]; };
+            add_action('add_link', $a_add);
+            add_action('edit_link', $a_edit);
+            add_action('delete_link', $a_del);
+            add_action('deleted_link', $a_deld);
+
+            $ins_empty = wp_insert_link(['link_name' => '', 'link_url' => '']);
+            $ins_no_name = wp_insert_link(['link_url' => 'https://example.org/noname']);
+            $id1 = wp_insert_link([
+                'link_url' => 'https://example.org/alpha',
+                'link_name' => 'Alpha Link',
+                'link_description' => 'First bookmark',
+                'link_rating' => 5,
+                'link_target' => '_blank',
+                'link_rel' => 'me',
+                'link_image' => 'https://example.org/a.png',
+                'link_visible' => 'Y',
+                'link_category' => [40],
+            ]);
+            $id2 = wp_insert_link([
+                'link_url' => 'https://example.org/beta',
+                'link_name' => 'Beta Hidden',
+                'link_description' => 'Hidden bookmark',
+                'link_rating' => 2,
+                'link_image' => '/img/b.png',
+                'link_visible' => 'N',
+            ]);
+
+            // Check updated timestamp format, then pin deterministically
+            $bm1_raw_ts = get_bookmark($id1);
+            $ts_valid = (bool) preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $bm1_raw_ts->link_updated);
+            $wpdb->query("UPDATE {$wpdb->links} SET link_updated = '2025-01-01 12:00:00'");
+            clean_bookmark_cache($id1);
+            clean_bookmark_cache($id2);
+            clean_bookmark_cache($ins_no_name);
+
+            // get_bookmark modes & get_bookmark_field & get_link_to_edit
+            $bm_obj = (array) get_bookmark($id1, OBJECT, 'raw');
+            $bm_arr_a = get_bookmark($id1, ARRAY_A, 'display');
+            $bm_arr_n = get_bookmark($id1, ARRAY_N, 'raw');
+            $bm_missing = get_bookmark(999999);
+            $bm_edit = (array) get_link_to_edit($id1);
+            $bm_field_name = get_bookmark_field('link_name', $id1, 'display');
+            $bm_field_missing = get_bookmark_field('no_such_field', $id1, 'display');
+            $bm_field_no_bm = get_bookmark_field('link_name', 999999, 'display');
+
+            // wp_get_link_cats & wp_set_link_cats & wp_update_link
+            $cats_before = wp_get_link_cats($id1);
+            wp_set_link_cats($id1, []);
+            $cats_default = wp_get_link_cats($id1);
+            $upd_id = wp_update_link([
+                'link_id' => $id1,
+                'link_rating' => 9,
+                'link_description' => 'Updated first bookmark',
+            ]);
+            $wpdb->query("UPDATE {$wpdb->links} SET link_updated = '2025-01-01 12:00:00'");
+            clean_bookmark_cache($id1);
+            $bm1_after_upd = (array) get_bookmark($id1, OBJECT, 'raw');
+
+            // 3. get_bookmarks queries + filter
+            $f_gb = function ($bms, $args) use (&$hook_log) {
+                $hook_log[] = ['get_bookmarks', count($bms), $args['orderby']];
+                return $bms;
+            };
+            add_filter('get_bookmarks', $f_gb, 10, 2);
+
+            $gb_default = array_map(fn($b) => $b->link_name, get_bookmarks());
+            $gb_all = array_map(fn($b) => $b->link_name, get_bookmarks(['hide_invisible' => 0, 'orderby' => 'rating', 'order' => 'DESC']));
+            $gb_len = array_map(fn($b) => [$b->link_name, $b->length], get_bookmarks(['orderby' => 'length', 'order' => 'ASC']));
+            $gb_limit = array_map(fn($b) => $b->link_name, get_bookmarks(['limit' => 1]));
+            $gb_inc = array_map(fn($b) => $b->link_name, get_bookmarks(['include' => "$id1,$id2", 'hide_invisible' => 0]));
+            $gb_exc = array_map(fn($b) => $b->link_name, get_bookmarks(['exclude' => "$ins_no_name"]));
+            $gb_cat = array_map(fn($b) => $b->link_name, get_bookmarks(['category' => '40']));
+            $gb_cat_name = array_map(fn($b) => $b->link_name, get_bookmarks(['category_name' => 'Blogroll']));
+            $gb_cat_missing = get_bookmarks(['category_name' => 'DoesNotExist']);
+            $gb_search = array_map(fn($b) => $b->link_name, get_bookmarks(['search' => 'Updated first']));
+            $gb_updated = get_bookmarks(['include' => "$id1", 'show_updated' => 1]);
+            $gb_updated_info = [
+                'recently_updated' => $gb_updated[0]->recently_updated,
+                'has_updated_f' => !empty($gb_updated[0]->link_updated_f),
+            ];
+            remove_filter('get_bookmarks', $f_gb, 10);
+
+            // 4. _walk_bookmarks & wp_list_bookmarks + hooks
+            $walk_plain = _walk_bookmarks($gb_updated, ['show_images' => 0, 'show_description' => 1, 'show_rating' => 1]);
+            $walk_img = _walk_bookmarks(get_bookmarks(['hide_invisible' => 0, 'include' => "$id1,$id2"]), ['show_images' => 1, 'show_name' => 1, 'link_before' => '[', 'link_after' => ']']);
+
+            $f_lcat = function ($name) { return $name . ' *'; };
+            $f_wlb = function ($html) { return '<!--list-->' . $html; };
+            add_filter('link_category', $f_lcat);
+            add_filter('wp_list_bookmarks', $f_wlb);
+            $list_cat = wp_list_bookmarks(['echo' => 0, 'categorize' => 1, 'show_images' => 0]);
+            $list_uncat = wp_list_bookmarks(['echo' => 0, 'categorize' => 0, 'title_li' => 'My Links', 'show_images' => 0]);
+            $list_bare = wp_list_bookmarks(['echo' => 0, 'categorize' => 0, 'title_li' => '', 'show_images' => 0]);
+            remove_filter('link_category', $f_lcat);
+            remove_filter('wp_list_bookmarks', $f_wlb);
+
+            // 5. get_default_link_to_edit
+            $prev_get = $_GET;
+            $_GET = [];
+            $def_empty = (array) get_default_link_to_edit();
+            $_GET = ['linkurl' => 'https://example.org/new', 'name' => 'New "Site"'];
+            $def_filled = (array) get_default_link_to_edit();
+            $_GET = $prev_get;
+
+            // 6. add_link & edit_link (denied + allowed) & wp_link_manager_disabled_message
+            $die_caught = null;
+            $die_handler = function () use (&$die_caught) {
+                return function ($msg, $title = '', $args = []) use (&$die_caught) {
+                    $die_caught = ['message' => $msg, 'status' => is_array($args) ? ($args['response'] ?? 500) : (int) $args];
+                    throw new RuntimeException('wp_die_caught');
+                };
+            };
+            add_filter('wp_die_handler', $die_handler);
+
+            wp_set_current_user(0);
+            $prev_post = $_POST;
+            $_POST = ['link_url' => 'https://example.org/p', 'link_name' => 'Post Link', 'link_image' => '', 'link_rss' => ''];
+            try {
+                add_link();
+            } catch (RuntimeException $e) {
+            }
+            $add_denied = $die_caught;
+
+            // wp_link_manager_disabled_message
+            global $pagenow;
+            $prev_pagenow = $pagenow;
+            $pagenow = 'index.php';
+            $die_caught = null;
+            wp_link_manager_disabled_message();
+            $dis_other = $die_caught;
+
+            $pagenow = 'link-manager.php';
+            $die_caught = null;
+            try {
+                wp_link_manager_disabled_message();
+            } catch (RuntimeException $e) {
+            }
+            $dis_anon = $die_caught;
+
+            wp_set_current_user(1);
+            $die_caught = null;
+            try {
+                wp_link_manager_disabled_message();
+            } catch (RuntimeException $e) {
+            }
+            $dis_admin = $die_caught;
+            $pagenow = $prev_pagenow;
+            remove_filter('wp_die_handler', $die_handler);
+
+            update_option('link_manager_enabled', 1);
+            $_POST = ['link_url' => 'https://example.org/added', 'link_name' => 'Added <b>Link</b>', 'link_image' => '', 'link_rss' => ''];
+            $id3 = add_link();
+            $_POST = ['link_url' => 'https://example.org/added', 'link_name' => 'Edited Link', 'link_image' => '', 'link_rss' => '', 'link_visible' => 'N'];
+            $id3_edited = edit_link($id3);
+            $_POST = $prev_post;
+
+            // 7. wp_delete_link
+            $del_res = wp_delete_link($id3);
+            $bm3_after_del = get_bookmark($id3);
+
+            // Cleanup hooks & user
+            remove_action('add_link', $a_add);
+            remove_action('edit_link', $a_edit);
+            remove_action('delete_link', $a_del);
+            remove_action('deleted_link', $a_deld);
+            wp_set_current_user($prev_user);
+
+            $val = [
+                'san_fields' => $san_fields,
+                'san_bm' => $san_bm,
+                'hook_log' => $hook_log,
+                'ins_empty' => $ins_empty,
+                'ins_no_name_ok' => $ins_no_name > 0,
+                'ts_valid' => $ts_valid,
+                'bm_obj' => $bm_obj,
+                'bm_arr_a' => $bm_arr_a,
+                'bm_arr_n' => $bm_arr_n,
+                'bm_missing' => $bm_missing,
+                'bm_edit' => $bm_edit,
+                'bm_field_name' => $bm_field_name,
+                'bm_field_missing' => $bm_field_missing,
+                'bm_field_no_bm' => $bm_field_no_bm,
+                'cats_before' => $cats_before,
+                'cats_default' => $cats_default,
+                'upd_same_id' => $upd_id === $id1,
+                'bm1_after_upd' => $bm1_after_upd,
+                'gb_default' => $gb_default,
+                'gb_all' => $gb_all,
+                'gb_len' => $gb_len,
+                'gb_limit' => $gb_limit,
+                'gb_inc' => $gb_inc,
+                'gb_exc' => $gb_exc,
+                'gb_cat' => $gb_cat,
+                'gb_cat_name' => $gb_cat_name,
+                'gb_cat_missing' => $gb_cat_missing,
+                'gb_search' => $gb_search,
+                'gb_updated_info' => $gb_updated_info,
+                'walk_plain' => $walk_plain,
+                'walk_img' => $walk_img,
+                'list_cat' => $list_cat,
+                'list_uncat' => $list_uncat,
+                'list_bare' => $list_bare,
+                'def_empty' => $def_empty,
+                'def_filled' => $def_filled,
+                'add_denied' => $add_denied,
+                'dis_other' => $dis_other,
+                'dis_anon' => $dis_anon,
+                'dis_admin_has_install_link' => is_array($dis_admin) && str_contains($dis_admin['message'], 'update.php?action=install-plugin&amp;plugin=link-manager'),
+                'id3_edited_same' => $id3 > 0 && $id3_edited === $id3,
+                'del_res' => $del_res,
+                'bm3_after_del' => $bm3_after_del,
+                'action_log_len' => count($action_log),
+                'action_log_names' => array_map(fn($x) => $x[0], $action_log),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
