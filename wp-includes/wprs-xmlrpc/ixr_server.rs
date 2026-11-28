@@ -205,7 +205,6 @@ pub fn convert_date(ctx: &mut Ctx, date: &[u8]) -> Result<Value, String> {
 }
 
 /// `wp_xmlrpc_server::_convert_date_gmt( $date_gmt, $date )`.
-#[allow(dead_code)]
 pub fn convert_date_gmt(ctx: &mut Ctx, date_gmt: &[u8], date: &[u8]) -> Result<Value, String> {
     if date != b"0000-00-00 00:00:00" && date_gmt == b"0000-00-00 00:00:00" {
         let zone = site_zone(ctx)?;

@@ -24,7 +24,7 @@ pub(crate) mod custom_header;
 pub(crate) mod customize;
 mod customize_ajax;
 pub(crate) mod customize_image;
-mod dashboard;
+pub(crate) mod dashboard;
 pub(crate) mod dashboard_screen_api;
 mod edit;
 mod edit_form_attachment;

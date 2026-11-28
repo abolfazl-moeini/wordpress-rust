@@ -245,14 +245,39 @@ fn object_props_array(val: Value) -> Value {
     }
 }
 
-fn edit_posts_cap_bytes(obj: &wprs_rest::PostTypeObject) -> Vec<u8> {
+pub(crate) fn post_type_cap_bytes(obj: &wprs_rest::PostTypeObject, cap: &str) -> Vec<u8> {
     match &obj.cap {
         Value::Object { properties, .. } | Value::Array(properties) => properties
-            .get(&key("edit_posts"))
+            .get(&key(cap))
             .map(Value::to_string_bytes)
             .unwrap_or_default(),
         _ => Vec::new(),
     }
+}
+
+pub(crate) fn post_type_is_internal_only(name: &str, obj: &wprs_rest::PostTypeObject) -> bool {
+    let extra = post_type_extra(name);
+    !obj.public && !extra.show_in_rest
+}
+
+pub(crate) fn post_type_supports_feature(
+    ctx: &mut Ctx,
+    name: &str,
+    feature: &str,
+) -> Result<bool, String> {
+    let Some(obj) = wprs_rest::post_type_object(ctx, name).map_err(|e| format!("{e:?}"))? else {
+        return Ok(false);
+    };
+    Ok(match &obj.supports {
+        Value::Object { properties, .. } | Value::Array(properties) => {
+            properties.get(&key(feature)).is_some_and(Value::to_bool)
+        }
+        _ => false,
+    })
+}
+
+fn edit_posts_cap_bytes(obj: &wprs_rest::PostTypeObject) -> Vec<u8> {
+    post_type_cap_bytes(obj, "edit_posts")
 }
 
 fn assign_terms_cap_bytes(obj: &wprs_rest::TaxonomyObject) -> Vec<u8> {

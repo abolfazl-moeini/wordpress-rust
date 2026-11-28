@@ -2,8 +2,10 @@
 //! request dispatch through [`server::WpXmlrpcServer`] (`class-wp-xmlrpc-server.php`)
 //! and [`ixr_server`] (`wp-includes/IXR/class-IXR-server.php`).
 
+mod comments;
 mod ixr_server;
 mod options;
+mod posts;
 mod server;
 mod terms;
 mod types;

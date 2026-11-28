@@ -1524,6 +1524,12 @@ pub(crate) struct AdminCommentUpdate {
 
 /// comment.php::wp_update_comment( $_POST, true ) for `edit_comment()`.
 pub(crate) fn update_admin_comment(ctx: &mut Ctx, update: &AdminCommentUpdate) -> Result<bool> {
+    update_admin_comment_rows(ctx, update).map(|_| true)
+}
+
+/// Same as [`update_admin_comment`], returning the number of rows updated
+/// (matching `$wpdb->update` / `wp_update_comment()`).
+pub(crate) fn update_admin_comment_rows(ctx: &mut Ctx, update: &AdminCommentUpdate) -> Result<u64> {
     require_unhooked(ctx, OBJECT_HOOKS)?;
     require_unhooked(
         ctx,
@@ -1535,7 +1541,7 @@ pub(crate) fn update_admin_comment(ctx: &mut Ctx, update: &AdminCommentUpdate) -
         ],
     )?;
     let Some(old) = get_comment(ctx, update.id)? else {
-        return Ok(false);
+        return Ok(0);
     };
     let stored_user = int(&field(&old, "user_id"));
     let kses = !can(ctx, b"unfiltered_html", &[])?
@@ -1615,12 +1621,13 @@ pub(crate) fn update_admin_comment(ctx: &mut Ctx, update: &AdminCommentUpdate) -
         ("comment_parent", Field::Int(data.parent)),
         ("user_id", Field::Int(data.user_id)),
     ];
-    ctx.update_rows(
-        "comments",
-        &fields,
-        &[("comment_ID", Field::Int(update.id))],
-    )
-    .map_err(|e| e.to_string())?;
+    let rows = ctx
+        .update_rows(
+            "comments",
+            &fields,
+            &[("comment_ID", Field::Int(update.id))],
+        )
+        .map_err(|e| e.to_string())?;
     ctx.cache.flush();
     update_comment_count(ctx, data.post_id)?;
     let status = match new_approved.as_slice() {
@@ -1632,5 +1639,5 @@ pub(crate) fn update_admin_comment(ctx: &mut Ctx, update: &AdminCommentUpdate) -
     };
     let kind = lossy(&field(&old, "comment_type"));
     require_unhooked(ctx, &[&format!("comment_{status}_{kind}")])?;
-    Ok(true)
+    Ok(rows)
 }

@@ -44,6 +44,20 @@ def programs(data):
     tag_id = t['tag_id']
     meta_id = t['meta_id']
     delete_meta_id = t['delete_meta_id']
+    p = data['posts']
+    post_id = p['post_id']
+    oldest_rev_id = p['oldest_rev_id']
+    post_meta_id = p['post_meta_id']
+    post_delete_meta_id = p['post_delete_meta_id']
+    closed_post_id = p['closed_post_id']
+    password_post_id = p['password_post_id']
+    private_post_id = p['private_post_id']
+    parent_page_id = p['parent_page_id']
+    child_page_id = p['child_page_id']
+    c = data['comments']
+    approved_comment_id = c['approved_id']
+    hold_comment_id = c['hold_id']
+    spam_comment_id = c['spam_id']
 
     # (name, raw_xml_bytes, mutates, options_override)
     return [
@@ -256,6 +270,196 @@ def programs(data):
         ('metaWeblog-getCategories-denied-subscriber', call_xml('metaWeblog.getCategories', 1, sub, pw), False, {}),
         ('mt-getCategoryList-admin', call_xml('mt.getCategoryList', 1, admin, pw), False, {}),
         ('mt-getCategoryList-denied-subscriber', call_xml('mt.getCategoryList', 1, sub, pw), False, {}),
+
+        # Posts, pages & revisions (Slice 3)
+        ('wp-getPost-default', call_xml('wp.getPost', 1, admin, pw, post_id), False, {}),
+        ('wp-getPost-subset-enclosure', call_xml('wp.getPost', 1, admin, pw, post_id, ['post_title', 'post_status', 'enclosure']), False, {}),
+        ('wp-getPost-invalid-id', call_xml('wp.getPost', 1, admin, pw, 999999), False, {}),
+        ('wp-getPost-denied-subscriber', call_xml('wp.getPost', 1, sub, pw, post_id), False, {}),
+        ('wp-getPost-insufficient-args', call_xml('wp.getPost', 1, admin, pw), False, {}),
+        ('wp-getPosts-default', call_xml('wp.getPosts', 1, admin, pw), False, {}),
+        ('wp-getPosts-filtered', call_xml('wp.getPosts', 1, admin, pw, {
+            'post_type': 'post',
+            'post_status': 'publish',
+            'number': 2,
+            'offset': 0,
+            'orderby': 'ID',
+            'order': 'DESC',
+            's': 'XML-RPC Fixture',
+        }, ['post_title', 'post_status', 'terms']), False, {}),
+        ('wp-getPosts-invalid-type', call_xml('wp.getPosts', 1, admin, pw, {'post_type': 'no_such_type'}), False, {}),
+        ('wp-getPosts-denied-subscriber', call_xml('wp.getPosts', 1, sub, pw), False, {}),
+        ('wp-newPost-rich', call_xml('wp.newPost', 1, admin, pw, {
+            'post_type': 'post',
+            'post_status': 'publish',
+            'post_title': 'XML-RPC Created Post',
+            'post_content': 'Created via wp.newPost with https://example.org/uploads/xmlrpc-attach.txt.',
+            'post_excerpt': 'Short XML-RPC excerpt.',
+            'comment_status': 'open',
+            'sticky': True,
+            'post_format': 'aside',
+            'terms': {'category': [cat_id]},
+            'terms_names': {'post_tag': ['XML-RPC New Tag']},
+            'custom_fields': [
+                {'key': 'xmlrpc_created_cf', 'value': 'created_cf_val'},
+            ],
+            'enclosure': {
+                'url': 'https://example.org/new.mp3',
+                'length': 4096,
+                'type': 'audio/mpeg',
+            },
+        }), True, {}),
+        ('wp-newPost-with-date', call_xml('wp.newPost', 1, admin, pw, {
+            'post_type': 'post',
+            'post_status': 'draft',
+            'post_title': 'XML-RPC Dated Draft',
+            'post_content': 'Draft with explicit date.',
+            'post_date': xmlrpc.client.DateTime('20250615T12:30:00'),
+        }), True, {}),
+        ('wp-newPost-ambiguous-term-name', call_xml('wp.newPost', 1, admin, pw, {
+            'post_title': 'Ambiguous Term Post',
+            'terms_names': {'category': ['XML-RPC Ambiguous']},
+        }), True, {}),
+        ('wp-newPost-internal-type-denied', call_xml('wp.newPost', 1, admin, pw, {
+            'post_type': 'customize_changeset',
+            'post_title': 'Denied Internal',
+        }), False, {}),
+        ('wp-newPost-invalid-type', call_xml('wp.newPost', 1, admin, pw, {
+            'post_type': 'no_such_type',
+            'post_title': 'Bad Type',
+        }), False, {}),
+        ('wp-newPost-sticky-private-denied', call_xml('wp.newPost', 1, admin, pw, {
+            'post_status': 'private',
+            'post_title': 'Private Sticky',
+            'sticky': True,
+        }), True, {}),
+        ('wp-newPost-contributor-publish-denied', call_xml('wp.newPost', 1, contributor, pw, {
+            'post_status': 'publish',
+            'post_title': 'Denied Publish',
+        }), False, {}),
+        ('wp-newPost-denied-subscriber', call_xml('wp.newPost', 1, sub, pw, {
+            'post_title': 'Subscriber Post',
+        }), False, {}),
+        ('wp-newPost-invalid-term-id', call_xml('wp.newPost', 1, admin, pw, {
+            'post_title': 'Bad Term ID',
+            'terms': {'category': [999999]},
+        }), True, {}),
+        ('wp-newPost-unsupported-taxonomy', call_xml('wp.newPost', 1, admin, pw, {
+            'post_type': 'page',
+            'post_title': 'Page With Cat',
+            'terms': {'category': [cat_id]},
+        }), True, {}),
+        ('wp-editPost-update', call_xml('wp.editPost', 1, admin, pw, post_id, {
+            'post_title': 'XML-RPC Edited Post Title',
+            'post_content': 'Edited content via wp.editPost.',
+            'sticky': True,
+            'custom_fields': [
+                {'id': post_meta_id, 'key': 'xmlrpc_post_key', 'value': 'post_updated_val'},
+                {'id': post_delete_meta_id},
+                {'key': 'xmlrpc_post_added_key', 'value': 'post_added_val'},
+            ],
+        }), True, {}),
+        ('wp-editPost-if-not-modified-since-conflict', call_xml('wp.editPost', 1, admin, pw, post_id, {
+            'post_title': 'Stale Edit',
+            'if_not_modified_since': xmlrpc.client.DateTime('20000101T00:00:00Z'),
+        }), False, {}),
+        ('wp-editPost-change-type-denied', call_xml('wp.editPost', 1, admin, pw, post_id, {
+            'post_type': 'page',
+        }), False, {}),
+        ('wp-editPost-invalid-id', call_xml('wp.editPost', 1, admin, pw, 999999, {
+            'post_title': 'Missing',
+        }), False, {}),
+        ('wp-editPost-denied-author', call_xml('wp.editPost', 1, author, pw, post_id, {
+            'post_title': 'Denied Edit',
+        }), False, {}),
+        ('wp-deletePost-ok', call_xml('wp.deletePost', 1, admin, pw, post_id), True, {}),
+        ('wp-deleteFile-alias', call_xml('wp.deleteFile', 1, admin, pw, post_id), True, {}),
+        ('wp-deletePost-invalid-id', call_xml('wp.deletePost', 1, admin, pw, 999999), False, {}),
+        ('wp-deletePost-denied-subscriber', call_xml('wp.deletePost', 1, sub, pw, post_id), False, {}),
+
+        # Pages
+        ('wp-getPage-child', call_xml('wp.getPage', 1, child_page_id, admin, pw), False, {}),
+        ('wp-getPage-not-a-page', call_xml('wp.getPage', 1, post_id, admin, pw), False, {}),
+        ('wp-getPage-invalid-id', call_xml('wp.getPage', 1, 999999, admin, pw), False, {}),
+        ('wp-getPage-denied-author', call_xml('wp.getPage', 1, child_page_id, author, pw), False, {}),
+        ('wp-getPages-admin', call_xml('wp.getPages', 1, admin, pw), False, {}),
+        ('wp-getPages-limit-1', call_xml('wp.getPages', 1, admin, pw, 1), False, {}),
+        ('wp-getPages-denied-author', call_xml('wp.getPages', 1, author, pw), False, {}),
+        ('wp-deletePage-ok', call_xml('wp.deletePage', 1, admin, pw, child_page_id), True, {}),
+        ('wp-deletePage-not-a-page', call_xml('wp.deletePage', 1, admin, pw, post_id), False, {}),
+        ('wp-deletePage-denied-author', call_xml('wp.deletePage', 1, author, pw, child_page_id), False, {}),
+        ('wp-getPageList-admin', call_xml('wp.getPageList', 1, admin, pw), False, {}),
+        ('wp-getPageList-denied-author', call_xml('wp.getPageList', 1, author, pw), False, {}),
+
+        # Revisions
+        ('wp-getRevisions-default', call_xml('wp.getRevisions', 1, admin, pw, post_id), False, {}),
+        ('wp-getRevisions-fields', call_xml('wp.getRevisions', 1, admin, pw, post_id, ['post_title', 'post_content']), False, {}),
+        ('wp-getRevisions-invalid-id', call_xml('wp.getRevisions', 1, admin, pw, 999999), False, {}),
+        ('wp-getRevisions-denied-subscriber', call_xml('wp.getRevisions', 1, sub, pw, post_id), False, {}),
+        ('wp-restoreRevision-ok', call_xml('wp.restoreRevision', 1, admin, pw, oldest_rev_id), True, {}),
+        ('wp-restoreRevision-non-revision', call_xml('wp.restoreRevision', 1, admin, pw, post_id), False, {}),
+        ('wp-restoreRevision-invalid-id', call_xml('wp.restoreRevision', 1, admin, pw, 999999), False, {}),
+        ('wp-restoreRevision-denied-subscriber', call_xml('wp.restoreRevision', 1, sub, pw, oldest_rev_id), False, {}),
+
+        # Comments (Slice 3)
+        ('wp-getComment-approved', call_xml('wp.getComment', 1, admin, pw, approved_comment_id), False, {}),
+        ('wp-getComment-hold', call_xml('wp.getComment', 1, admin, pw, hold_comment_id), False, {}),
+        ('wp-getComment-spam', call_xml('wp.getComment', 1, admin, pw, spam_comment_id), False, {}),
+        ('wp-getComment-invalid-id', call_xml('wp.getComment', 1, admin, pw, 999999), False, {}),
+        ('wp-getComment-denied-subscriber', call_xml('wp.getComment', 1, sub, pw, approved_comment_id), False, {}),
+        ('wp-getComments-admin-all', call_xml('wp.getComments', 1, admin, pw), False, {}),
+        ('wp-getComments-filtered', call_xml('wp.getComments', 1, admin, pw, {
+            'status': 'approve',
+            'post_id': post_id,
+            'post_type': 'post',
+            'number': 5,
+            'offset': 0,
+        }), False, {}),
+        ('wp-getComments-subscriber-approved', call_xml('wp.getComments', 1, sub, pw, {'status': 'approve'}), False, {}),
+        ('wp-getComments-subscriber-hold-denied', call_xml('wp.getComments', 1, sub, pw, {'status': 'hold'}), False, {}),
+        ('wp-getComments-invalid-post-type', call_xml('wp.getComments', 1, admin, pw, {'post_type': 'no_such_type'}), False, {}),
+        ('wp-newComment-admin', call_xml('wp.newComment', 1, admin, pw, post_id, {
+            'content': 'New XML-RPC comment by admin.',
+            'comment_parent': approved_comment_id,
+        }), True, {}),
+        ('wp-newComment-closed-post', call_xml('wp.newComment', 1, admin, pw, closed_post_id, {
+            'content': 'Should fail on closed post.',
+        }), False, {}),
+        ('wp-newComment-password-post-subscriber', call_xml('wp.newComment', 1, sub, pw, password_post_id, {
+            'content': 'Should fail on password post.',
+        }), False, {}),
+        ('wp-newComment-private-post-subscriber', call_xml('wp.newComment', 1, sub, pw, private_post_id, {
+            'content': 'Should fail on private post.',
+        }), False, {}),
+        ('wp-newComment-empty-content', call_xml('wp.newComment', 1, admin, pw, post_id, {
+            'content': '   ',
+        }), False, {}),
+        ('wp-newComment-invalid-post', call_xml('wp.newComment', 1, admin, pw, 999999, {
+            'content': 'Missing post.',
+        }), False, {}),
+        ('wp-editComment-update', call_xml('wp.editComment', 1, admin, pw, hold_comment_id, {
+            'status': 'approve',
+            'content': 'Edited XML-RPC comment content.',
+            'author': 'Edited Author Name',
+            'author_url': 'https://example.org/edited',
+            'author_email': 'edited@example.org',
+            'date_created_gmt': xmlrpc.client.DateTime('20250701T08:15:00Z'),
+        }), True, {}),
+        ('wp-editComment-invalid-status', call_xml('wp.editComment', 1, admin, pw, hold_comment_id, {
+            'status': 'bogus',
+        }), False, {}),
+        ('wp-editComment-invalid-id', call_xml('wp.editComment', 1, admin, pw, 999999, {
+            'content': 'Nope',
+        }), False, {}),
+        ('wp-editComment-denied-subscriber', call_xml('wp.editComment', 1, sub, pw, approved_comment_id, {
+            'content': 'Nope',
+        }), False, {}),
+        ('wp-deleteComment-ok', call_xml('wp.deleteComment', 1, admin, pw, approved_comment_id), True, {}),
+        ('wp-deleteComment-invalid-id', call_xml('wp.deleteComment', 1, admin, pw, 999999), False, {}),
+        ('wp-deleteComment-denied-subscriber', call_xml('wp.deleteComment', 1, sub, pw, approved_comment_id), False, {}),
+        ('wp-getCommentCount-ok', call_xml('wp.getCommentCount', 1, admin, pw, post_id), False, {}),
+        ('wp-getCommentCount-invalid-id', call_xml('wp.getCommentCount', 1, admin, pw, 999999), False, {}),
+        ('wp-getCommentCount-denied-subscriber', call_xml('wp.getCommentCount', 1, sub, pw, post_id), False, {}),
     ]
 
 

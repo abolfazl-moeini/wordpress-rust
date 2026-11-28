@@ -4,11 +4,13 @@
 //! `blogger.getUsersBlogs`, `metaWeblog.getUsersBlogs`, plus delegation to
 //! [`super::options`] and [`super::types`]).
 
+use super::comments;
 use super::ixr_server::{
     CallOutcome, IxrError, capabilities, encode_response_xml, key, list_methods, output,
     parse_request, text, unwrap_single_arg,
 };
 use super::options::{self, BlogOption};
+use super::posts;
 use super::terms;
 use super::types;
 use super::users;
@@ -240,6 +242,27 @@ impl WpXmlrpcServer {
                 terms::mw_get_categories(self, ctx, args)
             }
             "mt.getCategoryList" => terms::mt_get_category_list(self, ctx, args),
+
+            // Posts, pages, and revisions.
+            "wp.newPost" => posts::wp_new_post(self, ctx, args),
+            "wp.editPost" => posts::wp_edit_post(self, ctx, args),
+            "wp.deletePost" | "wp.deleteFile" => posts::wp_delete_post_method(self, ctx, args),
+            "wp.getPost" => posts::wp_get_post(self, ctx, args),
+            "wp.getPosts" => posts::wp_get_posts(self, ctx, args),
+            "wp.getPage" => posts::wp_get_page(self, ctx, args),
+            "wp.getPages" => posts::wp_get_pages(self, ctx, args),
+            "wp.deletePage" => posts::wp_delete_page(self, ctx, args),
+            "wp.getPageList" => posts::wp_get_page_list(self, ctx, args),
+            "wp.getRevisions" => posts::wp_get_revisions(self, ctx, args),
+            "wp.restoreRevision" => posts::wp_restore_revision(self, ctx, args),
+
+            // Comments.
+            "wp.getComment" => comments::wp_get_comment(self, ctx, args),
+            "wp.getComments" => comments::wp_get_comments(self, ctx, args),
+            "wp.deleteComment" => comments::wp_delete_comment(self, ctx, args),
+            "wp.editComment" => comments::wp_edit_comment(self, ctx, args),
+            "wp.newComment" => comments::wp_new_comment(self, ctx, args),
+            "wp.getCommentCount" => comments::wp_get_comment_count(self, ctx, args),
 
             other => CallOutcome::Unsupported(format!("unported XML-RPC method: {other}")),
         }
