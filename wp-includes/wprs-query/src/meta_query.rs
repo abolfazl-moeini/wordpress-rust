@@ -302,6 +302,7 @@ impl MetaQuery {
             "user" => format!("{prefix}usermeta"),
             "comment" => format!("{prefix}commentmeta"),
             "term" => format!("{prefix}termmeta"),
+            "blog" => format!("{prefix}blogmeta"),
             _ => {
                 return Err(QueryError::Unsupported(
                     "meta queries of other object types",

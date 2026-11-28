@@ -269,6 +269,75 @@ def calls(rng):
     out.append({'fn': 'network_query_op', 'args': ['parse_order', ['ASC', 'asc', 'DESC', 'invalid', '']]})
     out.append({'fn': 'network_query_op', 'args': ['parse_orderby', ['id', 'domain', 'path', 'domain_length', 'path_length', 'bogus']]})
     out.append({'fn': 'network_query_op', 'args': ['get_search_sql', 'foo_bar%', ['domain', 'path']]})
+    # WP_Site_Query: all 17 symbols (class, 9 methods, 7 hooks)
+    sq_hooks = ['parse_site_query@99', 'pre_get_sites@99', 'sites_pre_query@99', 'site_search_columns@99', 'sites_clauses@99', 'found_sites_query@99', 'the_sites@99']
+    for qargs in (
+        {'fields': 'ids'},
+        {'fields': 'ids', 'ID': 2},
+        {'fields': 'ids', 'site__in': [3, 1], 'orderby': 'site__in'},
+        {'fields': 'ids', 'site__not_in': [2]},
+        {'fields': 'ids', 'network_id': 1},
+        {'fields': 'ids', 'network__in': [2, 1], 'orderby': 'network__in'},
+        {'fields': 'ids', 'network__not_in': [2]},
+        {'fields': 'ids', 'domain': 'alpha.test'},
+        {'fields': 'ids', 'domain__in': ['example.org', 'beta.test']},
+        {'fields': 'ids', 'domain__not_in': ['alpha.test']},
+        {'fields': 'ids', 'path': '/blog/'},
+        {'fields': 'ids', 'path__in': ['/', '/sub/']},
+        {'fields': 'ids', 'path__not_in': ['/blog/']},
+        {'fields': 'ids', 'public': 1},
+        {'fields': 'ids', 'archived': 1},
+        {'fields': 'ids', 'mature': 0, 'spam': 0, 'deleted': 0},
+        {'fields': 'ids', 'lang_id': 2},
+        {'fields': 'ids', 'lang__in': [1, 2]},
+        {'fields': 'ids', 'lang__not_in': [2]},
+        {'fields': 'ids', 'search': 'test'},
+        {'fields': 'ids', 'search': 'a*test', 'search_columns': ['domain']},
+        {'fields': 'ids', 'orderby': 'domain', 'order': 'DESC'},
+        {'fields': 'ids', 'orderby': 'domain_length', 'order': 'ASC'},
+        {'fields': 'ids', 'orderby': 'path_length', 'order': 'DESC'},
+        {'fields': 'ids', 'orderby': 'network_id', 'order': 'DESC'},
+        {'fields': 'ids', 'orderby': 'none'},
+        {'fields': 'ids', 'number': 2, 'offset': 1, 'no_found_rows': False},
+        {'fields': 'ids', 'meta_key': 'tier', 'meta_value': 'pro'},
+        {'fields': 'ids', 'meta_query': [{'key': 'tier', 'value': 'pro'}], 'orderby': 'meta_value'},
+        {'fields': 'ids', 'date_query': [{'column': 'wp_blogs.registered', 'after': '2022-06-01'}]},
+        {'count': True},
+        {'count': True, 'public': 1},
+        {'fields': ''},
+    ):
+        out.append({'fn': 'site_query_op', 'args': ['query', qargs], 'counts': sq_hooks})
+    out.append({'fn': 'site_query_op', 'args': ['query', {'fields': 'ids'}], 'filters': {'sites_pre_query': [77]}})
+    out.append({'fn': 'site_query_op', 'args': ['parse_order', ['ASC', 'asc', 'DESC', 'invalid', '']]})
+    out.append({'fn': 'site_query_op', 'args': ['parse_orderby', ['id', 'domain', 'path', 'network_id', 'domain_length', 'path_length', 'registered', 'last_updated', 'public', 'archived', 'mature', 'spam', 'deleted', 'bogus']]})
+    out.append({'fn': 'site_query_op', 'args': ['get_search_sql', 'foo_bar%', ['domain', 'path']]})
+    out.append({'fn': 'site_query_op', 'args': ['get_search_sql', 'foo*bar', ['domain']]})
+    # WP_Site: all 10 symbols (class, 7 methods, blog_details + site_details hooks)
+    out.append({'fn': 'wp_site_op', 'args': ['get_instance', 1]})
+    out.append({'fn': 'wp_site_op', 'args': ['get_instance', 0]})
+    out.append({'fn': 'wp_site_op', 'args': ['get_instance', 999]})
+    out.append({'fn': 'wp_site_op', 'args': ['props', {'blog_id': '1', 'domain': 'example.org', 'path': '/', 'site_id': '1'}]})
+    out.append({'fn': 'wp_site_op', 'args': ['get_details', 1], 'counts': ['blog_details@99', 'site_details@99']})
+    # WP_Network: all 13 symbols (class, 9 methods, 3 hooks)
+    out.append({'fn': 'wp_network_op', 'args': ['get_instance', 1]})
+    out.append({'fn': 'wp_network_op', 'args': ['get_instance', 0]})
+    out.append({'fn': 'wp_network_op', 'args': ['get_instance', 999]})
+    out.append({'fn': 'wp_network_op', 'args': ['props', {'id': 1, 'domain': 'www.example.org', 'path': '/'}]})
+    out.append({'fn': 'wp_network_op', 'args': ['props', {'id': 2, 'domain': 'https://www.sub.test:8080/x', 'path': '/'}]})
+    out.append({'fn': 'wp_network_op', 'args': ['get_main_site_id', {'id': 1, 'domain': 'example.org', 'path': '/', 'blog_id': '3'}], 'counts': ['pre_get_main_site_id@99']})
+    out.append({'fn': 'wp_network_op', 'args': ['get_main_site_id', {'id': 1, 'domain': 'example.org', 'path': '/'}], 'filters': {'pre_get_main_site_id': 12}, 'counts': ['pre_get_main_site_id@99']})
+    out.append({'fn': 'wp_network_op', 'args': ['get_by_path', 'example.org', '/foo/bar/'], 'counts': ['network_by_path_segments_count@99', 'pre_get_network_by_path@99']})
+    out.append({'fn': 'wp_network_op', 'args': ['get_by_path', 'alpha.test', '/blog/post/'], 'counts': ['network_by_path_segments_count@99', 'pre_get_network_by_path@99']})
+    out.append({'fn': 'wp_network_op', 'args': ['get_by_path', 'alpha.test', '/blog/post/', 1], 'counts': ['network_by_path_segments_count@99', 'pre_get_network_by_path@99']})
+    out.append({'fn': 'wp_network_op', 'args': ['get_by_path', 'unknown.invalid', '/']})
+    out.append({'fn': 'wp_network_op', 'args': ['get_by_path', 'example.org', '/'], 'filters': {'pre_get_network_by_path': False}})
+    # WP_Post_Type REST controller getters: get_rest_controller, get_revisions_rest_controller, get_autosave_rest_controller
+    for pt in ('post', 'page', 'attachment', 'revision', 'nav_menu_item', 'wp_block', 'wp_template', 'wp_global_styles', 'nonexistent'):
+        out.append({'fn': 'post_type_rest_op', 'args': [pt]})
+    # revision.php: _show_post_preview
+    out.append({'fn': 'revision_extra_op', 'args': ['_show_post_preview', 1, B + 20, 'missing']})
+    out.append({'fn': 'revision_extra_op', 'args': ['_show_post_preview', 1, B + 20, 'valid']})
+    out.append({'fn': 'revision_extra_op', 'args': ['_show_post_preview', 1, B + 20, 'bad']})
     return out
 
 
@@ -861,6 +930,7 @@ def write_calls(rng, info):
     call('_wp_preview_terms_filter', ['orig'], B + 208, 'category', B + 208, 'aside')
     call('_set_preview', B + 208)
     call('_set_preview', 999999)
+    call('revision_extra_op', 'prune', B + 20, 1, ids=[20, 80, 81], counts=['wp_save_post_revision_revisions_before_deletion@99'])
     call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dir_uri='http://cdn.test/icons'))
     call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dir='/var/empty'))
     call('wp_mime_type_icon', 'image/png', '.svg', filters=dict(SITE, icon_dirs=[]))
@@ -1491,6 +1561,50 @@ def user_calls(rng):
     call('session_tokens_op', 'update_sessions', U + 5, {'va': {'expiration': far}}, uids=[U + 5])
     call('session_tokens_op', 'drop_sessions', 0, uids=[U + 4, U + 5])
     call('session_tokens_op', 'get_sessions', U + 5)
+    # WP_Session_Tokens: all 18 remaining symbols + session_token_manager hook
+    call('session_tokens_op', 'get_instance', U + 4, counts=['session_token_manager@99'])
+    call('session_tokens_op', 'base_drop_sessions', 0)
+    call('session_tokens_op', 'hash_token', U + 4, 'my-secret-token-1')
+    call('session_tokens_op', 'is_still_valid', U + 4, {'expiration': far})
+    call('session_tokens_op', 'is_still_valid', U + 4, {'expiration': 1})
+    call('session_tokens_op', 'update', U + 4, 'tok-a', {'expiration': far, 'ip': '1.2.3.4'}, uids=[U + 4])
+    call('session_tokens_op', 'update', U + 4, 'tok-b', {'expiration': far, 'ip': '5.6.7.8'}, uids=[U + 4])
+    call('session_tokens_op', 'get', U + 4, 'tok-a')
+    call('session_tokens_op', 'get', U + 4, 'tok-missing')
+    call('session_tokens_op', 'verify', U + 4, 'tok-a')
+    call('session_tokens_op', 'verify', U + 4, 'tok-missing')
+    call('session_tokens_op', 'get_all', U + 4)
+    call('session_tokens_op', 'destroy_others', U + 4, 'tok-b', uids=[U + 4])
+    call('session_tokens_op', 'get_all', U + 4)
+    call('session_tokens_op', 'destroy_others', U + 4, 'tok-missing', uids=[U + 4])
+    call('session_tokens_op', 'get_all', U + 4)
+    call('session_tokens_op', 'update', U + 4, 'tok-c', {'expiration': far}, uids=[U + 4])
+    call('session_tokens_op', 'destroy', U + 4, 'tok-c', uids=[U + 4])
+    call('session_tokens_op', 'get_all', U + 4)
+    call('session_tokens_op', 'update', U + 4, 'tok-d', {'expiration': far}, uids=[U + 4])
+    call('session_tokens_op', 'destroy_all', U + 4, uids=[U + 4])
+    call('session_tokens_op', 'get_all', U + 4)
+    call('session_tokens_op', 'update', U + 5, 'tok-e', {'expiration': far}, uids=[U + 5])
+    call('session_tokens_op', 'destroy_all_for_all_users', 0, uids=[U + 4, U + 5], counts=['session_token_manager@99'])
+    call('session_tokens_op', 'get_all', U + 5)
+    # WP_Role (3), WP_Roles (10), capabilities.php (6)
+    call('roles_op', 'wp_role_has_cap', 'editor', {'edit_posts': True, 'manage_options': False}, 'edit_posts', counts=['role_has_cap@99'])
+    call('roles_op', 'wp_role_has_cap', 'editor', {'edit_posts': True, 'manage_options': False}, 'manage_options', counts=['role_has_cap@99'])
+    call('roles_op', 'wp_role_has_cap', 'editor', {'edit_posts': True}, 'missing', counts=['role_has_cap@99'])
+    call('roles_op', 'wp_roles_info', None, 'editor')
+    call('roles_op', 'wp_roles_info', 1, 'administrator')
+    call('roles_op', 'wp_roles_info', 1, 'nonexistent')
+    call('roles_op', 'wp_roles_reinit')
+    call('roles_op', 'get_role', 'author')
+    call('roles_op', 'get_role', 'nonexistent')
+    call('roles_op', 'current_user_can_for_site', 1, 1, 'manage_options')
+    call('roles_op', 'current_user_can_for_site', 0, 1, 'manage_options')
+    call('roles_op', 'user_can_for_site', 1, 1, 'manage_options')
+    call('roles_op', 'user_can_for_site', 1, 0, 'manage_options')
+    call('roles_op', 'user_can_for_site', 1, 'bad', 'manage_options')
+    call('roles_op', 'get_super_admins')
+    call('roles_op', 'grant_super_admin', 1)
+    call('roles_op', 'revoke_super_admin', 1)
     return out
 
 
@@ -1616,6 +1730,10 @@ def run(suite, native, root, local, binary, config, selected, writes, payload=No
             f"INSERT INTO {{prefix}}postmeta (post_id,meta_key,meta_value) VALUES ({B + 20},'_thumbnail_id','{B + 60}'),({B + 60},'_wp_attached_file','2024/01/thumb.jpg')",
             "CREATE TEMPORARY TABLE {prefix}site (id bigint(20) NOT NULL AUTO_INCREMENT, domain varchar(200) NOT NULL default '', path varchar(100) NOT NULL default '', PRIMARY KEY (id))",
             "INSERT INTO {prefix}site (id, domain, path) VALUES (1,'example.org','/'),(2,'alpha.test','/blog/'),(3,'beta.test','/sub/')",
+            "CREATE TEMPORARY TABLE {prefix}blogs (blog_id bigint(20) NOT NULL AUTO_INCREMENT, site_id bigint(20) NOT NULL default '0', domain varchar(200) NOT NULL default '', path varchar(100) NOT NULL default '', registered datetime NOT NULL default '0000-00-00 00:00:00', last_updated datetime NOT NULL default '0000-00-00 00:00:00', public tinyint(2) NOT NULL default '1', archived tinyint(2) NOT NULL default '0', mature tinyint(2) NOT NULL default '0', spam tinyint(2) NOT NULL default '0', deleted tinyint(2) NOT NULL default '0', lang_id int(11) NOT NULL default '0', PRIMARY KEY (blog_id))",
+            "INSERT INTO {prefix}blogs (blog_id, site_id, domain, path, registered, last_updated, public, archived, mature, spam, deleted, lang_id) VALUES (1,1,'example.org','/','2022-01-01 00:00:00','2023-01-01 00:00:00',1,0,0,0,0,1),(2,1,'alpha.test','/blog/','2023-01-01 00:00:00','2023-06-01 00:00:00',1,1,0,0,0,2),(3,2,'beta.test','/sub/','2024-01-01 00:00:00','2024-06-01 00:00:00',0,0,0,0,0,0)",
+            "CREATE TEMPORARY TABLE {prefix}blogmeta (meta_id bigint(20) unsigned NOT NULL AUTO_INCREMENT, blog_id bigint(20) NOT NULL default '0', meta_key varchar(255) default NULL, meta_value longtext, PRIMARY KEY (meta_id))",
+            "INSERT INTO {prefix}blogmeta (blog_id, meta_key, meta_value) VALUES (1,'tier','free'),(2,'tier','pro'),(3,'tier','pro')",
         ])
         payload = {'setup': setup, 'calls': calls(rng)}
     inputs = local / f'post-api-{os.getpid()}.json'

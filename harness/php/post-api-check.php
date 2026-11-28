@@ -788,6 +788,89 @@ foreach ($input['calls'] as $call) {
                     'destroy_other_sessions' => $mgr->p_destroy_other((string) ($a[2] ?? '')),
                     'destroy_all_sessions' => $mgr->p_destroy_all(),
                     'drop_sessions' => (function () { WP_User_Meta_Session_Tokens::drop_sessions(); return true; })(),
+                    'base_drop_sessions' => (function () { WP_Session_Tokens::drop_sessions(); return true; })(),
+                    'get_instance' => get_class(WP_Session_Tokens::get_instance($uid)),
+                    'hash_token' => (function () use ($a, $uid) {
+                        $m = new ReflectionMethod(WP_Session_Tokens::class, 'hash_token');
+                        $m->setAccessible(true);
+                        return $m->invoke(WP_Session_Tokens::get_instance($uid), (string) ($a[2] ?? ''));
+                    })(),
+                    'is_still_valid' => (function () use ($a, $uid) {
+                        $m = new ReflectionMethod(WP_Session_Tokens::class, 'is_still_valid');
+                        $m->setAccessible(true);
+                        return $m->invoke(WP_Session_Tokens::get_instance($uid), $a[2] ?? []);
+                    })(),
+                    'update' => (function () use ($a, $uid) {
+                        WP_Session_Tokens::get_instance($uid)->update((string) ($a[2] ?? ''), $a[3] ?? []);
+                        return true;
+                    })(),
+                    'get' => WP_Session_Tokens::get_instance($uid)->get((string) ($a[2] ?? '')),
+                    'verify' => WP_Session_Tokens::get_instance($uid)->verify((string) ($a[2] ?? '')),
+                    'get_all' => WP_Session_Tokens::get_instance($uid)->get_all(),
+                    'destroy' => (function () use ($a, $uid) {
+                        WP_Session_Tokens::get_instance($uid)->destroy((string) ($a[2] ?? ''));
+                        return true;
+                    })(),
+                    'destroy_others' => (function () use ($a, $uid) {
+                        WP_Session_Tokens::get_instance($uid)->destroy_others((string) ($a[2] ?? ''));
+                        return true;
+                    })(),
+                    'destroy_all' => (function () use ($uid) {
+                        WP_Session_Tokens::get_instance($uid)->destroy_all();
+                        return true;
+                    })(),
+                    'destroy_all_for_all_users' => (function () {
+                        WP_Session_Tokens::destroy_all_for_all_users();
+                        return true;
+                    })(),
+                    default => null,
+                };
+            })(),
+            'roles_op' => (function () use ($a) {
+                $op = (string) ($a[0] ?? '');
+                return match ($op) {
+                    'wp_role_has_cap' => (function () use ($a) {
+                        $r = new WP_Role((string) ($a[1] ?? ''), $a[2] ?? []);
+                        return $r->has_cap((string) ($a[3] ?? ''));
+                    })(),
+                    'wp_roles_info' => (function () use ($a) {
+                        $rs = new WP_Roles($a[1] ?? null);
+                        $role = $rs->get_role((string) ($a[2] ?? ''));
+                        return [
+                            'site_id' => $rs->get_site_id(),
+                            'names' => $rs->get_names(),
+                            'role' => $role ? ['name' => $role->name, 'capabilities' => $role->capabilities] : null,
+                        ];
+                    })(),
+                    'wp_roles_reinit' => (function () {
+                        $rs = new WP_Roles();
+                        $rs->reinit();
+                        $call_ok = $rs->_init();
+                        $call_bad = $rs->nonexistent_method();
+                        return [
+                            'site_id' => $rs->get_site_id(),
+                            'names' => $rs->get_names(),
+                            'call_init' => $call_ok,
+                            'call_bad' => $call_bad,
+                        ];
+                    })(),
+                    'get_role' => (function () use ($a) {
+                        $r = get_role((string) ($a[1] ?? ''));
+                        return $r ? ['name' => $r->name, 'capabilities' => $r->capabilities] : null;
+                    })(),
+                    'current_user_can_for_site' => (function () use ($a) {
+                        $prev = get_current_user_id();
+                        wp_set_current_user((int) ($a[1] ?? 0));
+                        try {
+                            return current_user_can_for_site((int) ($a[2] ?? 1), (string) ($a[3] ?? ''));
+                        } finally {
+                            wp_set_current_user($prev);
+                        }
+                    })(),
+                    'user_can_for_site' => user_can_for_site((int) ($a[1] ?? 0), $a[2] ?? 0, (string) ($a[3] ?? '')),
+                    'get_super_admins' => get_super_admins(),
+                    'grant_super_admin' => grant_super_admin((int) ($a[1] ?? 0)),
+                    'revoke_super_admin' => revoke_super_admin((int) ($a[1] ?? 0)),
                     default => null,
                 };
             })(),
@@ -964,6 +1047,220 @@ foreach ($input['calls'] as $call) {
                 } finally {
                     $wpdb->site = $prev_site;
                 }
+            })(),
+            'site_query_op' => (function () use ($a, $wpdb) {
+                require_once ABSPATH . WPINC . '/class-wp-site.php';
+                require_once ABSPATH . WPINC . '/class-wp-site-query.php';
+                require_once ABSPATH . WPINC . '/ms-site.php';
+                $op = (string) ($a[0] ?? '');
+                $prev_blogs = $wpdb->blogs;
+                $prev_blogmeta = $wpdb->blogmeta;
+                $wpdb->blogs = $wpdb->prefix . 'blogs';
+                $wpdb->blogmeta = $wpdb->prefix . 'blogmeta';
+                try {
+                    if ($op === 'query') {
+                        wp_cache_flush();
+                        $q = new WP_Site_Query();
+                        $ret = $q->query($a[1] ?? []);
+                        $fmt = static function ($v) {
+                            if (is_array($v)) {
+                                return array_map(static fn($x) => $x instanceof WP_Site ? $x->to_array() : $x, $v);
+                            }
+                            return $v;
+                        };
+                        return [
+                            'return' => $fmt($ret),
+                            'sites' => $fmt($q->sites),
+                            'found_sites' => (int) $q->found_sites,
+                            'max_num_pages' => (int) $q->max_num_pages,
+                        ];
+                    }
+                    $sub = new class() extends WP_Site_Query {
+                        public function p_parse_order($o) { return $this->parse_order($o); }
+                        public function p_parse_orderby($o) { return $this->parse_orderby($o); }
+                        public function p_get_search_sql($s, $cols) { return $this->get_search_sql($s, $cols); }
+                    };
+                    return match ($op) {
+                        'parse_order' => array_map(static fn($o) => $sub->p_parse_order($o), $a[1] ?? []),
+                        'parse_orderby' => array_map(static fn($o) => $sub->p_parse_orderby($o), $a[1] ?? []),
+                        'get_search_sql' => $wpdb->remove_placeholder_escape($sub->p_get_search_sql((string) ($a[1] ?? ''), $a[2] ?? [])),
+                        default => null,
+                    };
+                } finally {
+                    $wpdb->blogs = $prev_blogs;
+                    $wpdb->blogmeta = $prev_blogmeta;
+                }
+            })(),
+            'wp_site_op' => (function () use ($a, $wpdb) {
+                require_once ABSPATH . WPINC . '/class-wp-site.php';
+                require_once ABSPATH . WPINC . '/ms-blogs.php';
+                $op = (string) ($a[0] ?? '');
+                $prev_blogs = $wpdb->blogs;
+                $wpdb->blogs = $wpdb->prefix . 'blogs';
+                try {
+                    wp_cache_flush();
+                    if ($op === 'get_instance') {
+                        $s = WP_Site::get_instance((int) ($a[1] ?? 0));
+                        return $s ? $s->to_array() : false;
+                    }
+                    if ($op === 'props') {
+                        $s = new WP_Site((object) ($a[1] ?? []));
+                        $s->id = '7';
+                        $s->network_id = '2';
+                        $s->custom_field = 'hello';
+                        return [
+                            'id' => $s->id,
+                            'network_id' => $s->network_id,
+                            'blogname' => $s->blogname,
+                            'isset_id' => isset($s->id),
+                            'isset_network_id' => isset($s->network_id),
+                            'isset_blogname' => isset($s->blogname),
+                            'isset_custom' => isset($s->custom_field),
+                            'isset_missing' => isset($s->missing_prop),
+                            'array' => $s->to_array(),
+                        ];
+                    }
+                    if ($op === 'get_details') {
+                        $s = WP_Site::get_instance((int) ($a[1] ?? 1));
+                        if (!$s) { return false; }
+                        $m = new ReflectionMethod(WP_Site::class, 'get_details');
+                        $m->setAccessible(true);
+                        $d = $m->invoke($s);
+                        return is_object($d) ? get_object_vars($d) : $d;
+                    }
+                    return null;
+                } finally {
+                    $wpdb->blogs = $prev_blogs;
+                }
+            })(),
+            'wp_network_op' => (function () use ($a, $wpdb) {
+                require_once ABSPATH . WPINC . '/class-wp-network.php';
+                require_once ABSPATH . WPINC . '/class-wp-network-query.php';
+                require_once ABSPATH . WPINC . '/ms-network.php';
+                require_once ABSPATH . WPINC . '/class-wp-site.php';
+                require_once ABSPATH . WPINC . '/class-wp-site-query.php';
+                require_once ABSPATH . WPINC . '/ms-site.php';
+                $op = (string) ($a[0] ?? '');
+                $prev_site = $wpdb->site;
+                $prev_blogs = $wpdb->blogs;
+                $wpdb->site = $wpdb->prefix . 'site';
+                $wpdb->blogs = $wpdb->prefix . 'blogs';
+                try {
+                    wp_cache_flush();
+                    if ($op === 'get_instance') {
+                        $n = WP_Network::get_instance((int) ($a[1] ?? 0));
+                        if (!$n) { return false; }
+                        return [
+                            'id' => $n->id,
+                            'domain' => $n->domain,
+                            'path' => $n->path,
+                            'cookie_domain' => $n->cookie_domain,
+                            'site_name' => $n->site_name,
+                        ];
+                    }
+                    if ($op === 'props') {
+                        $n = new WP_Network((object) ($a[1] ?? []));
+                        $n->id = 5;
+                        $n->site_id = 42;
+                        return [
+                            'id' => $n->id,
+                            'blog_id' => $n->blog_id,
+                            'site_id' => $n->site_id,
+                            'domain' => $n->domain,
+                            'path' => $n->path,
+                            'cookie_domain' => $n->cookie_domain,
+                            'site_name' => $n->site_name,
+                            'isset_id' => isset($n->id),
+                            'isset_blog_id' => isset($n->blog_id),
+                            'isset_site_id' => isset($n->site_id),
+                            'isset_missing' => isset($n->nope),
+                        ];
+                    }
+                    if ($op === 'get_main_site_id') {
+                        $n = new WP_Network((object) ($a[1] ?? []));
+                        return $n->site_id;
+                    }
+                    if ($op === 'get_by_path') {
+                        $r = WP_Network::get_by_path((string) ($a[1] ?? ''), (string) ($a[2] ?? ''), $a[3] ?? null);
+                        if ($r instanceof WP_Network) {
+                            return [
+                                'id' => $r->id,
+                                'domain' => $r->domain,
+                                'path' => $r->path,
+                                'cookie_domain' => $r->cookie_domain,
+                                'site_name' => $r->site_name,
+                            ];
+                        }
+                        return $r;
+                    }
+                    return null;
+                } finally {
+                    $wpdb->site = $prev_site;
+                    $wpdb->blogs = $prev_blogs;
+                }
+            })(),
+            'post_type_rest_op' => (function () use ($a) {
+                $pt = get_post_type_object((string) ($a[0] ?? ''));
+                if (!$pt) { return null; }
+                $c1 = $pt->get_rest_controller();
+                $c2 = $pt->get_revisions_rest_controller();
+                $c3 = $pt->get_autosave_rest_controller();
+                return [
+                    'rest' => $c1 ? get_class($c1) : null,
+                    'revisions' => $c2 ? get_class($c2) : null,
+                    'autosave' => $c3 ? get_class($c3) : null,
+                ];
+            })(),
+            'revision_extra_op' => (function () use ($a) {
+                $op = (string) ($a[0] ?? '');
+                if ($op === '_show_post_preview') {
+                    $prev_get = $_GET;
+                    $prev_uid = get_current_user_id();
+                    wp_set_current_user((int) ($a[1] ?? 0));
+                    $_GET = [];
+                    $pid = (int) ($a[2] ?? 0);
+                    $mode = (string) ($a[3] ?? 'missing');
+                    if ($mode === 'valid') {
+                        $_GET['preview_id'] = (string) $pid;
+                        $_GET['preview_nonce'] = wp_create_nonce('post_preview_' . $pid);
+                    } elseif ($mode === 'bad') {
+                        $_GET['preview_id'] = (string) $pid;
+                        $_GET['preview_nonce'] = 'badnonce';
+                    }
+                    remove_filter('the_preview', '_set_preview');
+                    $died = false;
+                    $die_handler = static function () use (&$died) { $died = true; throw new RuntimeException('wp_die'); };
+                    add_filter('wp_die_handler', static fn() => $die_handler);
+                    try {
+                        _show_post_preview();
+                        $has = (bool) has_filter('the_preview', '_set_preview');
+                        return ['ok' => true, 'has_filter' => $has];
+                    } catch (RuntimeException $e) {
+                        return ['ok' => false, 'died' => $died];
+                    } finally {
+                        remove_all_filters('wp_die_handler');
+                        remove_filter('the_preview', '_set_preview');
+                        $_GET = $prev_get;
+                        wp_set_current_user($prev_uid);
+                    }
+                }
+                if ($op === 'prune') {
+                    $pid = (int) ($a[1] ?? 0);
+                    $keep = (int) ($a[2] ?? 1);
+                    $keep_cb = static fn() => $keep;
+                    $no_chk = static fn() => false;
+                    add_filter('wp_revisions_to_keep', $keep_cb, 10);
+                    add_filter('wp_save_post_revision_check_for_changes', $no_chk, 10);
+                    try {
+                        wp_save_post_revision($pid);
+                    } finally {
+                        remove_filter('wp_revisions_to_keep', $keep_cb, 10);
+                        remove_filter('wp_save_post_revision_check_for_changes', $no_chk, 10);
+                    }
+                    $revs = wp_get_post_revisions($pid);
+                    return count($revs);
+                }
+                return null;
             })(),
             default => throw new RuntimeException('unknown call'),
         };

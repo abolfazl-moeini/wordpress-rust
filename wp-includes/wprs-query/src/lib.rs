@@ -21,8 +21,11 @@ pub mod term_writes;
 pub mod user_functions;
 pub mod user_query;
 pub mod wp;
+pub mod wp_network;
 pub mod wp_network_query;
 pub mod wp_query;
+pub mod wp_site;
+pub mod wp_site_query;
 
 use std::fmt;
 use wprs_hooks::HookContext;

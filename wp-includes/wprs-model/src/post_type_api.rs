@@ -180,6 +180,137 @@ impl PostTypeObject {
     pub fn to_array(&self) -> Value {
         Value::Array(self.props.clone())
     }
+
+    fn is_known_rest_controller_class(class: &[u8]) -> bool {
+        matches!(
+            class,
+            b"WP_REST_Posts_Controller"
+                | b"WP_REST_Attachments_Controller"
+                | b"WP_REST_Revisions_Controller"
+                | b"WP_REST_Autosaves_Controller"
+                | b"WP_REST_Templates_Controller"
+                | b"WP_REST_Global_Styles_Controller"
+                | b"WP_REST_Global_Styles_Revisions_Controller"
+                | b"WP_REST_Navigation_Fallback_Controller"
+                | b"WP_REST_Template_Revisions_Controller"
+                | b"WP_REST_Template_Autosaves_Controller"
+                | b"WP_REST_Blocks_Controller"
+                | b"WP_REST_Menu_Items_Controller"
+                | b"WP_REST_Font_Families_Controller"
+                | b"WP_REST_Font_Faces_Controller"
+                | b"WP_REST_Post_Meta_Fields"
+        )
+    }
+
+    fn controller_class_from_prop(&self, prop: &str, default_class: &str) -> Option<Vec<u8>> {
+        let raw = self.get(prop);
+        let class = match raw {
+            Some(v) if v.to_bool() => v.to_string_bytes(),
+            _ => default_class.as_bytes().to_vec(),
+        };
+        if Self::is_known_rest_controller_class(&class) {
+            Some(class)
+        } else {
+            None
+        }
+    }
+
+    /// `WP_Post_Type::get_rest_controller()`: resolves and caches the REST
+    /// controller class name (or `None` when not `show_in_rest` or invalid class).
+    pub fn get_rest_controller(&mut self) -> Option<Vec<u8>> {
+        if !self.flag("show_in_rest") {
+            return None;
+        }
+        let class =
+            self.controller_class_from_prop("rest_controller_class", "WP_REST_Posts_Controller")?;
+        let cached = self.get("rest_controller").cloned();
+        match cached {
+            Some(Value::String(ref existing)) if !existing.is_empty() => {
+                if existing == &class {
+                    Some(existing.clone())
+                } else {
+                    None
+                }
+            }
+            _ => {
+                put(
+                    &mut self.props,
+                    "rest_controller",
+                    Value::String(class.clone()),
+                );
+                Some(class)
+            }
+        }
+    }
+
+    /// `WP_Post_Type::get_revisions_rest_controller()`: resolves and caches the
+    /// revisions REST controller class name.
+    pub fn get_revisions_rest_controller(
+        &mut self,
+        supports: &PostTypeSupports,
+    ) -> Option<Vec<u8>> {
+        if !self.flag("show_in_rest") {
+            return None;
+        }
+        if !crate::post_api::post_type_supports(supports, &self.name, b"revisions") {
+            return None;
+        }
+        let class = self.controller_class_from_prop(
+            "revisions_rest_controller_class",
+            "WP_REST_Revisions_Controller",
+        )?;
+        let cached = self.get("revisions_rest_controller").cloned();
+        match cached {
+            Some(Value::String(ref existing)) if !existing.is_empty() => {
+                if existing == &class {
+                    Some(existing.clone())
+                } else {
+                    None
+                }
+            }
+            _ => {
+                put(
+                    &mut self.props,
+                    "revisions_rest_controller",
+                    Value::String(class.clone()),
+                );
+                Some(class)
+            }
+        }
+    }
+
+    /// `WP_Post_Type::get_autosave_rest_controller()`: resolves and caches the
+    /// autosave REST controller class name.
+    pub fn get_autosave_rest_controller(&mut self, supports: &PostTypeSupports) -> Option<Vec<u8>> {
+        if !self.flag("show_in_rest") {
+            return None;
+        }
+        if !crate::post_api::post_type_supports(supports, &self.name, b"autosave") {
+            return None;
+        }
+        let class = self.controller_class_from_prop(
+            "autosave_rest_controller_class",
+            "WP_REST_Autosaves_Controller",
+        )?;
+        let cached = self.get("autosave_rest_controller").cloned();
+        match cached {
+            Some(Value::String(ref existing)) if !existing.is_empty() => {
+                if existing == &class {
+                    Some(existing.clone())
+                } else {
+                    None
+                }
+            }
+            _ => {
+                put(
+                    &mut self.props,
+                    "autosave_rest_controller",
+                    Value::String(class.clone()),
+                );
+                Some(class)
+            }
+        }
+    }
 }
 
 /// `$wp_post_types`, in registration order.

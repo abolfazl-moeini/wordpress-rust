@@ -679,6 +679,183 @@ fn write_call(
                     ctx.cache = Default::default();
                     Value::Bool(true)
                 }
+                "base_drop_sessions" => {
+                    wprs_auth::sessions::SessionTokens::drop_sessions();
+                    Value::Bool(true)
+                }
+                "get_instance" => {
+                    let _ = wprs_auth::sessions::SessionTokens::get_instance(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::String(b"WP_User_Meta_Session_Tokens".to_vec())
+                }
+                "hash_token" => {
+                    let tok = bytes_arg(args, 2, "");
+                    Value::String(wprs_auth::sessions::SessionTokens::hash_token(&tok).into_bytes())
+                }
+                "is_still_valid" => Value::Bool(
+                    wprs_auth::sessions::SessionTokens::is_still_valid(ctx, &arg(2)),
+                ),
+                "update" => {
+                    let tok = bytes_arg(args, 2, "");
+                    let mgr = wprs_auth::sessions::SessionTokens::get_instance(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    mgr.update(ctx, &tok, arg(3))
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                "get" => {
+                    let tok = bytes_arg(args, 2, "");
+                    let mgr = wprs_auth::sessions::SessionTokens::get_instance(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    mgr.get(ctx, &tok)
+                        .map_err(|_| wprs_query::QueryError::Database)?
+                        .unwrap_or(Value::Null)
+                }
+                "verify" => {
+                    let tok = bytes_arg(args, 2, "");
+                    let mgr = wprs_auth::sessions::SessionTokens::get_instance(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(
+                        mgr.verify(ctx, &tok)
+                            .map_err(|_| wprs_query::QueryError::Database)?,
+                    )
+                }
+                "get_all" => {
+                    let mgr = wprs_auth::sessions::SessionTokens::get_instance(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Array(
+                        mgr.get_all(ctx)
+                            .map_err(|_| wprs_query::QueryError::Database)?,
+                    )
+                }
+                "destroy" => {
+                    let tok = bytes_arg(args, 2, "");
+                    let mgr = wprs_auth::sessions::SessionTokens::get_instance(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    mgr.destroy(ctx, &tok)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                "destroy_others" => {
+                    let tok = bytes_arg(args, 2, "");
+                    let mgr = wprs_auth::sessions::SessionTokens::get_instance(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    mgr.destroy_others(ctx, &tok)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                "destroy_all" => {
+                    let mgr = wprs_auth::sessions::SessionTokens::get_instance(ctx, uid)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    mgr.destroy_all(ctx)
+                        .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                "destroy_all_for_all_users" => {
+                    wprs_auth::sessions::SessionTokens::destroy_all_for_all_users(ctx, |c| {
+                        wprs_model::RowContext::delete_rows(
+                            c,
+                            "usermeta",
+                            &[("meta_key", wprs_db::Field::text("session_tokens"))],
+                        )
+                        .map_err(|_| wprs_auth::cookie::AuthError::Database)?;
+                        c.cache = Default::default();
+                        Ok(())
+                    })
+                    .map_err(|_| wprs_query::QueryError::Database)?;
+                    Value::Bool(true)
+                }
+                _ => Value::Null,
+            }
+        }
+        "roles_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            match op {
+                "wp_role_has_cap" => {
+                    let name = bytes_arg(args, 1, "");
+                    let caps = match arg(2) {
+                        Value::Array(a) => a,
+                        _ => PhpArray::new(),
+                    };
+                    let cap = bytes_arg(args, 3, "");
+                    let r = wprs_auth::roles::WpRole::new(name, caps);
+                    r.has_cap(ctx, &cap)
+                }
+                "wp_roles_info" => {
+                    let site_id = args.get(1).and_then(Json::as_i64);
+                    let role_name = bytes_arg(args, 2, "");
+                    let rs = wprs_auth::roles::WpRoles::new(ctx, site_id)?;
+                    let mut out = PhpArray::new();
+                    out.insert(
+                        Key::from_bytes(b"site_id".to_vec()),
+                        Value::Int(rs.get_site_id()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"names".to_vec()),
+                        Value::Array(rs.get_names().clone()),
+                    );
+                    let role_val = match rs.get_role(&role_name) {
+                        Some(r) => Value::Array(r.to_array()),
+                        None => Value::Null,
+                    };
+                    out.insert(Key::from_bytes(b"role".to_vec()), role_val);
+                    Value::Array(out)
+                }
+                "wp_roles_reinit" => {
+                    let mut rs = wprs_auth::roles::WpRoles::new(ctx, None)?;
+                    rs.reinit(ctx)?;
+                    let call_init = rs.call(ctx, "_init")?;
+                    let call_bad = rs.call(ctx, "nonexistent_method")?;
+                    let mut out = PhpArray::new();
+                    out.insert(
+                        Key::from_bytes(b"site_id".to_vec()),
+                        Value::Int(rs.get_site_id()),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"names".to_vec()),
+                        Value::Array(rs.get_names().clone()),
+                    );
+                    out.insert(Key::from_bytes(b"call_init".to_vec()), call_init);
+                    out.insert(Key::from_bytes(b"call_bad".to_vec()), call_bad);
+                    Value::Array(out)
+                }
+                "get_role" => {
+                    let name = bytes_arg(args, 1, "");
+                    match wprs_auth::roles::get_role(ctx, &name)? {
+                        Some(r) => Value::Array(r.to_array()),
+                        None => Value::Null,
+                    }
+                }
+                "current_user_can_for_site" => {
+                    let prev = ctx.current_user;
+                    ctx.current_user =
+                        args.get(1).and_then(Json::as_i64).unwrap_or(0).max(0) as u64;
+                    let site_id = args.get(2).and_then(Json::as_i64).unwrap_or(1);
+                    let cap = bytes_arg(args, 3, "");
+                    let res =
+                        wprs_auth::capabilities::current_user_can_for_site(ctx, site_id, &cap, &[]);
+                    ctx.current_user = prev;
+                    Value::Bool(res.map_err(|_| wprs_query::QueryError::Database)?)
+                }
+                "user_can_for_site" => {
+                    let uid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    let site_id = arg(2);
+                    let cap = bytes_arg(args, 3, "");
+                    Value::Bool(
+                        wprs_auth::capabilities::user_can_for_site(ctx, uid, &site_id, &cap, &[])
+                            .map_err(|_| wprs_query::QueryError::Database)?,
+                    )
+                }
+                "get_super_admins" => wprs_auth::capabilities::get_super_admins(ctx)
+                    .map_err(|_| wprs_query::QueryError::Database)?,
+                "grant_super_admin" => {
+                    let uid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    Value::Bool(wprs_auth::capabilities::grant_super_admin(uid))
+                }
+                "revoke_super_admin" => {
+                    let uid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    Value::Bool(wprs_auth::capabilities::revoke_super_admin(uid))
+                }
                 _ => Value::Null,
             }
         }
@@ -1020,6 +1197,319 @@ fn write_call(
                         wprs_query::wp_network_query::NetworkQuery::get_search_sql(&search, &cols)
                             .into_bytes(),
                     )
+                }
+                _ => Value::Null,
+            }
+        }
+        "site_query_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            let prefix = wprs_query::QueryContext::table_prefix(ctx);
+            let blogs_table = format!("{prefix}blogs");
+            match op {
+                "query" => {
+                    ctx.cache = Default::default();
+                    let qv = arg(1);
+                    let mut q = wprs_query::wp_site_query::SiteQuery::new(ctx, None)?;
+                    let ret = q.query(ctx, &qv)?;
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"return".to_vec()), ret);
+                    out.insert(Key::from_bytes(b"sites".to_vec()), q.sites);
+                    out.insert(
+                        Key::from_bytes(b"found_sites".to_vec()),
+                        Value::Int(q.found_sites),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"max_num_pages".to_vec()),
+                        Value::Int(q.max_num_pages),
+                    );
+                    Value::Array(out)
+                }
+                "parse_order" => {
+                    let mut out = PhpArray::new();
+                    if let Value::Array(arr) = arg(1) {
+                        for (i, (_, v)) in arr.iter().enumerate() {
+                            out.insert(
+                                Key::Int(i as i64),
+                                Value::String(
+                                    wprs_query::wp_site_query::SiteQuery::parse_order(Some(v))
+                                        .into_bytes(),
+                                ),
+                            );
+                        }
+                    }
+                    Value::Array(out)
+                }
+                "parse_orderby" => {
+                    let q = wprs_query::wp_site_query::SiteQuery::new(ctx, None)?;
+                    let mut out = PhpArray::new();
+                    if let Value::Array(arr) = arg(1) {
+                        for (i, (_, v)) in arr.iter().enumerate() {
+                            let s = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                            let val = match q.parse_orderby(&blogs_table, &s) {
+                                Some(sql) => Value::String(sql.into_bytes()),
+                                None => Value::Bool(false),
+                            };
+                            out.insert(Key::Int(i as i64), val);
+                        }
+                    }
+                    Value::Array(out)
+                }
+                "get_search_sql" => {
+                    let search = String::from_utf8_lossy(&bytes_arg(args, 1, "")).into_owned();
+                    let cols: Vec<String> = args
+                        .get(2)
+                        .and_then(Json::as_array)
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(Json::as_str)
+                                .map(str::to_string)
+                                .collect()
+                        })
+                        .unwrap_or_default();
+                    Value::String(
+                        wprs_query::wp_site_query::SiteQuery::get_search_sql(&search, &cols)
+                            .into_bytes(),
+                    )
+                }
+                _ => Value::Null,
+            }
+        }
+        "wp_site_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            ctx.cache = Default::default();
+            match op {
+                "get_instance" => {
+                    let sid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    match wprs_query::wp_site::WpSite::get_instance(ctx, sid)? {
+                        Some(s) => Value::Array(s.to_array()),
+                        None => Value::Bool(false),
+                    }
+                }
+                "props" => {
+                    let input = match arg(1) {
+                        Value::Array(a) => a,
+                        _ => PhpArray::new(),
+                    };
+                    let mut s = wprs_query::wp_site::WpSite::new(&input);
+                    s.set_prop("id", Value::String(b"7".to_vec()));
+                    s.set_prop("network_id", Value::String(b"2".to_vec()));
+                    s.set_prop("custom_field", Value::String(b"hello".to_vec()));
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"id".to_vec()), s.get_prop(ctx, "id")?);
+                    out.insert(
+                        Key::from_bytes(b"network_id".to_vec()),
+                        s.get_prop(ctx, "network_id")?,
+                    );
+                    out.insert(
+                        Key::from_bytes(b"blogname".to_vec()),
+                        s.get_prop(ctx, "blogname")?,
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_id".to_vec()),
+                        Value::Bool(s.isset_prop(ctx, "id")?),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_network_id".to_vec()),
+                        Value::Bool(s.isset_prop(ctx, "network_id")?),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_blogname".to_vec()),
+                        Value::Bool(s.isset_prop(ctx, "blogname")?),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_custom".to_vec()),
+                        Value::Bool(
+                            s.props
+                                .get(&Key::from_bytes(b"custom_field".to_vec()))
+                                .is_some(),
+                        ),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_missing".to_vec()),
+                        Value::Bool(s.isset_prop(ctx, "missing_prop")?),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"array".to_vec()),
+                        Value::Array(s.to_array()),
+                    );
+                    Value::Array(out)
+                }
+                "get_details" => {
+                    let sid = args.get(1).and_then(Json::as_i64).unwrap_or(1);
+                    match wprs_query::wp_site::WpSite::get_instance(ctx, sid)? {
+                        Some(s) => Value::Array(s.get_details(ctx)?),
+                        None => Value::Bool(false),
+                    }
+                }
+                _ => Value::Null,
+            }
+        }
+        "wp_network_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            ctx.cache = Default::default();
+            match op {
+                "get_instance" => {
+                    let nid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    match wprs_query::wp_network::WpNetwork::get_instance(ctx, nid)? {
+                        Some(n) => Value::Array(n.to_summary()),
+                        None => Value::Bool(false),
+                    }
+                }
+                "props" => {
+                    let input = match arg(1) {
+                        Value::Array(a) => a,
+                        _ => PhpArray::new(),
+                    };
+                    let mut n = wprs_query::wp_network::WpNetwork::new(ctx, &input)?;
+                    n.set_prop("id", Value::Int(5));
+                    n.set_prop("site_id", Value::Int(42));
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"id".to_vec()), n.get_prop(ctx, "id")?);
+                    out.insert(
+                        Key::from_bytes(b"blog_id".to_vec()),
+                        n.get_prop(ctx, "blog_id")?,
+                    );
+                    out.insert(
+                        Key::from_bytes(b"site_id".to_vec()),
+                        n.get_prop(ctx, "site_id")?,
+                    );
+                    out.insert(
+                        Key::from_bytes(b"domain".to_vec()),
+                        n.get_prop(ctx, "domain")?,
+                    );
+                    out.insert(Key::from_bytes(b"path".to_vec()), n.get_prop(ctx, "path")?);
+                    out.insert(
+                        Key::from_bytes(b"cookie_domain".to_vec()),
+                        n.get_prop(ctx, "cookie_domain")?,
+                    );
+                    out.insert(
+                        Key::from_bytes(b"site_name".to_vec()),
+                        n.get_prop(ctx, "site_name")?,
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_id".to_vec()),
+                        Value::Bool(n.isset_prop("id")),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_blog_id".to_vec()),
+                        Value::Bool(n.isset_prop("blog_id")),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_site_id".to_vec()),
+                        Value::Bool(n.isset_prop("site_id")),
+                    );
+                    out.insert(
+                        Key::from_bytes(b"isset_missing".to_vec()),
+                        Value::Bool(n.isset_prop("nope")),
+                    );
+                    Value::Array(out)
+                }
+                "get_main_site_id" => {
+                    let input = match arg(1) {
+                        Value::Array(a) => a,
+                        _ => PhpArray::new(),
+                    };
+                    let mut n = wprs_query::wp_network::WpNetwork::new(ctx, &input)?;
+                    Value::Int(n.get_main_site_id(ctx)?)
+                }
+                "get_by_path" => {
+                    let domain = String::from_utf8_lossy(&bytes_arg(args, 1, "")).into_owned();
+                    let path = String::from_utf8_lossy(&bytes_arg(args, 2, "")).into_owned();
+                    let segs = args.get(3).and_then(Json::as_i64);
+                    wprs_query::wp_network::WpNetwork::get_by_path(ctx, &domain, &path, segs)?
+                }
+                _ => Value::Null,
+            }
+        }
+        "post_type_rest_op" => {
+            let name = bytes_arg(args, 0, "");
+            let mut state = wprs_model::post_type_api::PostTypeState::new(false, b"");
+            wprs_model::post_type_api::create_initial_post_types(ctx, &mut state, false);
+            if let Some(pt) = state.types.get(&name).cloned() {
+                let mut pt = pt;
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"rest".to_vec()),
+                    pt.get_rest_controller()
+                        .map(Value::String)
+                        .unwrap_or(Value::Null),
+                );
+                out.insert(
+                    Key::from_bytes(b"revisions".to_vec()),
+                    pt.get_revisions_rest_controller(&state.supports)
+                        .map(Value::String)
+                        .unwrap_or(Value::Null),
+                );
+                out.insert(
+                    Key::from_bytes(b"autosave".to_vec()),
+                    pt.get_autosave_rest_controller(&state.supports)
+                        .map(Value::String)
+                        .unwrap_or(Value::Null),
+                );
+                Value::Array(out)
+            } else {
+                Value::Null
+            }
+        }
+        "revision_extra_op" => {
+            let op = args.first().and_then(Json::as_str).unwrap_or("");
+            match op {
+                "_show_post_preview" => {
+                    let prev_uid = ctx.current_user;
+                    ctx.current_user =
+                        args.get(1).and_then(Json::as_i64).unwrap_or(0).max(0) as u64;
+                    let pid = args.get(2).and_then(Json::as_i64).unwrap_or(0);
+                    let mode = args.get(3).and_then(Json::as_str).unwrap_or("missing");
+                    let res = match mode {
+                        "valid" => {
+                            let action = Value::String(format!("post_preview_{pid}").into_bytes());
+                            let nonce = wprs_auth::cookie::wp_create_nonce(
+                                ctx,
+                                &action,
+                                ctx.current_user,
+                                b"",
+                            )
+                            .map_err(|_| wprs_query::QueryError::Database)?;
+                            wprs_rest::revisions_api::_show_post_preview(
+                                ctx,
+                                Some(pid),
+                                Some(&nonce),
+                            )
+                        }
+                        "bad" => wprs_rest::revisions_api::_show_post_preview(
+                            ctx,
+                            Some(pid),
+                            Some(b"badnonce"),
+                        ),
+                        _ => wprs_rest::revisions_api::_show_post_preview(ctx, None, None),
+                    };
+                    ctx.current_user = prev_uid;
+                    let mut out = PhpArray::new();
+                    match res {
+                        Ok(has) => {
+                            out.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(true));
+                            out.insert(Key::from_bytes(b"has_filter".to_vec()), Value::Bool(has));
+                        }
+                        Err(_) => {
+                            out.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(false));
+                            out.insert(Key::from_bytes(b"died".to_vec()), Value::Bool(true));
+                        }
+                    }
+                    Value::Array(out)
+                }
+                "prune" => {
+                    let pid = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                    let keep = args.get(2).and_then(Json::as_i64).unwrap_or(1);
+                    let _ = wprs_rest::revisions_api::wp_save_post_revision_prune(ctx, pid, keep)
+                        .map_err(rest)?;
+                    let prefix = wprs_query::QueryContext::table_prefix(ctx);
+                    let rows = wprs_query::QueryContext::query_column(
+                        ctx,
+                        &format!(
+                            "SELECT ID FROM {prefix}posts WHERE post_parent = {pid} AND post_type = 'revision' AND post_status = 'inherit'"
+                        ),
+                    )?;
+                    Value::Int(rows.len() as i64)
                 }
                 _ => Value::Null,
             }
