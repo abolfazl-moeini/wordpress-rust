@@ -431,7 +431,7 @@ pub(crate) fn wp_get_nav_menu_items(
     if count > 0 {
         let rows = ctx
             .query_rows(&format!(
-                "SELECT p.ID, p.post_title, p.post_status, p.post_type, p.menu_order \
+                "SELECT p.ID, p.post_title, p.post_excerpt, p.post_status, p.post_type, p.post_parent, p.menu_order \
                  FROM {p}posts AS p INNER JOIN {p}term_relationships AS tr ON p.ID = tr.object_id \
                  WHERE tr.term_taxonomy_id = {tt_id} AND p.post_type = 'nav_menu_item' AND p.post_status = 'publish' \
                  ORDER BY p.menu_order ASC, p.ID ASC"
@@ -442,13 +442,107 @@ pub(crate) fn wp_get_nav_menu_items(
                 .parse::<i64>()
                 .unwrap_or(0);
             let title = wprs_feeds::content::field(row, "post_title");
+            let excerpt = wprs_feeds::content::field(row, "post_excerpt");
+            let post_parent = lossy(&wprs_feeds::content::field(row, "post_parent"))
+                .parse::<i64>()
+                .unwrap_or(0);
+            let meta_rows = ctx
+                .query_rows(&format!(
+                    "SELECT meta_key, meta_value FROM {p}postmeta WHERE post_id = {id}"
+                ))
+                .map_err(|e| e.to_string())?;
+            let mut item_type = String::new();
+            let mut item_object = String::new();
+            let mut item_object_id = String::new();
+            let mut item_parent = String::from("0");
+            let mut item_url = String::new();
+            let mut item_target = String::new();
+            let mut item_xfn = String::new();
+            let mut item_classes: Option<Vec<u8>> = None;
+            for mr in meta_rows {
+                let mk = lossy(&wprs_feeds::content::field(&mr, "meta_key"));
+                let mv = wprs_feeds::content::field(&mr, "meta_value");
+                match mk.as_str() {
+                    "_menu_item_type" => item_type = lossy(&mv),
+                    "_menu_item_object" => item_object = lossy(&mv),
+                    "_menu_item_object_id" => item_object_id = lossy(&mv),
+                    "_menu_item_menu_item_parent" => item_parent = lossy(&mv),
+                    "_menu_item_url" => item_url = lossy(&mv),
+                    "_menu_item_target" => item_target = lossy(&mv),
+                    "_menu_item_xfn" => item_xfn = lossy(&mv),
+                    "_menu_item_classes" => item_classes = Some(mv),
+                    _ => {}
+                }
+            }
+            if item_type.is_empty() {
+                item_type = "custom".to_string();
+            }
+            if item_object.is_empty() && item_type == "custom" {
+                item_object = "custom".to_string();
+            }
+            if item_object_id.is_empty() && item_type == "custom" {
+                item_object_id = id.to_string();
+            }
+            let classes_arr = match item_classes {
+                Some(raw) if !raw.is_empty() => match wprs_php::maybe_unserialize_php(&raw) {
+                    Value::Array(a) => a,
+                    _ => {
+                        let mut a = PhpArray::new();
+                        a.insert(Key::Int(0), Value::String(raw));
+                        a
+                    }
+                },
+                _ => {
+                    let mut a = PhpArray::new();
+                    a.insert(Key::Int(0), sval(""));
+                    a
+                }
+            };
+            let mut resolved_title = title.clone();
+            if item_type == "post_type" {
+                let oid = item_object_id.parse::<i64>().unwrap_or(0);
+                if oid > 0 {
+                    if resolved_title.is_empty()
+                        && let Ok(trows) = ctx.query_column(&format!(
+                            "SELECT post_title FROM {p}posts WHERE ID = {oid} LIMIT 1"
+                        ))
+                        && let Some(t) = trows.first()
+                    {
+                        resolved_title = t.clone();
+                    }
+                    if item_url.is_empty() {
+                        let home = wprs_options::get(ctx, "home", Some(sval("")))
+                            .ok()
+                            .map(|v| lossy(&v.to_string_bytes()))
+                            .unwrap_or_default();
+                        let home = home.trim_end_matches('/');
+                        if item_object == "page" {
+                            item_url = format!("{home}/?page_id={oid}");
+                        } else {
+                            item_url = format!("{home}/?p={oid}");
+                        }
+                    }
+                }
+            }
             let mut item = PhpArray::new();
             item.insert(key("ID"), Value::Int(id));
             item.insert(key("db_id"), Value::Int(id));
-            item.insert(key("post_title"), Value::String(title.clone()));
-            item.insert(key("title"), Value::String(title));
+            item.insert(key("post_title"), Value::String(title));
+            item.insert(key("post_excerpt"), Value::String(excerpt.clone()));
+            item.insert(key("post_parent"), Value::Int(post_parent));
+            item.insert(key("title"), Value::String(resolved_title));
+            item.insert(key("attr_title"), Value::String(excerpt));
             item.insert(key("post_type"), sval("nav_menu_item"));
             item.insert(key("menu_order"), Value::Int((i + 1) as i64));
+            item.insert(key("type"), sval(&item_type));
+            item.insert(key("object"), sval(&item_object));
+            item.insert(key("object_id"), sval(&item_object_id));
+            item.insert(key("menu_item_parent"), sval(&item_parent));
+            item.insert(key("url"), sval(&item_url));
+            item.insert(key("target"), sval(&item_target));
+            item.insert(key("xfn"), sval(&item_xfn));
+            item.insert(key("classes"), Value::Array(classes_arr));
+            item.insert(key("current"), Value::Bool(false));
             items.insert(
                 Key::Int(i as i64),
                 Value::Object {
@@ -715,4 +809,895 @@ pub(crate) fn _wp_reset_invalid_menu_item_parent(menu_item_data: Value) -> Value
         arr.insert(key("menu_item_parent"), Value::Int(0));
     }
     Value::Array(arr)
+}
+
+// ---------------------------------------------------------------------------
+// wp-includes/nav-menu-template.php
+// ---------------------------------------------------------------------------
+
+/// Per-request static state for `wp_nav_menu()` (`$menu_id_slugs`) and
+/// `_nav_menu_item_id_use_once()` (`$_used_ids`).
+#[derive(Debug, Default)]
+pub(crate) struct NavMenuTemplateState {
+    pub menu_id_slugs: Vec<String>,
+    pub used_item_ids: Vec<Value>,
+}
+
+/// Query context consumed by `_wp_menu_item_classes_by_context()`.
+#[derive(Debug, Default, Clone)]
+pub(crate) struct NavMenuQueryContext {
+    pub is_singular: bool,
+    pub is_home: bool,
+    pub is_page: bool,
+    pub is_category: bool,
+    pub is_tag: bool,
+    pub is_tax: bool,
+    pub is_front_page: bool,
+    pub post_type_archive: Option<String>,
+    pub queried_object_id: i64,
+    pub queried_post_type: String,
+    pub queried_post_ancestors: Vec<i64>,
+    pub queried_taxonomy: String,
+    pub queried_term_id: i64,
+    pub http_host: Option<String>,
+    pub request_uri: String,
+    pub is_customize_preview: bool,
+}
+
+fn push_unique_str(vec: &mut Vec<String>, s: String) {
+    if !vec.iter().any(|x| x == &s) {
+        vec.push(s);
+    }
+}
+
+fn get_item_classes(item: &Value) -> Vec<String> {
+    let mut out = Vec::new();
+    let val = match item {
+        Value::Object { properties, .. } => properties.get(&key("classes")),
+        Value::Array(a) => a.get(&key("classes")),
+        _ => None,
+    };
+    if let Some(v) = val {
+        match v {
+            Value::Array(a) => {
+                for (_, cv) in a.iter() {
+                    out.push(lossy(&cv.to_string_bytes()));
+                }
+            }
+            other => {
+                let s = lossy(&other.to_string_bytes());
+                if !s.is_empty() {
+                    out.push(s);
+                }
+            }
+        }
+    }
+    out
+}
+
+fn set_item_prop(item: &mut Value, name: &str, val: Value) {
+    match item {
+        Value::Object { properties, .. } | Value::Array(properties) => {
+            properties.insert(key(name), val);
+        }
+        _ => {}
+    }
+}
+
+fn vec_to_php_array(items: &[String]) -> Value {
+    let mut a = PhpArray::new();
+    for (i, s) in items.iter().enumerate() {
+        a.insert(Key::Int(i as i64), sval(s));
+    }
+    Value::Array(a)
+}
+
+fn collect_menu_item_ancestors(
+    ctx: &mut Ctx,
+    start_db_id: i64,
+    active_ancestor_item_ids: &mut Vec<i64>,
+) -> Result<(), String> {
+    let p = ctx.table_prefix();
+    let mut ancestor_id = start_db_id;
+    loop {
+        let rows = ctx
+            .query_column(&format!(
+                "SELECT meta_value FROM {p}postmeta WHERE post_id = {ancestor_id} AND meta_key = '_menu_item_menu_item_parent' LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?;
+        let next = rows
+            .first()
+            .and_then(|b| lossy(b).parse::<i64>().ok())
+            .unwrap_or(0);
+        if next <= 0 || active_ancestor_item_ids.contains(&next) {
+            break;
+        }
+        active_ancestor_item_ids.push(next);
+        ancestor_id = next;
+    }
+    Ok(())
+}
+
+/// `wp-includes/nav-menu-template.php::_wp_menu_item_classes_by_context( &$menu_items )`.
+pub(crate) fn _wp_menu_item_classes_by_context(
+    ctx: &mut Ctx,
+    menu_items: &mut PhpArray,
+    q: &NavMenuQueryContext,
+) -> Result<(), String> {
+    let home_page_id = wprs_options::get(ctx, "page_for_posts", Some(Value::Int(0)))
+        .ok()
+        .map_or(0, |v| v.to_int());
+    let front_page_id = wprs_options::get(ctx, "page_on_front", Some(Value::Int(0)))
+        .ok()
+        .map_or(0, |v| v.to_int());
+    let privacy_policy_page_id =
+        wprs_options::get(ctx, "wp_page_for_privacy_policy", Some(Value::Int(0)))
+            .ok()
+            .map_or(0, |v| v.to_int());
+    let home_url = wprs_options::get(ctx, "home", Some(sval("")))
+        .ok()
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+    let front_page_url = home_url.trim_end_matches('/').to_string();
+
+    let mut active_object = String::new();
+    let mut active_ancestor_item_ids: Vec<i64> = Vec::new();
+    let mut active_parent_item_ids: Vec<i64> = Vec::new();
+    let mut active_parent_object_ids: Vec<i64> = Vec::new();
+    let mut possible_taxonomy_ancestors: std::collections::HashMap<String, Vec<i64>> =
+        std::collections::HashMap::new();
+    let mut possible_object_parents: Vec<i64> = Vec::new();
+
+    let p = ctx.table_prefix();
+    if q.is_singular && !q.queried_post_type.is_empty() && q.queried_post_type == "post" {
+        // Non-hierarchical post: check hierarchical taxonomy 'category'.
+        let rows = ctx
+            .query_column(&format!(
+                "SELECT tt.term_id FROM {p}term_relationships AS tr \
+                 INNER JOIN {p}term_taxonomy AS tt ON tr.term_taxonomy_id = tt.term_taxonomy_id \
+                 WHERE tr.object_id = {} AND tt.taxonomy = 'category'",
+                q.queried_object_id
+            ))
+            .map_err(|e| e.to_string())?;
+        let mut terms: Vec<i64> = rows
+            .iter()
+            .filter_map(|b| lossy(b).parse::<i64>().ok())
+            .filter(|&id| id > 0)
+            .collect();
+        possible_object_parents.extend(terms.iter().copied());
+        // Walk category hierarchy for ancestors.
+        let hrows = ctx
+            .query_rows(&format!(
+                "SELECT term_id, parent FROM {p}term_taxonomy WHERE taxonomy = 'category' AND parent > 0"
+            ))
+            .map_err(|e| e.to_string())?;
+        let mut parent_map: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
+        for hr in hrows {
+            let tid = lossy(&wprs_feeds::content::field(&hr, "term_id"))
+                .parse::<i64>()
+                .unwrap_or(0);
+            let par = lossy(&wprs_feeds::content::field(&hr, "parent"))
+                .parse::<i64>()
+                .unwrap_or(0);
+            if tid > 0 && par > 0 {
+                parent_map.insert(tid, par);
+            }
+        }
+        for mut desc in terms.drain(..) {
+            while desc > 0 {
+                possible_taxonomy_ancestors
+                    .entry("category".to_string())
+                    .or_default()
+                    .push(desc);
+                desc = parent_map.remove(&desc).unwrap_or(0);
+            }
+        }
+    } else if !q.queried_taxonomy.is_empty() && q.queried_taxonomy == "category" {
+        let hrows = ctx
+            .query_rows(&format!(
+                "SELECT term_id, parent FROM {p}term_taxonomy WHERE taxonomy = 'category' AND parent > 0"
+            ))
+            .map_err(|e| e.to_string())?;
+        let mut parent_map: std::collections::HashMap<i64, i64> = std::collections::HashMap::new();
+        for hr in hrows {
+            let tid = lossy(&wprs_feeds::content::field(&hr, "term_id"))
+                .parse::<i64>()
+                .unwrap_or(0);
+            let par = lossy(&wprs_feeds::content::field(&hr, "parent"))
+                .parse::<i64>()
+                .unwrap_or(0);
+            if tid > 0 && par > 0 {
+                parent_map.insert(tid, par);
+            }
+        }
+        let mut desc = q.queried_term_id;
+        while desc > 0 {
+            possible_taxonomy_ancestors
+                .entry(q.queried_taxonomy.clone())
+                .or_default()
+                .push(desc);
+            desc = parent_map.remove(&desc).unwrap_or(0);
+        }
+    }
+
+    let keys: Vec<Key> = menu_items.iter().map(|(k, _)| k.clone()).collect();
+    for k in &keys {
+        let Some(mut item) = menu_items.get(k).cloned() else {
+            continue;
+        };
+        set_item_prop(&mut item, "current", Value::Bool(false));
+        let item_type = term_prop_str(&item, "type").unwrap_or_default();
+        let item_object = term_prop_str(&item, "object").unwrap_or_default();
+        let item_object_id = term_prop_i64(&item, "object_id");
+        let item_db_id = term_prop_i64(&item, "db_id");
+        let item_parent_id = term_prop_i64(&item, "menu_item_parent");
+        let item_post_parent = term_prop_i64(&item, "post_parent");
+        let item_url_raw = term_prop_str(&item, "url").unwrap_or_default();
+
+        let mut classes = get_item_classes(&item);
+        push_unique_str(&mut classes, "menu-item".to_string());
+        push_unique_str(&mut classes, format!("menu-item-type-{item_type}"));
+        push_unique_str(&mut classes, format!("menu-item-object-{item_object}"));
+
+        if item_type == "post_type" && front_page_id != 0 && front_page_id == item_object_id {
+            push_unique_str(&mut classes, "menu-item-home".to_string());
+        }
+        if item_type == "post_type"
+            && privacy_policy_page_id != 0
+            && privacy_policy_page_id == item_object_id
+        {
+            push_unique_str(&mut classes, "menu-item-privacy-policy".to_string());
+        }
+
+        if q.is_singular
+            && item_type == "taxonomy"
+            && possible_object_parents.contains(&item_object_id)
+        {
+            active_parent_object_ids.push(item_object_id);
+            active_parent_item_ids.push(item_db_id);
+            active_object = q.queried_post_type.clone();
+        } else if item_object_id == q.queried_object_id
+            && ((home_page_id != 0
+                && item_type == "post_type"
+                && q.is_home
+                && home_page_id == item_object_id)
+                || (item_type == "post_type" && q.is_singular)
+                || (item_type == "taxonomy"
+                    && (q.is_category || q.is_tag || q.is_tax)
+                    && q.queried_taxonomy == item_object))
+        {
+            push_unique_str(&mut classes, "current-menu-item".to_string());
+            set_item_prop(&mut item, "current", Value::Bool(true));
+            collect_menu_item_ancestors(ctx, item_db_id, &mut active_ancestor_item_ids)?;
+            if item_type == "post_type" && item_object == "page" {
+                push_unique_str(&mut classes, "page_item".to_string());
+                push_unique_str(&mut classes, format!("page-item-{item_object_id}"));
+                push_unique_str(&mut classes, "current_page_item".to_string());
+            }
+            active_parent_item_ids.push(item_parent_id);
+            active_parent_object_ids.push(item_post_parent);
+            active_object = item_object.clone();
+        } else if item_type == "post_type_archive"
+            && q.post_type_archive.as_deref() == Some(item_object.as_str())
+        {
+            push_unique_str(&mut classes, "current-menu-item".to_string());
+            set_item_prop(&mut item, "current", Value::Bool(true));
+            collect_menu_item_ancestors(ctx, item_db_id, &mut active_ancestor_item_ids)?;
+            active_parent_item_ids.push(item_parent_id);
+        } else if item_object == "custom"
+            && let Some(host) = &q.http_host
+        {
+            let mut root_rel = q.request_uri.trim_end_matches('/').to_string();
+            if q.is_customize_preview
+                && let Some(pos) = root_rel.find('?')
+            {
+                root_rel.truncate(pos);
+            }
+            let current_url = format!("http://{host}{root_rel}");
+            let raw_item_url = match item_url_raw.find('#') {
+                Some(pos) if pos > 0 => &item_url_raw[..pos],
+                _ => item_url_raw.as_str(),
+            };
+            let item_url = raw_item_url.trim_end_matches('/').to_string();
+            let indexless = current_url
+                .strip_suffix("index.php")
+                .unwrap_or(&current_url)
+                .trim_end_matches('/')
+                .to_string();
+
+            let matches = [&current_url, &indexless, &root_rel];
+            if !raw_item_url.is_empty() && matches.contains(&&item_url) {
+                push_unique_str(&mut classes, "current-menu-item".to_string());
+                set_item_prop(&mut item, "current", Value::Bool(true));
+                collect_menu_item_ancestors(ctx, item_db_id, &mut active_ancestor_item_ids)?;
+                if !front_page_url.is_empty()
+                    && (current_url.trim_end_matches('/') == front_page_url
+                        || indexless.trim_end_matches('/') == front_page_url)
+                {
+                    push_unique_str(&mut classes, "current_page_item".to_string());
+                }
+                active_parent_item_ids.push(item_parent_id);
+                active_parent_object_ids.push(item_post_parent);
+                active_object = item_object.clone();
+            } else if !front_page_url.is_empty() && item_url == front_page_url && q.is_front_page {
+                push_unique_str(&mut classes, "current-menu-item".to_string());
+            }
+            if !front_page_url.is_empty() && item_url == front_page_url {
+                push_unique_str(&mut classes, "menu-item-home".to_string());
+            }
+        }
+
+        if home_page_id != 0
+            && item_type == "post_type"
+            && !q.is_page
+            && home_page_id == item_object_id
+        {
+            push_unique_str(&mut classes, "current_page_parent".to_string());
+        }
+
+        set_item_prop(&mut item, "classes", vec_to_php_array(&classes));
+        menu_items.insert(k.clone(), item);
+    }
+
+    active_ancestor_item_ids.retain(|&id| id != 0);
+    active_parent_item_ids.retain(|&id| id != 0);
+    active_parent_object_ids.retain(|&id| id != 0);
+
+    for k in &keys {
+        let Some(mut item) = menu_items.get(k).cloned() else {
+            continue;
+        };
+        let mut classes = get_item_classes(&item);
+        set_item_prop(&mut item, "current_item_ancestor", Value::Bool(false));
+        set_item_prop(&mut item, "current_item_parent", Value::Bool(false));
+
+        let item_type = term_prop_str(&item, "type").unwrap_or_default();
+        let item_object = term_prop_str(&item, "object").unwrap_or_default();
+        let item_object_id = term_prop_i64(&item, "object_id");
+        let item_db_id = term_prop_i64(&item, "db_id");
+
+        let is_post_ancestor = item_type == "post_type"
+            && q.queried_post_type == "page"
+            && q.queried_post_ancestors.contains(&item_object_id)
+            && item_object_id != q.queried_object_id;
+        let is_tax_ancestor = item_type == "taxonomy"
+            && possible_taxonomy_ancestors
+                .get(&item_object)
+                .is_some_and(|v| v.contains(&item_object_id))
+            && (q.queried_term_id == 0 || item_object_id != q.queried_term_id);
+
+        if is_post_ancestor || is_tax_ancestor {
+            if !q.queried_taxonomy.is_empty() {
+                push_unique_str(
+                    &mut classes,
+                    format!("current-{}-ancestor", q.queried_taxonomy),
+                );
+            } else {
+                push_unique_str(
+                    &mut classes,
+                    format!("current-{}-ancestor", q.queried_post_type),
+                );
+            }
+        }
+
+        if active_ancestor_item_ids.contains(&item_db_id) {
+            push_unique_str(&mut classes, "current-menu-ancestor".to_string());
+            set_item_prop(&mut item, "current_item_ancestor", Value::Bool(true));
+        }
+        if active_parent_item_ids.contains(&item_db_id) {
+            push_unique_str(&mut classes, "current-menu-parent".to_string());
+            set_item_prop(&mut item, "current_item_parent", Value::Bool(true));
+        }
+        if active_parent_object_ids.contains(&item_object_id) && !active_object.is_empty() {
+            push_unique_str(&mut classes, format!("current-{active_object}-parent"));
+        }
+
+        if item_type == "post_type" && item_object == "page" {
+            if classes.iter().any(|c| c == "current-menu-parent") {
+                push_unique_str(&mut classes, "current_page_parent".to_string());
+            }
+            if classes.iter().any(|c| c == "current-menu-ancestor") {
+                push_unique_str(&mut classes, "current_page_ancestor".to_string());
+            }
+        }
+
+        set_item_prop(&mut item, "classes", vec_to_php_array(&classes));
+        menu_items.insert(k.clone(), item);
+    }
+
+    Ok(())
+}
+
+/// `wp-includes/nav-menu-template.php::walk_nav_menu_tree( $items, $depth, $args )`.
+pub(crate) fn walk_nav_menu_tree(
+    ctx: &mut Ctx,
+    items: &PhpArray,
+    max_depth: i64,
+    args: &Value,
+) -> Vec<u8> {
+    let mut output = Vec::new();
+    if max_depth < -1 || items.is_empty() {
+        return output;
+    }
+
+    let privacy_id = wprs_options::get(ctx, "wp_page_for_privacy_policy", Some(Value::Int(0)))
+        .ok()
+        .map_or(0, |v| v.to_int());
+    let privacy_url = if privacy_id > 0 {
+        let home = wprs_options::get(ctx, "home", Some(sval("")))
+            .ok()
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default();
+        format!("{}/?page_id={privacy_id}", home.trim_end_matches('/')).into_bytes()
+    } else {
+        Vec::new()
+    };
+
+    let mut walker = crate::nav_menu_walker::WalkerNavMenu::new(privacy_url);
+    walker.apply_core_filters = true;
+
+    let mut used_ids = {
+        use wprs_theme::ThemeContext as _;
+        ctx.theme_state()
+            .features
+            .get_mut::<NavMenuTemplateState>()
+            .used_item_ids
+            .clone()
+    };
+
+    if max_depth == -1 {
+        for (_, elem) in items.iter() {
+            walker.start_el_with_used_ids(ctx, &mut output, elem, 0, args, &mut used_ids);
+            walker.end_el(&mut output, args);
+        }
+    } else {
+        let mut top_level: Vec<Value> = Vec::new();
+        let mut children: std::collections::HashMap<i64, Vec<Value>> =
+            std::collections::HashMap::new();
+        for (_, elem) in items.iter() {
+            let parent_id = term_prop_i64(elem, "menu_item_parent");
+            if parent_id == 0 {
+                top_level.push(elem.clone());
+            } else {
+                children.entry(parent_id).or_default().push(elem.clone());
+            }
+        }
+        if top_level.is_empty()
+            && let Some((_, first)) = items.iter().next()
+        {
+            let root_parent = term_prop_i64(first, "menu_item_parent");
+            if let Some(root_children) = children.remove(&root_parent) {
+                top_level = root_children;
+            }
+        }
+
+        #[allow(clippy::too_many_arguments)]
+        fn display_element(
+            ctx: &mut Ctx,
+            walker: &crate::nav_menu_walker::WalkerNavMenu,
+            elem: &Value,
+            children: &mut std::collections::HashMap<i64, Vec<Value>>,
+            max_depth: i64,
+            depth: i64,
+            args: &Value,
+            output: &mut Vec<u8>,
+            used_ids: &mut Vec<Value>,
+        ) {
+            walker.start_el_with_used_ids(ctx, output, elem, depth, args, used_ids);
+            let id = term_prop_i64(elem, "db_id");
+            if (max_depth == 0 || max_depth > depth + 1)
+                && let Some(kids) = children.remove(&id)
+            {
+                walker.start_lvl(ctx, output, depth, args);
+                for kid in &kids {
+                    display_element(
+                        ctx,
+                        walker,
+                        kid,
+                        children,
+                        max_depth,
+                        depth + 1,
+                        args,
+                        output,
+                        used_ids,
+                    );
+                }
+                walker.end_lvl(output, depth, args);
+            }
+            walker.end_el(output, args);
+        }
+
+        for elem in &top_level {
+            display_element(
+                ctx,
+                &walker,
+                elem,
+                &mut children,
+                max_depth,
+                0,
+                args,
+                &mut output,
+                &mut used_ids,
+            );
+        }
+        if max_depth == 0 && !children.is_empty() {
+            let mut rem_keys: Vec<i64> = children.keys().copied().collect();
+            rem_keys.sort_unstable();
+            for rk in rem_keys {
+                if let Some(orphans) = children.remove(&rk) {
+                    for orphan in &orphans {
+                        display_element(
+                            ctx,
+                            &walker,
+                            orphan,
+                            &mut children,
+                            max_depth,
+                            0,
+                            args,
+                            &mut output,
+                            &mut used_ids,
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    {
+        use wprs_theme::ThemeContext as _;
+        ctx.theme_state()
+            .features
+            .get_mut::<NavMenuTemplateState>()
+            .used_item_ids = used_ids;
+    }
+
+    output
+}
+
+/// `wp-includes/nav-menu-template.php::wp_nav_menu( $args = array() )`.
+///
+/// Dispatches `wp_nav_menu_args`, `pre_wp_nav_menu`,
+/// `wp_nav_menu_container_allowedtags`, `wp_nav_menu_objects`,
+/// `wp_nav_menu_items`, `wp_nav_menu_{$menu->slug}_items`, and `wp_nav_menu`.
+pub(crate) fn wp_nav_menu(
+    ctx: &mut Ctx,
+    raw_args: &PhpArray,
+    query_ctx: &NavMenuQueryContext,
+) -> Result<Value, String> {
+    let mut args_arr = PhpArray::new();
+    let defaults: &[(&str, Value)] = &[
+        ("menu", sval("")),
+        ("container", sval("div")),
+        ("container_class", sval("")),
+        ("container_id", sval("")),
+        ("container_aria_label", sval("")),
+        ("menu_class", sval("menu")),
+        ("menu_id", sval("")),
+        ("echo", Value::Bool(true)),
+        ("fallback_cb", sval("wp_page_menu")),
+        ("before", sval("")),
+        ("after", sval("")),
+        ("link_before", sval("")),
+        ("link_after", sval("")),
+        (
+            "items_wrap",
+            sval("<ul id=\"%1$s\" class=\"%2$s\">%3$s</ul>"),
+        ),
+        ("item_spacing", sval("preserve")),
+        ("depth", Value::Int(0)),
+        ("walker", sval("")),
+        ("theme_location", sval("")),
+    ];
+    for (k, v) in defaults {
+        args_arr.insert(key(k), v.clone());
+    }
+    for (k, v) in raw_args.iter() {
+        args_arr.insert(k.clone(), v.clone());
+    }
+
+    let spacing = args_arr
+        .get(&key("item_spacing"))
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+    if spacing != "preserve" && spacing != "discard" {
+        args_arr.insert(key("item_spacing"), sval("preserve"));
+    }
+
+    let filtered_args =
+        wprs_hooks::apply_filters(ctx, "wp_nav_menu_args", Value::Array(args_arr), &[]);
+    let mut args_props = match filtered_args {
+        Value::Array(a) => a,
+        Value::Object { properties, .. } => properties,
+        _ => PhpArray::new(),
+    };
+    let args_obj = Value::Object {
+        class: "stdClass".to_string(),
+        properties: args_props.clone(),
+    };
+
+    let pre = wprs_hooks::apply_filters(
+        ctx,
+        "pre_wp_nav_menu",
+        Value::Null,
+        std::slice::from_ref(&args_obj),
+    );
+    if !matches!(pre, Value::Null) {
+        return Ok(pre);
+    }
+
+    let arg_menu = args_props.get(&key("menu")).cloned().unwrap_or(sval(""));
+    let theme_location = args_props
+        .get(&key("theme_location"))
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+
+    let mut menu = wp_get_nav_menu_object(ctx, &arg_menu)?;
+
+    let locations =
+        get_theme_mod(ctx, "nav_menu_locations", Value::Bool(false)).map_err(|e| e.to_string())?;
+    if !menu.to_bool()
+        && !theme_location.is_empty()
+        && let Value::Array(ref locs) = locations
+        && let Some(loc_id) = locs.get(&key(&theme_location))
+    {
+        menu = wp_get_nav_menu_object(ctx, loc_id)?;
+    }
+
+    let mut menu_items_opt: Option<Value> = None;
+    if !menu.to_bool() && theme_location.is_empty() {
+        let menus = wp_get_nav_menus(ctx, &PhpArray::new())?;
+        if let Value::Array(m_arr) = menus {
+            for (_, menu_maybe) in m_arr.iter() {
+                let tid = term_prop_i64(menu_maybe, "term_id");
+                let mut iargs = PhpArray::new();
+                iargs.insert(key("update_post_term_cache"), Value::Bool(false));
+                let candidate = wp_get_nav_menu_items(ctx, &Value::Int(tid), &iargs)?;
+                if candidate.to_bool() && !matches!(&candidate, Value::Array(a) if a.is_empty()) {
+                    menu = menu_maybe.clone();
+                    menu_items_opt = Some(candidate);
+                    break;
+                }
+            }
+        }
+    }
+
+    if !arg_menu.to_bool() {
+        args_props.insert(key("menu"), menu.clone());
+    }
+
+    let is_wp_error = matches!(&menu, Value::Object { class, .. } if class == "WP_Error");
+    if menu.to_bool() && !is_wp_error && menu_items_opt.is_none() {
+        let tid = term_prop_i64(&menu, "term_id");
+        let mut iargs = PhpArray::new();
+        iargs.insert(key("update_post_term_cache"), Value::Bool(false));
+        menu_items_opt = Some(wp_get_nav_menu_items(ctx, &Value::Int(tid), &iargs)?);
+    }
+
+    let items_empty = match &menu_items_opt {
+        Some(Value::Array(a)) => a.is_empty(),
+        Some(Value::Bool(false)) | Some(Value::Null) => true,
+        _ => false,
+    };
+
+    if !menu.to_bool()
+        || is_wp_error
+        || (menu_items_opt.is_some() && items_empty && theme_location.is_empty())
+    {
+        // Fallback if requested; when fallback_cb is false/empty or no menu exists, return false.
+        let fb = args_props
+            .get(&key("fallback_cb"))
+            .cloned()
+            .unwrap_or(Value::Bool(false));
+        if fb == sval("wp_page_menu") {
+            let mut page_args = args_props.clone();
+            page_args.insert(key("echo"), Value::Bool(false));
+            let html = wprs_theme::classic::page_list::wp_page_menu(ctx, &Value::Array(page_args))
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
+            return Ok(Value::String(html));
+        }
+        return Ok(Value::Bool(false));
+    }
+
+    let menu_slug = term_prop_str(&menu, "slug").unwrap_or_default();
+    let args_obj = Value::Object {
+        class: "stdClass".to_string(),
+        properties: args_props.clone(),
+    };
+
+    let mut nav_menu = Vec::new();
+    let mut show_container = false;
+    let container_val = args_props
+        .get(&key("container"))
+        .cloned()
+        .unwrap_or(Value::Bool(false));
+    let container_str = if matches!(container_val, Value::String(_)) {
+        lossy(&container_val.to_string_bytes())
+    } else {
+        String::new()
+    };
+    if container_val.to_bool() {
+        let mut default_tags = PhpArray::new();
+        default_tags.insert(Key::Int(0), sval("div"));
+        default_tags.insert(Key::Int(1), sval("nav"));
+        let allowed = wprs_hooks::apply_filters(
+            ctx,
+            "wp_nav_menu_container_allowedtags",
+            Value::Array(default_tags),
+            &[],
+        );
+        let is_allowed = match allowed {
+            Value::Array(a) => a
+                .iter()
+                .any(|(_, v)| lossy(&v.to_string_bytes()) == container_str),
+            _ => false,
+        };
+        if !container_str.is_empty() && is_allowed {
+            show_container = true;
+            let c_class = args_props
+                .get(&key("container_class"))
+                .map(|v| lossy(&v.to_string_bytes()))
+                .unwrap_or_default();
+            let class_attr = if !c_class.is_empty() {
+                let esc = wprs_formatting::escaping::esc_attr(ctx, c_class.as_bytes())
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or(c_class);
+                format!(" class=\"{esc}\"")
+            } else {
+                format!(" class=\"menu-{menu_slug}-container\"")
+            };
+            let c_id = args_props
+                .get(&key("container_id"))
+                .map(|v| lossy(&v.to_string_bytes()))
+                .unwrap_or_default();
+            let id_attr = if !c_id.is_empty() {
+                let esc = wprs_formatting::escaping::esc_attr(ctx, c_id.as_bytes())
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or(c_id);
+                format!(" id=\"{esc}\"")
+            } else {
+                String::new()
+            };
+            let c_aria = args_props
+                .get(&key("container_aria_label"))
+                .map(|v| lossy(&v.to_string_bytes()))
+                .unwrap_or_default();
+            let aria_attr = if container_str == "nav" && !c_aria.is_empty() {
+                let esc = wprs_formatting::escaping::esc_attr(ctx, c_aria.as_bytes())
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or(c_aria);
+                format!(" aria-label=\"{esc}\"")
+            } else {
+                String::new()
+            };
+            nav_menu.extend_from_slice(
+                format!("<{container_str}{id_attr}{class_attr}{aria_attr}>").as_bytes(),
+            );
+        }
+    }
+
+    let mut menu_items = match menu_items_opt {
+        Some(Value::Array(a)) => a,
+        _ => PhpArray::new(),
+    };
+    _wp_menu_item_classes_by_context(ctx, &mut menu_items, query_ctx)?;
+
+    let mut sorted_menu_items = PhpArray::new();
+    let mut items_with_children: std::collections::HashSet<i64> = std::collections::HashSet::new();
+    for (_, item_val) in menu_items.iter() {
+        let mut item = item_val.clone();
+        let id_str = term_prop_str(&item, "ID").unwrap_or_default();
+        let par_str = term_prop_str(&item, "menu_item_parent").unwrap_or_default();
+        if !id_str.is_empty() && id_str == par_str {
+            set_item_prop(&mut item, "menu_item_parent", Value::Int(0));
+        }
+        let parent_id = term_prop_i64(&item, "menu_item_parent");
+        if parent_id != 0 {
+            items_with_children.insert(parent_id);
+        }
+        let order = term_prop_i64(&item, "menu_order");
+        sorted_menu_items.insert(Key::Int(order), item);
+    }
+
+    if !items_with_children.is_empty() {
+        let skeys: Vec<Key> = sorted_menu_items.iter().map(|(k, _)| k.clone()).collect();
+        for sk in skeys {
+            if let Some(mut item) = sorted_menu_items.get(&sk).cloned() {
+                let id = term_prop_i64(&item, "ID");
+                if items_with_children.contains(&id) {
+                    let mut classes = get_item_classes(&item);
+                    classes.push("menu-item-has-children".to_string());
+                    set_item_prop(&mut item, "classes", vec_to_php_array(&classes));
+                    sorted_menu_items.insert(sk, item);
+                }
+            }
+        }
+    }
+
+    let sorted_val = wprs_hooks::apply_filters(
+        ctx,
+        "wp_nav_menu_objects",
+        Value::Array(sorted_menu_items),
+        std::slice::from_ref(&args_obj),
+    );
+    let sorted_arr = match sorted_val {
+        Value::Array(a) => a,
+        _ => PhpArray::new(),
+    };
+
+    let depth = args_props.get(&key("depth")).map_or(0, Value::to_int);
+    let walked = walk_nav_menu_tree(ctx, &sorted_arr, depth, &args_obj);
+
+    let explicit_menu_id = args_props
+        .get(&key("menu_id"))
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+    let wrap_id = {
+        use wprs_theme::ThemeContext as _;
+        let slugs = &mut ctx
+            .theme_state()
+            .features
+            .get_mut::<NavMenuTemplateState>()
+            .menu_id_slugs;
+        let id = if !explicit_menu_id.is_empty() {
+            explicit_menu_id
+        } else {
+            let mut candidate = format!("menu-{menu_slug}");
+            while slugs.iter().any(|s| s == &candidate) {
+                if let Some(dash) = candidate.rfind('-')
+                    && let Ok(n) = candidate[dash + 1..].parse::<u64>()
+                {
+                    candidate = format!("{}-{}", &candidate[..dash], n + 1);
+                } else {
+                    candidate.push_str("-1");
+                }
+            }
+            candidate
+        };
+        slugs.push(id.clone());
+        id
+    };
+
+    let wrap_class = args_props
+        .get(&key("menu_class"))
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_default();
+
+    let items_val = wprs_hooks::apply_filters(
+        ctx,
+        "wp_nav_menu_items",
+        Value::String(walked),
+        std::slice::from_ref(&args_obj),
+    );
+    let slug_hook = format!("wp_nav_menu_{menu_slug}_items");
+    let items_val =
+        wprs_hooks::apply_filters(ctx, &slug_hook, items_val, std::slice::from_ref(&args_obj));
+    let items_bytes = items_val.to_string_bytes();
+    if items_bytes.is_empty() {
+        return Ok(Value::Bool(false));
+    }
+
+    let esc_wrap_id = wprs_formatting::escaping::esc_attr(ctx, wrap_id.as_bytes())
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or(wrap_id);
+    let esc_wrap_class = wprs_formatting::escaping::esc_attr(ctx, wrap_class.as_bytes())
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or(wrap_class);
+    let items_wrap = args_props
+        .get(&key("items_wrap"))
+        .map(|v| lossy(&v.to_string_bytes()))
+        .unwrap_or_else(|| "<ul id=\"%1$s\" class=\"%2$s\">%3$s</ul>".to_string());
+    let wrapped = items_wrap
+        .replace("%1$s", &esc_wrap_id)
+        .replace("%2$s", &esc_wrap_class)
+        .replace("%3$s", &lossy(&items_bytes));
+    nav_menu.extend_from_slice(wrapped.as_bytes());
+
+    if show_container {
+        nav_menu.extend_from_slice(format!("</{container_str}>").as_bytes());
+    }
+
+    let final_nav =
+        wprs_hooks::apply_filters(ctx, "wp_nav_menu", Value::String(nav_menu), &[args_obj]);
+    Ok(final_nav)
 }

@@ -9960,6 +9960,149 @@ endforeach;
             ];
             break;
         }
+        case 'nav_menu_template_ops': {
+            $menu_id = wp_create_nav_menu('Template Menu');
+            $menu_obj = wp_get_nav_menu_object($menu_id);
+            set_theme_mod('nav_menu_locations', ['primary' => $menu_id]);
+
+            $parent_item_id = wp_update_nav_menu_item($menu_id, 0, [
+                'menu-item-title' => 'Home Link',
+                'menu-item-url' => 'http://example.org/home',
+                'menu-item-status' => 'publish',
+                'menu-item-attr-title' => 'Go Home',
+                'menu-item-target' => '_blank',
+                'menu-item-xfn' => 'noopener',
+                'menu-item-classes' => 'custom-home',
+                'menu-item-position' => 1,
+            ]);
+            $child_item_id = wp_update_nav_menu_item($menu_id, 0, [
+                'menu-item-title' => 'Sub Link',
+                'menu-item-url' => 'http://example.org/sub',
+                'menu-item-status' => 'publish',
+                'menu-item-parent-id' => $parent_item_id,
+                'menu-item-position' => 2,
+            ]);
+
+            $html_basic = wp_nav_menu([
+                'menu' => $menu_id,
+                'echo' => false,
+                'container' => 'nav',
+                'container_aria_label' => 'Primary Nav',
+                'item_spacing' => 'discard',
+            ]);
+            $html_basic = str_replace([(string) $parent_item_id, (string) $child_item_id], ['PID', 'CID'], $html_basic);
+
+            $html_loc_depth1 = wp_nav_menu([
+                'theme_location' => 'primary',
+                'echo' => false,
+                'depth' => 1,
+                'item_spacing' => 'discard',
+            ]);
+            $html_loc_depth1 = str_replace([(string) $parent_item_id, (string) $child_item_id], ['PID', 'CID'], $html_loc_depth1);
+
+            $pre_cb = function () { return '<nav>short</nav>'; };
+            add_filter('pre_wp_nav_menu', $pre_cb, 10, 2);
+            $html_pre = wp_nav_menu(['menu' => $menu_id, 'echo' => false]);
+            remove_filter('pre_wp_nav_menu', $pre_cb, 10);
+
+            $seen = [];
+            $f_args = function ($a) use (&$seen) { $seen['wp_nav_menu_args'] = true; return $a; };
+            $f_tags = function ($t) use (&$seen) { $seen['wp_nav_menu_container_allowedtags'] = true; $t[] = 'section'; return $t; };
+            $f_objs = function ($o) use (&$seen) { $seen['wp_nav_menu_objects'] = true; return $o; };
+            $f_items = function ($i) use (&$seen) { $seen['wp_nav_menu_items'] = true; return $i . '<!--items-->'; };
+            $f_slug = function ($i) use (&$seen) { $seen['wp_nav_menu_slug_items'] = true; return $i . '<!--slug-->'; };
+            $f_nav = function ($n) use (&$seen) { $seen['wp_nav_menu'] = true; return $n . '<!--nav-->'; };
+            $f_iargs = function ($a) use (&$seen) { $seen['nav_menu_item_args'] = true; return $a; };
+            $f_css = function ($c) use (&$seen) { $seen['nav_menu_css_class'] = true; $c[] = 'hook-cls'; return $c; };
+            $f_id = function ($id) use (&$seen) { $seen['nav_menu_item_id'] = true; return $id; };
+            $f_li = function ($a) use (&$seen) { $seen['nav_menu_item_attributes'] = true; $a['data-li'] = '1'; return $a; };
+            $f_title = function ($t) use (&$seen) { $seen['nav_menu_item_title'] = true; return 'T:' . $t; };
+            $f_link = function ($a) use (&$seen) { $seen['nav_menu_link_attributes'] = true; $a['data-a'] = '1'; return $a; };
+            $f_subc = function ($c) use (&$seen) { $seen['nav_menu_submenu_css_class'] = true; $c[] = 'sub-hook'; return $c; };
+            $f_suba = function ($a) use (&$seen) { $seen['nav_menu_submenu_attributes'] = true; $a['data-sub'] = '1'; return $a; };
+            $f_sel = function ($o) use (&$seen) { $seen['walker_nav_menu_start_el'] = true; return $o . '<!--el-->'; };
+
+            add_filter('wp_nav_menu_args', $f_args);
+            add_filter('wp_nav_menu_container_allowedtags', $f_tags);
+            add_filter('wp_nav_menu_objects', $f_objs, 10, 2);
+            add_filter('wp_nav_menu_items', $f_items, 10, 2);
+            add_filter('wp_nav_menu_' . $menu_obj->slug . '_items', $f_slug, 10, 2);
+            add_filter('wp_nav_menu', $f_nav, 10, 2);
+            add_filter('nav_menu_item_args', $f_iargs, 10, 3);
+            add_filter('nav_menu_css_class', $f_css, 10, 4);
+            add_filter('nav_menu_item_id', $f_id, 10, 4);
+            add_filter('nav_menu_item_attributes', $f_li, 10, 4);
+            add_filter('nav_menu_item_title', $f_title, 10, 4);
+            add_filter('nav_menu_link_attributes', $f_link, 10, 4);
+            add_filter('nav_menu_submenu_css_class', $f_subc, 10, 3);
+            add_filter('nav_menu_submenu_attributes', $f_suba, 10, 3);
+            add_filter('walker_nav_menu_start_el', $f_sel, 10, 4);
+
+            $html_hooks = wp_nav_menu([
+                'menu' => $menu_id,
+                'echo' => false,
+                'container' => 'section',
+                'item_spacing' => 'discard',
+            ]);
+            $html_hooks = str_replace([(string) $parent_item_id, (string) $child_item_id], ['PID', 'CID'], $html_hooks);
+
+            remove_filter('wp_nav_menu_args', $f_args);
+            remove_filter('wp_nav_menu_container_allowedtags', $f_tags);
+            remove_filter('wp_nav_menu_objects', $f_objs, 10);
+            remove_filter('wp_nav_menu_items', $f_items, 10);
+            remove_filter('wp_nav_menu_' . $menu_obj->slug . '_items', $f_slug, 10);
+            remove_filter('wp_nav_menu', $f_nav, 10);
+            remove_filter('nav_menu_item_args', $f_iargs, 10);
+            remove_filter('nav_menu_css_class', $f_css, 10);
+            remove_filter('nav_menu_item_id', $f_id, 10);
+            remove_filter('nav_menu_item_attributes', $f_li, 10);
+            remove_filter('nav_menu_item_title', $f_title, 10);
+            remove_filter('nav_menu_link_attributes', $f_link, 10);
+            remove_filter('nav_menu_submenu_css_class', $f_subc, 10);
+            remove_filter('nav_menu_submenu_attributes', $f_suba, 10);
+            remove_filter('walker_nav_menu_start_el', $f_sel, 10);
+
+            $old_host = $_SERVER['HTTP_HOST'] ?? null;
+            $old_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $_SERVER['HTTP_HOST'] = 'example.org';
+            $_SERVER['REQUEST_URI'] = '/sub';
+            $ctx_items = wp_get_nav_menu_items($menu_id);
+            _wp_menu_item_classes_by_context($ctx_items);
+            if ($old_host === null) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $old_host; }
+            if ($old_uri === null) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $old_uri; }
+            $ctx_parent_classes = array_values(array_filter($ctx_items[0]->classes));
+            $ctx_child_classes = array_values(array_filter($ctx_items[1]->classes));
+            $ctx_child_current = (bool) $ctx_items[1]->current;
+            $ctx_parent_is_parent = (bool) $ctx_items[0]->current_item_parent;
+            $ctx_parent_is_anc = (bool) $ctx_items[0]->current_item_ancestor;
+
+            $missing_res = wp_nav_menu([
+                'menu' => 'no-such-menu-999',
+                'echo' => false,
+                'fallback_cb' => false,
+            ]);
+
+            wp_delete_post($child_item_id, true);
+            wp_delete_post($parent_item_id, true);
+            wp_delete_nav_menu($menu_id);
+            set_theme_mod('nav_menu_locations', []);
+
+            ksort($seen);
+            $val = [
+                'html_basic' => $html_basic,
+                'html_loc_depth1' => $html_loc_depth1,
+                'html_pre' => $html_pre,
+                'html_hooks' => $html_hooks,
+                'seen' => $seen,
+                'ctx_parent_classes' => $ctx_parent_classes,
+                'ctx_child_classes' => $ctx_child_classes,
+                'ctx_child_current' => $ctx_child_current,
+                'ctx_parent_is_parent' => $ctx_parent_is_parent,
+                'ctx_parent_is_anc' => $ctx_parent_is_anc,
+                'missing_res' => $missing_res,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
