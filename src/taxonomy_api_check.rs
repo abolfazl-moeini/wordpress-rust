@@ -20012,6 +20012,496 @@ fn dispatch(
             put(&mut out, "missing_res", missing_res);
             Value::Array(out)
         }
+        "admin_nav_menu_theme_install_ops" => {
+            use crate::admin::nav_menu_api as nm;
+            use crate::admin::theme_api as ta;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext as _;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let make_named_obj = |name: &str| -> Value {
+                let mut props = PhpArray::new();
+                props.insert(key("name"), s(name));
+                Value::Object {
+                    class: "stdClass".to_string(),
+                    properties: props,
+                }
+            };
+            let get_dq = |v: &Value| -> Value {
+                match v {
+                    Value::Object { properties, .. } => properties
+                        .get(&key("_default_query"))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    _ => Value::Null,
+                }
+            };
+
+            let cols = Value::Array(nm::wp_nav_menu_manage_columns());
+            let page_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("page")));
+            let post_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("post")));
+            let cat_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj(
+                "category",
+            )));
+            let other_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("book")));
+
+            let mut post_arr = PhpArray::new();
+            post_arr.insert(
+                key("nav-menu-data"),
+                s(r#"[{"name":"menu-name","value":"Expanded Menu"},{"name":"menu-item-title[10]","value":"Item Ten"},{"name":"menu-item[1][menu-item-url]","value":"https://example.org"}]"#),
+            );
+            nm::_wp_expand_nav_menu_post_data(&mut post_arr);
+            let mut expanded = PhpArray::new();
+            put(
+                &mut expanded,
+                "menu-name",
+                post_arr
+                    .get(&key("menu-name"))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            let item_title_10 = match post_arr.get(&key("menu-item-title")) {
+                Some(Value::Array(a)) => a.get(&Key::Int(10)).cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            put(&mut expanded, "item_title_10", item_title_10);
+            let item_1_url = match post_arr.get(&key("menu-item")) {
+                Some(Value::Array(a)) => match a.get(&Key::Int(1)) {
+                    Some(Value::Array(inner)) => inner
+                        .get(&key("menu-item-url"))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    _ => Value::Null,
+                },
+                _ => Value::Null,
+            };
+            put(&mut expanded, "item_1_url", item_1_url);
+
+            let p = ctx.table_prefix();
+            let now_ts: i64 = 1_750_000_000;
+            let insert_draft = |ctx: &mut Ctx,
+                                title: &str,
+                                orphan_ts: i64|
+             -> std::result::Result<i64, QueryError> {
+                let id = ctx.query_insert_row(
+                    "posts",
+                    &[
+                        ("post_author", wprs_db::Field::Int(1)),
+                        ("post_date", wprs_db::Field::text(b"2025-01-01 00:00:00")),
+                        (
+                            "post_date_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content", wprs_db::Field::text(b"")),
+                        ("post_title", wprs_db::Field::text(title.as_bytes())),
+                        ("post_excerpt", wprs_db::Field::text(b"")),
+                        ("post_status", wprs_db::Field::text(b"draft")),
+                        ("comment_status", wprs_db::Field::text(b"closed")),
+                        ("ping_status", wprs_db::Field::text(b"closed")),
+                        ("post_password", wprs_db::Field::text(b"")),
+                        ("post_name", wprs_db::Field::text(b"")),
+                        ("to_ping", wprs_db::Field::text(b"")),
+                        ("pinged", wprs_db::Field::text(b"")),
+                        (
+                            "post_modified",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        (
+                            "post_modified_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content_filtered", wprs_db::Field::text(b"")),
+                        ("post_parent", wprs_db::Field::Int(0)),
+                        ("guid", wprs_db::Field::text(b"")),
+                        ("menu_order", wprs_db::Field::Int(0)),
+                        ("post_type", wprs_db::Field::text(b"nav_menu_item")),
+                        ("post_mime_type", wprs_db::Field::text(b"")),
+                        ("comment_count", wprs_db::Field::Int(0)),
+                    ],
+                )? as i64;
+                let ts_s = orphan_ts.to_string();
+                ctx.query_insert_row(
+                    "postmeta",
+                    &[
+                        ("post_id", wprs_db::Field::Int(id)),
+                        ("meta_key", wprs_db::Field::text(b"_menu_item_orphaned")),
+                        ("meta_value", wprs_db::Field::text(ts_s.as_bytes())),
+                    ],
+                )?;
+                Ok(id)
+            };
+            let old_orphan = insert_draft(ctx, "Old Orphan", now_ts - (86_400 * 40))?;
+            let fresh_orphan = insert_draft(ctx, "Fresh Orphan", now_ts - 60)?;
+            let _ = nm::_wp_delete_orphaned_draft_menu_items(ctx, now_ts)
+                .map_err(|_| QueryError::Unsupported("_wp_delete_orphaned_draft_menu_items"))?;
+            let old_orphan_exists = !ctx
+                .query_column(&format!(
+                    "SELECT ID FROM {p}posts WHERE ID = {old_orphan} LIMIT 1"
+                ))?
+                .is_empty();
+            let fresh_orphan_exists = !ctx
+                .query_column(&format!(
+                    "SELECT ID FROM {p}posts WHERE ID = {fresh_orphan} LIMIT 1"
+                ))?
+                .is_empty();
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}postmeta WHERE post_id = {fresh_orphan}"
+            ))?;
+            ctx.query_rows(&format!("DELETE FROM {p}posts WHERE ID = {fresh_orphan}"))?;
+
+            // wp_nav_menu_setup + wp_initial_nav_menu_meta_boxes
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}usermeta WHERE user_id = 1 AND meta_key IN ('managenav-menuscolumnshidden', 'metaboxhidden_nav-menus')"
+            ))?;
+            let mb_count = Arc::new(Mutex::new(0usize));
+            let mb_count_c = Arc::clone(&mb_count);
+            ctx.hooks.add(
+                "nav_menu_meta_box_object",
+                "probe_mb_obj",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *mb_count_c.lock().unwrap() += 1;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let mut boxes = PhpArray::new();
+            nm::wp_nav_menu_setup(ctx, 1, &mut boxes)
+                .map_err(|_| QueryError::Unsupported("wp_nav_menu_setup"))?;
+            ctx.hooks
+                .remove("nav_menu_meta_box_object", "probe_mb_obj", 10);
+            let boxes_hidden = nm::wp_initial_nav_menu_meta_boxes(ctx, 1, &boxes)
+                .map_err(|_| QueryError::Unsupported("wp_initial_nav_menu_meta_boxes"))?;
+            let cols_hidden_raw = ctx
+                .query_column(&format!(
+                    "SELECT meta_value FROM {p}usermeta WHERE user_id = 1 AND meta_key = 'managenav-menuscolumnshidden' LIMIT 1"
+                ))?;
+            let cols_hidden = cols_hidden_raw
+                .first()
+                .map(|b| wprs_php::maybe_unserialize_php(b))
+                .unwrap_or(Value::Null);
+            let mut has_boxes = PhpArray::new();
+            for (i, bk) in [
+                "add-post-type-post",
+                "add-post-type-page",
+                "add-custom-links",
+                "add-category",
+                "add-post_tag",
+            ]
+            .iter()
+            .enumerate()
+            {
+                has_boxes.insert(
+                    Key::Int(i as i64),
+                    Value::Bool(boxes.get(&key(bk)).is_some()),
+                );
+            }
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}usermeta WHERE user_id = 1 AND meta_key IN ('managenav-menuscolumnshidden', 'metaboxhidden_nav-menus')"
+            ))?;
+
+            // wp_nav_menu_update_menu_items + wp_update_nav_menu
+            let upd_menu_id = nm::wp_create_nav_menu(ctx, "Update Probe Menu")
+                .map_err(|_| QueryError::Unsupported("wp_create_nav_menu"))?
+                .to_int();
+            let upd_seen = Arc::new(Mutex::new(false));
+            let upd_seen_c = Arc::clone(&upd_seen);
+            ctx.hooks.add(
+                "wp_update_nav_menu",
+                "probe_upd_nm",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if args.first().map_or(0, Value::to_int) == upd_menu_id {
+                            *upd_seen_c.lock().unwrap() = true;
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let upd_msgs_vec =
+                nm::wp_nav_menu_update_menu_items(ctx, upd_menu_id, "Update Probe Menu", true)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu_update_menu_items"))?;
+            ctx.hooks.remove("wp_update_nav_menu", "probe_upd_nm", 10);
+            let opt_after =
+                wprs_options::get(ctx, "nav_menu_options", Some(Value::Array(PhpArray::new())))
+                    .unwrap_or(Value::Null);
+            let auto_add_has = match opt_after {
+                Value::Array(a) => match a.get(&key("auto_add")) {
+                    Some(Value::Array(aa)) => aa.iter().any(|(_, v)| v.to_int() == upd_menu_id),
+                    _ => false,
+                },
+                _ => false,
+            };
+            let _ = nm::wp_delete_nav_menu(ctx, &Value::Int(upd_menu_id));
+            let mut reset_opt = PhpArray::new();
+            reset_opt.insert(key("auto_add"), Value::Array(PhpArray::new()));
+            let _ = wprs_options::update(
+                ctx,
+                "nav_menu_options",
+                Value::Array(reset_opt),
+                &Value::Bool(false),
+            );
+            let mut upd_msgs = PhpArray::new();
+            for (i, m) in upd_msgs_vec.iter().enumerate() {
+                upd_msgs.insert(Key::Int(i as i64), s(m));
+            }
+
+            // wp_edit_nav_menu_walker + wp_ajax_menu_quick_search_args + nav_menu_items_post(_recent)
+            ctx.hooks.add(
+                "wp_edit_nav_menu_walker",
+                "probe_edit_walker",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, _args: &[Value]| {
+                        Value::String(b"NonExistentWalker".to_vec())
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let edit_err = nm::wp_edit_nav_menu_walker_name(ctx, 1);
+            ctx.hooks
+                .remove("wp_edit_nav_menu_walker", "probe_edit_walker", 10);
+            let edit_err_code = match &edit_err {
+                Value::Object { class, properties } if class == "WP_Error" => {
+                    match properties.get(&key("errors")) {
+                        Some(Value::Array(errs)) => errs
+                            .iter()
+                            .next()
+                            .map(|(k, _)| match k {
+                                Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                Key::Int(n) => n.to_string(),
+                            })
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    }
+                }
+                _ => String::new(),
+            };
+
+            let qs_seen = Arc::new(Mutex::new(false));
+            let qs_seen_c = Arc::clone(&qs_seen);
+            ctx.hooks.add(
+                "wp_ajax_menu_quick_search_args",
+                "probe_qs_args",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *qs_seen_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let _ = nm::wp_ajax_menu_quick_search_args_filter(ctx, "post", "zzznomatch999");
+            ctx.hooks
+                .remove("wp_ajax_menu_quick_search_args", "probe_qs_args", 10);
+
+            let ni_all_seen = Arc::new(Mutex::new(false));
+            let ni_rec_seen = Arc::new(Mutex::new(false));
+            let ni_all_c = Arc::clone(&ni_all_seen);
+            let ni_rec_c = Arc::clone(&ni_rec_seen);
+            ctx.hooks.add(
+                "nav_menu_items_post",
+                "probe_ni_all",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *ni_all_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            ctx.hooks.add(
+                "nav_menu_items_post_recent",
+                "probe_ni_rec",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *ni_rec_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 4,
+                },
+            );
+            let _ = nm::wp_nav_menu_post_type_items_filters(
+                ctx,
+                "post",
+                Value::Array(PhpArray::new()),
+                Value::Array(PhpArray::new()),
+                Value::Array(PhpArray::new()),
+                make_named_obj("post"),
+            );
+            ctx.hooks.remove("nav_menu_items_post", "probe_ni_all", 10);
+            ctx.hooks
+                .remove("nav_menu_items_post_recent", "probe_ni_rec", 10);
+
+            // theme-install.php functions
+            let mut subj = PhpArray::new();
+            subj.insert(key("blog"), s("Blog"));
+            let mut fl = PhpArray::new();
+            fl.insert(key("Subject"), Value::Array(subj));
+            let _ = wprs_options::transients::set(
+                ctx,
+                "wporg_theme_feature_list",
+                Value::Array(fl),
+                &Value::Int(3600),
+            );
+            let ti_features = ta::install_themes_feature_list(ctx)
+                .map_err(|_| QueryError::Unsupported("install_themes_feature_list"))?;
+            let _ = wprs_options::transients::delete(ctx, "wporg_theme_feature_list");
+
+            let ti_search_sel =
+                ta::install_theme_search_form(ctx, true, Some("author"), Some("hello"))
+                    .map_err(|_| QueryError::Unsupported("install_theme_search_form"))?;
+            let ti_search_nosel =
+                ta::install_theme_search_form(ctx, false, Some("author"), Some("hello"))
+                    .map_err(|_| QueryError::Unsupported("install_theme_search_form"))?;
+
+            let ti_dashboard = ta::install_themes_dashboard(ctx, None, None)
+                .map_err(|_| QueryError::Unsupported("install_themes_dashboard"))?;
+            let ti_dashboard_has_filter = ti_dashboard.contains("class=\"feature-filter\"")
+                && ti_dashboard.contains("Find Themes");
+
+            let ti_upload = ta::install_themes_upload(ctx, "testnonce")
+                .map_err(|_| QueryError::Unsupported("install_themes_upload"))?;
+            let ti_upload_has_form = ti_upload.contains("class=\"wp-upload-form\"")
+                && ti_upload.contains("action=upload-theme")
+                && ti_upload.contains("name=\"themezip\"");
+
+            // Exercise display_theme and display_themes
+            let mut mock_t = PhpArray::new();
+            mock_t.insert(key("name"), s("Mock Theme"));
+            mock_t.insert(key("slug"), s("mock-theme"));
+            let mock_t_val = Value::Object {
+                class: "stdClass".to_string(),
+                properties: mock_t,
+            };
+            let _ = ta::display_theme(ctx, &mock_t_val);
+            let _ = ta::display_themes(ctx, std::slice::from_ref(&mock_t_val));
+
+            ctx.hooks.add(
+                "themes_api",
+                "probe_ti_info",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if action == "theme_information" {
+                            let slug = match args.get(2) {
+                                Some(Value::Object { properties, .. }) => properties
+                                    .get(&Key::from_bytes(b"slug".to_vec()))
+                                    .cloned()
+                                    .unwrap_or(Value::String(b"mock".to_vec())),
+                                _ => Value::String(b"mock".to_vec()),
+                            };
+                            let mut props = PhpArray::new();
+                            props.insert(
+                                Key::from_bytes(b"name".to_vec()),
+                                Value::String(b"Mock Theme".to_vec()),
+                            );
+                            props.insert(Key::from_bytes(b"slug".to_vec()), slug);
+                            props.insert(
+                                Key::from_bytes(b"version".to_vec()),
+                                Value::String(b"1.0".to_vec()),
+                            );
+                            return Value::Object {
+                                class: "stdClass".to_string(),
+                                properties: props,
+                            };
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let ti_info_res = ta::install_theme_information(ctx, "mock-theme")
+                .map_err(|_| QueryError::Unsupported("install_theme_information"))?;
+            ctx.hooks.remove("themes_api", "probe_ti_info", 10);
+            let ti_info_slug = match &ti_info_res {
+                Value::Object { properties, .. } => properties
+                    .get(&key("slug"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "cols", cols);
+            put(&mut out, "page_dq", page_dq);
+            put(&mut out, "post_dq", post_dq);
+            put(&mut out, "cat_dq", cat_dq);
+            put(&mut out, "other_dq", other_dq);
+            put(&mut out, "expanded", Value::Array(expanded));
+            put(
+                &mut out,
+                "old_orphan_exists",
+                Value::Bool(old_orphan_exists),
+            );
+            put(
+                &mut out,
+                "fresh_orphan_exists",
+                Value::Bool(fresh_orphan_exists),
+            );
+            put(
+                &mut out,
+                "mb_hook_fired",
+                Value::Bool(*mb_count.lock().unwrap() > 0),
+            );
+            put(&mut out, "cols_hidden", cols_hidden);
+            put(
+                &mut out,
+                "boxes_hidden_has_tag",
+                Value::Bool(boxes_hidden.iter().any(|x| x == "add-post_tag")),
+            );
+            put(&mut out, "has_boxes", Value::Array(has_boxes));
+            put(
+                &mut out,
+                "upd_action_seen",
+                Value::Bool(*upd_seen.lock().unwrap()),
+            );
+            put(&mut out, "upd_msgs", Value::Array(upd_msgs));
+            put(&mut out, "auto_add_has", Value::Bool(auto_add_has));
+            put(&mut out, "edit_err_code", s(&edit_err_code));
+            put(&mut out, "qs_seen", Value::Bool(*qs_seen.lock().unwrap()));
+            put(
+                &mut out,
+                "ni_all_seen",
+                Value::Bool(*ni_all_seen.lock().unwrap()),
+            );
+            put(
+                &mut out,
+                "ni_rec_seen",
+                Value::Bool(*ni_rec_seen.lock().unwrap()),
+            );
+            put(&mut out, "ti_features", ti_features);
+            put(&mut out, "ti_search_sel", s(&ti_search_sel));
+            put(&mut out, "ti_search_nosel", s(&ti_search_nosel));
+            put(
+                &mut out,
+                "ti_dashboard_has_filter",
+                Value::Bool(ti_dashboard_has_filter),
+            );
+            put(
+                &mut out,
+                "ti_upload_has_form",
+                Value::Bool(ti_upload_has_form),
+            );
+            put(&mut out, "ti_info_slug", s(&ti_info_slug));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

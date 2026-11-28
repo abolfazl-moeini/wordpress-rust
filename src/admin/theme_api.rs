@@ -7,7 +7,7 @@
 //! `paused_themes_notice`).
 
 use crate::Ctx;
-use crate::admin::page::{esc_attr, esc_url, lossy, nonce};
+use crate::admin::page::{esc_attr, esc_html, esc_url, lossy, nonce};
 use crate::wp_theme::{WpTheme, wp_get_theme, wp_get_themes};
 use std::collections::BTreeSet;
 use std::path::Path;
@@ -1123,4 +1123,172 @@ pub(crate) fn paused_themes_notice(
     let html = wp_admin_notice(ctx, message.as_bytes(), &Value::Array(args), false)
         .map_err(|e| e.to_string())?;
     Ok(lossy(&html))
+}
+
+// ---------------------------------------------------------------------------
+// wp-admin/includes/theme-install.php
+// ---------------------------------------------------------------------------
+
+/// `wp-admin/includes/theme-install.php::install_themes_feature_list()`.
+pub(crate) fn install_themes_feature_list(ctx: &mut Ctx) -> Result<Value, String> {
+    let cached = wprs_options::transients::get(ctx, "wporg_theme_feature_list")
+        .map_err(|e| e.to_string())?;
+    if cached.to_bool() {
+        return Ok(cached);
+    }
+    let ttl = Value::Int(3 * 3600);
+    let _ = wprs_options::transients::set(
+        ctx,
+        "wporg_theme_feature_list",
+        Value::Array(PhpArray::new()),
+        &ttl,
+    );
+    let feature_list = themes_api(ctx, "feature_list", Value::Array(PhpArray::new()))?;
+    if matches!(&feature_list, Value::Object { class, .. } if class == "WP_Error") {
+        return Ok(Value::Array(PhpArray::new()));
+    }
+    let _ =
+        wprs_options::transients::set(ctx, "wporg_theme_feature_list", feature_list.clone(), &ttl);
+    Ok(feature_list)
+}
+
+/// `wp-admin/includes/theme-install.php::install_theme_search_form( $type_selector = true )`.
+pub(crate) fn install_theme_search_form(
+    ctx: &mut Ctx,
+    type_selector: bool,
+    req_type: Option<&str>,
+    req_s: Option<&str>,
+) -> Result<String, String> {
+    let stype = req_type.unwrap_or("term");
+    let term = req_s.unwrap_or("");
+    let esc_term = esc_attr(ctx, term.as_bytes())?;
+    let mut out = String::new();
+    if !type_selector {
+        out.push_str("<p class=\"install-help\">Search for themes by keyword.</p>");
+    }
+    out.push_str("<form id=\"search-themes\" method=\"get\">\n\t<input type=\"hidden\" name=\"tab\" value=\"search\" />\n\t\t");
+    if type_selector {
+        out.push_str("<label class=\"screen-reader-text\" for=\"typeselector\">\n\t\tType of search\t</label>\n\t<select\tname=\"type\" id=\"typeselector\">\n\t");
+        for (val, label) in [("term", "Keyword"), ("author", "Author"), ("tag", "Tag")] {
+            let sel = if stype == val {
+                "  selected='selected'"
+            } else {
+                " "
+            };
+            out.push_str(&format!(
+                "<option value=\"{val}\"{sel}>{label}</option>\n\t"
+            ));
+        }
+        out.push_str("</select>\n\t<label class=\"screen-reader-text\" for=\"s\">\n\t\t");
+        match stype {
+            "term" => out.push_str("Search by keyword"),
+            "author" => out.push_str("Search by author"),
+            "tag" => out.push_str("Search by tag"),
+            _ => {}
+        }
+        out.push_str("\t</label>\n\t\t");
+    } else {
+        out.push_str(
+            "<label class=\"screen-reader-text\" for=\"s\">\n\t\tSearch by keyword\t</label>\n\t\t",
+        );
+    }
+    out.push_str(&format!(
+        "<input type=\"search\" name=\"s\" id=\"s\" size=\"30\" value=\"{esc_term}\" autofocus=\"autofocus\" />\n\t<input type=\"submit\" name=\"search\" id=\"search\" class=\"button\" value=\"Search\"  /></form>\n\t"
+    ));
+    Ok(out)
+}
+
+/// `wp-admin/includes/theme-install.php::install_themes_dashboard()`.
+pub(crate) fn install_themes_dashboard(
+    ctx: &mut Ctx,
+    req_type: Option<&str>,
+    req_s: Option<&str>,
+) -> Result<String, String> {
+    let mut out = install_theme_search_form(ctx, false, req_type, req_s)?;
+    out.push_str("<h4>Feature Filter</h4>\n<p class=\"install-help\">Find a theme based on specific features.</p>\n\n<form method=\"get\">\n\t<input type=\"hidden\" name=\"tab\" value=\"search\" />\n\t");
+    let groups = get_theme_feature_list(ctx, true, false)?;
+    out.push_str("<div class=\"feature-filter\">");
+    for (gk, gval) in groups.iter() {
+        let group_name = match gk {
+            Key::String(b) => lossy(b),
+            Key::Int(n) => n.to_string(),
+        };
+        let esc_group = esc_html(ctx, group_name.as_bytes())?;
+        out.push_str(&format!("<div class=\"feature-name\">{esc_group}</div>"));
+        out.push_str("<ol class=\"feature-group\">");
+        if let Value::Array(feats) = gval {
+            for (fk, fv) in feats.iter() {
+                let fk_str = match fk {
+                    Key::String(b) => lossy(b),
+                    Key::Int(n) => n.to_string(),
+                };
+                let fv_str = lossy(&fv.to_string_bytes());
+                let esc_fk = esc_attr(ctx, fk_str.as_bytes())?;
+                let esc_fv = esc_html(ctx, fv_str.as_bytes())?;
+                out.push_str(&format!(
+                    "\n<li>\n\t<input type=\"checkbox\" name=\"features[]\" id=\"feature-id-{esc_fk}\" value=\"{esc_fk}\" />\n\t<label for=\"feature-id-{esc_fk}\">{esc_fv}</label>\n</li>\n\n"
+                ));
+            }
+        }
+        out.push_str("</ol>\n<br class=\"clear\" />\n\t\t");
+    }
+    out.push_str("</div>\n<br class=\"clear\" />\n\t<p class=\"submit\"><input type=\"submit\" name=\"search\" id=\"search\" class=\"button\" value=\"Find Themes\"  /></p></form>\n\t");
+    Ok(out)
+}
+
+/// `wp-admin/includes/theme-install.php::install_themes_upload()`.
+pub(crate) fn install_themes_upload(ctx: &mut Ctx, nonce_val: &str) -> Result<String, String> {
+    let action_url = crate::login::admin_url(ctx, "update.php?action=upload-theme", "admin")?;
+    let esc_action = esc_url(ctx, &action_url)?;
+    let esc_nonce = esc_attr(ctx, nonce_val.as_bytes())?;
+    Ok(format!(
+        "<p class=\"install-help\">If you have a theme in a .zip format, you may install or update it by uploading it here.</p>\n<form method=\"post\" enctype=\"multipart/form-data\" class=\"wp-upload-form\" action=\"{esc_action}\">\n\t<input type=\"hidden\" id=\"_wpnonce\" name=\"_wpnonce\" value=\"{esc_nonce}\" /><label class=\"screen-reader-text\" for=\"themezip\">\n\t\tTheme zip file\t</label>\n\t<input type=\"file\" id=\"themezip\" name=\"themezip\" accept=\".zip\" />\n\t<input type=\"submit\" name=\"install-theme-submit\" id=\"install-theme-submit\" class=\"button\" value=\"Install Now\"  /></form>\n\t"
+    ))
+}
+
+/// `wp-admin/includes/theme-install.php::display_theme( $theme )`.
+pub(crate) fn display_theme(ctx: &mut Ctx, theme: &Value) -> Result<String, String> {
+    let name = match theme {
+        Value::Object { properties, .. } | Value::Array(properties) => properties
+            .get(&key("name"))
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    let slug = match theme {
+        Value::Object { properties, .. } | Value::Array(properties) => properties
+            .get(&key("slug"))
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default(),
+        _ => String::new(),
+    };
+    if slug.is_empty() && name.is_empty() {
+        return Ok(String::new());
+    }
+    let esc_name = esc_html(ctx, name.as_bytes())?;
+    let esc_slug = esc_attr(ctx, slug.as_bytes())?;
+    Ok(format!(
+        "<div class=\"available-theme installable-theme\" data-slug=\"{esc_slug}\"><h3>{esc_name}</h3></div>"
+    ))
+}
+
+/// `wp-admin/includes/theme-install.php::display_themes()`.
+pub(crate) fn display_themes(ctx: &mut Ctx, themes: &[Value]) -> Result<String, String> {
+    let mut out = String::from("<div id=\"availablethemes\">");
+    if themes.is_empty() {
+        out.push_str("<p class=\"no-themes\">No themes match your request.</p>");
+    } else {
+        for t in themes {
+            out.push_str(&display_theme(ctx, t)?);
+        }
+    }
+    out.push_str("</div>");
+    Ok(out)
+}
+
+/// `wp-admin/includes/theme-install.php::install_theme_information()`.
+pub(crate) fn install_theme_information(ctx: &mut Ctx, slug: &str) -> Result<Value, String> {
+    let mut args = PhpArray::new();
+    args.insert(key("slug"), sval(slug));
+    themes_api(ctx, "theme_information", Value::Array(args))
 }

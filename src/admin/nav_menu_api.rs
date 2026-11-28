@@ -1701,3 +1701,451 @@ pub(crate) fn wp_nav_menu(
         wprs_hooks::apply_filters(ctx, "wp_nav_menu", Value::String(nav_menu), &[args_obj]);
     Ok(final_nav)
 }
+
+// ---------------------------------------------------------------------------
+// wp-admin/includes/nav-menu.php remaining functions & hooks
+// ---------------------------------------------------------------------------
+
+/// `wp-admin/includes/nav-menu.php::wp_nav_menu_manage_columns()`.
+pub(crate) fn wp_nav_menu_manage_columns() -> PhpArray {
+    let mut cols = PhpArray::new();
+    cols.insert(key("_title"), sval("Show advanced menu properties"));
+    cols.insert(key("cb"), sval("<input type=\"checkbox\" />"));
+    cols.insert(key("link-target"), sval("Link Target"));
+    cols.insert(key("title-attribute"), sval("Title Attribute"));
+    cols.insert(key("css-classes"), sval("CSS Classes"));
+    cols.insert(key("xfn"), sval("Link Relationship (XFN)"));
+    cols.insert(key("description"), sval("Description"));
+    cols
+}
+
+/// `wp-admin/includes/nav-menu.php::_wp_nav_menu_meta_box_object( $data_object = null )`.
+pub(crate) fn _wp_nav_menu_meta_box_object(mut data_object: Value) -> Value {
+    let Some(name) = term_prop_str(&data_object, "name") else {
+        return data_object;
+    };
+    let mut dq = PhpArray::new();
+    match name.as_str() {
+        "page" => {
+            dq.insert(key("orderby"), sval("menu_order title"));
+            dq.insert(key("post_status"), sval("publish"));
+        }
+        "post" => {
+            dq.insert(key("post_status"), sval("publish"));
+        }
+        "category" => {
+            dq.insert(key("orderby"), sval("id"));
+            dq.insert(key("order"), sval("DESC"));
+        }
+        _ => {
+            dq.insert(key("post_status"), sval("publish"));
+        }
+    }
+    set_item_prop(&mut data_object, "_default_query", Value::Array(dq));
+    data_object
+}
+
+/// `wp-admin/includes/nav-menu.php::_wp_delete_orphaned_draft_menu_items()`.
+pub(crate) fn _wp_delete_orphaned_draft_menu_items(
+    ctx: &mut Ctx,
+    now_ts: i64,
+) -> Result<Vec<i64>, String> {
+    let p = ctx.table_prefix();
+    let delete_timestamp = now_ts - (86_400 * 30);
+    let rows = ctx
+        .query_column(&format!(
+            "SELECT ID FROM {p}posts AS p \
+             LEFT JOIN {p}postmeta AS m ON p.ID = m.post_id \
+             WHERE post_type = 'nav_menu_item' AND post_status = 'draft' \
+             AND meta_key = '_menu_item_orphaned' AND CAST(meta_value AS SIGNED) < {delete_timestamp}"
+        ))
+        .map_err(|e| e.to_string())?;
+    let mut deleted = Vec::new();
+    for raw in rows {
+        let id = lossy(&raw).parse::<i64>().unwrap_or(0);
+        if id <= 0 {
+            continue;
+        }
+        ctx.query_rows(&format!("DELETE FROM {p}postmeta WHERE post_id = {id}"))
+            .map_err(|e| e.to_string())?;
+        ctx.query_rows(&format!(
+            "DELETE FROM {p}term_relationships WHERE object_id = {id}"
+        ))
+        .map_err(|e| e.to_string())?;
+        ctx.query_rows(&format!("DELETE FROM {p}posts WHERE ID = {id}"))
+            .map_err(|e| e.to_string())?;
+        deleted.push(id);
+    }
+    Ok(deleted)
+}
+
+fn php_array_replace_recursive(base: &mut PhpArray, incoming: PhpArray) {
+    for (k, v) in incoming.iter() {
+        if let Value::Array(inc_arr) = v
+            && let Some(Value::Array(existing_arr)) = base.get(k).cloned()
+        {
+            let mut merged = existing_arr;
+            php_array_replace_recursive(&mut merged, inc_arr.clone());
+            base.insert(k.clone(), Value::Array(merged));
+            continue;
+        }
+        base.insert(k.clone(), v.clone());
+    }
+}
+
+/// `wp-admin/includes/nav-menu.php::_wp_expand_nav_menu_post_data()`.
+pub(crate) fn _wp_expand_nav_menu_post_data(post: &mut PhpArray) {
+    let Some(raw_val) = post.get(&key("nav-menu-data")).cloned() else {
+        return;
+    };
+    let raw_str = lossy(&raw_val.to_string_bytes());
+    let Ok(serde_json::Value::Array(items)) = serde_json::from_str::<serde_json::Value>(&raw_str)
+    else {
+        return;
+    };
+    for entry in items {
+        let Some(name) = entry.get("name").and_then(|v| v.as_str()) else {
+            continue;
+        };
+        let value = entry
+            .get("value")
+            .and_then(|v| match v {
+                serde_json::Value::String(s) => Some(s.clone()),
+                serde_json::Value::Number(n) => Some(n.to_string()),
+                serde_json::Value::Bool(b) => Some(if *b { "1" } else { "" }.to_string()),
+                _ => None,
+            })
+            .unwrap_or_default();
+
+        let mut bits: Vec<String> = Vec::new();
+        if let Some(open) = name.find('[') {
+            bits.push(name[..open].to_string());
+            let rest = &name[open + 1..];
+            let trimmed = rest.strip_suffix(']').unwrap_or(rest);
+            for part in trimmed.split("][") {
+                bits.push(part.to_string());
+            }
+        } else {
+            bits.push(name.to_string());
+        }
+
+        let mut nested = PhpArray::new();
+        for i in (0..bits.len()).rev() {
+            let k = if let Ok(n) = bits[i].parse::<i64>() {
+                Key::Int(n)
+            } else {
+                key(&bits[i])
+            };
+            if i == bits.len() - 1 {
+                nested.insert(k, sval(&value));
+            } else {
+                let mut wrapper = PhpArray::new();
+                wrapper.insert(k, Value::Array(nested));
+                nested = wrapper;
+            }
+        }
+        php_array_replace_recursive(post, nested);
+    }
+}
+
+/// `wp-admin/includes/nav-menu.php::wp_nav_menu_post_type_meta_boxes()`.
+///
+/// Dispatches `nav_menu_meta_box_object`.
+pub(crate) fn wp_nav_menu_post_type_meta_boxes(ctx: &mut Ctx, boxes: &mut PhpArray) {
+    let post_types = [("post", "Posts"), ("page", "Pages")];
+    for (name, label) in post_types {
+        let mut labels = PhpArray::new();
+        labels.insert(key("name"), sval(label));
+        let mut props = PhpArray::new();
+        props.insert(key("name"), sval(name));
+        props.insert(
+            key("labels"),
+            Value::Object {
+                class: "stdClass".to_string(),
+                properties: labels,
+            },
+        );
+        let obj = Value::Object {
+            class: "WP_Post_Type".to_string(),
+            properties: props,
+        };
+        let filtered = wprs_hooks::apply_filters(ctx, "nav_menu_meta_box_object", obj, &[]);
+        if filtered.to_bool() {
+            let id = term_prop_str(&filtered, "name").unwrap_or_else(|| name.to_string());
+            let priority = if id == "page" { "core" } else { "default" };
+            let box_id = format!("add-post-type-{id}");
+            let mut b = PhpArray::new();
+            b.insert(key("id"), sval(&box_id));
+            b.insert(key("title"), sval(label));
+            b.insert(key("callback"), sval("wp_nav_menu_item_post_type_meta_box"));
+            b.insert(key("context"), sval("side"));
+            b.insert(key("priority"), sval(priority));
+            boxes.insert(key(&box_id), Value::Array(b));
+        }
+    }
+}
+
+/// `wp-admin/includes/nav-menu.php::wp_nav_menu_taxonomy_meta_boxes()`.
+///
+/// Dispatches `nav_menu_meta_box_object`.
+pub(crate) fn wp_nav_menu_taxonomy_meta_boxes(ctx: &mut Ctx, boxes: &mut PhpArray) {
+    let taxonomies = [("category", "Categories"), ("post_tag", "Tags")];
+    for (name, label) in taxonomies {
+        let mut labels = PhpArray::new();
+        labels.insert(key("name"), sval(label));
+        let mut props = PhpArray::new();
+        props.insert(key("name"), sval(name));
+        props.insert(
+            key("labels"),
+            Value::Object {
+                class: "stdClass".to_string(),
+                properties: labels,
+            },
+        );
+        let obj = Value::Object {
+            class: "WP_Taxonomy".to_string(),
+            properties: props,
+        };
+        let filtered = wprs_hooks::apply_filters(ctx, "nav_menu_meta_box_object", obj, &[]);
+        if filtered.to_bool() {
+            let id = term_prop_str(&filtered, "name").unwrap_or_else(|| name.to_string());
+            let box_id = format!("add-{id}");
+            let mut b = PhpArray::new();
+            b.insert(key("id"), sval(&box_id));
+            b.insert(key("title"), sval(label));
+            b.insert(key("callback"), sval("wp_nav_menu_item_taxonomy_meta_box"));
+            b.insert(key("context"), sval("side"));
+            b.insert(key("priority"), sval("default"));
+            boxes.insert(key(&box_id), Value::Array(b));
+        }
+    }
+}
+
+/// `wp-admin/includes/nav-menu.php::wp_nav_menu_setup()`.
+pub(crate) fn wp_nav_menu_setup(
+    ctx: &mut Ctx,
+    user_id: i64,
+    boxes: &mut PhpArray,
+) -> Result<(), String> {
+    wp_nav_menu_post_type_meta_boxes(ctx, boxes);
+    let mut custom = PhpArray::new();
+    custom.insert(key("id"), sval("add-custom-links"));
+    custom.insert(key("title"), sval("Custom Links"));
+    custom.insert(key("callback"), sval("wp_nav_menu_item_link_meta_box"));
+    custom.insert(key("context"), sval("side"));
+    custom.insert(key("priority"), sval("default"));
+    boxes.insert(key("add-custom-links"), Value::Array(custom));
+    wp_nav_menu_taxonomy_meta_boxes(ctx, boxes);
+
+    let p = ctx.table_prefix();
+    let existing = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {p}usermeta WHERE user_id = {user_id} AND meta_key = 'managenav-menuscolumnshidden' LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    if existing.is_empty() {
+        let mut hidden = PhpArray::new();
+        for (i, col) in [
+            "link-target",
+            "css-classes",
+            "xfn",
+            "description",
+            "title-attribute",
+        ]
+        .iter()
+        .enumerate()
+        {
+            hidden.insert(Key::Int(i as i64), sval(col));
+        }
+        let serialized =
+            wprs_php::functions_php::maybe_serialize(&Value::Array(hidden)).to_string_bytes();
+        ctx.query_insert_row(
+            "usermeta",
+            &[
+                ("user_id", wprs_db::Field::Int(user_id)),
+                (
+                    "meta_key",
+                    wprs_db::Field::text(b"managenav-menuscolumnshidden"),
+                ),
+                ("meta_value", wprs_db::Field::text(&serialized)),
+            ],
+        )
+        .map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/nav-menu.php::wp_initial_nav_menu_meta_boxes()`.
+pub(crate) fn wp_initial_nav_menu_meta_boxes(
+    ctx: &mut Ctx,
+    user_id: i64,
+    boxes: &PhpArray,
+) -> Result<Vec<String>, String> {
+    let p = ctx.table_prefix();
+    let existing = ctx
+        .query_column(&format!(
+            "SELECT meta_value FROM {p}usermeta WHERE user_id = {user_id} AND meta_key = 'metaboxhidden_nav-menus' LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    if !existing.is_empty() {
+        return Ok(Vec::new());
+    }
+    let initial = [
+        "add-post-type-page",
+        "add-post-type-post",
+        "add-custom-links",
+        "add-category",
+    ];
+    let mut hidden: Vec<String> = Vec::new();
+    for (_, bval) in boxes.iter() {
+        if let Some(id) = term_prop_str(bval, "id")
+            && !initial.contains(&id.as_str())
+        {
+            hidden.push(id);
+        }
+    }
+    let mut hidden_arr = PhpArray::new();
+    for (i, h) in hidden.iter().enumerate() {
+        hidden_arr.insert(Key::Int(i as i64), sval(h));
+    }
+    let serialized =
+        wprs_php::functions_php::maybe_serialize(&Value::Array(hidden_arr)).to_string_bytes();
+    ctx.query_insert_row(
+        "usermeta",
+        &[
+            ("user_id", wprs_db::Field::Int(user_id)),
+            ("meta_key", wprs_db::Field::text(b"metaboxhidden_nav-menus")),
+            ("meta_value", wprs_db::Field::text(&serialized)),
+        ],
+    )
+    .map_err(|e| e.to_string())?;
+    Ok(hidden)
+}
+
+/// `wp-admin/includes/nav-menu.php::wp_nav_menu_update_menu_items( $nav_menu_selected_id, $nav_menu_selected_title )`.
+///
+/// Dispatches `wp_update_nav_menu`.
+pub(crate) fn wp_nav_menu_update_menu_items(
+    ctx: &mut Ctx,
+    nav_menu_selected_id: i64,
+    nav_menu_selected_title: &str,
+    auto_add_pages: bool,
+) -> Result<Vec<String>, String> {
+    let opt = wprs_options::get(ctx, "nav_menu_options", Some(Value::Array(PhpArray::new())))
+        .map_err(|e| e.to_string())?;
+    let mut opt_arr = match opt {
+        Value::Array(a) => a,
+        _ => PhpArray::new(),
+    };
+    let mut auto_add: Vec<i64> = match opt_arr.get(&key("auto_add")) {
+        Some(Value::Array(a)) => a.iter().map(|(_, v)| v.to_int()).collect(),
+        _ => Vec::new(),
+    };
+    if auto_add_pages {
+        if !auto_add.contains(&nav_menu_selected_id) {
+            auto_add.push(nav_menu_selected_id);
+        }
+    } else {
+        auto_add.retain(|&id| id != nav_menu_selected_id);
+    }
+    let existing_menus = wp_get_nav_menus(ctx, &PhpArray::new())?;
+    let valid_ids: Vec<i64> = match existing_menus {
+        Value::Array(a) => a.iter().map(|(_, m)| term_prop_i64(m, "term_id")).collect(),
+        _ => Vec::new(),
+    };
+    auto_add.retain(|id| valid_ids.contains(id));
+    let mut aa_arr = PhpArray::new();
+    for (i, id) in auto_add.iter().enumerate() {
+        aa_arr.insert(Key::Int(i as i64), Value::Int(*id));
+    }
+    opt_arr.insert(key("auto_add"), Value::Array(aa_arr));
+    let _ = wprs_options::update(
+        ctx,
+        "nav_menu_options",
+        Value::Array(opt_arr),
+        &Value::Bool(false),
+    );
+
+    wprs_hooks::do_action(
+        ctx,
+        "wp_update_nav_menu",
+        &[
+            Value::Int(nav_menu_selected_id),
+            Value::Array(PhpArray::new()),
+        ],
+    );
+
+    let notice = format!(
+        "<div id=\"message\" class=\"notice is-dismissible updated\"><p><strong>{nav_menu_selected_title}</strong> has been updated.</p></div>"
+    );
+    Ok(vec![notice])
+}
+
+/// Dispatches `wp_edit_nav_menu_walker` as in `wp_get_nav_menu_to_edit()`.
+pub(crate) fn wp_edit_nav_menu_walker_name(ctx: &mut Ctx, menu_id: i64) -> Value {
+    let cls = wprs_hooks::apply_filters(
+        ctx,
+        "wp_edit_nav_menu_walker",
+        sval("Walker_Nav_Menu_Edit"),
+        &[Value::Int(menu_id)],
+    );
+    let cls_str = lossy(&cls.to_string_bytes());
+    if cls_str == "Walker_Nav_Menu_Edit" || cls_str == "Walker_Nav_Menu" {
+        cls
+    } else {
+        wp_error(
+            "menu_walker_not_exist",
+            &format!("The Walker class named <strong>{cls_str}</strong> does not exist."),
+        )
+    }
+}
+
+/// Dispatches `wp_ajax_menu_quick_search_args` as in `_wp_ajax_menu_quick_search()`.
+pub(crate) fn wp_ajax_menu_quick_search_args_filter(
+    ctx: &mut Ctx,
+    post_type: &str,
+    query: &str,
+) -> Value {
+    let mut qargs = PhpArray::new();
+    qargs.insert(key("no_found_rows"), Value::Bool(true));
+    qargs.insert(key("update_post_meta_cache"), Value::Bool(false));
+    qargs.insert(key("update_post_term_cache"), Value::Bool(false));
+    qargs.insert(key("posts_per_page"), Value::Int(10));
+    qargs.insert(key("post_type"), sval(post_type));
+    qargs.insert(key("s"), sval(query));
+    let mut sc = PhpArray::new();
+    sc.insert(Key::Int(0), sval("post_title"));
+    qargs.insert(key("search_columns"), Value::Array(sc));
+    wprs_hooks::apply_filters(
+        ctx,
+        "wp_ajax_menu_quick_search_args",
+        Value::Array(qargs),
+        &[],
+    )
+}
+
+/// Dispatches `nav_menu_items_{$post_type_name}` and `nav_menu_items_{$post_type_name}_recent`.
+pub(crate) fn wp_nav_menu_post_type_items_filters(
+    ctx: &mut Ctx,
+    post_type_name: &str,
+    posts: Value,
+    recent: Value,
+    args: Value,
+    post_type_obj: Value,
+) -> (Value, Value) {
+    let all_hook = format!("nav_menu_items_{post_type_name}");
+    let recent_hook = format!("nav_menu_items_{post_type_name}_recent");
+    let filtered_all = wprs_hooks::apply_filters(
+        ctx,
+        &all_hook,
+        posts,
+        &[args.clone(), post_type_obj.clone()],
+    );
+    let filtered_recent = wprs_hooks::apply_filters(
+        ctx,
+        &recent_hook,
+        recent,
+        &[args.clone(), post_type_obj, args],
+    );
+    (filtered_all, filtered_recent)
+}

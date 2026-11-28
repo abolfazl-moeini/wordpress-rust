@@ -10103,6 +10103,194 @@ endforeach;
             ];
             break;
         }
+        case 'admin_nav_menu_theme_install_ops': {
+            require_once ABSPATH . 'wp-admin/includes/template.php';
+            require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
+            require_once ABSPATH . 'wp-admin/includes/theme-install.php';
+
+            $cols = wp_nav_menu_manage_columns();
+
+            $page_obj = _wp_nav_menu_meta_box_object((object) ['name' => 'page']);
+            $post_obj = _wp_nav_menu_meta_box_object((object) ['name' => 'post']);
+            $cat_obj = _wp_nav_menu_meta_box_object((object) ['name' => 'category']);
+            $other_obj = _wp_nav_menu_meta_box_object((object) ['name' => 'book']);
+
+            // _wp_expand_nav_menu_post_data
+            $old_post = $_POST;
+            $_POST = [
+                'nav-menu-data' => wp_slash(json_encode([
+                    ['name' => 'menu-name', 'value' => 'Expanded Menu'],
+                    ['name' => 'menu-item-title[10]', 'value' => 'Item Ten'],
+                    ['name' => 'menu-item[1][menu-item-url]', 'value' => 'https://example.org'],
+                ])),
+            ];
+            _wp_expand_nav_menu_post_data();
+            $expanded = [
+                'menu-name' => $_POST['menu-name'] ?? null,
+                'item_title_10' => $_POST['menu-item-title'][10] ?? null,
+                'item_1_url' => $_POST['menu-item'][1]['menu-item-url'] ?? null,
+            ];
+            $_POST = $old_post;
+
+            // _wp_delete_orphaned_draft_menu_items
+            $old_orphan = wp_insert_post([
+                'post_type' => 'nav_menu_item',
+                'post_status' => 'draft',
+                'post_title' => 'Old Orphan',
+            ]);
+            update_post_meta($old_orphan, '_menu_item_orphaned', time() - (DAY_IN_SECONDS * 40));
+            $fresh_orphan = wp_insert_post([
+                'post_type' => 'nav_menu_item',
+                'post_status' => 'draft',
+                'post_title' => 'Fresh Orphan',
+            ]);
+            update_post_meta($fresh_orphan, '_menu_item_orphaned', time() - 60);
+            _wp_delete_orphaned_draft_menu_items();
+            $old_orphan_exists = get_post($old_orphan) !== null;
+            $fresh_orphan_exists = get_post($fresh_orphan) !== null;
+            wp_delete_post($fresh_orphan, true);
+
+            // wp_nav_menu_setup + wp_initial_nav_menu_meta_boxes + nav_menu_meta_box_object hook
+            global $wp_meta_boxes;
+            $old_mb = $wp_meta_boxes;
+            $wp_meta_boxes = [];
+            wp_set_current_user(1);
+            delete_user_meta(1, 'managenav-menuscolumnshidden');
+            delete_user_meta(1, 'metaboxhidden_nav-menus');
+            $mb_hook_count = 0;
+            $mb_cb = function ($obj) use (&$mb_hook_count) { $mb_hook_count++; return $obj; };
+            add_filter('nav_menu_meta_box_object', $mb_cb);
+            wp_nav_menu_setup();
+            remove_filter('nav_menu_meta_box_object', $mb_cb);
+            wp_initial_nav_menu_meta_boxes();
+            $cols_hidden = get_user_meta(1, 'managenav-menuscolumnshidden', true);
+            $boxes_hidden = get_user_meta(1, 'metaboxhidden_nav-menus', true);
+            $has_post_box = isset($wp_meta_boxes['nav-menus']['side']['default']['add-post-type-post']);
+            $has_page_box = isset($wp_meta_boxes['nav-menus']['side']['core']['add-post-type-page']);
+            $has_custom_box = isset($wp_meta_boxes['nav-menus']['side']['default']['add-custom-links']);
+            $has_cat_box = isset($wp_meta_boxes['nav-menus']['side']['default']['add-category']);
+            $has_tag_box = isset($wp_meta_boxes['nav-menus']['side']['default']['add-post_tag']);
+            $wp_meta_boxes = $old_mb;
+            delete_user_meta(1, 'managenav-menuscolumnshidden');
+            delete_user_meta(1, 'metaboxhidden_nav-menus');
+
+            // wp_nav_menu_update_menu_items + wp_update_nav_menu action
+            $upd_menu_id = wp_create_nav_menu('Update Probe Menu');
+            $upd_action_seen = false;
+            $upd_cb = function ($id) use (&$upd_action_seen, $upd_menu_id) {
+                if ((int) $id === (int) $upd_menu_id) { $upd_action_seen = true; }
+            };
+            add_action('wp_update_nav_menu', $upd_cb, 10, 2);
+            $_POST = ['auto-add-pages' => '1'];
+            $upd_msgs = wp_nav_menu_update_menu_items($upd_menu_id, 'Update Probe Menu');
+            $_POST = $old_post;
+            remove_action('wp_update_nav_menu', $upd_cb, 10);
+            $opt_after = get_option('nav_menu_options');
+            $auto_add_has = in_array($upd_menu_id, (array) ($opt_after['auto_add'] ?? []), true);
+            wp_delete_nav_menu($upd_menu_id);
+            update_option('nav_menu_options', ['auto_add' => []], false);
+
+            // wp_edit_nav_menu_walker + wp_ajax_menu_quick_search_args + nav_menu_items_post(_recent) hooks
+            $walker_err_menu = wp_create_nav_menu('Walker Err Menu');
+            wp_update_nav_menu_item($walker_err_menu, 0, [
+                'menu-item-title' => 'WItem',
+                'menu-item-url' => 'http://example.org',
+                'menu-item-status' => 'publish',
+            ]);
+            $w_cb = function () { return 'NonExistentWalker'; };
+            add_filter('wp_edit_nav_menu_walker', $w_cb, 10, 2);
+            $edit_err = wp_get_nav_menu_to_edit($walker_err_menu);
+            remove_filter('wp_edit_nav_menu_walker', $w_cb, 10);
+            $edit_err_code = is_wp_error($edit_err) ? $edit_err->get_error_code() : '';
+            wp_delete_nav_menu($walker_err_menu);
+
+            $qs_seen = false;
+            $qs_cb = function ($a) use (&$qs_seen) { $qs_seen = true; $a['posts_per_page'] = 5; return $a; };
+            add_filter('wp_ajax_menu_quick_search_args', $qs_cb);
+            ob_start();
+            _wp_ajax_menu_quick_search(['type' => 'quick-search-posttype-post', 'q' => 'zzznomatch999']);
+            ob_end_clean();
+            remove_filter('wp_ajax_menu_quick_search_args', $qs_cb);
+
+            $ni_all_seen = false;
+            $ni_rec_seen = false;
+            $ni_all_cb = function ($p) use (&$ni_all_seen) { $ni_all_seen = true; return $p; };
+            $ni_rec_cb = function ($p) use (&$ni_rec_seen) { $ni_rec_seen = true; return $p; };
+            add_filter('nav_menu_items_post', $ni_all_cb, 10, 3);
+            add_filter('nav_menu_items_post_recent', $ni_rec_cb, 10, 4);
+            ob_start();
+            wp_nav_menu_item_post_type_meta_box('', ['args' => get_post_type_object('post')]);
+            ob_end_clean();
+            remove_filter('nav_menu_items_post', $ni_all_cb, 10);
+            remove_filter('nav_menu_items_post_recent', $ni_rec_cb, 10);
+
+            // theme-install.php functions
+            set_transient('wporg_theme_feature_list', ['Subject' => ['blog' => 'Blog']], 3600);
+            $ti_features = @install_themes_feature_list();
+            delete_transient('wporg_theme_feature_list');
+
+            $old_req = $_REQUEST;
+            $_REQUEST = ['type' => 'author', 's' => 'hello'];
+            ob_start();
+            install_theme_search_form(true);
+            $ti_search_sel = ob_get_clean();
+            ob_start();
+            install_theme_search_form(false);
+            $ti_search_nosel = ob_get_clean();
+            $_REQUEST = $old_req;
+
+            ob_start();
+            install_themes_dashboard();
+            $ti_dashboard = ob_get_clean();
+            $ti_dashboard_has_filter = strpos($ti_dashboard, 'class="feature-filter"') !== false
+                && strpos($ti_dashboard, 'Find Themes') !== false;
+
+            ob_start();
+            install_themes_upload();
+            $ti_upload = ob_get_clean();
+            $ti_upload_has_form = strpos($ti_upload, 'class="wp-upload-form"') !== false
+                && strpos($ti_upload, 'action=upload-theme') !== false
+                && strpos($ti_upload, 'name="themezip"') !== false;
+
+            $ti_api_cb = function ($res, $action, $args) {
+                if ($action === 'theme_information') {
+                    return (object) ['name' => 'Mock Theme', 'slug' => $args->slug ?? 'mock', 'version' => '1.0'];
+                }
+                return $res;
+            };
+            add_filter('themes_api', $ti_api_cb, 10, 3);
+            $ti_info_res = themes_api('theme_information', ['slug' => 'mock-theme']);
+            remove_filter('themes_api', $ti_api_cb, 10);
+
+            $val = [
+                'cols' => $cols,
+                'page_dq' => $page_obj->_default_query,
+                'post_dq' => $post_obj->_default_query,
+                'cat_dq' => $cat_obj->_default_query,
+                'other_dq' => $other_obj->_default_query,
+                'expanded' => $expanded,
+                'old_orphan_exists' => $old_orphan_exists,
+                'fresh_orphan_exists' => $fresh_orphan_exists,
+                'mb_hook_fired' => $mb_hook_count > 0,
+                'cols_hidden' => $cols_hidden,
+                'boxes_hidden_has_tag' => in_array('add-post_tag', (array) $boxes_hidden, true),
+                'has_boxes' => [$has_post_box, $has_page_box, $has_custom_box, $has_cat_box, $has_tag_box],
+                'upd_action_seen' => $upd_action_seen,
+                'upd_msgs' => $upd_msgs,
+                'auto_add_has' => $auto_add_has,
+                'edit_err_code' => $edit_err_code,
+                'qs_seen' => $qs_seen,
+                'ni_all_seen' => $ni_all_seen,
+                'ni_rec_seen' => $ni_rec_seen,
+                'ti_features' => $ti_features,
+                'ti_search_sel' => $ti_search_sel,
+                'ti_search_nosel' => $ti_search_nosel,
+                'ti_dashboard_has_filter' => $ti_dashboard_has_filter,
+                'ti_upload_has_form' => $ti_upload_has_form,
+                'ti_info_slug' => $ti_info_res->slug ?? '',
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
