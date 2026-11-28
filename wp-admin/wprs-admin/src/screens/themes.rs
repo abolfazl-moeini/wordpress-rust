@@ -279,12 +279,17 @@ fn version_at_least(current: &str, required: &str) -> Result<bool> {
 
 /// The installed themes (search_theme_directories() order), with the
 /// `theme_roots` site transient it keeps.
-pub(crate) fn installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
+pub(crate) fn installed_uncached(ctx: &mut Ctx) -> Result<Vec<Installed>> {
     require_unhooked(ctx, "wp_cache_themes_persistently")?;
     // asort( $found_themes ): by "dir/style.css".
     let mut themes: Vec<Installed> = bundled::ALL.iter().map(|t| Installed::of(t)).collect();
     themes.extend(classic_installed(ctx)?);
     themes.sort_by_key(|t| format!("{}/style.css", t.stylesheet));
+    Ok(themes)
+}
+
+pub(crate) fn installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
+    let themes = installed_uncached(ctx)?;
     if !ctx
         .theme_state()
         .features

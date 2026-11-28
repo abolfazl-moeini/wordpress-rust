@@ -336,7 +336,7 @@ mod wpdb_query_vectors;
 mod wpdb_vectors;
 #[path = "../wp-admin/wprs-admin/src/wxr/mod.rs"]
 mod wxr;
-#[path = "../wp-includes/wprs-xmlrpc/xmlrpc.rs"]
+#[path = "../wp-includes/wprs-xmlrpc/mod.rs"]
 mod xmlrpc;
 
 use axum::{
