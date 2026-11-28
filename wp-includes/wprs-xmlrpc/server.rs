@@ -9,6 +9,7 @@ use super::ixr_server::{
     CallOutcome, IxrError, capabilities, encode_response_xml, key, list_methods, output,
     parse_request, text, unwrap_single_arg,
 };
+use super::legacy;
 use super::options::{self, BlogOption};
 use super::posts;
 use super::terms;
@@ -263,6 +264,26 @@ impl WpXmlrpcServer {
             "wp.editComment" => comments::wp_edit_comment(self, ctx, args),
             "wp.newComment" => comments::wp_new_comment(self, ctx, args),
             "wp.getCommentCount" => comments::wp_get_comment_count(self, ctx, args),
+
+            // Legacy MetaWeblog, Blogger, MovableType, and wp.newPage / wp.editPage.
+            "wp.newPage" => legacy::wp_new_page(self, ctx, args),
+            "wp.editPage" => legacy::wp_edit_page(self, ctx, args),
+            "metaWeblog.newPost" => legacy::mw_new_post(self, ctx, args),
+            "metaWeblog.editPost" => legacy::mw_edit_post(self, ctx, args),
+            "metaWeblog.getPost" => legacy::mw_get_post(self, ctx, args),
+            "metaWeblog.getRecentPosts" => legacy::mw_get_recent_posts(self, ctx, args),
+            "blogger.getPost" => legacy::blogger_get_post(self, ctx, args),
+            "blogger.getRecentPosts" => legacy::blogger_get_recent_posts(self, ctx, args),
+            "blogger.newPost" => legacy::blogger_new_post(self, ctx, args),
+            "blogger.editPost" => legacy::blogger_edit_post(self, ctx, args),
+            "blogger.deletePost" | "metaWeblog.deletePost" => {
+                legacy::blogger_delete_post(self, ctx, args)
+            }
+            "mt.getRecentPostTitles" => legacy::mt_get_recent_post_titles(self, ctx, args),
+            "mt.getPostCategories" => legacy::mt_get_post_categories(self, ctx, args),
+            "mt.setPostCategories" => legacy::mt_set_post_categories(self, ctx, args),
+            "mt.getTrackbackPings" => legacy::mt_get_trackback_pings(self, ctx, args),
+            "mt.publishPost" => legacy::mt_publish_post(self, ctx, args),
 
             other => CallOutcome::Unsupported(format!("unported XML-RPC method: {other}")),
         }

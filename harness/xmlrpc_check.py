@@ -46,6 +46,7 @@ def programs(data):
     delete_meta_id = t['delete_meta_id']
     p = data['posts']
     post_id = p['post_id']
+    draft_post_id = p['draft_post_id']
     oldest_rev_id = p['oldest_rev_id']
     post_meta_id = p['post_meta_id']
     post_delete_meta_id = p['post_delete_meta_id']
@@ -460,6 +461,197 @@ def programs(data):
         ('wp-getCommentCount-ok', call_xml('wp.getCommentCount', 1, admin, pw, post_id), False, {}),
         ('wp-getCommentCount-invalid-id', call_xml('wp.getCommentCount', 1, admin, pw, 999999), False, {}),
         ('wp-getCommentCount-denied-subscriber', call_xml('wp.getCommentCount', 1, sub, pw, post_id), False, {}),
+
+        # Legacy MetaWeblog, Blogger, MovableType & wp.newPage/wp.editPage (Slice 4)
+        ('metaWeblog-getPost-ok', call_xml('metaWeblog.getPost', post_id, admin, pw), False, {}),
+        ('metaWeblog-getPost-invalid-id', call_xml('metaWeblog.getPost', 999999, admin, pw), False, {}),
+        ('metaWeblog-getPost-denied-subscriber', call_xml('metaWeblog.getPost', post_id, sub, pw), False, {}),
+        ('metaWeblog-getRecentPosts-default', call_xml('metaWeblog.getRecentPosts', 1, admin, pw), False, {}),
+        ('metaWeblog-getRecentPosts-limit-2', call_xml('metaWeblog.getRecentPosts', 1, admin, pw, 2), False, {}),
+        ('metaWeblog-getRecentPosts-denied-subscriber', call_xml('metaWeblog.getRecentPosts', 1, sub, pw), False, {}),
+        ('metaWeblog-newPost-rich', call_xml('metaWeblog.newPost', 1, admin, pw, {
+            'title': 'MetaWeblog Created Post',
+            'description': 'Intro with https://example.org/uploads/xmlrpc-attach.txt.',
+            'mt_text_more': 'Extended body text.',
+            'mt_excerpt': 'MetaWeblog excerpt.',
+            'categories': ['XML-RPC Fixture Cat'],
+            'mt_keywords': 'XML-RPC Fixture Tag, MetaWeblog New Tag',
+            'mt_allow_comments': 'open',
+            'mt_allow_pings': 1,
+            'mt_tb_ping_urls': ['https://example.org/ping-target'],
+            'wp_slug': 'metaweblog-created-post',
+            'wp_post_format': 'aside',
+            'sticky': True,
+            'dateCreated': xmlrpc.client.DateTime('20250615T14:20:00'),
+            'custom_fields': [
+                {'key': 'mw_created_cf', 'value': 'mw_cf_val'},
+            ],
+            'enclosure': {
+                'url': 'https://example.org/mw-audio.mp3',
+                'length': 8192,
+                'type': 'audio/mpeg',
+            },
+        }, 1), True, {}),
+        ('metaWeblog-newPost-draft-numeric', call_xml('metaWeblog.newPost', 1, admin, pw, {
+            'title': 'MetaWeblog Draft Post',
+            'description': 'Draft body.',
+            'mt_allow_comments': 2,
+            'mt_allow_pings': 0,
+            'post_status': 'pending',
+        }, 0), True, {}),
+        ('metaWeblog-newPost-invalid-type', call_xml('metaWeblog.newPost', 1, admin, pw, {
+            'post_type': 'attachment',
+            'title': 'Bad Type',
+        }, 1), False, {}),
+        ('metaWeblog-newPost-invalid-format', call_xml('metaWeblog.newPost', 1, admin, pw, {
+            'title': 'Bad Format',
+            'wp_post_format': 'bogus_format',
+        }, 1), False, {}),
+        ('metaWeblog-newPost-invalid-author', call_xml('metaWeblog.newPost', 1, admin, pw, {
+            'title': 'Bad Author',
+            'wp_author_id': 999999,
+        }, 1), False, {}),
+        ('metaWeblog-newPost-denied-contributor-publish', call_xml('metaWeblog.newPost', 1, contributor, pw, {
+            'title': 'Denied Publish',
+        }, 1), False, {}),
+        ('metaWeblog-newPost-denied-subscriber', call_xml('metaWeblog.newPost', 1, sub, pw, {
+            'title': 'Denied Sub',
+        }, 0), False, {}),
+        ('metaWeblog-editPost-rich', call_xml('metaWeblog.editPost', post_id, admin, pw, {
+            'title': 'MetaWeblog Edited Title',
+            'description': 'MetaWeblog edited body.',
+            'mt_text_more': 'Edited more text.',
+            'mt_excerpt': 'Edited excerpt.',
+            'categories': ['XML-RPC Child Cat'],
+            'mt_keywords': ['EditedTagOne', 'EditedTagTwo'],
+            'mt_allow_comments': 'closed',
+            'mt_allow_pings': 'closed',
+            'wp_slug': 'metaweblog-edited-slug',
+            'wp_post_format': 'quote',
+            'sticky': True,
+            'date_created_gmt': xmlrpc.client.DateTime('20250620T09:00:00Z'),
+            'custom_fields': [
+                {'id': post_meta_id, 'key': 'xmlrpc_post_key', 'value': 'mw_edited_val'},
+                {'id': post_delete_meta_id},
+            ],
+        }, 1), True, {}),
+        ('metaWeblog-editPost-preserve-categories', call_xml('metaWeblog.editPost', post_id, admin, pw, {
+            'title': 'Keep Existing Categories',
+            'description': 'Body without categories key.',
+        }, 1), True, {}),
+        ('metaWeblog-editPost-change-type-denied', call_xml('metaWeblog.editPost', post_id, admin, pw, {
+            'post_type': 'page',
+            'title': 'Type Change',
+        }, 1), False, {}),
+        ('metaWeblog-editPost-invalid-id', call_xml('metaWeblog.editPost', 999999, admin, pw, {
+            'title': 'Missing',
+        }, 1), False, {}),
+        ('metaWeblog-editPost-invalid-format', call_xml('metaWeblog.editPost', post_id, admin, pw, {
+            'wp_post_format': 'nope_format',
+        }, 1), False, {}),
+        ('metaWeblog-editPost-denied-author', call_xml('metaWeblog.editPost', post_id, author, pw, {
+            'title': 'Denied Edit',
+        }, 1), False, {}),
+        ('wp-newPage-ok', call_xml('wp.newPage', 1, admin, pw, {
+            'title': 'XML-RPC Created Page',
+            'description': 'Page intro.',
+            'mt_text_more': 'Page extended.',
+            'wp_page_parent_id': parent_page_id,
+            'wp_page_order': 7,
+            'wp_page_template': 'default',
+            'page_status': 'publish',
+            'custom_fields': [
+                {'key': 'new_page_cf', 'value': 'page_val'},
+            ],
+        }, 1), True, {}),
+        ('wp-newPage-denied-author', call_xml('wp.newPage', 1, author, pw, {
+            'title': 'Denied Page',
+        }, 1), False, {}),
+        ('wp-editPage-ok', call_xml('wp.editPage', 1, child_page_id, admin, pw, {
+            'title': 'XML-RPC Edited Child Page',
+            'description': 'Edited child page body.',
+            'wp_page_order': 9,
+            'wp_slug': 'xmlrpc-edited-child-page',
+        }, 1), True, {}),
+        ('wp-editPage-not-a-page', call_xml('wp.editPage', 1, post_id, admin, pw, {
+            'title': 'Not a Page',
+        }, 1), False, {}),
+        ('wp-editPage-invalid-id', call_xml('wp.editPage', 1, 999999, admin, pw, {
+            'title': 'Missing Page',
+        }, 1), False, {}),
+        ('wp-editPage-denied-author', call_xml('wp.editPage', 1, child_page_id, author, pw, {
+            'title': 'Denied Page Edit',
+        }, 1), False, {}),
+        ('blogger-getPost-ok', call_xml('blogger.getPost', 'appkey', post_id, admin, pw), False, {}),
+        ('blogger-getPost-invalid-id', call_xml('blogger.getPost', 'appkey', 999999, admin, pw), False, {}),
+        ('blogger-getPost-denied-subscriber', call_xml('blogger.getPost', 'appkey', post_id, sub, pw), False, {}),
+        ('blogger-getRecentPosts-limit-2', call_xml('blogger.getRecentPosts', 'appkey', 1, admin, pw, 2), False, {}),
+        ('blogger-getRecentPosts-denied-subscriber', call_xml('blogger.getRecentPosts', 'appkey', 1, sub, pw, 2), False, {}),
+        ('blogger-newPost-publish', call_xml(
+            'blogger.newPost', 'appkey', 1, admin, pw,
+            f'<title>Blogger Published Post</title><category>{cat_id}</category>Blogger body with https://example.org/uploads/xmlrpc-attach.txt.',
+            1,
+        ), True, {}),
+        ('blogger-newPost-draft-plain', call_xml(
+            'blogger.newPost', 'appkey', 1, admin, pw,
+            'Plain blogger draft body without tags.',
+            0,
+        ), True, {}),
+        ('blogger-newPost-denied-contributor-publish', call_xml(
+            'blogger.newPost', 'appkey', 1, contributor, pw,
+            '<title>Denied</title>Body',
+            1,
+        ), False, {}),
+        ('blogger-newPost-denied-subscriber', call_xml(
+            'blogger.newPost', 'appkey', 1, sub, pw,
+            '<title>Denied</title>Body',
+            0,
+        ), False, {}),
+        ('blogger-editPost-ok', call_xml(
+            'blogger.editPost', 'appkey', post_id, admin, pw,
+            f'<title>Blogger Edited Title</title><category>{child_cat_id}</category>Blogger edited content.',
+            1,
+        ), True, {}),
+        ('blogger-editPost-not-a-post', call_xml(
+            'blogger.editPost', 'appkey', child_page_id, admin, pw,
+            '<title>Not Post</title>Body',
+            1,
+        ), False, {}),
+        ('blogger-editPost-invalid-id', call_xml(
+            'blogger.editPost', 'appkey', 999999, admin, pw,
+            '<title>Missing</title>Body',
+            1,
+        ), False, {}),
+        ('blogger-editPost-denied-author', call_xml(
+            'blogger.editPost', 'appkey', post_id, author, pw,
+            '<title>Denied</title>Body',
+            1,
+        ), False, {}),
+        ('blogger-deletePost-ok', call_xml('blogger.deletePost', 'appkey', post_id, admin, pw), True, {}),
+        ('metaWeblog-deletePost-alias-ok', call_xml('metaWeblog.deletePost', 'appkey', post_id, admin, pw), True, {}),
+        ('blogger-deletePost-not-a-post', call_xml('blogger.deletePost', 'appkey', child_page_id, admin, pw), False, {}),
+        ('blogger-deletePost-denied-subscriber', call_xml('blogger.deletePost', 'appkey', post_id, sub, pw), False, {}),
+        ('mt-getRecentPostTitles-limit-3', call_xml('mt.getRecentPostTitles', 1, admin, pw, 3), False, {}),
+        ('mt-getRecentPostTitles-subscriber', call_xml('mt.getRecentPostTitles', 1, sub, pw, 3), False, {}),
+        ('mt-getPostCategories-ok', call_xml('mt.getPostCategories', post_id, admin, pw), False, {}),
+        ('mt-getPostCategories-invalid-id', call_xml('mt.getPostCategories', 999999, admin, pw), False, {}),
+        ('mt-getPostCategories-denied-subscriber', call_xml('mt.getPostCategories', post_id, sub, pw), False, {}),
+        ('mt-setPostCategories-ok', call_xml('mt.setPostCategories', post_id, admin, pw, [
+            {'categoryId': cat_id, 'isPrimary': True},
+            {'categoryId': child_cat_id, 'isPrimary': False},
+        ]), True, {}),
+        ('mt-setPostCategories-invalid-id', call_xml('mt.setPostCategories', 999999, admin, pw, [
+            {'categoryId': cat_id},
+        ]), False, {}),
+        ('mt-setPostCategories-denied-subscriber', call_xml('mt.setPostCategories', post_id, sub, pw, [
+            {'categoryId': cat_id},
+        ]), False, {}),
+        ('mt-getTrackbackPings-ok', call_xml('mt.getTrackbackPings', post_id), False, {}),
+        ('mt-getTrackbackPings-none', call_xml('mt.getTrackbackPings', closed_post_id), False, {}),
+        ('mt-getTrackbackPings-invalid-id', call_xml('mt.getTrackbackPings', 999999), False, {}),
+        ('mt-publishPost-ok', call_xml('mt.publishPost', draft_post_id, admin, pw), True, {}),
+        ('mt-publishPost-invalid-id', call_xml('mt.publishPost', 999999, admin, pw), False, {}),
+        ('mt-publishPost-denied-contributor', call_xml('mt.publishPost', draft_post_id, contributor, pw), False, {}),
     ]
 
 

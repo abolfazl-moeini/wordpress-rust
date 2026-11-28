@@ -45,18 +45,18 @@ use wprs_theme::classic::post::get_post_thumbnail_id_for;
 use wprs_theme::comment_tags::pings_open;
 use wprs_theme::theme_info::current_theme_supports;
 
-fn row_field(row: &Row, col: &str) -> Vec<u8> {
+pub(super) fn row_field(row: &Row, col: &str) -> Vec<u8> {
     row.iter()
         .find(|(k, _)| k == col)
         .and_then(|(_, v)| v.clone())
         .unwrap_or_default()
 }
 
-fn row_int(row: &Row, col: &str) -> i64 {
+pub(super) fn row_int(row: &Row, col: &str) -> i64 {
     Value::String(row_field(row, col)).to_int()
 }
 
-fn php_empty_val(value: &Value) -> bool {
+pub(super) fn php_empty_val(value: &Value) -> bool {
     match value {
         Value::Null | Value::Bool(false) | Value::Int(0) => true,
         Value::Float(f) => *f == 0.0,
@@ -66,7 +66,7 @@ fn php_empty_val(value: &Value) -> bool {
     }
 }
 
-fn php_empty_bytes(bytes: &[u8]) -> bool {
+pub(super) fn php_empty_bytes(bytes: &[u8]) -> bool {
     bytes.is_empty() || bytes == b"0"
 }
 
@@ -74,11 +74,11 @@ fn is_ixr_date(val: &Value) -> bool {
     matches!(val, Value::Object { class, .. } if class == "IXR_Date")
 }
 
-fn php_trim_bytes(bytes: &[u8]) -> &[u8] {
+pub(super) fn php_trim_bytes(bytes: &[u8]) -> &[u8] {
     wprs_auth::pluggable::php_trim(bytes)
 }
 
-fn rtrim_byte(bytes: &[u8], ch: u8) -> &[u8] {
+pub(super) fn rtrim_byte(bytes: &[u8], ch: u8) -> &[u8] {
     let mut end = bytes.len();
     while end > 0 && bytes[end - 1] == ch {
         end -= 1;
@@ -86,14 +86,14 @@ fn rtrim_byte(bytes: &[u8], ch: u8) -> &[u8] {
     &bytes[..end]
 }
 
-fn get_post_row(ctx: &mut Ctx, post_id: i64) -> Result<Option<Row>, String> {
+pub(super) fn get_post_row(ctx: &mut Ctx, post_id: i64) -> Result<Option<Row>, String> {
     if post_id <= 0 {
         return Ok(None);
     }
     wprs_query::cache::get_post(ctx, post_id).map_err(|e| format!("{e:?}"))
 }
 
-fn is_sticky_post(ctx: &mut Ctx, post_id: i64) -> Result<bool, String> {
+pub(super) fn is_sticky_post(ctx: &mut Ctx, post_id: i64) -> Result<bool, String> {
     let sticky_posts = wprs_options::get(ctx, "sticky_posts", None).map_err(|e| e.to_string())?;
     let in_list = match sticky_posts {
         Value::Array(arr) => arr.iter().any(|(_, v)| v.to_int() == post_id),
@@ -108,7 +108,7 @@ fn is_sticky_post(ctx: &mut Ctx, post_id: i64) -> Result<bool, String> {
     Ok(filtered.to_bool())
 }
 
-fn post_format_slug(ctx: &mut Ctx, post_id: i64) -> Result<Vec<u8>, String> {
+pub(super) fn post_format_slug(ctx: &mut Ctx, post_id: i64) -> Result<Vec<u8>, String> {
     let prefix = ctx.table_prefix();
     let rows = ctx
         .query_column(&format!(
@@ -128,7 +128,7 @@ fn post_format_slug(ctx: &mut Ctx, post_id: i64) -> Result<Vec<u8>, String> {
     Ok(Vec::new())
 }
 
-fn get_post_meta_values(
+pub(super) fn get_post_meta_values(
     ctx: &mut Ctx,
     post_id: i64,
     meta_key: &str,
@@ -783,7 +783,7 @@ pub fn attach_uploads(ctx: &mut Ctx, post_id: i64, post_content: &[u8]) -> Resul
 }
 
 /// `wp_xmlrpc_server::_toggle_sticky( $post_data, $update = false )`.
-fn toggle_sticky(
+pub(super) fn toggle_sticky(
     ctx: &mut Ctx,
     post_type_obj: &wprs_rest::PostTypeObject,
     post_id: i64,

@@ -453,7 +453,7 @@ pub fn wp_get_comment_status_list(
 }
 
 /// `post-formats.php::get_post_format_strings()`.
-fn get_post_format_strings() -> PhpArray {
+pub(super) fn get_post_format_strings() -> PhpArray {
     let mut formats = PhpArray::new();
     for (slug, label) in [
         ("standard", "Standard"),

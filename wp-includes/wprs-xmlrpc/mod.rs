@@ -4,6 +4,7 @@
 
 mod comments;
 mod ixr_server;
+mod legacy;
 mod options;
 mod posts;
 mod server;

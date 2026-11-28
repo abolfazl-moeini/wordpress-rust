@@ -194,9 +194,27 @@ if ($mode === 'setup') {
         'comment_approved'     => 'spam',
         'comment_author_IP'    => '127.0.0.1',
     ]);
+    $trackback_comment_id = (int) wp_insert_comment([
+        'comment_post_ID'    => $fx_post_id,
+        'comment_author'     => 'Trackback Blog',
+        'comment_author_url' => 'https://example.org/tb-source',
+        'comment_content'    => "<strong>Trackback Source Title</strong>\n\nTrackback excerpt.",
+        'comment_approved'   => '1',
+        'comment_type'       => 'trackback',
+        'comment_author_IP'  => '198.51.100.42',
+    ]);
+    $draft_post_id = (int) wp_insert_post([
+        'post_title'    => 'XML-RPC Draft Fixture Post',
+        'post_content'  => 'Draft fixture post for mt.publishPost.',
+        'post_status'   => 'draft',
+        'post_type'     => 'post',
+        'post_author'   => $admin_id,
+        'post_category' => [$cat_id],
+    ]);
 
     $data['posts'] = [
         'post_id'             => $fx_post_id,
+        'draft_post_id'       => $draft_post_id,
         'oldest_rev_id'       => $oldest_rev,
         'post_meta_id'        => $post_meta_id,
         'post_delete_meta_id' => $post_delete_meta_id,
@@ -207,9 +225,10 @@ if ($mode === 'setup') {
         'child_page_id'       => $child_page_id,
     ];
     $data['comments'] = [
-        'approved_id' => $approved_comment_id,
-        'hold_id'     => $hold_comment_id,
-        'spam_id'     => $spam_comment_id,
+        'approved_id'  => $approved_comment_id,
+        'hold_id'      => $hold_comment_id,
+        'spam_id'      => $spam_comment_id,
+        'trackback_id' => $trackback_comment_id,
     ];
     wp_set_current_user(0);
     $write();
