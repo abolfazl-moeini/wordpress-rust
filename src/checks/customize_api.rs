@@ -15,6 +15,10 @@ use wprs_model::customize::nav_menus::{
 };
 use wprs_model::customize::selective_refresh::{CustomizePartial, CustomizeSelectiveRefresh};
 use wprs_model::customize::setting::{AggregatedMultidimensionals, MultidimensionalSetting};
+use wprs_model::customize::widgets::{
+    AvailableWidgetInput, CustomizeWidgetsController, RegisteredSidebarInfo,
+};
+use wprs_model::widgets_api::WidgetRegistry;
 use wprs_php::{Key, PhpArray, Value};
 
 fn key(name: &str) -> Key {
@@ -2411,6 +2415,580 @@ pub fn run(ctx: &mut Ctx, args: &[Json]) -> Result<Json, String> {
                 "st_previewing": st_previewing,
                 "load_missing": load_missing,
                 "load_inst_summary": load_inst_summary,
+            }))
+        }
+        "widgets_core_and_sanitize" => {
+            let mut mgr =
+                CustomizeManager::new("twentytwentyfive", "twentytwentyfive", "Twenty Twenty-Five");
+            let mut w = CustomizeWidgetsController::new(true);
+
+            let find_hook_prio = |hook: &str, method: &str| {
+                w.registered_hooks
+                    .iter()
+                    .find(|(h, m, _)| *h == hook && *m == method)
+                    .map(|(_, _, p)| *p)
+                    .unwrap_or(0)
+            };
+            let ctor_hooks = vec![
+                find_hook_prio(
+                    "customize_dynamic_setting_args",
+                    "filter_customize_dynamic_setting_args",
+                ),
+                find_hook_prio("widgets_init", "register_settings"),
+                find_hook_prio("customize_register", "schedule_customize_register"),
+                find_hook_prio("wp_loaded", "override_sidebars_widgets_for_theme_switch"),
+                find_hook_prio("customize_refresh_nonces", "refresh_nonces"),
+                find_hook_prio(
+                    "should_load_block_editor_scripts_and_styles",
+                    "should_load_block_editor_scripts_and_styles",
+                ),
+                find_hook_prio(
+                    "customize_dynamic_partial_args",
+                    "customize_dynamic_partial_args",
+                ),
+                find_hook_prio("customize_preview_init", "selective_refresh_init"),
+            ];
+
+            let mut sample_inst = PhpArray::new();
+            sample_inst.insert(key("title"), text("Search Box"));
+            let ser_sample = wprs_php::storage::php_serialize(&Value::Array(sample_inst.clone()))
+                .unwrap_or_default();
+            let hash_val = CustomizeWidgetsController::get_instance_hash_key(ctx, &ser_sample);
+
+            let js_inst = CustomizeWidgetsController::sanitize_widget_js_instance(
+                ctx,
+                &sample_inst,
+                None,
+                true,
+                false,
+            );
+            let js_inst_idemp = CustomizeWidgetsController::sanitize_widget_js_instance(
+                ctx, &js_inst, None, true, false,
+            );
+            let san_empty = CustomizeWidgetsController::sanitize_widget_instance(
+                ctx,
+                &PhpArray::new(),
+                None,
+                true,
+                false,
+                true,
+            )
+            .unwrap_or(Value::Null);
+            let san_roundtrip = CustomizeWidgetsController::sanitize_widget_instance(
+                ctx, &js_inst, None, true, false, true,
+            )
+            .unwrap_or(Value::Null);
+            let mut tampered = js_inst.clone();
+            tampered.insert(key("instance_hash_key"), text(&"0".repeat(32)));
+            let san_tampered = CustomizeWidgetsController::sanitize_widget_instance(
+                ctx, &tampered, None, true, false, true,
+            )
+            .unwrap_or(Value::Null);
+            let mut not_js = PhpArray::new();
+            not_js.insert(key("title"), text("not-js"));
+            let san_missing = CustomizeWidgetsController::sanitize_widget_instance(
+                ctx, &not_js, None, true, false, true,
+            )
+            .unwrap_or(Value::Null);
+
+            let mut post_map = PhpArray::new();
+            post_map.insert(key("wprs_test_k"), text("hello\\'world"));
+            let gpv_hit =
+                CustomizeWidgetsController::get_post_value(&post_map, "wprs_test_k", text("def"));
+            let gpv_miss = CustomizeWidgetsController::get_post_value(
+                &post_map,
+                "wprs_missing_k",
+                text("def"),
+            );
+
+            let wcsa_seen = Arc::new(Mutex::new(Vec::<String>::new()));
+            let wr = Arc::clone(&wcsa_seen);
+            ctx.hooks.add(
+                "widget_customizer_setting_args",
+                "wprs_wcsa",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, a| {
+                        if let Some(id) = a.get(1)
+                            && let Ok(mut g) = wr.lock()
+                        {
+                            g.push(String::from_utf8_lossy(&id.to_string_bytes()).into_owned());
+                        }
+                        a.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let dyn_widget = w.filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "widget_search[2]",
+                false,
+                &[],
+            );
+            let dyn_sidebar = w.filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "sidebars_widgets[sidebar-1]",
+                false,
+                &[],
+            );
+            let dyn_other = w.filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "blogname",
+                false,
+                &[],
+            );
+            ctx.hooks
+                .remove("widget_customizer_setting_args", "wprs_wcsa", 10);
+
+            // Wire filter_customize_dynamic_setting_args for register_settings
+            ctx.hooks.add(
+                "customize_dynamic_setting_args",
+                "wprs_reg_w",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(|_, a| {
+                        let id = a
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if !matches!(
+                            wprs_model::customize_widgets::get_setting_type(id.as_bytes()),
+                            Value::Null
+                        ) {
+                            let mut out = PhpArray::new();
+                            out.insert(key("type"), text("option"));
+                            Value::Array(out)
+                        } else {
+                            a.first().cloned().unwrap_or(Value::Bool(false))
+                        }
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            mgr.set_post_value(ctx, "widget_search[2]", Value::Array(js_inst.clone()));
+            mgr.set_post_value(ctx, "blogname", text("Ignored"));
+            w.register_settings(ctx, &mut mgr, true, false, None);
+            ctx.hooks
+                .remove("customize_dynamic_setting_args", "wprs_reg_w", 10);
+            let reg_has_widget = mgr.get_setting("widget_search[2]").is_some();
+            let reg_has_blogname = mgr.get_setting("blogname").is_some();
+
+            let mk_wname = |n: &str| {
+                let mut a = PhpArray::new();
+                a.insert(key("name"), text(n));
+                a
+            };
+            let sort_cmp = vec![
+                CustomizeWidgetsController::sort_name_callback(
+                    &mk_wname("Widget 2"),
+                    &mk_wname("Widget 10"),
+                ) < 0,
+                CustomizeWidgetsController::sort_name_callback(
+                    &mk_wname("archives"),
+                    &mk_wname("Archives"),
+                ) == 0,
+                CustomizeWidgetsController::sort_name_callback(
+                    &mk_wname("Text"),
+                    &mk_wname("Calendar"),
+                ) > 0,
+            ];
+
+            let panel_empty = CustomizeWidgetsController::is_panel_active(0);
+            let panel_active = CustomizeWidgetsController::is_panel_active(1);
+
+            let mut opt_sw = PhpArray::new();
+            opt_sw.insert(key("array_version"), Value::Int(3));
+            let preview_sw = CustomizeWidgetsController::preview_sidebars_widgets(opt_sw);
+            let preview_sw_has_ver = preview_sw.get(&key("array_version")).is_some();
+
+            let mut g_sw = PhpArray::new();
+            let mut sb1 = PhpArray::new();
+            sb1.insert(Key::Int(0), text("search-2"));
+            g_sw.insert(key("sidebar-1"), Value::Array(sb1));
+            let ts_sw =
+                CustomizeWidgetsController::filter_option_sidebars_widgets_for_theme_switch(g_sw);
+
+            let _ = w.override_sidebars_widgets_for_theme_switch(
+                ctx,
+                &mut mgr,
+                false,
+                PhpArray::new,
+                |a| a.clone(),
+            );
+            let mut old_sw = PhpArray::new();
+            let mut t1 = PhpArray::new();
+            t1.insert(Key::Int(0), text("text-1"));
+            old_sw.insert(key("sidebar-1"), Value::Array(t1));
+            w.old_sidebars_widgets = old_sw;
+            let old_sw_filtered = w.filter_customize_value_old_sidebars_widgets_data();
+
+            let mut base_nonces = PhpArray::new();
+            base_nonces.insert(key("a"), text("1"));
+            let nonces = CustomizeWidgetsController::refresh_nonces(base_nonces, "abcdef1234");
+            let nonces_ok = nonces
+                .get(&key("update-widget"))
+                .is_some_and(|v| !v.to_string_bytes().is_empty());
+
+            let block_ed_t =
+                CustomizeWidgetsController::should_load_block_editor_scripts_and_styles(true, true);
+            let block_ed_f =
+                CustomizeWidgetsController::should_load_block_editor_scripts_and_styles(
+                    false, true,
+                );
+
+            let cwu_malf = w
+                .call_widget_update(
+                    ctx,
+                    &mut mgr,
+                    "search-2",
+                    Some("false"),
+                    true,
+                    false,
+                    true,
+                    |_, _, _, _| {},
+                    |_| String::new(),
+                )
+                .err();
+            let cwu_unsan = w
+                .call_widget_update(
+                    ctx,
+                    &mut mgr,
+                    "search-2",
+                    Some("{\"title\":\"unsigned\"}"),
+                    true,
+                    false,
+                    true,
+                    |_, _, _, _| {},
+                    |_| String::new(),
+                )
+                .err();
+
+            let dep_calls = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+            let dref = Arc::clone(&dep_calls);
+            ctx.hooks.add(
+                "deprecated_function_run",
+                "wprs_w_dep",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, a| {
+                        let row: Vec<String> = a
+                            .iter()
+                            .take(3)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .collect();
+                        if let Ok(mut g) = dref.lock() {
+                            g.push(row);
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            CustomizeWidgetsController::setup_widget_addition_previews(ctx);
+            CustomizeWidgetsController::prepreview_added_sidebars_widgets(ctx);
+            CustomizeWidgetsController::prepreview_added_widget_instance(ctx);
+            CustomizeWidgetsController::remove_prepreview_filters(ctx);
+            ctx.hooks
+                .remove("deprecated_function_run", "wprs_w_dep", 10);
+
+            let get_type_field = |v: &Value| match v {
+                Value::Array(a) => a.get(&key("type")).map(value_to_json).unwrap_or(Json::Null),
+                other => value_to_json(other),
+            };
+
+            Ok(json!({
+                "ctor_hooks": ctor_hooks,
+                "hash_val": hash_val,
+                "js_inst": value_to_json(&Value::Array(js_inst)),
+                "js_inst_idemp": value_to_json(&Value::Array(js_inst_idemp)),
+                "san_empty": value_to_json(&san_empty),
+                "san_roundtrip": value_to_json(&san_roundtrip),
+                "san_tampered": value_to_json(&san_tampered),
+                "san_missing": value_to_json(&san_missing),
+                "gpv": [value_to_json(&gpv_hit), value_to_json(&gpv_miss)],
+                "wcsa_seen": wcsa_seen.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "dyn_widget_type": get_type_field(&dyn_widget),
+                "dyn_sidebar_type": get_type_field(&dyn_sidebar),
+                "dyn_other": value_to_json(&dyn_other),
+                "reg_flags": [reg_has_widget, reg_has_blogname],
+                "sort_cmp": sort_cmp,
+                "panel_active": [panel_empty, panel_active],
+                "preview_sw_has_ver": preview_sw_has_ver,
+                "ts_sw": value_to_json(&Value::Array(ts_sw)),
+                "old_sw_filtered": value_to_json(&Value::Array(old_sw_filtered)),
+                "nonces_ok": nonces_ok,
+                "block_ed": [block_ed_t, block_ed_f],
+                "cwu_errs": [cwu_malf, cwu_unsan],
+                "dep_calls": dep_calls.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            }))
+        }
+        "widgets_hooks_preview_and_controls" => {
+            let mut mgr =
+                CustomizeManager::new("twentytwentyfive", "twentytwentyfive", "Twenty Twenty-Five");
+            let mut w = CustomizeWidgetsController::new(true);
+
+            let hooks_fired = Arc::new(Mutex::new(Vec::<String>::new()));
+            let watch_hooks = [
+                "load-widgets.php",
+                "widgets.php",
+                "sidebar_admin_setup",
+                "admin_print_styles-widgets.php",
+                "admin_print_styles",
+                "admin_print_scripts-widgets.php",
+                "admin_print_scripts",
+                "admin_print_footer_scripts-widgets.php",
+                "admin_print_footer_scripts",
+                "admin_footer-widgets.php",
+                "admin_enqueue_scripts",
+                "enqueue_block_editor_assets",
+            ];
+            for hk in watch_hooks {
+                let hr = Arc::clone(&hooks_fired);
+                let hn = hk.to_owned();
+                ctx.hooks.add(
+                    hk,
+                    &format!("wprs_wh_{hk}"),
+                    10,
+                    wprs_hooks::Callback {
+                        function: Arc::new(move |_, _| {
+                            if let Ok(mut g) = hr.lock() {
+                                g.push(hn.clone());
+                            }
+                            Value::Null
+                        }),
+                        accepted_args: 0,
+                    },
+                );
+            }
+            CustomizeWidgetsController::customize_controls_init(ctx);
+            CustomizeWidgetsController::print_styles(ctx);
+            CustomizeWidgetsController::print_scripts(ctx);
+            CustomizeWidgetsController::print_footer_scripts(ctx);
+
+            let sec_args_seen = Arc::new(Mutex::new(Vec::<Vec<String>>::new()));
+            let sr_ref = Arc::clone(&sec_args_seen);
+            ctx.hooks.add(
+                "customizer_widgets_section_args",
+                "wprs_wsa",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, a| {
+                        let title = match a.first() {
+                            Some(Value::Array(arr)) => arr
+                                .get(&key("title"))
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default(),
+                            _ => String::new(),
+                        };
+                        let sec_id = a
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let sb_id = a
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if let Ok(mut g) = sr_ref.lock() {
+                            g.push(vec![sec_id, sb_id, title]);
+                        }
+                        a.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let wide_seen = Arc::new(Mutex::new(Vec::<String>::new()));
+            let ws_ref = Arc::clone(&wide_seen);
+            ctx.hooks.add(
+                "is_wide_widget_in_customizer",
+                "wprs_wide",
+                10,
+                wprs_hooks::Callback {
+                    function: Arc::new(move |_, a| {
+                        if let Some(wid) = a.get(1)
+                            && let Ok(mut g) = ws_ref.lock()
+                        {
+                            g.push(String::from_utf8_lossy(&wid.to_string_bytes()).into_owned());
+                        }
+                        a.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+
+            w.schedule_customize_register(false);
+            let has_wp_hook: i64 = if w.customize_register_deferred_to_wp {
+                10
+            } else {
+                0
+            };
+            let sidebars = vec![RegisteredSidebarInfo {
+                id: "sidebar-1".to_owned(),
+                name: "Main Sidebar".to_owned(),
+                description: "Primary area".to_owned(),
+            }];
+            w.customize_register(
+                ctx,
+                &mut mgr,
+                false,
+                false,
+                &sidebars,
+                &["search-2".to_owned()],
+                &PhpArray::new(),
+                &[],
+            );
+            let mut reg = WidgetRegistry::default();
+            let mut search_ctl = PhpArray::new();
+            search_ctl.insert(key("width"), Value::Int(250));
+            reg.controls
+                .insert(key("search-2"), Value::Array(search_ctl));
+            let wide_check = w
+                .hermetic
+                .is_wide_widget(ctx, &reg, &text("search-2"))
+                .to_bool();
+            ctx.hooks
+                .remove("customizer_widgets_section_args", "wprs_wsa", 10);
+            ctx.hooks
+                .remove("is_wide_widget_in_customizer", "wprs_wide", 10);
+
+            let has_widgets_panel = mgr.get_panel("widgets").is_some();
+            let has_sb_section = mgr.get_section("sidebar-widgets-sidebar-1").is_some();
+            let has_sb_setting = mgr.get_setting("sidebars_widgets[sidebar-1]").is_some();
+
+            w.enqueue_scripts(ctx, true);
+            let enq_style = w.enqueued_styles.iter().any(|s| s == "customize-widgets");
+            let enq_script = w.enqueued_scripts.iter().any(|s| s == "customize-widgets");
+
+            let tpl_html = CustomizeWidgetsController::output_widget_control_templates(
+                ctx,
+                Some("Widgets"),
+                &[],
+            );
+            let tpl_checks = vec![
+                tpl_html.contains("<div id=\"widgets-left\">"),
+                tpl_html.contains("<div id=\"available-widgets\">"),
+                tpl_html.contains("<div id=\"available-widgets-list\">"),
+                tpl_html.contains("Add a Widget"),
+                tpl_html.contains("No widgets found."),
+            ];
+
+            let avail = w.get_available_widgets(
+                ctx,
+                &reg,
+                &[AvailableWidgetInput {
+                    id: "search-2".to_owned(),
+                    name: "Search".to_owned(),
+                    callback_key: "WP_Widget_Search::display_callback".to_owned(),
+                    id_base: Some("search".to_owned()),
+                    number: Some(2),
+                    next_multi_number: 3,
+                    active_sidebar: None,
+                    width: 250,
+                    height: 200,
+                    control_tpl: String::new(),
+                }],
+                false,
+                &[],
+            );
+            let avail_has_search = avail.iter().any(|x| {
+                x.get(&key("id_base"))
+                    .is_some_and(|v| String::from_utf8_lossy(&v.to_string_bytes()) == "search")
+            });
+
+            let render_dummy = |a0: &PhpArray| {
+                let bf = a0
+                    .get(&key("before_form"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                let af = a0
+                    .get(&key("after_form"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                let bwc = a0
+                    .get(&key("before_widget_content"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                let awc = a0
+                    .get(&key("after_widget_content"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                format!("{bf}{bwc}<p>Inner Form</p>{awc}{af}")
+            };
+            let ctrl_html =
+                CustomizeWidgetsController::get_widget_control(PhpArray::new(), render_dummy);
+            let (ctrl_shell, ctrl_content) =
+                CustomizeWidgetsController::get_widget_control_parts(PhpArray::new(), render_dummy);
+
+            w.customize_preview_init();
+            let prev_hooks: Vec<i64> = w.preview_hooks.iter().map(|(_, _, p)| *p).collect();
+            w.customize_preview_enqueue();
+            let prev_enq = w
+                .enqueued_scripts
+                .iter()
+                .any(|s| s == "customize-preview-widgets");
+            let prev_css = CustomizeWidgetsController::print_preview_css()
+                .trim()
+                .to_owned();
+            let prev_export = w.export_preview_data(&[], &PhpArray::new(), false, &[]);
+            let prev_export_ok = prev_export.contains("var _wpWidgetCustomizerPreviewSettings =")
+                && prev_export
+                    .contains("//# sourceURL=WP_Customize_Widgets%3A%3Aexport_preview_data");
+
+            let sr_part_hit = CustomizeWidgetsController::customize_dynamic_partial_args(
+                Value::Bool(false),
+                "widget[search-2]",
+                true,
+            );
+            let sr_part_miss = CustomizeWidgetsController::customize_dynamic_partial_args(
+                Value::Bool(false),
+                "blogname",
+                true,
+            );
+            w.selective_refresh_init(true);
+            let sr_hooks: Vec<i64> = w
+                .selective_refresh_hooks
+                .iter()
+                .map(|(_, _, p)| *p)
+                .collect();
+
+            let mut bad_ctx = PhpArray::new();
+            bad_ctx.insert(key("sidebar_id"), text("nonexistent_sb"));
+            let render_bad_ctx = w
+                .render_widget_partial(
+                    &["search-2".to_owned()],
+                    &Value::Array(bad_ctx),
+                    |_| false,
+                    |_, _| String::new(),
+                )
+                .is_some();
+
+            for hk in watch_hooks {
+                ctx.hooks.remove(hk, &format!("wprs_wh_{hk}"), 10);
+            }
+
+            Ok(json!({
+                "hooks_fired": hooks_fired.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "sec_args_seen": sec_args_seen.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+                "wide_check": wide_check,
+                "wide_seen_nonempty": !wide_seen.lock().unwrap_or_else(|e| e.into_inner()).is_empty(),
+                "has_wp_hook": has_wp_hook,
+                "reg_created": [has_widgets_panel, has_sb_section, has_sb_setting],
+                "enq": [enq_style, enq_script],
+                "tpl_checks": tpl_checks,
+                "avail_has_search": avail_has_search,
+                "ctrl_has_form": ctrl_html.contains("<div class=\"form\">") && ctrl_html.contains("<p>Inner Form</p>"),
+                "ctrl_parts_content": ctrl_content,
+                "ctrl_parts_empty_content": ctrl_shell.contains("<div class=\"widget-content\"></div><!-- .widget-content -->"),
+                "prev_hooks": prev_hooks,
+                "prev_enq": prev_enq,
+                "prev_css": prev_css,
+                "prev_export_ok": prev_export_ok,
+                "sr_part_hit": value_to_json(&sr_part_hit),
+                "sr_part_miss": value_to_json(&sr_part_miss),
+                "sr_hooks": sr_hooks,
+                "render_bad_ctx": render_bad_ctx,
             }))
         }
         other => Err(format!("unknown customize_api op: {other}")),

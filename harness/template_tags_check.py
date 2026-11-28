@@ -791,6 +791,8 @@ CUSTOMIZE_OPS = [
     _op('wprs_customize_api', {'op': 'setting_multidimensional'}),
     _op('wprs_customize_api', {'op': 'manager_lifecycle_and_changeset'}),
     _op('wprs_customize_api', {'op': 'manager_starter_and_misc'}),
+    _op('wprs_customize_api', {'op': 'widgets_core_and_sanitize'}),
+    _op('wprs_customize_api', {'op': 'widgets_hooks_preview_and_controls'}),
 ]
 
 

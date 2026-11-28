@@ -1772,6 +1772,355 @@ function wprs_customize_api($sc) {
             wp_set_current_user($prev_user);
         }
     }
+    if ($op === 'widgets_core_and_sanitize') {
+        require_once ABSPATH . WPINC . '/class-wp-customize-widgets.php';
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        global $wp_registered_sidebars, $sidebars_widgets;
+        $saved_sidebars = $wp_registered_sidebars;
+        $saved_sw = $sidebars_widgets;
+        try {
+            $mgr = new WP_Customize_Manager();
+            $w = new WP_Customize_Widgets($mgr);
+
+            // __construct hooks check
+            $ctor_hooks = [
+                has_filter('customize_dynamic_setting_args', [$w, 'filter_customize_dynamic_setting_args']),
+                has_action('widgets_init', [$w, 'register_settings']),
+                has_action('customize_register', [$w, 'schedule_customize_register']),
+                has_action('wp_loaded', [$w, 'override_sidebars_widgets_for_theme_switch']),
+                has_filter('customize_refresh_nonces', [$w, 'refresh_nonces']),
+                has_filter('should_load_block_editor_scripts_and_styles', [$w, 'should_load_block_editor_scripts_and_styles']),
+                has_filter('customize_dynamic_partial_args', [$w, 'customize_dynamic_partial_args']),
+                has_action('customize_preview_init', [$w, 'selective_refresh_init']),
+            ];
+
+            // get_instance_hash_key + sanitize_widget_js_instance + sanitize_widget_instance
+            $hash_m = new ReflectionMethod($w, 'get_instance_hash_key');
+            $hash_m->setAccessible(true);
+            $ser_sample = serialize(['title' => 'Search Box']);
+            $hash_val = $hash_m->invoke($w, $ser_sample);
+
+            $js_inst = $w->sanitize_widget_js_instance(['title' => 'Search Box']);
+            $js_inst_idemp = $w->sanitize_widget_js_instance($js_inst);
+            $san_empty = $w->sanitize_widget_instance([]);
+            $san_roundtrip = $w->sanitize_widget_instance($js_inst);
+            $tampered = $js_inst;
+            $tampered['instance_hash_key'] = str_repeat('0', 32);
+            $san_tampered = $w->sanitize_widget_instance($tampered);
+            $san_missing = $w->sanitize_widget_instance(['title' => 'not-js']);
+
+            // get_post_value
+            $gpv_m = new ReflectionMethod($w, 'get_post_value');
+            $gpv_m->setAccessible(true);
+            $prev_post = $_POST;
+            $_POST['wprs_test_k'] = "hello\\'world";
+            $gpv_hit = $gpv_m->invoke($w, 'wprs_test_k', 'def');
+            $gpv_miss = $gpv_m->invoke($w, 'wprs_missing_k', 'def');
+            $_POST = $prev_post;
+
+            // filter_customize_dynamic_setting_args + widget_customizer_setting_args hook
+            $wcsa_seen = [];
+            $wcsa_cb = static function ($args, $id) use (&$wcsa_seen) { $wcsa_seen[] = $id; return $args; };
+            add_filter('widget_customizer_setting_args', $wcsa_cb, 10, 2);
+            $dyn_widget = $w->filter_customize_dynamic_setting_args(false, 'widget_search[2]');
+            $dyn_sidebar = $w->filter_customize_dynamic_setting_args(false, 'sidebars_widgets[sidebar-1]');
+            $dyn_other = $w->filter_customize_dynamic_setting_args(false, 'blogname');
+            remove_filter('widget_customizer_setting_args', $wcsa_cb, 10);
+
+            // register_settings
+            $mgr->set_post_value('widget_search[2]', $js_inst);
+            $mgr->set_post_value('blogname', 'Ignored');
+            $w->register_settings();
+            $reg_has_widget = null !== $mgr->get_setting('widget_search[2]');
+            $reg_has_blogname = null !== $mgr->get_setting('blogname');
+
+            // _sort_name_callback
+            $sort_m = new ReflectionMethod($w, '_sort_name_callback');
+            $sort_m->setAccessible(true);
+            $sort_cmp = [
+                $sort_m->invoke($w, ['name' => 'Widget 2'], ['name' => 'Widget 10']) < 0,
+                $sort_m->invoke($w, ['name' => 'archives'], ['name' => 'Archives']) === 0,
+                $sort_m->invoke($w, ['name' => 'Text'], ['name' => 'Calendar']) > 0,
+            ];
+
+            // is_panel_active + preview_sidebars_widgets + filter_option_sidebars_widgets_for_theme_switch
+            $panel_empty = false;
+            $wp_registered_sidebars = [];
+            $panel_empty = $w->is_panel_active();
+            $wp_registered_sidebars = ['sidebar-1' => ['id' => 'sidebar-1', 'name' => 'Main Sidebar', 'description' => 'Primary']];
+            $panel_active = $w->is_panel_active();
+
+            $preview_sw = $w->preview_sidebars_widgets([]);
+            $preview_sw_has_ver = isset($preview_sw['array_version']);
+
+            $sidebars_widgets = ['sidebar-1' => ['search-2']];
+            $ts_sw = $w->filter_option_sidebars_widgets_for_theme_switch([]);
+
+            // override_sidebars_widgets_for_theme_switch (no-op on active theme) + filter_customize_value_old_sidebars_widgets_data
+            $w->override_sidebars_widgets_for_theme_switch();
+            $old_sw_prop = new ReflectionProperty($w, 'old_sidebars_widgets');
+            $old_sw_prop->setAccessible(true);
+            $old_sw_prop->setValue($w, ['sidebar-1' => ['text-1']]);
+            $old_sw_filtered = $w->filter_customize_value_old_sidebars_widgets_data([]);
+
+            // refresh_nonces + should_load_block_editor_scripts_and_styles
+            $nonces = $w->refresh_nonces(['a' => '1']);
+            $nonces_ok = isset($nonces['update-widget']) && is_string($nonces['update-widget']) && strlen($nonces['update-widget']) > 0;
+            $block_ed_t = $w->should_load_block_editor_scripts_and_styles(true);
+            $block_ed_f = $w->should_load_block_editor_scripts_and_styles(false);
+
+            // call_widget_update error paths (widget_setting_malformed, widget_setting_unsanitized)
+            $prev_post2 = $_POST;
+            $_POST['sanitized_widget_setting'] = 'bad';
+            // Note: json_decode('bad') is null, not false; json_decode('false') is false -> widget_setting_malformed
+            $_POST['sanitized_widget_setting'] = 'false';
+            $cwu_malf = $w->call_widget_update('search-2');
+            $_POST['sanitized_widget_setting'] = '{"title":"unsigned"}';
+            $cwu_unsan = $w->call_widget_update('search-2');
+            $_POST = $prev_post2;
+
+            // Deprecated 4.2.0 stubs
+            $dep_calls = [];
+            $dep_cb = static function ($fn, $repl, $ver) use (&$dep_calls) { $dep_calls[] = [$fn, $repl, $ver]; };
+            add_action('deprecated_function_run', $dep_cb, 10, 3);
+            $w->setup_widget_addition_previews();
+            $w->prepreview_added_sidebars_widgets();
+            $w->prepreview_added_widget_instance();
+            $w->remove_prepreview_filters();
+            remove_action('deprecated_function_run', $dep_cb, 10);
+
+            return [
+                'ctor_hooks' => $ctor_hooks,
+                'hash_val' => $hash_val,
+                'js_inst' => $js_inst,
+                'js_inst_idemp' => $js_inst_idemp,
+                'san_empty' => $san_empty,
+                'san_roundtrip' => $san_roundtrip,
+                'san_tampered' => $san_tampered,
+                'san_missing' => $san_missing,
+                'gpv' => [$gpv_hit, $gpv_miss],
+                'wcsa_seen' => $wcsa_seen,
+                'dyn_widget_type' => is_array($dyn_widget) ? $dyn_widget['type'] : $dyn_widget,
+                'dyn_sidebar_type' => is_array($dyn_sidebar) ? $dyn_sidebar['type'] : $dyn_sidebar,
+                'dyn_other' => $dyn_other,
+                'reg_flags' => [$reg_has_widget, $reg_has_blogname],
+                'sort_cmp' => $sort_cmp,
+                'panel_active' => [$panel_empty, $panel_active],
+                'preview_sw_has_ver' => $preview_sw_has_ver,
+                'ts_sw' => $ts_sw,
+                'old_sw_filtered' => $old_sw_filtered,
+                'nonces_ok' => $nonces_ok,
+                'block_ed' => [$block_ed_t, $block_ed_f],
+                'cwu_errs' => [
+                    is_wp_error($cwu_malf) ? $cwu_malf->get_error_code() : null,
+                    is_wp_error($cwu_unsan) ? $cwu_unsan->get_error_code() : null,
+                ],
+                'dep_calls' => $dep_calls,
+            ];
+        } finally {
+            $wp_registered_sidebars = $saved_sidebars;
+            $sidebars_widgets = $saved_sw;
+            remove_all_filters('customize_dynamic_setting_args');
+            remove_all_actions('widgets_init');
+            remove_all_actions('customize_register');
+            remove_all_actions('wp_loaded');
+            remove_all_filters('customize_refresh_nonces');
+            remove_all_filters('should_load_block_editor_scripts_and_styles');
+            remove_all_filters('customize_dynamic_partial_args');
+            remove_all_actions('customize_preview_init');
+            wp_set_current_user($prev_user);
+        }
+    }
+    if ($op === 'widgets_hooks_preview_and_controls') {
+        require_once ABSPATH . WPINC . '/class-wp-customize-widgets.php';
+        require_once ABSPATH . 'wp-admin/includes/widgets.php';
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        global $wp_registered_sidebars, $wp_registered_widgets, $wp_registered_widget_controls;
+        $saved_sidebars = $wp_registered_sidebars;
+        $saved_widgets = $wp_registered_widgets;
+        $saved_controls = $wp_registered_widget_controls;
+        $had_sr = current_theme_supports('customize-selective-refresh-widgets');
+        try {
+            $mgr = new WP_Customize_Manager();
+            $w = new WP_Customize_Widgets($mgr);
+
+            // Hook firing methods: customize_controls_init, print_styles, print_scripts, print_footer_scripts
+            $hooks_fired = [];
+            $watch_hooks = [
+                'load-widgets.php', 'widgets.php', 'sidebar_admin_setup',
+                'admin_print_styles-widgets.php', 'admin_print_styles',
+                'admin_print_scripts-widgets.php', 'admin_print_scripts',
+                'admin_print_footer_scripts-widgets.php', 'admin_print_footer_scripts', 'admin_footer-widgets.php',
+                'admin_enqueue_scripts', 'enqueue_block_editor_assets',
+            ];
+            $cbs = [];
+            foreach ($watch_hooks as $hk) {
+                $cb = static function () use (&$hooks_fired, $hk) { $hooks_fired[] = $hk; };
+                $cbs[$hk] = $cb;
+                add_action($hk, $cb, 10);
+            }
+            ob_start();
+            $w->customize_controls_init();
+            $w->print_styles();
+            $w->print_scripts();
+            $w->print_footer_scripts();
+            ob_end_clean();
+
+            // customize_register + schedule_customize_register + customizer_widgets_section_args + is_wide_widget_in_customizer
+            $wp_registered_sidebars = [
+                'sidebar-1' => ['id' => 'sidebar-1', 'name' => 'Main Sidebar', 'description' => 'Primary area', 'before_widget' => '<div>', 'after_widget' => '</div>'],
+            ];
+            $sec_args_seen = [];
+            $sec_cb = static function ($args, $sec_id, $sb_id) use (&$sec_args_seen) {
+                $sec_args_seen[] = [$sec_id, $sb_id, $args['title']];
+                return $args;
+            };
+            $wide_seen = [];
+            $wide_cb = static function ($is_wide, $wid) use (&$wide_seen) {
+                $wide_seen[] = $wid;
+                return $is_wide;
+            };
+            add_filter('customizer_widgets_section_args', $sec_cb, 10, 3);
+            add_filter('is_wide_widget_in_customizer', $wide_cb, 10, 2);
+            $w->schedule_customize_register();
+            $has_wp_hook = has_action('wp', [$w, 'customize_register']);
+            $w->customize_register();
+            $wide_check = $w->is_wide_widget('search-2');
+            remove_filter('customizer_widgets_section_args', $sec_cb, 10);
+            remove_filter('is_wide_widget_in_customizer', $wide_cb, 10);
+            $has_widgets_panel = null !== $mgr->get_panel('widgets');
+            $has_sb_section = null !== $mgr->get_section('sidebar-widgets-sidebar-1');
+            $has_sb_setting = null !== $mgr->get_setting('sidebars_widgets[sidebar-1]');
+
+            // enqueue_scripts (exercises admin_enqueue_scripts + enqueue_block_editor_assets)
+            ob_start();
+            $w->enqueue_scripts();
+            ob_end_clean();
+            $enq_style = wp_style_is('customize-widgets', 'enqueued');
+            $enq_script = wp_script_is('customize-widgets', 'enqueued');
+
+            // output_widget_control_templates (verify structure)
+            ob_start();
+            $w->output_widget_control_templates();
+            $tpl_html = ob_get_clean();
+            $tpl_checks = [
+                str_contains($tpl_html, '<div id="widgets-left">'),
+                str_contains($tpl_html, '<div id="available-widgets">'),
+                str_contains($tpl_html, '<div id="available-widgets-list">'),
+                str_contains($tpl_html, 'Add a Widget'),
+                str_contains($tpl_html, 'No widgets found.'),
+            ];
+
+            // get_available_widgets
+            $avail = $w->get_available_widgets();
+            $avail_has_search = !empty(array_filter($avail, static fn($x) => ($x['id_base'] ?? '') === 'search'));
+
+            // get_widget_control + get_widget_control_parts
+            $ctrl_args = [
+                [
+                    'widget_id' => 'wprs_dummy_1',
+                    'widget_name' => 'Dummy',
+                    'id_base' => 'wprs_dummy',
+                    'callback' => static function () { echo '<p>Inner Form</p>'; },
+                    'params' => [[]],
+                ],
+                [],
+            ];
+            $wp_registered_widget_controls['wprs_dummy_1'] = [
+                'id' => 'wprs_dummy_1',
+                'name' => 'Dummy',
+                'callback' => static function () { echo '<p>Inner Form</p>'; },
+                'params' => [[]],
+                'width' => 250,
+                'height' => 200,
+                'id_base' => 'wprs_dummy',
+            ];
+            $ctrl_html = $w->get_widget_control($ctrl_args);
+            $ctrl_parts = $w->get_widget_control_parts($ctrl_args);
+
+            // customize_preview_init, customize_preview_enqueue, print_preview_css, export_preview_data
+            $w->customize_preview_init();
+            $prev_hooks = [
+                has_action('wp_enqueue_scripts', [$w, 'customize_preview_enqueue']),
+                has_action('wp_print_styles', [$w, 'print_preview_css']),
+                has_action('wp_footer', [$w, 'export_preview_data']),
+            ];
+            $w->customize_preview_enqueue();
+            $prev_enq = wp_script_is('customize-preview-widgets', 'enqueued');
+            ob_start();
+            $w->print_preview_css();
+            $prev_css = trim(ob_get_clean());
+            ob_start();
+            $w->export_preview_data();
+            $prev_export = ob_get_clean();
+            $prev_export_ok = str_contains($prev_export, 'var _wpWidgetCustomizerPreviewSettings =')
+                && str_contains($prev_export, '//# sourceURL=WP_Customize_Widgets%3A%3Aexport_preview_data');
+
+            // customize_dynamic_partial_args, selective_refresh_init, render_widget_partial
+            add_theme_support('customize-selective-refresh-widgets');
+            $sr_part_hit = $w->customize_dynamic_partial_args(false, 'widget[search-2]');
+            $sr_part_miss = $w->customize_dynamic_partial_args(false, 'blogname');
+            $w->selective_refresh_init();
+            $sr_hooks = [
+                has_filter('dynamic_sidebar_params', [$w, 'filter_dynamic_sidebar_params']),
+                has_filter('wp_kses_allowed_html', [$w, 'filter_wp_kses_allowed_data_attributes']),
+                has_action('dynamic_sidebar_before', [$w, 'start_dynamic_sidebar']),
+                has_action('dynamic_sidebar_after', [$w, 'end_dynamic_sidebar']),
+            ];
+            $dummy_partial = new WP_Customize_Partial($mgr->selective_refresh, 'widget[search-2]');
+            $render_bad_ctx = $w->render_widget_partial($dummy_partial, ['sidebar_id' => 'nonexistent_sb']);
+
+            foreach ($cbs as $hk => $cb) { remove_action($hk, $cb, 10); }
+
+            return [
+                'hooks_fired' => $hooks_fired,
+                'sec_args_seen' => $sec_args_seen,
+                'wide_check' => $wide_check,
+                'wide_seen_nonempty' => !empty($wide_seen),
+                'has_wp_hook' => $has_wp_hook,
+                'reg_created' => [$has_widgets_panel, $has_sb_section, $has_sb_setting],
+                'enq' => [$enq_style, $enq_script],
+                'tpl_checks' => $tpl_checks,
+                'avail_has_search' => $avail_has_search,
+                'ctrl_has_form' => str_contains($ctrl_html, '<div class="form">') && str_contains($ctrl_html, '<p>Inner Form</p>'),
+                'ctrl_parts_content' => $ctrl_parts['content'],
+                'ctrl_parts_empty_content' => str_contains($ctrl_parts['control'], '<div class="widget-content"></div><!-- .widget-content -->'),
+                'prev_hooks' => $prev_hooks,
+                'prev_enq' => $prev_enq,
+                'prev_css' => $prev_css,
+                'prev_export_ok' => $prev_export_ok,
+                'sr_part_hit' => is_array($sr_part_hit) ? [
+                    'type' => $sr_part_hit['type'],
+                    'container_inclusive' => $sr_part_hit['container_inclusive'],
+                    'settings' => $sr_part_hit['settings'],
+                    'capability' => $sr_part_hit['capability'],
+                ] : $sr_part_hit,
+                'sr_part_miss' => $sr_part_miss,
+                'sr_hooks' => $sr_hooks,
+                'render_bad_ctx' => $render_bad_ctx,
+            ];
+        } finally {
+            $wp_registered_sidebars = $saved_sidebars;
+            $wp_registered_widgets = $saved_widgets;
+            $wp_registered_widget_controls = $saved_controls;
+            if (!$had_sr) { remove_theme_support('customize-selective-refresh-widgets'); }
+            wp_dequeue_style('customize-widgets');
+            wp_dequeue_script('customize-widgets');
+            wp_dequeue_script('customize-preview-widgets');
+            remove_all_actions('wp');
+            remove_all_actions('wp_enqueue_scripts');
+            remove_all_actions('wp_print_styles');
+            remove_all_actions('wp_footer');
+            remove_all_filters('dynamic_sidebar_params');
+            remove_all_filters('wp_kses_allowed_html');
+            remove_all_actions('dynamic_sidebar_before');
+            remove_all_actions('dynamic_sidebar_after');
+            remove_all_filters('sidebars_widgets');
+            wp_set_current_user($prev_user);
+        }
+    }
     throw new RuntimeException('unknown customize_api op: ' . $op);
 }
 /** One _wp_batch_update_comment_type() / _wp_check_for_scheduled_update_comment_type() scenario (see comment_maintenance.rs). */

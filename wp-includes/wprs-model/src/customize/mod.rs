@@ -7,3 +7,4 @@ pub mod manager;
 pub mod nav_menus;
 pub mod selective_refresh;
 pub mod setting;
+pub mod widgets;
