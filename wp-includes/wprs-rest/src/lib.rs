@@ -118,6 +118,8 @@ pub use term_writes::{
 pub mod ability_categories;
 pub mod attachments_controller;
 mod block_directory;
+pub mod block_patterns_controller;
+pub mod navigation_fallback_controller;
 pub mod taxonomy_controllers;
 mod terms;
 mod themes;
@@ -125,6 +127,7 @@ mod type_objects;
 pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;
 mod url_details;
+pub mod url_details_controller;
 pub mod user_requests;
 pub use user_requests::{
     REQUEST_TYPES, UserRequest, get_user_request, mark_user_request_admin_notified,
@@ -138,6 +141,7 @@ mod users_create;
 mod users_delete;
 mod users_update;
 mod view_config;
+pub mod view_config_controller;
 
 use indexmap::IndexMap;
 use std::fmt;
