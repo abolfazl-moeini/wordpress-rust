@@ -76307,5 +76307,145 @@
     "cases": [
       "theme:tags-feed-hooks"
     ]
+  },
+  "hook:wp-includes/formatting.php:attribute_escape": {
+    "status": "verified",
+    "rust": "wprs-formatting::escaping::esc_attr",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:js_escape": {
+    "status": "verified",
+    "rust": "wprs-formatting::escaping::esc_js",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:esc_textarea": {
+    "status": "verified",
+    "rust": "wprs-formatting::escaping::esc_textarea",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:esc_xml": {
+    "status": "verified",
+    "rust": "wprs-formatting::escaping::esc_xml",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:tag_escape": {
+    "status": "verified",
+    "rust": "wprs-formatting::strings::tag_escape",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:sanitize_email": {
+    "status": "verified",
+    "rust": "wprs-formatting::email::sanitize_email",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:is_email": {
+    "status": "verified",
+    "rust": "wprs-formatting::email::is_email",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:sanitize_locale_name": {
+    "status": "verified",
+    "rust": "wprs-formatting::strings::sanitize_locale_name",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:sanitize_mime_type": {
+    "status": "verified",
+    "rust": "wprs-formatting::strings::sanitize_mime_type",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:wp_parse_str": {
+    "status": "verified",
+    "rust": "wprs-formatting::query_arg::wp_parse_str",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:no_texturize_tags": {
+    "status": "verified",
+    "rust": "wprs-formatting::texturize::wptexturize",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:no_texturize_shortcodes": {
+    "status": "verified",
+    "rust": "wprs-formatting::texturize::wptexturize",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:make_clickable_rel": {
+    "status": "verified",
+    "rust": "wprs-feeds::clickable::make_clickable",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:the_content": {
+    "status": "verified",
+    "rust": "wprs-feeds::content::trim_excerpt_cb",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:excerpt_length": {
+    "status": "verified",
+    "rust": "wprs-feeds::content::trim_excerpt_cb",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:excerpt_more": {
+    "status": "verified",
+    "rust": "wprs-feeds::content::trim_excerpt_cb",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:wp_trim_excerpt": {
+    "status": "verified",
+    "rust": "wprs-feeds::content::trim_excerpt_cb",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:emoji_svg_url": {
+    "status": "verified",
+    "rust": "wprs-theme::page::emoji_detection_script",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:emoji_svg_ext": {
+    "status": "verified",
+    "rust": "wprs-theme::page::emoji_detection_script",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
+  },
+  "hook:wp-includes/formatting.php:script_loader_src": {
+    "status": "verified",
+    "rust": "wprs-theme::page::emoji_detection_script",
+    "cases": [
+      "theme:tags-formatting-hooks"
+    ]
   }
 }

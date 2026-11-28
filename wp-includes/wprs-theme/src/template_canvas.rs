@@ -789,22 +789,55 @@ pub(crate) fn script_module_data<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>
     Ok(foot)
 }
 
+fn json_str_hex_tag(bytes: &[u8]) -> String {
+    let s = String::from_utf8_lossy(bytes);
+    serde_json::to_string(&*s)
+        .unwrap_or_else(|_| "\"\"".to_owned())
+        .replace('<', "\\u003C")
+        .replace('>', "\\u003E")
+}
+
 /// _print_emoji_detection_script.
 pub fn emoji_detection_script<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     let mut out = Vec::new();
-    for hook in [
+    let base_url = string(apply_filters(
+        ctx,
         "emoji_url",
+        Value::String(b"https://s.w.org/images/core/emoji/17.0.2/72x72/".to_vec()),
+        &[],
+    ))?;
+    let ext = string(apply_filters(
+        ctx,
         "emoji_ext",
+        Value::String(b".png".to_vec()),
+        &[],
+    ))?;
+    let svg_url = string(apply_filters(
+        ctx,
         "emoji_svg_url",
+        Value::String(b"https://s.w.org/images/core/emoji/17.0.2/svg/".to_vec()),
+        &[],
+    ))?;
+    let svg_ext = string(apply_filters(
+        ctx,
         "emoji_svg_ext",
+        Value::String(b".svg".to_vec()),
+        &[],
+    ))?;
+    let concat_default = site_url(ctx, "wp-includes/js/wp-emoji-release.min.js?ver=7.1.4")?;
+    let concat = string(apply_filters(
+        ctx,
         "script_loader_src",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let concat = site_url(ctx, "wp-includes/js/wp-emoji-release.min.js?ver=7.1.4")?;
+        Value::String(concat_default),
+        &[Value::String(b"concatemoji".to_vec())],
+    ))?;
     let settings = format!(
-        "{{\"baseUrl\":\"https://s.w.org/images/core/emoji/17.0.2/72x72/\",\"ext\":\".png\",\"svgUrl\":\"https://s.w.org/images/core/emoji/17.0.2/svg/\",\"svgExt\":\".svg\",\"source\":{{\"concatemoji\":\"{}\"}}}}",
-        String::from_utf8_lossy(&concat)
+        "{{\"baseUrl\":{},\"ext\":{},\"svgUrl\":{},\"svgExt\":{},\"source\":{{\"concatemoji\":{}}}}}",
+        json_str_hex_tag(&base_url),
+        json_str_hex_tag(&ext),
+        json_str_hex_tag(&svg_url),
+        json_str_hex_tag(&svg_ext),
+        json_str_hex_tag(&concat),
     );
     out.extend(
         format!(

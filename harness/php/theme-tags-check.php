@@ -2312,6 +2312,173 @@ function wprs_comment_type_batch($sc) {
     update_option('cron', $saved_cron, true);
     return $out;
 }
+/** Differential check for all 20 remaining wp-includes/formatting.php hooks. */
+function wprs_formatting_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ('formatting_escaping_and_sanitize' === $op) {
+        $cb_ae  = static fn($v) => $v . '[AE]';
+        $cb_je  = static fn($v) => $v . '[JE]';
+        $cb_et  = static fn($v) => $v . '[ET]';
+        $cb_ex  = static fn($v) => $v . '[EX]';
+        $cb_te  = static fn($v) => $v . '[TE]';
+        $cb_sln = static fn($v) => $v . '[SLN]';
+        $cb_smt = static fn($v) => $v . '[SMT]';
+        $se_ctx = [];
+        $cb_se  = static function ($v, $orig, $ctx) use (&$se_ctx) {
+            $se_ctx[] = null === $ctx ? 'null' : (string) $ctx;
+            return $v . '[SE]';
+        };
+        $ie_ctx = [];
+        $cb_ie  = static function ($v, $orig, $ctx) use (&$ie_ctx) {
+            $ie_ctx[] = null === $ctx ? 'null' : (string) $ctx;
+            return is_string($v) ? $v . '[IE]' : false;
+        };
+        $cb_wps = static function ($arr) {
+            $arr['filtered'] = 'yes';
+            return $arr;
+        };
+        add_filter('attribute_escape', $cb_ae, 20, 2);
+        add_filter('js_escape', $cb_je, 20, 2);
+        add_filter('esc_textarea', $cb_et, 20, 2);
+        add_filter('esc_xml', $cb_ex, 20, 2);
+        add_filter('tag_escape', $cb_te, 20, 2);
+        add_filter('sanitize_locale_name', $cb_sln, 20, 2);
+        add_filter('sanitize_mime_type', $cb_smt, 20, 2);
+        add_filter('sanitize_email', $cb_se, 20, 3);
+        add_filter('is_email', $cb_ie, 20, 3);
+        add_filter('wp_parse_str', $cb_wps, 20, 1);
+        try {
+            $ae = esc_attr("a<b>\"c");
+            $je = esc_js("a'b\nc");
+            $et = esc_textarea('<b>a & "b"</b>');
+            $ex = esc_xml('a < b & <![CDATA[c]]>');
+            $te = tag_escape('Div!@#_1');
+            $sln = sanitize_locale_name('en_US!@');
+            $smt = sanitize_mime_type('image/svg+xml; bad');
+            $se_ok = sanitize_email('user+1@example.com');
+            $se_bad = sanitize_email('bad');
+            $ie_ok = is_email('user@example.com');
+            $ie_bad = is_email('bad');
+            $parsed = [];
+            wp_parse_str('a=1&b=two', $parsed);
+        } finally {
+            remove_filter('attribute_escape', $cb_ae, 20);
+            remove_filter('js_escape', $cb_je, 20);
+            remove_filter('esc_textarea', $cb_et, 20);
+            remove_filter('esc_xml', $cb_ex, 20);
+            remove_filter('tag_escape', $cb_te, 20);
+            remove_filter('sanitize_locale_name', $cb_sln, 20);
+            remove_filter('sanitize_mime_type', $cb_smt, 20);
+            remove_filter('sanitize_email', $cb_se, 20);
+            remove_filter('is_email', $cb_ie, 20);
+            remove_filter('wp_parse_str', $cb_wps, 20);
+        }
+        return [
+            'ae' => $ae,
+            'je' => $je,
+            'et' => $et,
+            'ex' => $ex,
+            'te' => $te,
+            'sln' => $sln,
+            'smt' => $smt,
+            'se_ok' => $se_ok,
+            'se_bad' => $se_bad,
+            'se_ctx' => $se_ctx,
+            'ie_ok' => $ie_ok,
+            'ie_bad' => $ie_bad,
+            'ie_ctx' => $ie_ctx,
+            'parsed' => $parsed,
+        ];
+    }
+    if ('formatting_texturize_and_clickable' === $op) {
+        $cb_ntt = static function ($tags) {
+            $tags[] = 'mytag';
+            return $tags;
+        };
+        $cb_nts = static function ($codes) {
+            $codes[] = 'mycode';
+            return $codes;
+        };
+        $cb_mcr = static function ($rel, $url) {
+            $tag = str_contains((string) $url, 'external.example') ? 'external' : 'other';
+            return '' === $rel ? $tag : $rel . ' ' . $tag;
+        };
+        add_filter('no_texturize_tags', $cb_ntt, 20, 1);
+        add_filter('no_texturize_shortcodes', $cb_nts, 20, 1);
+        add_filter('make_clickable_rel', $cb_mcr, 20, 2);
+        try {
+            $tex_tag = wptexturize("<mytag>'a'</mytag> 'b'");
+            $tex_sc = wptexturize("[mycode]'a'[/mycode] 'b'");
+            $clickable = make_clickable('Visit https://external.example/page today');
+        } finally {
+            remove_filter('no_texturize_tags', $cb_ntt, 20);
+            remove_filter('no_texturize_shortcodes', $cb_nts, 20);
+            remove_filter('make_clickable_rel', $cb_mcr, 20);
+        }
+        return [
+            'tex_tag' => $tex_tag,
+            'tex_sc' => $tex_sc,
+            'clickable' => $clickable,
+        ];
+    }
+    if ('formatting_excerpt_and_emoji' === $op) {
+        $tc_seen = false;
+        $cb_tc = static function ($c) use (&$tc_seen) {
+            $tc_seen = true;
+            return $c . ' EXTRA_TC';
+        };
+        $cb_el = static fn() => 4;
+        $cb_em = static fn() => ' [MORE]';
+        $cb_wte = static fn($v) => $v . ' [WTE]';
+        add_filter('the_content', $cb_tc, 20, 1);
+        add_filter('excerpt_length', $cb_el, 20, 1);
+        add_filter('excerpt_more', $cb_em, 20, 1);
+        add_filter('wp_trim_excerpt', $cb_wte, 20, 2);
+        try {
+            $excerpt = get_the_excerpt();
+        } finally {
+            remove_filter('the_content', $cb_tc, 20);
+            remove_filter('excerpt_length', $cb_el, 20);
+            remove_filter('excerpt_more', $cb_em, 20);
+            remove_filter('wp_trim_excerpt', $cb_wte, 20);
+        }
+
+        $cb_esu = static fn() => 'https://cdn.example/emoji/svg/';
+        $cb_ese = static fn() => '.svgz';
+        $sls_handles = [];
+        $cb_sls = static function ($src, $handle) use (&$sls_handles) {
+            $sls_handles[] = (string) $handle;
+            return $src . '&fmt=1';
+        };
+        add_filter('emoji_svg_url', $cb_esu, 20, 1);
+        add_filter('emoji_svg_ext', $cb_ese, 20, 1);
+        add_filter('script_loader_src', $cb_sls, 20, 2);
+        ob_start();
+        try {
+            _print_emoji_detection_script();
+            $emoji_html = ob_get_clean();
+        } finally {
+            remove_filter('emoji_svg_url', $cb_esu, 20);
+            remove_filter('emoji_svg_ext', $cb_ese, 20);
+            remove_filter('script_loader_src', $cb_sls, 20);
+        }
+        $emoji_settings = '';
+        if (preg_match('/<script id="wp-emoji-settings" type="application\/json">\n(.*?)\n<\/script>/s', $emoji_html, $m)) {
+            $emoji_settings = $m[1];
+        }
+        return [
+            'tc_seen' => $tc_seen,
+            'excerpt' => $excerpt,
+            'sls_handles' => $sls_handles,
+            'emoji_has_svg_url' => str_contains($emoji_html, 'https://cdn.example/emoji/svg/'),
+            'emoji_has_svg_ext' => str_contains($emoji_html, '.svgz'),
+            'emoji_has_sls' => str_contains($emoji_html, '&fmt=1'),
+            'emoji_settings' => $emoji_settings,
+        ];
+    }
+    throw new RuntimeException('unknown formatting_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
