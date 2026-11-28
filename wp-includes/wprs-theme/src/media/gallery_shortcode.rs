@@ -424,13 +424,6 @@ pub(crate) fn attachment_link_with_text<C: ThemeContext>(
     link_text_arg: &Value,
     attr: &[(Vec<u8>, Value)],
 ) -> Result<Vec<u8>, ThemeError> {
-    crate::comments::require_unhooked(
-        ctx,
-        &[
-            "wp_get_attachment_link_attributes",
-            "wp_get_attachment_link",
-        ],
-    )?;
     let id = Value::String(field(attachment, "ID")).to_int();
     let Some(file_url) = crate::attachment::wp_get_attachment_url(ctx, id)? else {
         return Ok(b"Missing Attachment".to_vec());
@@ -460,13 +453,58 @@ pub(crate) fn attachment_link_with_text<C: ThemeContext>(
         let stem = pathinfo_filename(&file);
         link_text = crate::comments::esc_html(ctx, stem)?;
     }
-    let href = content::esc_url(ctx, &url)?;
-    let mut out = b"<a href='".to_vec();
-    out.extend(&href);
-    out.extend(b"'>");
+    let mut initial_attrs = PhpArray::new();
+    initial_attrs.insert(Key::from_bytes(b"href".to_vec()), Value::String(url));
+    let filtered_attrs = wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_attachment_link_attributes",
+        Value::Array(initial_attrs),
+        &[Value::Int(id)],
+    );
+    let mut link_attributes = Vec::new();
+    if let Value::Array(arr) = filtered_attrs {
+        for (k, v) in arr.iter() {
+            let name_bytes = match k {
+                Key::String(b) => b.clone(),
+                Key::Int(n) => n.to_string().into_bytes(),
+            };
+            let val_bytes = v.to_string_bytes();
+            let escaped_val = if name_bytes == b"href" {
+                content::esc_url(ctx, &val_bytes)?
+            } else {
+                crate::classic::general::esc_attr(ctx, &val_bytes)?
+            };
+            let escaped_name = crate::classic::general::esc_attr(ctx, &name_bytes)?;
+            link_attributes.push(b' ');
+            link_attributes.extend(&escaped_name);
+            link_attributes.extend(b"='");
+            link_attributes.extend(&escaped_val);
+            link_attributes.push(b'\'');
+        }
+    }
+    let mut out = b"<a".to_vec();
+    out.extend(&link_attributes);
+    out.push(b'>');
     out.extend(&link_text);
     out.extend(b"</a>");
-    Ok(out)
+    let mut attr_arr = PhpArray::new();
+    for (k, v) in attr {
+        attr_arr.insert(Key::from_bytes(k.clone()), v.clone());
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_get_attachment_link",
+        Value::String(out),
+        &[
+            Value::Int(id),
+            size.clone(),
+            Value::Bool(permalink),
+            Value::Bool(false),
+            link_text_arg.clone(),
+            Value::Array(attr_arr),
+        ],
+    );
+    Ok(filtered.to_string_bytes())
 }
 
 /// Extract `src="..."` / `src='...'` URLs matching `#src=([\'"])(.+?)\1#is`.
