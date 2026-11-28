@@ -291,6 +291,8 @@ mod tinymce_scripts;
 mod tinymce_vectors;
 #[path = "checks/tooling.rs"]
 mod tooling;
+#[path = "entry_points/wp_trackback.rs"]
+mod trackback;
 #[path = "vectors/transient_vectors.rs"]
 mod transient_vectors;
 #[path = "vectors/upgrader_skins_extra_vectors.rs"]

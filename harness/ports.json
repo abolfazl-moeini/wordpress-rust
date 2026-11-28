@@ -74358,5 +74358,35 @@
     "cases": [
       "xmlrpc:core"
     ]
+  },
+  "function:wp-trackback.php:trackback_response": {
+    "rust": "src/entry_points/wp_trackback.rs::trackback_response",
+    "cases": [
+      "xmlrpc:core"
+    ]
+  },
+  "hook:wp-trackback.php:pre_trackback_post": {
+    "rust": "src/entry_points/wp_trackback.rs (dispatches pre_trackback_post)",
+    "cases": [
+      "xmlrpc:core"
+    ]
+  },
+  "hook:wp-trackback.php:trackback_post": {
+    "rust": "src/entry_points/wp_trackback.rs (dispatches trackback_post)",
+    "cases": [
+      "xmlrpc:core"
+    ]
+  },
+  "function:wp-includes/comment.php:wp_maybe_disable_trackback_for_environment": {
+    "rust": "wprs_model::comment_api::wp_maybe_disable_trackback_for_environment",
+    "cases": [
+      "xmlrpc:core"
+    ]
+  },
+  "hook:wp-includes/functions.php:wp_die_xml_handler": {
+    "rust": "src/entry_points/wp_trackback.rs (dispatches wp_die_xml_handler)",
+    "cases": [
+      "xmlrpc:core"
+    ]
   }
 }

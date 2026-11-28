@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import threading
 import time
+import urllib.parse
 import xmlrpc.client
 from pathlib import Path
 
@@ -739,6 +740,155 @@ def programs(data):
     ]
 
 
+def form_body(fields):
+    return urllib.parse.urlencode(fields).encode('utf-8')
+
+
+def trackback_programs(data):
+    p = data['posts']
+    post_id = p['post_id']
+    closed_post_id = p['closed_post_id']
+    parent_page_id = p['parent_page_id']
+    form_hdr = {'Content-Type': 'application/x-www-form-urlencoded'}
+    long_title = 'Long Trackback Title ' + ('A' * 260) + ' & "quotes" <b>tag</b>'
+    long_excerpt = 'Line one\nLine two ' + ('B' * 270) + " O'Reilly & <script>alert(1)</script>"
+
+    # (name, [(method, path, headers, body)], mutates, options_override)
+    return [
+        # GET requests and missing/invalid ID handling
+        ('trackback-get-no-id', [('GET', '/wp-trackback.php', {}, b'')], False, {}),
+        ('trackback-get-tb-id', [('GET', '/wp-trackback.php?tb_id=1', {}, b'')], False, {}),
+        ('trackback-get-post-redirect', [('GET', f'/wp-trackback.php?p={post_id}', {}, b'')], False, {}),
+        ('trackback-get-page-redirect', [('GET', f'/wp-trackback.php?p={parent_page_id}', {}, b'')], False, {}),
+        ('trackback-get-index-tb', [('GET', f'/?p={post_id}&tb=1', {}, b'')], False, {}),
+        ('trackback-get-missing-post', [('GET', '/wp-trackback.php?p=999999', {}, b'')], False, {}),
+
+        # POST validation, partial fields, UTF-7 die, and closed pings
+        ('trackback-post-empty-redirect', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, b'')], False, {}),
+        ('trackback-post-missing-id', [('POST', '/wp-trackback.php', form_hdr, form_body({
+            'url': 'https://tb.example/no-id',
+            'title': 'No ID Post',
+            'blog_name': 'Sender Blog',
+        }))], False, {}),
+        ('trackback-post-partial-blogname', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'blog_name': 'Only Blog Name',
+        }))], False, {}),
+        ('trackback-post-partial-url-only', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/url-only',
+        }))], False, {}),
+        ('trackback-post-partial-title-only', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'title': 'Title Only',
+        }))], False, {}),
+        ('trackback-post-utf7-die', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/utf7',
+            'title': 'UTF-7 Attempt',
+            'charset': 'utf-7',
+            'blog_name': 'Sender',
+        }))], False, {}),
+        ('trackback-post-pings-closed', [('POST', f'/wp-trackback.php?p={closed_post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/closed',
+            'title': 'Closed Target',
+            'excerpt': 'Should fail because pings are closed.',
+            'blog_name': 'Sender Blog',
+        }))], False, {}),
+
+        # Duplicate against pre-existing trackback fixture URL
+        ('trackback-post-duplicate-existing-url', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://example.org/tb-source',
+            'title': 'Duplicate URL Trackback',
+            'excerpt': 'Already registered.',
+            'blog_name': 'Another Blog',
+        }))], False, {}),
+
+        # Mutating trackback registrations with full DB state comparison
+        ('trackback-post-register-ok', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/post-1',
+            'title': 'Hello Trackback',
+            'excerpt': 'Short trackback excerpt.',
+            'blog_name': 'Remote Sender Blog',
+        }))], True, {}),
+        ('trackback-post-via-index-tb', [('POST', f'/?p={post_id}&tb=1', form_hdr, form_body({
+            'url': 'https://tb.example/via-index',
+            'title': 'Index TB Trackback',
+            'excerpt': 'Sent via index.php?tb=1.',
+            'blog_name': 'Index Sender',
+        }))], True, {}),
+        ('trackback-post-p-in-body', [('POST', '/wp-trackback.php', form_hdr, form_body({
+            'p': str(post_id),
+            'url': 'https://tb.example/p-in-body',
+            'title': 'Body Post ID',
+            'excerpt': 'Post ID passed in POST body.',
+            'blog_name': 'Body Sender',
+        }))], True, {}),
+        ('trackback-post-page-ok', [('POST', f'/wp-trackback.php?p={parent_page_id}', form_hdr, form_body({
+            'url': 'https://tb.example/page-target',
+            'title': 'Page Trackback',
+            'excerpt': 'Trackback targeting a page.',
+            'blog_name': 'Page Sender',
+        }))], True, {}),
+        ('trackback-post-html-quotes-long', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/long-html?a=1&b=2',
+            'title': long_title,
+            'excerpt': long_excerpt,
+            'blog_name': "O'Brien's <b>Blog</b> & Co",
+        }))], True, {}),
+        ('trackback-post-iso-8859-1', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/latin1',
+            'title': 'Cafe Latin1',
+            'excerpt': 'Plain ASCII under ISO-8859-1.',
+            'blog_name': 'Latin1 Blog',
+            'charset': 'iso-8859-1',
+        }))], True, {}),
+        ('trackback-post-ascii-charset', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/ascii-conv',
+            'title': 'Caf\u00e9',
+            'excerpt': 'R\u00e9sum\u00e9',
+            'blog_name': 'Na\u00efve',
+            'charset': 'ASCII',
+        }))], True, {}),
+        ('trackback-post-duplicate-seq', [
+            ('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+                'url': 'https://tb.example/seq-dup',
+                'title': 'First Trackback',
+                'excerpt': 'First body.',
+                'blog_name': 'Seq Blog',
+            })),
+            ('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+                'url': 'https://tb.example/seq-dup',
+                'title': 'Second Trackback',
+                'excerpt': 'Second body.',
+                'blog_name': 'Seq Blog',
+            })),
+        ], True, {}),
+        ('trackback-post-flood-429', [
+            ('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+                'url': 'https://tb.example/flood-1',
+                'title': 'Flood One',
+                'excerpt': 'First fast trackback.',
+                'blog_name': 'Flood Blog',
+            })),
+            ('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+                'url': 'https://tb.example/flood-2',
+                'title': 'Flood Two',
+                'excerpt': 'Second fast trackback.',
+                'blog_name': 'Flood Blog',
+            })),
+        ], True, {}),
+        ('trackback-post-moderation-hold', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/mod-hold',
+            'title': 'Moderated Trackback',
+            'excerpt': 'Held for moderation.',
+            'blog_name': 'Mod Sender',
+        }))], True, {'comment_moderation': '1', 'moderation_notify': '0', 'comments_notify': '0'}),
+        ('trackback-post-disallowed-trash', [('POST', f'/wp-trackback.php?p={post_id}', form_hdr, form_body({
+            'url': 'https://tb.example/disallowed',
+            'title': 'Trackback with forbiddenword',
+            'excerpt': 'Should be trashed.',
+            'blog_name': 'Trash Sender',
+        }))], True, {'disallowed_keys': 'forbiddenword', 'moderation_notify': '0', 'comments_notify': '0'}),
+    ]
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     if selected is not None and selected != SUITE:
         return []
@@ -814,7 +964,12 @@ def cases(native, root, local, binary, config, selected, fetch):
             else:
                 raise RuntimeError('XML-RPC target did not become ready')
 
-            for name, body, mutates, options in programs(data):
+            all_programs = [
+                (name, [('POST', '/xmlrpc.php', {'Content-Type': 'text/xml'}, body)], mutates, options)
+                for name, body, mutates, options in programs(data)
+            ] + trackback_programs(data)
+
+            for name, requests, mutates, options in all_programs:
                 current[0] = name
                 if mutates or options:
                     prepare_program_checkpoint()
@@ -825,7 +980,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             payload.write_text(json.dumps(data))
                             chain([php, 'before', payload], [snapshot_php, 'transfer', state])
                             checked('transfer')
-                        errors = run_request(body, fetch, base)
+                        errors = run_requests(requests, fetch, base)
                         if mutates:
                             errors.extend(compare_uploads(uploads, before_uploads))
                             chain(
@@ -851,7 +1006,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                             native.wp('eval-file', checkpoint_php, 'restore', str(program_checkpoint))
                             snapshot('transfer')
                 else:
-                    errors = run_request(body, fetch, base)
+                    errors = run_requests(requests, fetch, base)
                 rows.append({'id': name, 'passed': not errors, 'errors': errors})
     finally:
         if server is not None:
@@ -903,24 +1058,30 @@ def compare_uploads(uploads, before):
     return errors
 
 
-def run_request(body, fetch, base):
+def run_requests(requests, fetch, base):
     origins = {'reference': instance.reference_base(), 'wprs': base}
-    headers = {'Content-Type': 'text/xml'}
-    responses = {}
-    fixed_clock.step()
+    errors = []
+    for idx, (method, path, headers, body) in enumerate(requests):
+        responses = {}
+        fixed_clock.step()
 
-    def send(side):
-        responses[side] = fetch(origins[side], '/xmlrpc.php', dict(headers), 'POST', body)
+        def send(side):
+            responses[side] = fetch(origins[side], path, dict(headers), method, body)
 
-    threads = [threading.Thread(target=send, args=(side,)) for side in origins]
-    for thread in threads:
-        thread.start()
-    for thread in threads:
-        thread.join()
-    for side in origins:
-        if side not in responses:
-            raise RuntimeError('XML-RPC request failed')
-    return [d for d in differences(normalized(responses['reference']), normalized(responses['wprs']))]
+        threads = [threading.Thread(target=send, args=(side,)) for side in origins]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        for side in origins:
+            if side not in responses:
+                raise RuntimeError(f'Request {method} {path} failed on {side}')
+        step_diffs = list(differences(normalized(responses['reference']), normalized(responses['wprs'])))
+        if len(requests) > 1 and step_diffs:
+            errors.extend({'step': idx, **d} for d in step_diffs)
+        else:
+            errors.extend(step_diffs)
+    return errors
 
 
 if __name__ == '__main__':

@@ -532,7 +532,8 @@ pub(crate) fn serve(
     // before database checkout.
     // wp-trackback.php runs wp( array( 'tb' => '1' ) ) itself, without the
     // template loader.
-    let trackback_entry = path == "/wp-trackback.php" && ctx.method == "GET";
+    let trackback_entry =
+        path == "/wp-trackback.php" && (ctx.method == "GET" || ctx.method == "POST");
     let other_entry_point = (path.ends_with(".php") && path != "/index.php" && !trackback_entry)
         || path.starts_with("/wp-admin")
         || path.starts_with("/wp-content/")
@@ -571,16 +572,38 @@ pub(crate) fn serve(
     wprs_theme::classic::load_theme(ctx).map_err(|error| error.to_string())?;
     wprs_feeds::robots::init(ctx).map_err(|error| error.to_string())?;
     wprs_theme::classic::init(ctx).map_err(|error| error.to_string())?;
-    let post = wprs_php::PhpArray::new();
+    let mut post = if ctx.method == "POST" {
+        let content_type = ctx
+            .rest_body
+            .1
+            .as_ref()
+            .and_then(|v| {
+                v.split(|b| *b == b';')
+                    .next()
+                    .map(|v| v.trim_ascii().to_ascii_lowercase())
+            })
+            .unwrap_or_default();
+        if content_type == b"application/x-www-form-urlencoded" {
+            wprs_php::functions::parse_str(&ctx.rest_body.0).unwrap_or_default()
+        } else {
+            wprs_php::PhpArray::new()
+        }
+    } else {
+        wprs_php::PhpArray::new()
+    };
     let s_nonempty = get
         .get(&wprs_php::Key::from_bytes(b"s".to_vec()))
         .is_some_and(|v| !matches!(v, wprs_php::Value::String(s) if s.is_empty() || s == b"0"));
     let mut wp = wprs_query::wp::Wp::default();
     let mut main = wprs_query::wp_query::WpQuery::new_main(s_nonempty);
     if trackback_entry {
-        // $extra_query_vars take precedence over $_GET; with no $_POST the
-        // GET value is used the same way.
+        // $extra_query_vars = array( 'tb' => '1' ) takes precedence over both
+        // $_GET and $_POST.
         get.insert(
+            wprs_php::Key::from_bytes(b"tb".to_vec()),
+            wprs_php::Value::String(b"1".to_vec()),
+        );
+        post.insert(
             wprs_php::Key::from_bytes(b"tb".to_vec()),
             wprs_php::Value::String(b"1".to_vec()),
         );
@@ -657,7 +680,13 @@ pub(crate) fn serve(
     if let Some(response) = setup_customize_preview(ctx, &get)? {
         return Ok(Some(response));
     }
-    if ctx.method != "GET" {
+    let post_trackback = ctx.method == "POST"
+        && (trackback_entry
+            || wp
+                .query_vars
+                .get(&wprs_php::Key::from_bytes(b"tb".to_vec()))
+                .is_some_and(|v| !matches!(v, wprs_php::Value::String(s) if s.is_empty())));
+    if ctx.method != "GET" && !post_trackback {
         return Ok(None);
     }
     wp.query_posts(ctx, &mut main).map_err(|e| e.to_string())?;
@@ -722,9 +751,7 @@ pub(crate) fn serve(
         return Ok(Some(response));
     }
     if trackback_entry {
-        return wprs_theme::trackback_entry(ctx, &main)
-            .map(Some)
-            .map_err(|error| error.to_string());
+        return crate::trackback::serve(ctx, &main, true).map(Some);
     }
     if main.flags.is_home
         && query.is_empty()
@@ -764,9 +791,10 @@ pub(crate) fn serve(
         return do_favicon(ctx, &main).map(Some);
     }
     if main.flags.is_trackback && !main.flags.is_feed {
-        return wprs_theme::trackback(ctx, &main)
-            .map(Some)
-            .map_err(|error| error.to_string());
+        return crate::trackback::serve(ctx, &main, false).map(Some);
+    }
+    if ctx.method != "GET" {
+        return Ok(None);
     }
     if !main.flags.is_feed {
         return wprs_theme::serve(ctx, &main)

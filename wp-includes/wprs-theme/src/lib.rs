@@ -535,7 +535,7 @@ fn trackback_response<C: ThemeContext>(
 
 /// WP::send_headers and the priority-11 template_redirect Link headers for a
 /// theme document.
-pub(crate) fn document_headers<C: ThemeContext>(
+pub fn document_headers<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
 ) -> Result<Vec<(String, String)>, ThemeError> {
