@@ -16617,6 +16617,434 @@ fn dispatch(
             put(&mut out, "gal_distinct", Value::Bool(gid1 != gid2));
             Value::Array(out)
         }
+        "sitemaps_core_test" => {
+            use wprs_feeds::FeedContext as _;
+            use wprs_feeds::sitemaps::api::{
+                CustomSitemapProvider, SitemapProvider, SitemapRedirect, WpSitemaps,
+                WpSitemapsIndex, WpSitemapsRegistry, WpSitemapsRenderer, WpSitemapsStylesheet,
+                get_sitemap_url_from_server, wp_get_sitemap_providers,
+                wp_register_sitemap_provider, wp_sitemaps_get_max_urls, wp_sitemaps_get_server,
+            };
+
+            let fe = |e: wprs_feeds::FeedError| {
+                let _ = e;
+                QueryError::Unsupported("feed")
+            };
+
+            // 1. wp_sitemaps_get_server + wp_sitemaps_init + wp_get_sitemap_providers + wp_register_sitemap_provider + wp_sitemaps_add_provider
+            ctx.feed_state().sitemaps_server = None;
+            let init_count = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(0));
+            let init_count_cb = std::sync::Arc::clone(&init_count);
+            ctx.hooks().add(
+                "wp_sitemaps_init",
+                "sitemaps_core_init_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(move |_ctx, _args| {
+                        init_count_cb.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        Value::Null
+                    }),
+                },
+            );
+            let _srv1 = wp_sitemaps_get_server(ctx).map_err(fe)?;
+            let _srv2 = wp_sitemaps_get_server(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_init", "sitemaps_core_init_cb", 10);
+
+            let default_providers: Vec<String> = wp_get_sitemap_providers(ctx)
+                .map_err(fe)?
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+
+            // Register custom provider + duplicate rejection
+            let custom_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "custom".into(),
+                object_type: "custom_obj".into(),
+                subtypes: vec![],
+                pages_by_subtype: vec![(String::new(), 2)],
+                urls_by_subtype_page: vec![(
+                    String::new(),
+                    1,
+                    vec![{
+                        let mut e = PhpArray::new();
+                        put(&mut e, "loc", text("https://example.org/custom-1"));
+                        e
+                    }],
+                )],
+            });
+            let added_custom =
+                wp_register_sitemap_provider(ctx, "custom", custom_prov.clone()).map_err(fe)?;
+            let added_dup =
+                wp_register_sitemap_provider(ctx, "custom", custom_prov.clone()).map_err(fe)?;
+
+            // Block a provider via wp_sitemaps_add_provider filter
+            ctx.hooks().add(
+                "wp_sitemaps_add_provider",
+                "sitemaps_core_block_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let name = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if name == "blocked" {
+                            Value::Bool(false)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }
+                    }),
+                },
+            );
+            let blocked_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "blocked".into(),
+                object_type: "blocked_obj".into(),
+                ..Default::default()
+            });
+            let added_blocked =
+                wp_register_sitemap_provider(ctx, "blocked", blocked_prov).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_add_provider", "sitemaps_core_block_cb", 10);
+
+            let providers_after: Vec<String> = wp_get_sitemap_providers(ctx)
+                .map_err(fe)?
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+
+            // 2. wp_sitemaps_get_max_urls + wp_sitemaps_max_urls filter
+            let max_post_default = wp_sitemaps_get_max_urls(ctx, "post");
+            ctx.hooks().add(
+                "wp_sitemaps_max_urls",
+                "sitemaps_core_max_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let ot = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if ot == "term" {
+                            Value::Int(500)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Int(2000))
+                        }
+                    }),
+                },
+            );
+            let max_term_filtered = wp_sitemaps_get_max_urls(ctx, "term");
+            let max_post_filtered = wp_sitemaps_get_max_urls(ctx, "post");
+            ctx.hooks()
+                .remove("wp_sitemaps_max_urls", "sitemaps_core_max_cb", 10);
+
+            // 3. get_sitemap_url
+            let url_index = get_sitemap_url_from_server(ctx, b"index", b"", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_posts_p1 = get_sitemap_url_from_server(ctx, b"posts", b"post", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_posts_p0 = get_sitemap_url_from_server(ctx, b"posts", b"post", &Value::Int(0))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_bad_sub =
+                get_sitemap_url_from_server(ctx, b"posts", b"nonexistent", &Value::Int(1))
+                    .map_err(fe)?
+                    .map(Value::String)
+                    .unwrap_or(Value::Bool(false));
+            let url_bad_prov = get_sitemap_url_from_server(ctx, b"missing", b"", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_custom_p2 = get_sitemap_url_from_server(ctx, b"custom", b"", &Value::Int(2))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+
+            // 4. WP_Sitemaps::__construct, init, wp_sitemaps_enabled, register_rewrites, redirect_sitemapxml
+            ctx.hooks().add(
+                "wp_sitemaps_enabled",
+                "sitemaps_core_disable_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Bool(false)),
+                },
+            );
+            let mut disabled_srv = WpSitemaps::new(ctx).map_err(fe)?;
+            let enabled_when_false = disabled_srv.sitemaps_enabled(ctx).map_err(fe)?;
+            disabled_srv.init(ctx).map_err(fe)?;
+            let disabled_prov_count = disabled_srv.registry.get_providers().len() as i64;
+            ctx.hooks()
+                .remove("wp_sitemaps_enabled", "sitemaps_core_disable_cb", 10);
+
+            let mut enabled_srv = WpSitemaps::new(ctx).map_err(fe)?;
+            let enabled_when_default = enabled_srv.sitemaps_enabled(ctx).map_err(fe)?;
+            let rw_spec = enabled_srv.register_rewrites();
+            let redir_bypass = enabled_srv
+                .redirect_sitemapxml(ctx, true, "sitemap-xml", "")
+                .map_err(fe)?;
+            let redir_other = enabled_srv
+                .redirect_sitemapxml(ctx, false, "other", "")
+                .map_err(fe)?;
+
+            // 5. WP_Sitemaps_Index::__construct + WP_Sitemaps_Provider methods + wp_sitemaps_index_entry
+            let mut sub_reg = WpSitemapsRegistry::new();
+            let sub_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "docs".into(),
+                object_type: "doc".into(),
+                subtypes: vec!["alpha".into(), "beta".into()],
+                pages_by_subtype: vec![("alpha".into(), 2), ("beta".into(), 1)],
+                urls_by_subtype_page: vec![(
+                    "alpha".into(),
+                    1,
+                    vec![{
+                        let mut e = PhpArray::new();
+                        put(&mut e, "loc", text("https://example.org/doc/a1"));
+                        e
+                    }],
+                )],
+            });
+            let base_subtypes = custom_prov.get_object_subtypes(ctx).map_err(fe)?;
+            let base_max_pages = custom_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            let base_urls = custom_prov.get_url_list(ctx, 1, b"").map_err(fe)?;
+            sub_reg.add_provider(ctx, "docs", sub_prov);
+            let sub_index = WpSitemapsIndex::new();
+            ctx.hooks().add(
+                "wp_sitemaps_index_entry",
+                "sitemaps_core_idx_entry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let ot = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let st = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let pg = args.get(3).map_or(0, Value::to_int);
+                        put(
+                            &mut arr,
+                            "lastmod",
+                            text(&format!("2026-01-0{pg}-{ot}-{st}")),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let idx_list = sub_index.get_sitemap_list(ctx, &sub_reg).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_index_entry", "sitemaps_core_idx_entry_cb", 10);
+
+            // 6. WP_Sitemaps_Renderer::__construct + stylesheet_url filters + check_for_simple_xml_availability
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_url",
+                "sitemaps_core_ss_url_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| {
+                        text("https://example.org/custom-sitemap.xsl")
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_index_url",
+                "sitemaps_core_ss_idx_url_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Bool(false)),
+                },
+            );
+            let renderer = WpSitemapsRenderer::new(ctx).map_err(fe)?;
+            let simplexml_ok = renderer
+                .check_for_simple_xml_availability(ctx)
+                .map_err(fe)?
+                .is_none();
+            let rendered_urlset = renderer.get_sitemap_xml(ctx, &base_urls).map_err(fe)?;
+            let rendered_index = renderer.get_sitemap_index_xml(ctx, &idx_list).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_url", "sitemaps_core_ss_url_cb", 10);
+            ctx.hooks().remove(
+                "wp_sitemaps_stylesheet_index_url",
+                "sitemaps_core_ss_idx_url_cb",
+                10,
+            );
+
+            // 7. WP_Sitemaps_Stylesheet + stylesheet_css, stylesheet_content, stylesheet_index_content filters
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_css",
+                "sitemaps_core_css_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"\n/* custom-css */");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_content",
+                "sitemaps_core_xsl_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"<!-- sitemap-xsl -->");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_index_content",
+                "sitemaps_core_ixsl_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"<!-- index-xsl -->");
+                        Value::String(b)
+                    }),
+                },
+            );
+            let ss = WpSitemapsStylesheet;
+            let css_filtered = ss.get_stylesheet_css(ctx).map_err(fe)?;
+            let xsl_filtered = ss.get_sitemap_stylesheet(ctx).map_err(fe)?;
+            let ixsl_filtered = ss.get_sitemap_index_stylesheet(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_css", "sitemaps_core_css_cb", 10);
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_content", "sitemaps_core_xsl_cb", 10);
+            ctx.hooks().remove(
+                "wp_sitemaps_stylesheet_index_content",
+                "sitemaps_core_ixsl_cb",
+                10,
+            );
+
+            ctx.feed_state().sitemaps_server = None;
+
+            let str_vec = |v: &[String]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, s) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), text(s));
+                }
+                Value::Array(arr)
+            };
+            let pair_map = |v: &[(String, String)]| -> Value {
+                let mut arr = PhpArray::new();
+                for (k, val) in v {
+                    put(&mut arr, k, text(val));
+                }
+                Value::Array(arr)
+            };
+            let entries_val = |v: &[PhpArray]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, e) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), Value::Array(e.clone()));
+                }
+                Value::Array(arr)
+            };
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "init_count",
+                Value::Int(init_count.load(std::sync::atomic::Ordering::SeqCst)),
+            );
+            put(&mut out, "default_providers", str_vec(&default_providers));
+            put(&mut out, "added_custom", Value::Bool(added_custom));
+            put(&mut out, "added_dup", Value::Bool(added_dup));
+            put(&mut out, "added_blocked", Value::Bool(added_blocked));
+            put(&mut out, "providers_after", str_vec(&providers_after));
+            put(&mut out, "max_post_default", max_post_default);
+            put(&mut out, "max_term_filtered", max_term_filtered);
+            put(&mut out, "max_post_filtered", max_post_filtered);
+            put(&mut out, "url_index", url_index);
+            put(&mut out, "url_posts_p1", url_posts_p1);
+            put(&mut out, "url_posts_p0", url_posts_p0);
+            put(&mut out, "url_bad_sub", url_bad_sub);
+            put(&mut out, "url_bad_prov", url_bad_prov);
+            put(&mut out, "url_custom_p2", url_custom_p2);
+            put(
+                &mut out,
+                "enabled_when_false",
+                Value::Bool(enabled_when_false),
+            );
+            put(
+                &mut out,
+                "disabled_prov_count",
+                Value::Int(disabled_prov_count),
+            );
+            put(
+                &mut out,
+                "enabled_when_default",
+                Value::Bool(enabled_when_default),
+            );
+            put(&mut out, "rewrite_tags", pair_map(&rw_spec.tags));
+            put(&mut out, "rewrite_rules", pair_map(&rw_spec.rules));
+            put(
+                &mut out,
+                "redir_bypass",
+                Value::Bool(redir_bypass == SitemapRedirect::PassThrough(true)),
+            );
+            put(
+                &mut out,
+                "redir_other",
+                Value::Bool(redir_other == SitemapRedirect::PassThrough(true)),
+            );
+            put(&mut out, "base_subtypes", str_vec(&base_subtypes));
+            put(&mut out, "base_max_pages", Value::Int(base_max_pages));
+            put(&mut out, "base_urls", entries_val(&base_urls));
+            put(&mut out, "idx_list", entries_val(&idx_list));
+            put(&mut out, "simplexml_ok", Value::Bool(simplexml_ok));
+            put(&mut out, "rendered_urlset", Value::String(rendered_urlset));
+            put(&mut out, "rendered_index", Value::String(rendered_index));
+            put(
+                &mut out,
+                "css_has_custom",
+                Value::Bool(css_filtered.ends_with(b"\n/* custom-css */")),
+            );
+            put(
+                &mut out,
+                "xsl_has_custom",
+                Value::Bool(
+                    xsl_filtered.ends_with(b"<!-- sitemap-xsl -->")
+                        && xsl_filtered
+                            .windows(b"/* custom-css */".len())
+                            .any(|w| w == b"/* custom-css */"),
+                ),
+            );
+            put(
+                &mut out,
+                "ixsl_has_custom",
+                Value::Bool(
+                    ixsl_filtered.ends_with(b"<!-- index-xsl -->")
+                        && ixsl_filtered
+                            .windows(b"/* custom-css */".len())
+                            .any(|w| w == b"/* custom-css */"),
+                ),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -99,6 +99,8 @@ pub struct FeedState {
     pub content_width: Option<i64>,
     /// When true, `WP_Embed::$usecache` is false (set by `cache_oembed`).
     pub embed_bypass_cache: bool,
+    /// Global `$wp_sitemaps` server instance initialized by `wp_sitemaps_get_server()`.
+    pub sitemaps_server: Option<sitemaps::api::WpSitemaps>,
 }
 
 use wprs_php::PhpArray;

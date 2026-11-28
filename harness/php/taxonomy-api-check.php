@@ -8668,6 +8668,216 @@ endforeach;
             ];
             break;
         }
+        case 'sitemaps_core_test': {
+            $prev_sitemaps = $GLOBALS['wp_sitemaps'] ?? null;
+            $GLOBALS['wp_sitemaps'] = null;
+
+            $init_count = 0;
+            $init_cb = static function ($s) use (&$init_count) {
+                if ($s instanceof WP_Sitemaps) {
+                    $init_count++;
+                }
+            };
+            add_action('wp_sitemaps_init', $init_cb, 10, 1);
+            wp_sitemaps_get_server();
+            wp_sitemaps_get_server();
+            remove_action('wp_sitemaps_init', $init_cb, 10);
+
+            $default_providers = array_keys(wp_get_sitemap_providers());
+
+            $custom_prov = new class extends WP_Sitemaps_Provider {
+                public function __construct() {
+                    $this->name = 'custom';
+                    $this->object_type = 'custom_obj';
+                }
+                public function get_url_list($page_num, $object_subtype = '') {
+                    if ($page_num === 1 && $object_subtype === '') {
+                        return [['loc' => 'https://example.org/custom-1']];
+                    }
+                    return [];
+                }
+                public function get_max_num_pages($object_subtype = '') {
+                    return $object_subtype === '' ? 2 : 0;
+                }
+            };
+            $added_custom = wp_register_sitemap_provider('custom', $custom_prov);
+            $added_dup = wp_register_sitemap_provider('custom', $custom_prov);
+
+            $block_cb = static function ($provider, $name) {
+                return $name === 'blocked' ? false : $provider;
+            };
+            add_filter('wp_sitemaps_add_provider', $block_cb, 10, 2);
+            $blocked_prov = new class extends WP_Sitemaps_Provider {
+                public function __construct() {
+                    $this->name = 'blocked';
+                    $this->object_type = 'blocked_obj';
+                }
+                public function get_url_list($page_num, $object_subtype = '') { return []; }
+                public function get_max_num_pages($object_subtype = '') { return 0; }
+            };
+            $added_blocked = wp_register_sitemap_provider('blocked', $blocked_prov);
+            remove_filter('wp_sitemaps_add_provider', $block_cb, 10);
+
+            $providers_after = array_keys(wp_get_sitemap_providers());
+
+            $max_post_default = wp_sitemaps_get_max_urls('post');
+            $max_cb = static function ($max, $ot) {
+                return $ot === 'term' ? 500 : $max;
+            };
+            add_filter('wp_sitemaps_max_urls', $max_cb, 10, 2);
+            $max_term_filtered = wp_sitemaps_get_max_urls('term');
+            $max_post_filtered = wp_sitemaps_get_max_urls('post');
+            remove_filter('wp_sitemaps_max_urls', $max_cb, 10);
+
+            $url_index = get_sitemap_url('index', '', 1);
+            $url_posts_p1 = get_sitemap_url('posts', 'post', 1);
+            $url_posts_p0 = get_sitemap_url('posts', 'post', 0);
+            $url_bad_sub = get_sitemap_url('posts', 'nonexistent', 1);
+            $url_bad_prov = get_sitemap_url('missing', '', 1);
+            $url_custom_p2 = get_sitemap_url('custom', '', 2);
+
+            add_filter('wp_sitemaps_enabled', '__return_false', 10);
+            $disabled_srv = new WP_Sitemaps();
+            $enabled_when_false = $disabled_srv->sitemaps_enabled();
+            $disabled_srv->init();
+            $disabled_prov_count = count($disabled_srv->registry->get_providers());
+            remove_filter('wp_sitemaps_enabled', '__return_false', 10);
+
+            $enabled_srv = new WP_Sitemaps();
+            $enabled_when_default = $enabled_srv->sitemaps_enabled();
+            $enabled_srv->register_rewrites();
+            global $wp_rewrite;
+            $tag_map = [];
+            foreach (['%sitemap%', '%sitemap-subtype%', '%sitemap-stylesheet%'] as $tag) {
+                $idx = array_search($tag, $wp_rewrite->rewritecode, true);
+                if ($idx !== false) {
+                    $tag_map[$tag] = $wp_rewrite->rewritereplace[$idx];
+                }
+            }
+            $rule_keys = [
+                '^wp-sitemap\.xml$',
+                '^wp-sitemap\.xsl$',
+                '^wp-sitemap-index\.xsl$',
+                '^wp-sitemap-([a-z]+?)-([a-z\d_-]+?)-(\d+?)\.xml$',
+                '^wp-sitemap-([a-z]+?)-(\d+?)\.xml$',
+            ];
+            $rule_map = [];
+            foreach ($rule_keys as $rk) {
+                if (isset($wp_rewrite->extra_rules_top[$rk])) {
+                    $rule_map[$rk] = $wp_rewrite->extra_rules_top[$rk];
+                }
+            }
+
+            add_filter('deprecated_function_trigger_error', '__return_false', 10);
+            $q1 = new WP_Query();
+            $q1->set('pagename', 'sitemap-xml');
+            $redir_bypass = (bool) $enabled_srv->redirect_sitemapxml(true, $q1);
+            $q2 = new WP_Query();
+            $q2->set('pagename', 'other');
+            $redir_other = (bool) $enabled_srv->redirect_sitemapxml(false, $q2);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 10);
+
+            $sub_reg = new WP_Sitemaps_Registry();
+            $sub_prov = new class extends WP_Sitemaps_Provider {
+                public function __construct() {
+                    $this->name = 'docs';
+                    $this->object_type = 'doc';
+                }
+                public function get_object_subtypes() {
+                    return ['alpha' => 'alpha', 'beta' => 'beta'];
+                }
+                public function get_url_list($page_num, $object_subtype = '') {
+                    if ($object_subtype === 'alpha' && $page_num === 1) {
+                        return [['loc' => 'https://example.org/doc/a1']];
+                    }
+                    return [];
+                }
+                public function get_max_num_pages($object_subtype = '') {
+                    if ($object_subtype === 'alpha') return 2;
+                    if ($object_subtype === 'beta') return 1;
+                    return 0;
+                }
+            };
+            $base_subtypes = array_keys($custom_prov->get_object_subtypes());
+            $base_max_pages = $custom_prov->get_max_num_pages('');
+            $base_urls = $custom_prov->get_url_list(1, '');
+            $sub_reg->add_provider('docs', $sub_prov);
+            $sub_index = new WP_Sitemaps_Index($sub_reg);
+            $idx_entry_cb = static function ($entry, $ot, $st, $pg) {
+                $entry['lastmod'] = "2026-01-0{$pg}-{$ot}-{$st}";
+                return $entry;
+            };
+            add_filter('wp_sitemaps_index_entry', $idx_entry_cb, 10, 4);
+            $idx_list = $sub_index->get_sitemap_list();
+            remove_filter('wp_sitemaps_index_entry', $idx_entry_cb, 10);
+
+            $ss_url_cb = static function () {
+                return 'https://example.org/custom-sitemap.xsl';
+            };
+            add_filter('wp_sitemaps_stylesheet_url', $ss_url_cb, 10);
+            add_filter('wp_sitemaps_stylesheet_index_url', '__return_false', 10);
+            $renderer = new WP_Sitemaps_Renderer();
+            $rm_sxml = new ReflectionMethod($renderer, 'check_for_simple_xml_availability');
+            $rm_sxml->setAccessible(true);
+            $rm_sxml->invoke($renderer);
+            $simplexml_ok = true;
+            $rendered_urlset = $renderer->get_sitemap_xml($base_urls);
+            $rendered_index = $renderer->get_sitemap_index_xml($idx_list);
+            remove_filter('wp_sitemaps_stylesheet_url', $ss_url_cb, 10);
+            remove_filter('wp_sitemaps_stylesheet_index_url', '__return_false', 10);
+
+            $css_cb = static function ($css) { return $css . "\n/* custom-css */"; };
+            $xsl_cb = static function ($xsl) { return $xsl . '<!-- sitemap-xsl -->'; };
+            $ixsl_cb = static function ($xsl) { return $xsl . '<!-- index-xsl -->'; };
+            add_filter('wp_sitemaps_stylesheet_css', $css_cb, 10);
+            add_filter('wp_sitemaps_stylesheet_content', $xsl_cb, 10);
+            add_filter('wp_sitemaps_stylesheet_index_content', $ixsl_cb, 10);
+            $ss = new WP_Sitemaps_Stylesheet();
+            $css_filtered = $ss->get_stylesheet_css();
+            $xsl_filtered = $ss->get_sitemap_stylesheet();
+            $ixsl_filtered = $ss->get_sitemap_index_stylesheet();
+            remove_filter('wp_sitemaps_stylesheet_css', $css_cb, 10);
+            remove_filter('wp_sitemaps_stylesheet_content', $xsl_cb, 10);
+            remove_filter('wp_sitemaps_stylesheet_index_content', $ixsl_cb, 10);
+
+            $GLOBALS['wp_sitemaps'] = $prev_sitemaps;
+
+            $val = [
+                'init_count' => $init_count,
+                'default_providers' => $default_providers,
+                'added_custom' => $added_custom,
+                'added_dup' => $added_dup,
+                'added_blocked' => $added_blocked,
+                'providers_after' => $providers_after,
+                'max_post_default' => $max_post_default,
+                'max_term_filtered' => $max_term_filtered,
+                'max_post_filtered' => $max_post_filtered,
+                'url_index' => $url_index,
+                'url_posts_p1' => $url_posts_p1,
+                'url_posts_p0' => $url_posts_p0,
+                'url_bad_sub' => $url_bad_sub,
+                'url_bad_prov' => $url_bad_prov,
+                'url_custom_p2' => $url_custom_p2,
+                'enabled_when_false' => $enabled_when_false,
+                'disabled_prov_count' => $disabled_prov_count,
+                'enabled_when_default' => $enabled_when_default,
+                'rewrite_tags' => $tag_map,
+                'rewrite_rules' => $rule_map,
+                'redir_bypass' => $redir_bypass,
+                'redir_other' => $redir_other,
+                'base_subtypes' => $base_subtypes,
+                'base_max_pages' => $base_max_pages,
+                'base_urls' => $base_urls,
+                'idx_list' => $idx_list,
+                'simplexml_ok' => $simplexml_ok,
+                'rendered_urlset' => $rendered_urlset,
+                'rendered_index' => $rendered_index,
+                'css_has_custom' => str_ends_with($css_filtered, "\n/* custom-css */"),
+                'xsl_has_custom' => str_ends_with($xsl_filtered, '<!-- sitemap-xsl -->') && str_contains($xsl_filtered, '/* custom-css */'),
+                'ixsl_has_custom' => str_ends_with($ixsl_filtered, '<!-- index-xsl -->') && str_contains($ixsl_filtered, '/* custom-css */'),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
