@@ -390,11 +390,15 @@ pub(crate) fn get_header_image_tag(ctx: &mut Ctx, attr: &PhpArray) -> Result<Vec
             attr.remove(&key(name));
         }
     }
+    let header_obj = Value::Object {
+        class: "stdClass".into(),
+        properties: header.clone(),
+    };
     let filtered = wprs_hooks::apply_filters(
         ctx,
         "get_header_image_tag_attributes",
         Value::Array(attr),
-        &[Value::Null],
+        std::slice::from_ref(&header_obj),
     );
     let Value::Array(attr) = filtered else {
         return Err("non-array get_header_image_tag_attributes".into());
@@ -427,7 +431,7 @@ pub(crate) fn get_header_image_tag(ctx: &mut Ctx, attr: &PhpArray) -> Result<Vec
         ctx,
         "get_header_image_tag",
         Value::String(html),
-        &[Value::Null, Value::Array(escaped)],
+        &[header_obj, Value::Array(escaped)],
     );
     match filtered {
         Value::String(s) => Ok(s),
