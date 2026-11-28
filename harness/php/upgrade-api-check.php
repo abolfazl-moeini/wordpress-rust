@@ -360,6 +360,241 @@ try {
                 }
                 $val = $found;
                 break;
+            case 'set_update_core_transient':
+                $updates_raw = $cargs[0] ?? null;
+                if ($updates_raw === null) {
+                    delete_site_transient('update_core');
+                } else {
+                    $obj = new stdClass();
+                    $obj->updates = array_map(static fn($u) => (object) $u, $updates_raw);
+                    set_site_transient('update_core', $obj);
+                }
+                $val = true;
+                break;
+            case 'set_update_plugins_transient':
+                $resp_raw = $cargs[0] ?? null;
+                if ($resp_raw === null) {
+                    delete_site_transient('update_plugins');
+                } else {
+                    $obj = new stdClass();
+                    $obj->response = [];
+                    foreach ($resp_raw as $k => $v) {
+                        $obj->response[$k] = (object) $v;
+                    }
+                    set_site_transient('update_plugins', $obj);
+                }
+                $val = true;
+                break;
+            case 'set_update_themes_transient':
+                $resp_raw = $cargs[0] ?? null;
+                if ($resp_raw === null) {
+                    delete_site_transient('update_themes');
+                } else {
+                    $obj = new stdClass();
+                    $obj->response = $resp_raw;
+                    set_site_transient('update_themes', $obj);
+                }
+                $val = true;
+                break;
+            case 'get_core_updates':
+                $opts = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+                $res = get_core_updates($opts);
+                $val = is_array($res) ? array_map(static fn($u) => (array) $u, $res) : $res;
+                break;
+            case 'get_preferred_from_update_core':
+                $res = get_preferred_from_update_core();
+                $val = is_object($res) ? (array) $res : $res;
+                break;
+            case 'dismiss_core_update':
+                $u = (object) ($cargs[0] ?? []);
+                $val = (bool) dismiss_core_update($u);
+                break;
+            case 'undismiss_core_update':
+                $val = (bool) undismiss_core_update((string) ($cargs[0] ?? ''), (string) ($cargs[1] ?? ''));
+                break;
+            case 'find_core_update':
+                $res = find_core_update((string) ($cargs[0] ?? ''), (string) ($cargs[1] ?? ''));
+                $val = is_object($res) ? (array) $res : $res;
+                break;
+            case 'core_update_footer':
+                $val = core_update_footer();
+                break;
+            case 'update_nag':
+                global $pagenow;
+                $old_pagenow = $pagenow;
+                $pagenow = (string) ($cargs[0] ?? 'index.php');
+                ob_start();
+                $ret = update_nag();
+                $html = ob_get_clean();
+                $pagenow = $old_pagenow;
+                $val = ['ret' => $ret, 'html' => $html];
+                break;
+            case 'update_right_now_message':
+                $filter_mode = (string) ($cargs[0] ?? 'none');
+                $cb = null;
+                if ($filter_mode === 'custom') {
+                    $cb = static fn($t) => 'Custom WP %1$s / %2$s';
+                    add_filter('update_right_now_text', $cb, 10, 1);
+                }
+                ob_start();
+                update_right_now_message();
+                $html = ob_get_clean();
+                if ($cb !== null) {
+                    remove_filter('update_right_now_text', $cb, 10);
+                }
+                $val = $html;
+                break;
+            case 'get_plugin_updates':
+                $res = get_plugin_updates();
+                $out = [];
+                foreach ($res as $k => $obj) {
+                    $arr = (array) $obj;
+                    if (isset($arr['update']) && is_object($arr['update'])) {
+                        $arr['update'] = (array) $arr['update'];
+                    }
+                    $out[$k] = $arr;
+                }
+                $val = $out;
+                break;
+            case 'get_theme_updates':
+                $res = get_theme_updates();
+                $out = [];
+                foreach ($res as $slug => $theme_obj) {
+                    $out[$slug] = $theme_obj->update ?? null;
+                }
+                $val = $out;
+                break;
+            case 'wp_plugin_update_rows':
+                $current_trans = get_site_transient('update_plugins');
+                $keys = (isset($current_trans->response) && is_array($current_trans->response)) ? array_keys($current_trans->response) : [];
+                foreach ($keys as $f) {
+                    remove_action("after_plugin_row_{$f}", 'wp_plugin_update_row', 10);
+                }
+                wp_plugin_update_rows();
+                $registered = [];
+                foreach ($keys as $f) {
+                    if (has_action("after_plugin_row_{$f}", 'wp_plugin_update_row') !== false) {
+                        $registered[] = "after_plugin_row_{$f}";
+                        remove_action("after_plugin_row_{$f}", 'wp_plugin_update_row', 10);
+                    }
+                }
+                $val = $registered;
+                break;
+            case 'wp_theme_update_rows':
+                $current_trans = get_site_transient('update_themes');
+                $keys = (isset($current_trans->response) && is_array($current_trans->response)) ? array_keys($current_trans->response) : [];
+                foreach ($keys as $t) {
+                    remove_action("after_theme_row_{$t}", 'wp_theme_update_row', 10);
+                }
+                wp_theme_update_rows();
+                $registered = [];
+                foreach ($keys as $t) {
+                    if (has_action("after_theme_row_{$t}", 'wp_theme_update_row') !== false) {
+                        $registered[] = "after_theme_row_{$t}";
+                        remove_action("after_theme_row_{$t}", 'wp_theme_update_row', 10);
+                    }
+                }
+                $val = $registered;
+                break;
+            case 'maintenance_nag':
+                $had = isset($GLOBALS['upgrading']);
+                $prev = $GLOBALS['upgrading'] ?? null;
+                if (!empty($cargs[0])) {
+                    $GLOBALS['upgrading'] = time();
+                } else {
+                    unset($GLOBALS['upgrading']);
+                }
+                ob_start();
+                $ret = maintenance_nag();
+                $html = ob_get_clean();
+                if ($had) {
+                    $GLOBALS['upgrading'] = $prev;
+                } else {
+                    unset($GLOBALS['upgrading']);
+                }
+                $val = ['ret' => $ret, 'html' => $html];
+                break;
+            case 'wp_print_admin_notice_templates':
+                ob_start();
+                wp_print_admin_notice_templates();
+                $val = ob_get_clean();
+                break;
+            case 'wp_print_update_row_templates':
+                ob_start();
+                wp_print_update_row_templates();
+                $val = ob_get_clean();
+                break;
+            case 'wp_recovery_mode_nag':
+                ob_start();
+                wp_recovery_mode_nag();
+                $val = ob_get_clean();
+                break;
+            case 'wp_is_file_mod_allowed':
+                $context = (string) ($cargs[0] ?? 'automatic_updater');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cb = null;
+                if ($mode === 'deny') {
+                    $cb = static fn($allowed, $ctx) => false;
+                    add_filter('file_mod_allowed', $cb, 10, 2);
+                }
+                $res = (bool) wp_is_file_mod_allowed($context);
+                if ($cb !== null) {
+                    remove_filter('file_mod_allowed', $cb, 10);
+                }
+                $val = $res;
+                break;
+            case 'wp_is_auto_update_enabled_for_type':
+                $kind = (string) ($cargs[0] ?? 'plugin');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cbs = [];
+                if ($mode === 'enable_updater') {
+                    $cb = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb];
+                } elseif ($mode === 'disable_updater') {
+                    $cb = static fn() => true;
+                    add_filter('automatic_updater_disabled', $cb, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb];
+                } elseif ($mode === 'disable_plugin') {
+                    $cb1 = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb1, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb1];
+                    $cb2 = static fn() => false;
+                    add_filter('plugins_auto_update_enabled', $cb2, 10, 1);
+                    $cbs[] = ['plugins_auto_update_enabled', $cb2];
+                } elseif ($mode === 'disable_theme') {
+                    $cb1 = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb1, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb1];
+                    $cb2 = static fn() => false;
+                    add_filter('themes_auto_update_enabled', $cb2, 10, 1);
+                    $cbs[] = ['themes_auto_update_enabled', $cb2];
+                }
+                $res = (bool) wp_is_auto_update_enabled_for_type($kind);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = $res;
+                break;
+            case 'wp_is_auto_update_forced_for_item':
+                $kind = (string) ($cargs[0] ?? 'plugin');
+                $upd = $cargs[1] ?? null;
+                $item = (object) ($cargs[2] ?? []);
+                $mode = (string) ($cargs[3] ?? 'none');
+                $cb = null;
+                if ($mode === 'force_true') {
+                    $cb = static fn($u, $it) => true;
+                    add_filter("auto_update_{$kind}", $cb, 10, 2);
+                } elseif ($mode === 'force_false') {
+                    $cb = static fn($u, $it) => false;
+                    add_filter("auto_update_{$kind}", $cb, 10, 2);
+                }
+                $res = wp_is_auto_update_forced_for_item($kind, $upd, $item);
+                if ($cb !== null) {
+                    remove_filter("auto_update_{$kind}", $cb, 10);
+                }
+                $val = $res;
+                break;
             case 'sql':
                 $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
                 $wpdb->query($sql);

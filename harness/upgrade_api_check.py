@@ -379,9 +379,107 @@ def pipeline_payload():
     return {'setup': setup, 'calls': calls, 'teardown': []}
 
 
+def update_api_payload():
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upd_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upd_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upd_options RENAME TO {prefix}options',
+    ]
+    sample_updates = [
+        {'response': 'autoupdate', 'current': '7.2.0', 'locale': 'en_US'},
+        {'response': 'upgrade', 'current': '7.2.0', 'locale': 'en_US'},
+        {'response': 'upgrade', 'current': '7.1.5', 'locale': 'en_US'},
+    ]
+    calls = [
+        # Empty / missing update_core transient
+        {'fn': 'set_update_core_transient', 'args': [None]},
+        {'fn': 'get_core_updates', 'args': [{}]},
+        {'fn': 'get_preferred_from_update_core', 'args': []},
+        {'fn': 'find_core_update', 'args': ['7.2.0', 'en_US']},
+        # Populated update_core transient
+        {'fn': 'set_update_core_transient', 'args': [sample_updates]},
+        {'fn': 'get_core_updates', 'args': [{}]},
+        {'fn': 'get_preferred_from_update_core', 'args': []},
+        {'fn': 'find_core_update', 'args': ['7.1.5', 'en_US']},
+        {'fn': 'find_core_update', 'args': ['9.9.9', 'en_US']},
+        # dismiss_core_update + undismiss_core_update
+        {'fn': 'dismiss_core_update', 'args': [{'current': '7.2.0', 'locale': 'en_US'}]},
+        {'fn': 'get_core_updates', 'args': [{}]},
+        {'fn': 'get_core_updates', 'args': [{'dismissed': True, 'available': False}]},
+        {'fn': 'undismiss_core_update', 'args': ['7.2.0', 'en_US']},
+        {'fn': 'undismiss_core_update', 'args': ['7.2.0', 'en_US']},
+        {'fn': 'get_preferred_from_update_core', 'args': []},
+        # core_update_footer (logged-out vs admin; upgrade vs latest)
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'core_update_footer', 'args': []},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'core_update_footer', 'args': []},
+        # update_nag (update-core.php skipped, admin vs non-admin, no-upgrade)
+        {'fn': 'update_nag', 'args': ['update-core.php']},
+        {'fn': 'update_nag', 'args': ['index.php']},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'update_nag', 'args': ['index.php']},
+        # update_right_now_message (non-admin, admin + upgrade, custom filter)
+        {'fn': 'update_right_now_message', 'args': ['none']},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'update_right_now_message', 'args': ['none']},
+        {'fn': 'update_right_now_message', 'args': ['custom']},
+        # Latest (empty updates list)
+        {'fn': 'set_update_core_transient', 'args': [[]]},
+        {'fn': 'get_preferred_from_update_core', 'args': []},
+        {'fn': 'core_update_footer', 'args': []},
+        {'fn': 'update_nag', 'args': ['index.php']},
+        {'fn': 'update_right_now_message', 'args': ['none']},
+        # get_plugin_updates + wp_plugin_update_rows
+        {'fn': 'set_update_plugins_transient', 'args': [{'fake/fake.php': {'slug': 'fake', 'new_version': '2.0'}}]},
+        {'fn': 'get_plugin_updates', 'args': []},
+        {'fn': 'wp_plugin_update_rows', 'args': []},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'wp_plugin_update_rows', 'args': []},
+        # get_theme_updates + wp_theme_update_rows
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'set_update_themes_transient', 'args': [{'twentytwentyfive': {'theme': 'twentytwentyfive', 'new_version': '9.9'}}]},
+        {'fn': 'get_theme_updates', 'args': []},
+        {'fn': 'wp_theme_update_rows', 'args': []},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'wp_theme_update_rows', 'args': []},
+        # maintenance_nag (off, $upgrading set, failed critical/non-critical)
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'maintenance_nag', 'args': [False]},
+        {'fn': 'maintenance_nag', 'args': [True]},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'maintenance_nag', 'args': [True]},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'attempted': '7.2.0', 'critical': False}]},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'maintenance_nag', 'args': [False]},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'attempted': '7.1.4', 'critical': False}]},
+        {'fn': 'maintenance_nag', 'args': [False]},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'attempted': '7.1.4', 'critical': True}]},
+        {'fn': 'maintenance_nag', 'args': [False]},
+        # JS templates + wp_recovery_mode_nag
+        {'fn': 'wp_print_admin_notice_templates', 'args': []},
+        {'fn': 'wp_print_update_row_templates', 'args': []},
+        {'fn': 'wp_recovery_mode_nag', 'args': []},
+        # wp_is_file_mod_allowed + wp_is_auto_update_enabled_for_type + wp_is_auto_update_forced_for_item
+        {'fn': 'wp_is_file_mod_allowed', 'args': ['automatic_updater', 'none']},
+        {'fn': 'wp_is_file_mod_allowed', 'args': ['automatic_updater', 'deny']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['plugin', 'enable_updater']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['theme', 'enable_updater']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['other', 'enable_updater']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['plugin', 'disable_updater']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['plugin', 'disable_plugin']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['theme', 'disable_theme']},
+        {'fn': 'wp_is_auto_update_forced_for_item', 'args': ['plugin', None, {'slug': 'demo'}, 'none']},
+        {'fn': 'wp_is_auto_update_forced_for_item', 'args': ['plugin', None, {'slug': 'demo'}, 'force_true']},
+        {'fn': 'wp_is_auto_update_forced_for_item', 'args': ['theme', None, {'theme': 'tt5'}, 'force_false']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
     out.extend(run_suite('upgrade-api:dbdelta', native, root, local, binary, config, selected, dbdelta_payload()))
     out.extend(run_suite('upgrade-api:pipeline', native, root, local, binary, config, selected, pipeline_payload()))
+    out.extend(run_suite('upgrade-api:update-api', native, root, local, binary, config, selected, update_api_payload()))
     return out
