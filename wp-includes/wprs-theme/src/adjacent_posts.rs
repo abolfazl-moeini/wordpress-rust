@@ -402,7 +402,6 @@ pub fn navigation_markup<C: ThemeContext>(
     screen_reader_text: &str,
     aria_label: &str,
 ) -> Result<Vec<u8>, ThemeError> {
-    require_unhooked(ctx, &["navigation_markup_template"])?;
     let empty = |s: &str| s.is_empty() || s == "0";
     let screen_reader_text = if empty(screen_reader_text) {
         "Posts navigation"
@@ -414,21 +413,55 @@ pub fn navigation_markup<C: ThemeContext>(
     } else {
         aria_label
     };
+    let default_template = b"\n\t<nav class=\"navigation %1$s\" aria-label=\"%4$s\">\n\t\t<h2 class=\"screen-reader-text\">%2$s</h2>\n\t\t<div class=\"nav-links\">%3$s</div>\n\t</nav>";
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "navigation_markup_template",
+        Value::String(default_template.to_vec()),
+        &[Value::String(css_class.as_bytes().to_vec())],
+    );
+    let template = match filtered {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    };
     let class = crate::page::sanitize_html_class_plain(css_class.as_bytes());
     let text = crate::classic::general::esc_html(ctx, screen_reader_text.as_bytes())?;
     let aria = crate::classic::general::esc_attr(ctx, aria_label.as_bytes())?;
-    Ok([
-        b"\n\t<nav class=\"navigation ".as_slice(),
-        &class,
-        b"\" aria-label=\"",
-        &aria,
-        b"\">\n\t\t<h2 class=\"screen-reader-text\">",
-        &text,
-        b"</h2>\n\t\t<div class=\"nav-links\">",
-        links,
-        b"</div>\n\t</nav>",
-    ]
-    .concat())
+    let args: [&[u8]; 4] = [&class, &text, links, &aria];
+    let mut out = Vec::with_capacity(template.len() + links.len() + 64);
+    let mut i = 0;
+    let mut next_seq = 0usize;
+    while i < template.len() {
+        if template[i] == b'%' {
+            if i + 1 < template.len() && template[i + 1] == b'%' {
+                out.push(b'%');
+                i += 2;
+                continue;
+            }
+            if i + 1 < template.len() && template[i + 1] == b's' {
+                if let Some(arg) = args.get(next_seq) {
+                    out.extend_from_slice(arg);
+                }
+                next_seq += 1;
+                i += 2;
+                continue;
+            }
+            if i + 3 < template.len()
+                && (b'1'..=b'4').contains(&template[i + 1])
+                && template[i + 2] == b'$'
+                && template[i + 3] == b's'
+            {
+                let idx = (template[i + 1] - b'1') as usize;
+                out.extend_from_slice(args[idx]);
+                i += 4;
+                continue;
+            }
+        }
+        out.push(template[i]);
+        i += 1;
+    }
+    Ok(out)
 }
 
 /// get_the_post_navigation( $args ) with every argument given (`None` keeps the default).

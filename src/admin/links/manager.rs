@@ -449,7 +449,6 @@ fn render_row(ctx: &mut Ctx, out: &mut String, table: &LinksTable, row: &Row) ->
         "link_rel",
         "link_visible",
         "link_rating",
-        "get_edit_bookmark_link",
     ] {
         require_unhooked(ctx, hook)?;
     }
@@ -461,6 +460,7 @@ fn render_row(ctx: &mut Ctx, out: &mut String, table: &LinksTable, row: &Row) ->
         &format!("link.php?action=edit&amp;link_id={link}"),
         "admin",
     )?;
+    let edit = login::filter(ctx, "get_edit_bookmark_link", &edit, &[Value::Int(link)])?;
     let edit = esc_attr(ctx, &edit)?;
     let delete_nonce = nonce(ctx, &format!("delete-bookmark_{link}"))?;
     let question = confirm_delete(ctx, &name)?;

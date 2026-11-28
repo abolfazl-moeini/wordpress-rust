@@ -15260,6 +15260,836 @@ fn dispatch(
             put(&mut out, "action_log_names", Value::Array(act_names_arr));
             Value::Array(out)
         }
+        "link_template_hooks_ops" => {
+            use std::sync::Arc;
+            use wprs_feeds::FeedContext;
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext;
+            use wprs_query::wp_query::WpQuery;
+            use wprs_theme::ThemeContext;
+
+            let orig_user = ctx.current_user;
+            let orig_post = ctx.feed_state().post.clone();
+            let orig_main = ctx.theme_state().main.clone();
+            let prefix = ctx.table_prefix().to_string();
+
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let to_err = |e: String| QueryError::Unsupported(Box::leak(e.into_boxed_str()));
+
+            // 1. set_url_scheme
+            ctx.hooks().add(
+                "set_url_scheme",
+                "lt_scheme",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let orig = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?s=", &scheme, b"&o=", &orig].concat())
+                    }),
+                },
+            );
+            let r_scheme =
+                crate::login::set_url_scheme(ctx, b"http://example.org/foo", Some("https"))
+                    .map_err(to_err)?;
+            ctx.hooks().remove("set_url_scheme", "lt_scheme", 10);
+
+            // 2. site_url
+            ctx.hooks().add(
+                "site_url",
+                "lt_site",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=site:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_site =
+                crate::login::site_url(ctx, "wp-login.php", Some("login")).map_err(to_err)?;
+            ctx.hooks().remove("site_url", "lt_site", 10);
+
+            // 3. admin_url
+            ctx.hooks().add(
+                "admin_url",
+                "lt_admin",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(3).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=admin:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_admin = crate::login::admin_url(ctx, "edit.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("admin_url", "lt_admin", 10);
+
+            // 4. includes_url
+            ctx.hooks().add(
+                "includes_url",
+                "lt_inc",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=inc:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_inc = crate::login::includes_url_scheme(ctx, "js/jquery.js", Some("http"))
+                .map_err(to_err)?;
+            ctx.hooks().remove("includes_url", "lt_inc", 10);
+
+            // 5. content_url
+            ctx.hooks().add(
+                "content_url",
+                "lt_content",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=content:", &path].concat())
+                    }),
+                },
+            );
+            let r_content = crate::login::content_url(ctx, "uploads/a.png").map_err(to_err)?;
+            ctx.hooks().remove("content_url", "lt_content", 10);
+
+            // 6. home_url
+            ctx.hooks().add(
+                "home_url",
+                "lt_home",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let orig = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=home:", &path, b":", &orig].concat())
+                    }),
+                },
+            );
+            let r_home = crate::login::get_home_url(ctx, "/blog", Some("http")).map_err(to_err)?;
+            ctx.hooks().remove("home_url", "lt_home", 10);
+
+            // 7. user_admin_url
+            ctx.hooks().add(
+                "user_admin_url",
+                "lt_uadmin",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String(
+                            [url.as_slice(), b"?f=uadmin:", &path, b":", &scheme].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_uadmin =
+                crate::login::user_admin_url(ctx, "profile.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("user_admin_url", "lt_uadmin", 10);
+
+            // 8. self_admin_url
+            ctx.hooks().add(
+                "self_admin_url",
+                "lt_sadmin",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String(
+                            [url.as_slice(), b"?f=sadmin:", &path, b":", &scheme].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_sadmin =
+                crate::login::self_admin_url(ctx, "index.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("self_admin_url", "lt_sadmin", 10);
+
+            // 9. parent_theme_file_uri
+            ctx.hooks().add(
+                "parent_theme_file_uri",
+                "lt_ptf",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let file = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=ptf:", &file].concat())
+                    }),
+                },
+            );
+            let r_ptf =
+                crate::login::get_parent_theme_file_uri(ctx, "style.css").map_err(to_err)?;
+            ctx.hooks().remove("parent_theme_file_uri", "lt_ptf", 10);
+
+            // 10. theme_file_uri
+            ctx.hooks().add(
+                "theme_file_uri",
+                "lt_tf",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let file = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=tf:", &file].concat())
+                    }),
+                },
+            );
+            let r_tf = crate::login::get_theme_file_uri(ctx, "style.css").map_err(to_err)?;
+            ctx.hooks().remove("theme_file_uri", "lt_tf", 10);
+
+            // 11. wp_internal_hosts
+            ctx.hooks().add(
+                "wp_internal_hosts",
+                "lt_hosts",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = arr.iter().count() as i64;
+                        arr.insert(
+                            Key::Int(idx),
+                            Value::String(b"internal.example.test".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let r_hosts_vec =
+                wprs_formatting::rel::internal_hosts(ctx, &mut |c| crate::login::home_url(c, ""))
+                    .map_err(|e| to_err(format!("{e:?}")))?;
+            ctx.hooks().remove("wp_internal_hosts", "lt_hosts", 10);
+            let mut r_hosts = PhpArray::new();
+            for (i, h) in r_hosts_vec.into_iter().enumerate() {
+                r_hosts.insert(Key::Int(i as i64), Value::String(h));
+            }
+
+            // 12-16: Edit / Delete / Bookmark links as admin
+            ctx.current_user = 1;
+            let post_row = ctx
+                .query_rows(&format!(
+                    "SELECT * FROM {prefix}posts WHERE post_type = 'post' AND post_status = 'publish' ORDER BY ID ASC LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .ok_or(QueryError::Unsupported("missing published post"))?;
+            let pid = wprs_query::wp_query::post_id(&post_row);
+            let comment_row = ctx
+                .query_rows(&format!(
+                    "SELECT * FROM {prefix}comments ORDER BY comment_ID ASC LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .ok_or(QueryError::Unsupported("missing comment"))?;
+            ctx.feed_state().post = Some(post_row.clone());
+
+            ctx.hooks().add(
+                "pre_option_link_manager_enabled",
+                "lt_lme",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(|_ctx, _args| Value::Int(1)),
+                },
+            );
+            ctx.hooks().add(
+                "get_edit_bookmark_link",
+                "lt_ebm",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let loc = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let lid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([loc.as_slice(), b"&bm=", &lid].concat())
+                    }),
+                },
+            );
+            let r_edit_bm = crate::link_template::get_edit_bookmark_link(ctx, 42)
+                .map_err(to_err)?
+                .map_or(Value::Null, Value::String);
+            ctx.hooks().remove("get_edit_bookmark_link", "lt_ebm", 10);
+            ctx.hooks()
+                .remove("pre_option_link_manager_enabled", "lt_lme", 10);
+
+            ctx.hooks().add(
+                "get_delete_post_link",
+                "lt_del",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let force = if args.get(2).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String([url.as_slice(), b"&del=", &pid, b":", force].concat())
+                    }),
+                },
+            );
+            let raw_del = crate::link_template::get_delete_post_link(ctx, &post_row, true)
+                .map_err(to_err)?
+                .unwrap_or_default();
+            ctx.hooks().remove("get_delete_post_link", "lt_del", 10);
+            let (r_del_post, _) = wprs_php::pcre::preg_replace(
+                br"/_wpnonce=[a-f0-9]+/",
+                b"_wpnonce=NONCE",
+                &raw_del,
+                None,
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+
+            ctx.hooks().add(
+                "get_edit_post_link",
+                "lt_ep",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let ctx_s = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"&ep=", &pid, b":", &ctx_s].concat())
+                    }),
+                },
+            );
+            let r_edit_post_url = wprs_theme::classic::post::get_edit_post_link(ctx)
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks().remove("get_edit_post_link", "lt_ep", 10);
+
+            ctx.hooks().add(
+                "edit_post_link",
+                "lt_epl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &pid, b"|", &txt].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::classic::post::edit_post_link(ctx, b"Edit Me", b"[", b"]")
+                .map_err(|e| to_err(e.to_string()))?;
+            let r_edit_post_html = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("edit_post_link", "lt_epl", 10);
+
+            ctx.hooks().add(
+                "edit_comment_link",
+                "lt_ecl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let cid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &cid, b"|", &txt].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::classic::comment_template::edit_comment_link(
+                ctx,
+                &comment_row,
+                b"Edit Cmt",
+                b"(",
+                b")",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            let r_edit_cmt_html = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("edit_comment_link", "lt_ecl", 10);
+
+            // 17-19: Shortlinks
+            ctx.hooks().add(
+                "pre_get_shortlink",
+                "lt_presl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let id = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let c = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let allow = if args.get(3).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String(
+                            [b"http://short.test/".as_slice(), &id, b"/", &c, b"/", allow].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_pre_short =
+                wprs_theme::page::wp_get_shortlink(ctx, pid, "post", true, Some(&post_row))
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("pre_get_shortlink", "lt_presl", 10);
+
+            ctx.hooks().add(
+                "get_shortlink",
+                "lt_getsl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let sl = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let id = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let c = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let allow = if args.get(3).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String([sl.as_slice(), b"&gs=", &id, b":", &c, b":", allow].concat())
+                    }),
+                },
+            );
+            let r_get_short =
+                wprs_theme::page::wp_get_shortlink(ctx, pid, "post", true, Some(&post_row))
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("get_shortlink", "lt_getsl", 10);
+
+            ctx.hooks().add(
+                "the_shortlink",
+                "lt_thesl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let sl = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let ttl = args.get(3).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &sl, b"|", &txt, b"|", &ttl].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::link_echo::the_shortlink_with_title(
+                ctx, "Short", "MyTitle", "<span>", "</span>",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            let r_the_short = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("the_shortlink", "lt_thesl", 10);
+
+            // 20-21: Privacy policy
+            ctx.hooks().add(
+                "privacy_policy_url",
+                "lt_ppu",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([b"http://example.test/privacy?p=".as_slice(), &pid].concat())
+                    }),
+                },
+            );
+            let (r_priv_url, _) = wprs_theme::classic::general::privacy_policy_url(ctx)
+                .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().add(
+                "the_privacy_policy_link",
+                "lt_ppl",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([b"<a href=\"".as_slice(), &url, b"\">Policy</a>"].concat())
+                    }),
+                },
+            );
+            let r_priv_link =
+                wprs_theme::classic::general::get_the_privacy_policy_link(ctx, "<div>", "</div>")
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("the_privacy_policy_link", "lt_ppl", 10);
+            ctx.hooks().remove("privacy_policy_url", "lt_ppu", 10);
+
+            // 22. navigation_markup_template
+            ctx.hooks().add(
+                "navigation_markup_template",
+                "lt_nav",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, _args| {
+                        Value::String(
+                            b"<nav data-c=\"%1$s\" aria-label=\"%4$s\"><h3>%2$s</h3><div>%3$s</div></nav>"
+                                .to_vec(),
+                        )
+                    }),
+                },
+            );
+            let r_nav_tpl = wprs_theme::adjacent_posts::navigation_markup(
+                ctx,
+                b"<a href=\"#\">1</a>",
+                "custom-nav",
+                "SR",
+                "Aria",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks()
+                .remove("navigation_markup_template", "lt_nav", 10);
+
+            // 23-25: Posts pagination & next/prev posts link attributes
+            let mut q = WpQuery::default();
+            q.flags.is_single = false;
+            q.flags.is_singular = false;
+            q.max_num_pages = 3;
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(2));
+            ctx.theme_state().main = Some(q.clone());
+
+            ctx.hooks().add(
+                "the_posts_pagination_args",
+                "lt_pag",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"class".to_vec()),
+                            Value::String(b"custom-pag".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"screen_reader_text".to_vec()),
+                            Value::String(b"Custom Pag".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"aria_label".to_vec()),
+                            Value::String(b"Custom Aria".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"prev_text".to_vec()),
+                            Value::String(b"P".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"next_text".to_vec()),
+                            Value::String(b"N".to_vec()),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_posts_pag = wprs_theme::posts_links::get_the_posts_pagination(
+                ctx,
+                &wprs_theme::posts_links::PostsNavigationArgs {
+                    mid_size: Some(1),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks()
+                .remove("the_posts_pagination_args", "lt_pag", 10);
+
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(1));
+            ctx.theme_state().main = Some(q.clone());
+            ctx.hooks().add(
+                "next_posts_link_attributes",
+                "lt_npa",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"next-p\"".to_vec())),
+                },
+            );
+            let r_next_posts = wprs_theme::posts_links::get_next_posts_link(ctx, Some("Next"), 3)
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks()
+                .remove("next_posts_link_attributes", "lt_npa", 10);
+
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(2));
+            ctx.theme_state().main = Some(q.clone());
+            ctx.hooks().add(
+                "previous_posts_link_attributes",
+                "lt_ppa",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"prev-p\"".to_vec())),
+                },
+            );
+            let r_prev_posts = wprs_theme::posts_links::get_previous_posts_link(ctx, Some("Prev"))
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks()
+                .remove("previous_posts_link_attributes", "lt_ppa", 10);
+
+            // 26-27: Comments link attributes
+            let mut qc = WpQuery::default();
+            qc.flags.is_singular = true;
+            qc.flags.is_single = true;
+            qc.queried_object_id = Some(pid);
+            ctx.theme_state().main = Some(qc);
+            ctx.hooks().add(
+                "next_comments_link_attributes",
+                "lt_nca",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"next-c\"".to_vec())),
+                },
+            );
+            let r_next_cmt =
+                wprs_theme::comments::get_next_comments_link(ctx, Some("Next C"), 3, Some(1))
+                    .map_err(|e| to_err(e.to_string()))?
+                    .unwrap_or_default();
+            ctx.hooks()
+                .remove("next_comments_link_attributes", "lt_nca", 10);
+
+            ctx.hooks().add(
+                "previous_comments_link_attributes",
+                "lt_pca",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"prev-c\"".to_vec())),
+                },
+            );
+            let r_prev_cmt =
+                wprs_theme::comments::get_previous_comments_link(ctx, Some("Prev C"), Some(2))
+                    .map_err(|e| to_err(e.to_string()))?
+                    .unwrap_or_default();
+            ctx.hooks()
+                .remove("previous_comments_link_attributes", "lt_pca", 10);
+
+            // 28-31: Avatar hooks
+            let r_av_before = crate::link_template::is_avatar_comment_type(ctx, b"pingback");
+            ctx.hooks().add(
+                "get_avatar_comment_types",
+                "lt_act",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = a.iter().count() as i64;
+                        a.insert(Key::Int(idx), Value::String(b"pingback".to_vec()));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_av_after = crate::link_template::is_avatar_comment_type(ctx, b"pingback");
+            ctx.hooks().remove("get_avatar_comment_types", "lt_act", 10);
+
+            let email_val = Value::String(b"user@example.com".to_vec());
+            let mut av64 = PhpArray::new();
+            put(&mut av64, "size", Value::Int(64));
+            ctx.hooks().add(
+                "pre_get_avatar_data",
+                "lt_preav",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"url".to_vec()),
+                            Value::String(b"https://pre.test/a.png".to_vec()),
+                        );
+                        a.insert(Key::from_bytes(b"found_avatar".to_vec()), Value::Bool(true));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_pre_av = crate::link_template::get_avatar_data(ctx, &email_val, Some(&av64))
+                .map_err(to_err)?;
+            ctx.hooks().remove("pre_get_avatar_data", "lt_preav", 10);
+
+            let mut av48 = PhpArray::new();
+            put(&mut av48, "size", Value::Int(48));
+            ctx.hooks().add(
+                "get_avatar_url",
+                "lt_avurl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let u = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([u.as_slice(), b"&via=avurl"].concat())
+                    }),
+                },
+            );
+            let r_av_url = crate::link_template::get_avatar_url(ctx, &email_val, Some(&av48))
+                .map_err(to_err)?;
+            ctx.hooks().remove("get_avatar_url", "lt_avurl", 10);
+
+            ctx.hooks().add(
+                "get_avatar_data",
+                "lt_avdata",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"extra_attr".to_vec()),
+                            Value::String(b"data-hook=\"1\"".to_vec()),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_av_data = crate::link_template::get_avatar_data(ctx, &email_val, Some(&av48))
+                .map_err(to_err)?;
+            ctx.hooks().remove("get_avatar_data", "lt_avdata", 10);
+
+            // Restore globals
+            ctx.current_user = orig_user;
+            ctx.feed_state().post = orig_post;
+            ctx.theme_state().main = orig_main;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "set_url_scheme", Value::String(r_scheme));
+            put(&mut out, "site_url", Value::String(r_site));
+            put(&mut out, "admin_url", Value::String(r_admin));
+            put(&mut out, "includes_url", Value::String(r_inc));
+            put(&mut out, "content_url", Value::String(r_content));
+            put(&mut out, "home_url", Value::String(r_home));
+            put(&mut out, "user_admin_url", Value::String(r_uadmin));
+            put(&mut out, "self_admin_url", Value::String(r_sadmin));
+            put(&mut out, "parent_theme_file_uri", Value::String(r_ptf));
+            put(&mut out, "theme_file_uri", Value::String(r_tf));
+            put(&mut out, "wp_internal_hosts", Value::Array(r_hosts));
+            put(&mut out, "get_edit_bookmark_link", r_edit_bm);
+            put(&mut out, "get_delete_post_link", Value::String(r_del_post));
+            put(
+                &mut out,
+                "get_edit_post_link",
+                Value::String(r_edit_post_url),
+            );
+            put(&mut out, "edit_post_link", Value::String(r_edit_post_html));
+            put(
+                &mut out,
+                "edit_comment_link",
+                Value::String(r_edit_cmt_html),
+            );
+            put(&mut out, "pre_get_shortlink", Value::String(r_pre_short));
+            put(&mut out, "get_shortlink", Value::String(r_get_short));
+            put(&mut out, "the_shortlink", Value::String(r_the_short));
+            put(&mut out, "privacy_policy_url", Value::String(r_priv_url));
+            put(
+                &mut out,
+                "the_privacy_policy_link",
+                Value::String(r_priv_link),
+            );
+            put(
+                &mut out,
+                "navigation_markup_template",
+                Value::String(r_nav_tpl),
+            );
+            put(
+                &mut out,
+                "the_posts_pagination_args",
+                Value::String(r_posts_pag),
+            );
+            put(
+                &mut out,
+                "next_posts_link_attributes",
+                Value::String(r_next_posts),
+            );
+            put(
+                &mut out,
+                "previous_posts_link_attributes",
+                Value::String(r_prev_posts),
+            );
+            put(
+                &mut out,
+                "next_comments_link_attributes",
+                Value::String(r_next_cmt),
+            );
+            put(
+                &mut out,
+                "previous_comments_link_attributes",
+                Value::String(r_prev_cmt),
+            );
+            put(&mut out, "av_comment_before", Value::Bool(r_av_before));
+            put(&mut out, "av_comment_after", Value::Bool(r_av_after));
+            put(
+                &mut out,
+                "pre_av_url",
+                r_pre_av.get_bytes(b"url").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "pre_av_found",
+                r_pre_av
+                    .get_bytes(b"found_avatar")
+                    .cloned()
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(&mut out, "av_url", r_av_url);
+            put(
+                &mut out,
+                "av_data_extra",
+                r_av_data
+                    .get_bytes(b"extra_attr")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "av_data_url",
+                r_av_data.get_bytes(b"url").cloned().unwrap_or(Value::Null),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

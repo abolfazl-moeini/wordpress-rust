@@ -8059,6 +8059,282 @@ foreach ($input['calls'] as $case) {
             ];
             break;
         }
+        case 'link_template_hooks_ops': {
+            global $wp_query, $post, $comment;
+            $orig_user = get_current_user_id();
+            $orig_post = $post;
+            $orig_comment = $comment;
+            $orig_max = $wp_query->max_num_pages;
+            $orig_paged = $wp_query->query_vars['paged'] ?? null;
+            $orig_is_single = $wp_query->is_single;
+            $orig_is_singular = $wp_query->is_singular;
+            $orig_queried = $wp_query->queried_object;
+            $orig_queried_id = $wp_query->queried_object_id;
+
+            // 1. set_url_scheme
+            $cb1 = function ($url, $scheme, $orig) { return $url . '?s=' . $scheme . '&o=' . (string) $orig; };
+            add_filter('set_url_scheme', $cb1, 10, 3);
+            $r_scheme = set_url_scheme('http://example.org/foo', 'https');
+            remove_filter('set_url_scheme', $cb1, 10);
+
+            // 2. site_url
+            $cb2 = function ($url, $path, $scheme, $blog_id) { return $url . '?f=site:' . $path . ':' . (string) $scheme; };
+            add_filter('site_url', $cb2, 10, 4);
+            $r_site = site_url('wp-login.php', 'login');
+            remove_filter('site_url', $cb2, 10);
+
+            // 3. admin_url
+            $cb3 = function ($url, $path, $blog_id, $scheme) { return $url . '?f=admin:' . $path . ':' . (string) $scheme; };
+            add_filter('admin_url', $cb3, 10, 4);
+            $r_admin = admin_url('edit.php', 'admin');
+            remove_filter('admin_url', $cb3, 10);
+
+            // 4. includes_url
+            $cb4 = function ($url, $path, $scheme) { return $url . '?f=inc:' . $path . ':' . (string) $scheme; };
+            add_filter('includes_url', $cb4, 10, 3);
+            $r_inc = includes_url('js/jquery.js', 'http');
+            remove_filter('includes_url', $cb4, 10);
+
+            // 5. content_url
+            $cb5 = function ($url, $path) { return $url . '?f=content:' . $path; };
+            add_filter('content_url', $cb5, 10, 2);
+            $r_content = content_url('uploads/a.png');
+            remove_filter('content_url', $cb5, 10);
+
+            // 6. home_url
+            $cb6 = function ($url, $path, $orig_scheme, $blog_id) { return $url . '?f=home:' . $path . ':' . (string) $orig_scheme; };
+            add_filter('home_url', $cb6, 10, 4);
+            $r_home = home_url('/blog', 'http');
+            remove_filter('home_url', $cb6, 10);
+
+            // 7. user_admin_url
+            $cb7 = function ($url, $path, $scheme) { return $url . '?f=uadmin:' . $path . ':' . (string) $scheme; };
+            add_filter('user_admin_url', $cb7, 10, 3);
+            $r_uadmin = user_admin_url('profile.php', 'admin');
+            remove_filter('user_admin_url', $cb7, 10);
+
+            // 8. self_admin_url
+            $cb8 = function ($url, $path, $scheme) { return $url . '?f=sadmin:' . $path . ':' . (string) $scheme; };
+            add_filter('self_admin_url', $cb8, 10, 3);
+            $r_sadmin = self_admin_url('index.php', 'admin');
+            remove_filter('self_admin_url', $cb8, 10);
+
+            // 9. parent_theme_file_uri
+            $cb9 = function ($url, $file) { return $url . '?f=ptf:' . $file; };
+            add_filter('parent_theme_file_uri', $cb9, 10, 2);
+            $r_ptf = get_parent_theme_file_uri('style.css');
+            remove_filter('parent_theme_file_uri', $cb9, 10);
+
+            // 10. theme_file_uri
+            $cb10 = function ($url, $file) { return $url . '?f=tf:' . $file; };
+            add_filter('theme_file_uri', $cb10, 10, 2);
+            $r_tf = get_theme_file_uri('style.css');
+            remove_filter('theme_file_uri', $cb10, 10);
+
+            // 11. wp_internal_hosts
+            $cb11 = function ($hosts) { $hosts[] = 'internal.example.test'; return $hosts; };
+            add_filter('wp_internal_hosts', $cb11, 10, 1);
+            $r_hosts = wp_internal_hosts();
+            remove_filter('wp_internal_hosts', $cb11, 10);
+
+            // 12-16: Edit / Delete / Bookmark links as admin
+            wp_set_current_user(1);
+            global $wpdb;
+            $pid = (int) $wpdb->get_var("SELECT ID FROM {$wpdb->posts} WHERE post_type = 'post' AND post_status = 'publish' ORDER BY ID ASC LIMIT 1");
+            $cid = (int) $wpdb->get_var("SELECT comment_ID FROM {$wpdb->comments} ORDER BY comment_ID ASC LIMIT 1");
+            $post = get_post($pid);
+            $comment = get_comment($cid);
+
+            $cb12_opt = function () { return 1; };
+            add_filter('pre_option_link_manager_enabled', $cb12_opt, 10, 0);
+            $cb12 = function ($loc, $link_id) { return $loc . '&bm=' . $link_id; };
+            add_filter('get_edit_bookmark_link', $cb12, 10, 2);
+            $r_edit_bm = get_edit_bookmark_link((object) ['link_id' => 42]);
+            remove_filter('get_edit_bookmark_link', $cb12, 10);
+            remove_filter('pre_option_link_manager_enabled', $cb12_opt, 10);
+
+            $cb13 = function ($url, $p, $force) { return $url . '&del=' . $p . ':' . ($force ? '1' : '0'); };
+            add_filter('get_delete_post_link', $cb13, 10, 3);
+            $r_del_post = preg_replace('/_wpnonce=[a-f0-9]+/', '_wpnonce=NONCE', (string) get_delete_post_link($pid, '', true));
+            remove_filter('get_delete_post_link', $cb13, 10);
+
+            $cb14 = function ($link, $p, $context) { return $link . '&ep=' . $p . ':' . $context; };
+            add_filter('get_edit_post_link', $cb14, 10, 3);
+            $r_edit_post_url = get_edit_post_link($pid, 'display');
+            remove_filter('get_edit_post_link', $cb14, 10);
+
+            $cb15 = function ($link, $p, $text) { return $link . '|' . $p . '|' . $text; };
+            add_filter('edit_post_link', $cb15, 10, 3);
+            ob_start();
+            edit_post_link('Edit Me', '[', ']', $pid);
+            $r_edit_post_html = ob_get_clean();
+            remove_filter('edit_post_link', $cb15, 10);
+
+            $cb16 = function ($link, $c, $text) { return $link . '|' . $c . '|' . $text; };
+            add_filter('edit_comment_link', $cb16, 10, 3);
+            ob_start();
+            edit_comment_link('Edit Cmt', '(', ')');
+            $r_edit_cmt_html = ob_get_clean();
+            remove_filter('edit_comment_link', $cb16, 10);
+
+            // 17-19: Shortlinks
+            $cb17 = function ($pre, $id, $context, $allow) { return 'http://short.test/' . $id . '/' . $context . '/' . ($allow ? '1' : '0'); };
+            add_filter('pre_get_shortlink', $cb17, 10, 4);
+            $r_pre_short = wp_get_shortlink($pid, 'post', true);
+            remove_filter('pre_get_shortlink', $cb17, 10);
+
+            $cb18 = function ($sl, $id, $context, $allow) { return $sl . '&gs=' . $id . ':' . $context . ':' . ($allow ? '1' : '0'); };
+            add_filter('get_shortlink', $cb18, 10, 4);
+            $r_get_short = wp_get_shortlink($pid, 'post', true);
+            remove_filter('get_shortlink', $cb18, 10);
+
+            $cb19 = function ($link, $sl, $text, $title) { return $link . '|' . $sl . '|' . $text . '|' . $title; };
+            add_filter('the_shortlink', $cb19, 10, 4);
+            ob_start();
+            the_shortlink('Short', 'MyTitle', '<span>', '</span>');
+            $r_the_short = ob_get_clean();
+            remove_filter('the_shortlink', $cb19, 10);
+
+            // 20-21: Privacy policy
+            $cb20 = function ($url, $pid) { return 'http://example.test/privacy?p=' . $pid; };
+            add_filter('privacy_policy_url', $cb20, 10, 2);
+            $r_priv_url = get_privacy_policy_url();
+            $cb21 = function ($link, $url) { return '<a href="' . $url . '">Policy</a>'; };
+            add_filter('the_privacy_policy_link', $cb21, 10, 2);
+            $r_priv_link = get_the_privacy_policy_link('<div>', '</div>');
+            remove_filter('the_privacy_policy_link', $cb21, 10);
+            remove_filter('privacy_policy_url', $cb20, 10);
+
+            // 22. navigation_markup_template
+            $cb22 = function ($tpl, $cls) { return '<nav data-c="%1$s" aria-label="%4$s"><h3>%2$s</h3><div>%3$s</div></nav>'; };
+            add_filter('navigation_markup_template', $cb22, 10, 2);
+            $r_nav_tpl = _navigation_markup('<a href="#">1</a>', 'custom-nav', 'SR', 'Aria');
+            remove_filter('navigation_markup_template', $cb22, 10);
+
+            // 23-25: Posts pagination & next/prev posts link attributes
+            $wp_query->is_single = false;
+            $wp_query->is_singular = false;
+            $wp_query->max_num_pages = 3;
+            $wp_query->query_vars['paged'] = 2;
+
+            $cb23 = function ($args) {
+                $args['class'] = 'custom-pag';
+                $args['screen_reader_text'] = 'Custom Pag';
+                $args['aria_label'] = 'Custom Aria';
+                $args['prev_text'] = 'P';
+                $args['next_text'] = 'N';
+                return $args;
+            };
+            add_filter('the_posts_pagination_args', $cb23, 10, 1);
+            $r_posts_pag = get_the_posts_pagination(['mid_size' => 1]);
+            remove_filter('the_posts_pagination_args', $cb23, 10);
+
+            $wp_query->query_vars['paged'] = 1;
+            $cb24 = function ($attr) { return 'class="next-p"'; };
+            add_filter('next_posts_link_attributes', $cb24, 10, 1);
+            $r_next_posts = get_next_posts_link('Next', 3);
+            remove_filter('next_posts_link_attributes', $cb24, 10);
+
+            global $paged;
+            $orig_global_paged = $paged;
+            $paged = 2;
+            $wp_query->query_vars['paged'] = 2;
+            $cb25 = function ($attr) { return 'class="prev-p"'; };
+            add_filter('previous_posts_link_attributes', $cb25, 10, 1);
+            $r_prev_posts = get_previous_posts_link('Prev');
+            remove_filter('previous_posts_link_attributes', $cb25, 10);
+            $paged = $orig_global_paged;
+
+            // 26-27: Comments link attributes
+            $wp_query->is_singular = true;
+            $wp_query->is_single = true;
+            $wp_query->queried_object = $post;
+            $wp_query->queried_object_id = $pid;
+            $cb26 = function ($attr) { return 'class="next-c"'; };
+            add_filter('next_comments_link_attributes', $cb26, 10, 1);
+            $r_next_cmt = get_next_comments_link('Next C', 3, 1);
+            remove_filter('next_comments_link_attributes', $cb26, 10);
+
+            $cb27 = function ($attr) { return 'class="prev-c"'; };
+            add_filter('previous_comments_link_attributes', $cb27, 10, 1);
+            $r_prev_cmt = get_previous_comments_link('Prev C', 2);
+            remove_filter('previous_comments_link_attributes', $cb27, 10);
+
+            // 28-31: Avatar hooks
+            $r_av_before = is_avatar_comment_type('pingback');
+            $cb28 = function ($types) { $types[] = 'pingback'; return $types; };
+            add_filter('get_avatar_comment_types', $cb28, 10, 1);
+            $r_av_after = is_avatar_comment_type('pingback');
+            remove_filter('get_avatar_comment_types', $cb28, 10);
+
+            $cb29 = function ($args, $id_or_email) {
+                $args['url'] = 'https://pre.test/a.png';
+                $args['found_avatar'] = true;
+                return $args;
+            };
+            add_filter('pre_get_avatar_data', $cb29, 10, 2);
+            $r_pre_av = get_avatar_data('user@example.com', ['size' => 64]);
+            remove_filter('pre_get_avatar_data', $cb29, 10);
+
+            $cb30 = function ($url, $id_or_email, $args) { return $url . '&via=avurl'; };
+            add_filter('get_avatar_url', $cb30, 10, 3);
+            $r_av_url = get_avatar_url('user@example.com', ['size' => 48]);
+            remove_filter('get_avatar_url', $cb30, 10);
+
+            $cb31 = function ($args, $id_or_email) { $args['extra_attr'] = 'data-hook="1"'; return $args; };
+            add_filter('get_avatar_data', $cb31, 10, 2);
+            $r_av_data = get_avatar_data('user@example.com', ['size' => 48]);
+            remove_filter('get_avatar_data', $cb31, 10);
+
+            // Restore globals
+            wp_set_current_user($orig_user);
+            $post = $orig_post;
+            $comment = $orig_comment;
+            $wp_query->max_num_pages = $orig_max;
+            if ($orig_paged === null) { unset($wp_query->query_vars['paged']); } else { $wp_query->query_vars['paged'] = $orig_paged; }
+            $wp_query->is_single = $orig_is_single;
+            $wp_query->is_singular = $orig_is_singular;
+            $wp_query->queried_object = $orig_queried;
+            $wp_query->queried_object_id = $orig_queried_id;
+
+            $val = [
+                'set_url_scheme' => $r_scheme,
+                'site_url' => $r_site,
+                'admin_url' => $r_admin,
+                'includes_url' => $r_inc,
+                'content_url' => $r_content,
+                'home_url' => $r_home,
+                'user_admin_url' => $r_uadmin,
+                'self_admin_url' => $r_sadmin,
+                'parent_theme_file_uri' => $r_ptf,
+                'theme_file_uri' => $r_tf,
+                'wp_internal_hosts' => $r_hosts,
+                'get_edit_bookmark_link' => $r_edit_bm,
+                'get_delete_post_link' => $r_del_post,
+                'get_edit_post_link' => $r_edit_post_url,
+                'edit_post_link' => $r_edit_post_html,
+                'edit_comment_link' => $r_edit_cmt_html,
+                'pre_get_shortlink' => $r_pre_short,
+                'get_shortlink' => $r_get_short,
+                'the_shortlink' => $r_the_short,
+                'privacy_policy_url' => $r_priv_url,
+                'the_privacy_policy_link' => $r_priv_link,
+                'navigation_markup_template' => $r_nav_tpl,
+                'the_posts_pagination_args' => $r_posts_pag,
+                'next_posts_link_attributes' => $r_next_posts,
+                'previous_posts_link_attributes' => $r_prev_posts,
+                'next_comments_link_attributes' => $r_next_cmt,
+                'previous_comments_link_attributes' => $r_prev_cmt,
+                'av_comment_before' => $r_av_before,
+                'av_comment_after' => $r_av_after,
+                'pre_av_url' => $r_pre_av['url'],
+                'pre_av_found' => $r_pre_av['found_avatar'],
+                'av_url' => $r_av_url,
+                'av_data_extra' => $r_av_data['extra_attr'],
+                'av_data_url' => $r_av_data['url'],
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
