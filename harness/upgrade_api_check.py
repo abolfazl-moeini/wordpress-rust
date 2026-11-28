@@ -262,8 +262,126 @@ def dbdelta_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def pipeline_payload():
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upg_p_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upg_p_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upg_p_options RENAME TO {prefix}options',
+        'CREATE TEMPORARY TABLE {prefix}upg_p_usermeta LIKE {prefix}usermeta',
+        'INSERT INTO {prefix}upg_p_usermeta SELECT * FROM {prefix}usermeta',
+        'ALTER TABLE {prefix}upg_p_usermeta RENAME TO {prefix}usermeta',
+        'CREATE TEMPORARY TABLE {prefix}upg_p_links LIKE {prefix}links',
+        'ALTER TABLE {prefix}upg_p_links RENAME TO {prefix}links',
+    ]
+    calls = [
+        # upgrade_420 + upgrade_500 no-ops
+        {'fn': 'upgrade_420', 'args': []},
+        {'fn': 'upgrade_500', 'args': []},
+        # upgrade_431 removes wp_batch_split_terms from cron
+        {'fn': 'update_option', 'args': ['cron', {'wp_batch_split_terms': ['stale'], 'version': 2}]},
+        {'fn': 'upgrade_431', 'args': []},
+        {'fn': 'get_option', 'args': ['cron']},
+        # upgrade_510 deletes upgrade_500_was_gutenberg_active
+        {'fn': 'update_option', 'args': ['upgrade_500_was_gutenberg_active', 1]},
+        {'fn': 'upgrade_510', 'args': []},
+        {'fn': 'get_option', 'args': ['upgrade_500_was_gutenberg_active']},
+        # upgrade_530 resets admin_email_lifespan to 0 when user lacks manage_options, keeps it for admin
+        {'fn': 'update_option', 'args': ['admin_email_lifespan', 1234567890]},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'upgrade_530', 'args': []},
+        {'fn': 'get_option', 'args': ['admin_email_lifespan']},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'upgrade_530', 'args': []},
+        {'fn': 'get_option', 'args': ['admin_email_lifespan']},
+        # upgrade_550 migrates comment_whitelist + blacklist_keys/blocklist_keys + schedules batch
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('comment_whitelist', '1', 'no')"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('blacklist_keys', 'spamword', 'no')"]},
+        {'fn': 'upgrade_550', 'args': [48000]},
+        {'fn': 'get_option', 'args': ['comment_previously_approved']},
+        {'fn': 'select_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}options WHERE option_name = 'comment_whitelist'"]},
+        {'fn': 'get_option', 'args': ['disallowed_keys']},
+        {'fn': 'select_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}options WHERE option_name = 'blacklist_keys'"]},
+        {'fn': 'get_option', 'args': ['finished_updating_comment_type']},
+        {'fn': 'cron_has_hook', 'args': ['wp_update_comment_type_batch']},
+        # upgrade_550 fallback to blocklist_keys
+        {'fn': 'update_option', 'args': ['blocklist_keys', 'blocked2']},
+        {'fn': 'upgrade_550', 'args': [48500]},
+        {'fn': 'get_option', 'args': ['disallowed_keys']},
+        {'fn': 'get_option', 'args': ['blocklist_keys']},
+        # upgrade_560 sets auto_update_core_major, clears dirsize_cache, checks _application_passwords
+        {'fn': 'set_transient', 'args': ['dirsize_cache', 'cached', 3600]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (1, '_application_passwords', 'placeholder')"]},
+        {'fn': 'upgrade_560', 'args': [49000]},
+        {'fn': 'get_option', 'args': ['auto_update_core_major']},
+        {'fn': 'get_transient', 'args': ['dirsize_cache']},
+        {'fn': 'get_option', 'args': ['using_application_passwords']},
+        # upgrade_590 filters false cron entries
+        {'fn': 'update_option', 'args': ['cron', {'1000': False, 'version': 2}]},
+        {'fn': 'upgrade_590', 'args': [51000]},
+        {'fn': 'get_option', 'args': ['cron']},
+        # upgrade_600 updates user_count
+        {'fn': 'upgrade_600', 'args': [53000]},
+        {'fn': 'get_option', 'args': ['user_count']},
+        # upgrade_630 switches can_compress_scripts to autoload
+        {'fn': 'sql', 'args': ["DELETE FROM {prefix}options WHERE option_name = 'can_compress_scripts'"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('can_compress_scripts', '1', 'no')"]},
+        {'fn': 'upgrade_630', 'args': [55000]},
+        {'fn': 'get_option', 'args': ['can_compress_scripts']},
+        {'fn': 'get_option_autoload', 'args': ['can_compress_scripts']},
+        # upgrade_640 enables attachment pages and clears wp_https_detection cron
+        {'fn': 'update_option', 'args': ['wp_attachment_pages_enabled', 0]},
+        {'fn': 'update_option', 'args': ['cron', {'9999999': {'wp_https_detection': {'40cd750bba9870f18aada2478b24840a': {'schedule': False, 'args': []}}}, 'version': 2}]},
+        {'fn': 'upgrade_640', 'args': [56000]},
+        {'fn': 'get_option', 'args': ['wp_attachment_pages_enabled']},
+        {'fn': 'cron_has_hook', 'args': ['wp_https_detection']},
+        # upgrade_650 disables autoload on non-active theme_mods_* with autoload='yes'
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('theme_mods_wprs_inactive', 'stub', 'yes')"]},
+        {'fn': 'upgrade_650', 'args': [57000]},
+        {'fn': 'get_option_autoload', 'args': ['theme_mods_wprs_inactive']},
+        # upgrade_670 disables autoload on 12 options
+        {'fn': 'sql', 'args': ["DELETE FROM {prefix}options WHERE option_name = 'fresh_site'"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('fresh_site', '0', 'yes')"]},
+        {'fn': 'upgrade_670', 'args': [58000]},
+        {'fn': 'get_option_autoload', 'args': ['fresh_site']},
+        # upgrade_682 upgrades pingomatic and twingly to https, leaves others
+        {'fn': 'update_option', 'args': ['ping_sites', "http://rpc.pingomatic.com/\nhttp://rpc.twingly.com\nhttp://example.org/ping\n"]},
+        {'fn': 'upgrade_682', 'args': [60000]},
+        {'fn': 'get_option', 'args': ['ping_sites']},
+        # upgrade_700 migrates admin_color fresh -> modern
+        {'fn': 'sql', 'args': ["UPDATE {prefix}usermeta SET meta_value = 'fresh' WHERE user_id = 1 AND meta_key = 'admin_color'"]},
+        {'fn': 'upgrade_700', 'args': [61000]},
+        {'fn': 'select_scalar', 'args': ["SELECT meta_value FROM {prefix}usermeta WHERE user_id = 1 AND meta_key = 'admin_color' LIMIT 1"]},
+        # pre_schema_upgrade no-op when version >= 34978
+        {'fn': 'pre_schema_upgrade', 'args': [60000]},
+        # wp_upgrade no-op when already at current db_version
+        {'fn': 'wp_upgrade', 'args': []},
+        # wp_upgrade end-to-end from 60000 -> 61833 (runs pre_schema_upgrade, make_db_current_silent, upgrade_all, clears wp_core_block_css_files, fires wp_upgrade action)
+        {'fn': 'set_transient', 'args': ['wp_core_block_css_files', 'stale', 3600]},
+        {'fn': 'update_option', 'args': ['ping_sites', 'http://rpc.pingomatic.com/']},
+        {'fn': 'sql', 'args': ["UPDATE {prefix}usermeta SET meta_value = 'fresh' WHERE user_id = 1 AND meta_key = 'admin_color'"]},
+        {'fn': 'update_option', 'args': ['db_version', 60000]},
+        {'fn': 'update_option', 'args': ['db_upgraded', False]},
+        {'fn': 'wp_upgrade', 'args': []},
+        {'fn': 'get_option', 'args': ['db_version']},
+        {'fn': 'get_option', 'args': ['db_upgraded']},
+        {'fn': 'get_option', 'args': ['ping_sites']},
+        {'fn': 'select_scalar', 'args': ["SELECT meta_value FROM {prefix}usermeta WHERE user_id = 1 AND meta_key = 'admin_color' LIMIT 1"]},
+        {'fn': 'get_transient', 'args': ['wp_core_block_css_files']},
+        # upgrade_all direct call from 61600 -> 61833
+        {'fn': 'sql', 'args': ["UPDATE {prefix}usermeta SET meta_value = 'fresh' WHERE user_id = 1 AND meta_key = 'admin_color'"]},
+        {'fn': 'update_option', 'args': ['db_version', 61600]},
+        {'fn': 'upgrade_all', 'args': []},
+        {'fn': 'get_option', 'args': ['db_version']},
+        {'fn': 'select_scalar', 'args': ["SELECT meta_value FROM {prefix}usermeta WHERE user_id = 1 AND meta_key = 'admin_color' LIMIT 1"]},
+        # wp_new_blog_notification + wp_installed_email hook
+        {'fn': 'wp_new_blog_notification', 'args': ['Test Blog', 'http://127.0.0.1:8081', 1, 'The password you chose during installation.']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
     out.extend(run_suite('upgrade-api:dbdelta', native, root, local, binary, config, selected, dbdelta_payload()))
+    out.extend(run_suite('upgrade-api:pipeline', native, root, local, binary, config, selected, pipeline_payload()))
     return out

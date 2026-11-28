@@ -73507,5 +73507,137 @@
     "cases": [
       "upgrade-api:dbdelta"
     ]
+  },
+  "function:wp-admin/includes/upgrade.php:pre_schema_upgrade": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::pre_schema_upgrade",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_420": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_420",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_431": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_431",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_500": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_500",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_510": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_510",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_530": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_530",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_550": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_550",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_560": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_560",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_590": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_590",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_600": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_600",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_630": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_630",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_640": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_640",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_650": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_650",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_670": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_670",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_682": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_682",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_700": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_700",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:upgrade_all": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_all",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:wp_upgrade": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::wp_upgrade",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:wp_new_blog_notification": {
+    "rust": "wp-admin/wprs-admin/src/upgrade.rs::wp_new_blog_notification",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "hook:wp-admin/includes/upgrade.php:wp_upgrade": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::wp_upgrade",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "hook:wp-admin/includes/upgrade.php:wp_installed_email": {
+    "rust": "wp-admin/wprs-admin/src/upgrade.rs::wp_new_blog_notification",
+    "cases": [
+      "upgrade-api:pipeline"
+    ]
+  },
+  "hook:wp-admin/includes/upgrade.php:wp_install": {
+    "rust": "wp-admin/wprs-admin/src/upgrade.rs::wp_install",
+    "cases": [
+      "installer:fresh-site"
+    ]
   }
 }

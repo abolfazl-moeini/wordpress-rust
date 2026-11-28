@@ -9,10 +9,11 @@
 //! `make_db_current`, and `make_db_current_silent`.
 
 use wprs_formatting::comment::stripslashes;
-use wprs_formatting::strings::untrailingslashit;
-use wprs_hooks::{HookContext, apply_filters};
+use wprs_formatting::strings::{trailingslashit, untrailingslashit};
+use wprs_formatting::url::{UrlContext, sanitize_url};
+use wprs_hooks::{HookContext, apply_filters, do_action};
 use wprs_model::ModelError;
-use wprs_options::OptionsWriteContext;
+use wprs_options::{OptionsWriteContext, transients::TransientContext};
 use wprs_php::{Key, PhpArray, Value};
 
 /// Pinned WordPress 7.1.4 `wp-includes/version.php::$required_mysql_version`.
@@ -21,7 +22,9 @@ pub const REQUIRED_MYSQL_VERSION: &str = "5.5.5";
 pub type UpgradeRow = Vec<(String, Option<Vec<u8>>)>;
 
 /// Database and constant hooks required by `wp-admin/includes/upgrade.php`.
-pub trait UpgradeDbContext: OptionsWriteContext + HookContext {
+pub trait UpgradeDbContext:
+    OptionsWriteContext + TransientContext + HookContext + UrlContext
+{
     fn upgrade_query_rows(&mut self, sql: &str) -> Result<Vec<UpgradeRow>, ModelError>;
     fn upgrade_execute(&mut self, sql: &str) -> Result<u64, ModelError>;
     fn upgrade_table(&self, name: &str) -> Result<String, ModelError>;
@@ -29,6 +32,7 @@ pub trait UpgradeDbContext: OptionsWriteContext + HookContext {
     fn upgrade_constant_defined(&self, name: &str) -> bool;
     fn upgrade_prefix(&self) -> &str;
     fn upgrade_charset_collate(&self) -> String;
+    fn upgrade_current_user_can(&mut self, cap: &str) -> bool;
 }
 
 /// `wp-admin/includes/upgrade.php::deslash()`.
@@ -1358,5 +1362,553 @@ pub fn make_db_current_silent<C: UpgradeDbContext>(
     tables: &str,
 ) -> Result<(), ModelError> {
     let _ = db_delta(ctx, &Value::String(tables.as_bytes().to_vec()), true)?;
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::pre_schema_upgrade()`.
+pub fn pre_schema_upgrade<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 11557 {
+        let options = ctx.upgrade_table("options")?;
+        let _ = ctx.upgrade_execute(&format!(
+            "DELETE o1 FROM {options} AS o1 JOIN {options} AS o2 USING (`option_name`) WHERE o2.option_id > o1.option_id"
+        ));
+        let _ = ctx.upgrade_execute(&format!(
+            "ALTER TABLE {options} DROP PRIMARY KEY, ADD PRIMARY KEY(option_id)"
+        ));
+        let _ = ctx.upgrade_execute(&format!("ALTER TABLE {options} DROP INDEX option_name"));
+    }
+
+    // Multisite pre-schema branch (< 60497) is skipped in single-site scope.
+
+    if current_db_version < 31351 {
+        if wp_should_upgrade_global_tables(ctx) {
+            let usermeta = ctx.upgrade_table("usermeta")?;
+            let _ = ctx.upgrade_execute(&format!(
+                "ALTER TABLE {usermeta} DROP INDEX meta_key, ADD INDEX meta_key(meta_key(191))"
+            ));
+        }
+        let terms = ctx.upgrade_table("terms")?;
+        let commentmeta = ctx.upgrade_table("commentmeta")?;
+        let postmeta = ctx.upgrade_table("postmeta")?;
+        let posts = ctx.upgrade_table("posts")?;
+        let _ = ctx.upgrade_execute(&format!(
+            "ALTER TABLE {terms} DROP INDEX slug, ADD INDEX slug(slug(191))"
+        ));
+        let _ = ctx.upgrade_execute(&format!(
+            "ALTER TABLE {terms} DROP INDEX name, ADD INDEX name(name(191))"
+        ));
+        let _ = ctx.upgrade_execute(&format!(
+            "ALTER TABLE {commentmeta} DROP INDEX meta_key, ADD INDEX meta_key(meta_key(191))"
+        ));
+        let _ = ctx.upgrade_execute(&format!(
+            "ALTER TABLE {postmeta} DROP INDEX meta_key, ADD INDEX meta_key(meta_key(191))"
+        ));
+        let _ = ctx.upgrade_execute(&format!(
+            "ALTER TABLE {posts} DROP INDEX post_name, ADD INDEX post_name(post_name(191))"
+        ));
+    }
+
+    if current_db_version < 34978 {
+        let termmeta_raw = format!("{}termmeta", ctx.upgrade_prefix());
+        let has_tbl = ctx
+            .upgrade_query_rows(&format!("SHOW TABLES LIKE '{termmeta_raw}'"))
+            .ok()
+            .and_then(|r| first_var(&r).map(|b| !b.is_empty()))
+            .unwrap_or(false);
+        let has_idx = if has_tbl {
+            ctx.upgrade_query_rows(&format!(
+                "SHOW INDEX FROM {termmeta_raw} WHERE Column_name = 'meta_key'"
+            ))
+            .is_ok_and(|r| !r.is_empty())
+        } else {
+            false
+        };
+        if has_tbl && has_idx {
+            let _ = ctx.upgrade_execute(&format!(
+                "ALTER TABLE {termmeta_raw} DROP INDEX meta_key, ADD INDEX meta_key(meta_key(191))"
+            ));
+            let _ = maybe_convert_table_to_utf8mb4(ctx, &termmeta_raw);
+        }
+    }
+
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_420()`.
+pub fn upgrade_420() {}
+
+/// `wp-admin/includes/upgrade.php::upgrade_431()`.
+pub fn upgrade_431<C: UpgradeDbContext>(ctx: &mut C) -> Result<(), ModelError> {
+    if let Value::Array(mut cron) = wprs_options::get(ctx, "cron", None)? {
+        let k = Key::from_bytes(b"wp_batch_split_terms".to_vec());
+        if cron.get(&k).is_some() {
+            cron.remove(&k);
+            wprs_options::update(ctx, "cron", Value::Array(cron), &Value::Bool(true))?;
+        }
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_500()`.
+pub fn upgrade_500() {}
+
+/// `wp-admin/includes/upgrade.php::upgrade_510()`.
+pub fn upgrade_510<C: UpgradeDbContext>(ctx: &mut C) -> Result<(), ModelError> {
+    let _ = wprs_options::delete(ctx, "upgrade_500_was_gutenberg_active")?;
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_530()`.
+pub fn upgrade_530<C: UpgradeDbContext>(ctx: &mut C) -> Result<(), ModelError> {
+    if !ctx.upgrade_current_user_can("manage_options") {
+        wprs_options::update(ctx, "admin_email_lifespan", Value::Int(0), &Value::Null)?;
+    }
+    Ok(())
+}
+
+fn read_legacy_option<C: UpgradeDbContext>(
+    ctx: &mut C,
+    name: &str,
+    default: Value,
+) -> Result<Value, ModelError> {
+    let effective = if ctx.option_flags().installing {
+        name
+    } else {
+        match name {
+            "blacklist_keys" => "disallowed_keys",
+            "comment_whitelist" => "comment_previously_approved",
+            other => other,
+        }
+    };
+    Ok(wprs_options::get(ctx, effective, Some(default))?)
+}
+
+fn delete_legacy_option<C: UpgradeDbContext>(ctx: &mut C, name: &str) -> Result<(), ModelError> {
+    if wprs_options::delete(ctx, name).is_err() {
+        let options = ctx.upgrade_table("options")?;
+        let _ = ctx.upgrade_execute(&format!(
+            "DELETE FROM {options} WHERE option_name = {}",
+            sql_quote(name.as_bytes())
+        ));
+        ctx.cache().flush();
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_550()`.
+pub fn upgrade_550<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 48121 {
+        let prev = read_legacy_option(ctx, "comment_whitelist", Value::String(Vec::new()))?;
+        wprs_options::update(ctx, "comment_previously_approved", prev, &Value::Null)?;
+        delete_legacy_option(ctx, "comment_whitelist")?;
+    }
+
+    if current_db_version < 48575 {
+        let mut disallowed = read_legacy_option(ctx, "blacklist_keys", Value::Bool(false))?;
+        if disallowed == Value::Bool(false) {
+            disallowed = wprs_options::get(ctx, "blocklist_keys", None)?;
+        }
+        wprs_options::update(ctx, "disallowed_keys", disallowed, &Value::Null)?;
+        delete_legacy_option(ctx, "blacklist_keys")?;
+        let _ = wprs_options::delete(ctx, "blocklist_keys")?;
+    }
+
+    if current_db_version < 48748 {
+        wprs_options::update(
+            ctx,
+            "finished_updating_comment_type",
+            Value::Int(0),
+            &Value::Null,
+        )?;
+        let ts = ctx.unix_time().unwrap_or(0) + 60;
+        let mut crons = match wprs_options::get(ctx, "cron", None)? {
+            Value::Array(arr) => arr,
+            _ => {
+                let mut arr = PhpArray::new();
+                arr.insert(Key::from_bytes(b"version".to_vec()), Value::Int(2));
+                arr
+            }
+        };
+        let mut event = PhpArray::new();
+        event.insert(Key::from_bytes(b"schedule".to_vec()), Value::Bool(false));
+        event.insert(
+            Key::from_bytes(b"args".to_vec()),
+            Value::Array(PhpArray::new()),
+        );
+        let mut sig_map = PhpArray::new();
+        // md5(serialize([])) == md5("a:0:{}")
+        sig_map.insert(
+            Key::from_bytes(b"40cd750bba9870f18aada2478b24840a".to_vec()),
+            Value::Array(event),
+        );
+        let mut ts_entry = match crons.get(&Key::Int(ts)) {
+            Some(Value::Array(a)) => a.clone(),
+            _ => PhpArray::new(),
+        };
+        ts_entry.insert(
+            Key::from_bytes(b"wp_update_comment_type_batch".to_vec()),
+            Value::Array(sig_map),
+        );
+        crons.insert(Key::Int(ts), Value::Array(ts_entry));
+        wprs_options::update(ctx, "cron", Value::Array(crons), &Value::Bool(true))?;
+    }
+
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_560()`.
+pub fn upgrade_560<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 49572 {
+        let posts = ctx.upgrade_table("posts")?;
+        let rows =
+            ctx.upgrade_query_rows(&format!("SHOW COLUMNS FROM {posts} LIKE 'post_category'"))?;
+        if first_var(&rows).is_some() {
+            let _ =
+                ctx.upgrade_execute(&format!("ALTER TABLE {posts} DROP COLUMN `post_category`"));
+        }
+        wprs_options::update(
+            ctx,
+            "auto_update_core_major",
+            Value::String(b"unset".to_vec()),
+            &Value::Null,
+        )?;
+    }
+
+    if current_db_version < 49735 {
+        let _ = wprs_options::transients::delete(ctx, "dirsize_cache")?;
+    }
+
+    if current_db_version < 49752 {
+        let usermeta = ctx.upgrade_table("usermeta")?;
+        let rows = ctx.upgrade_query_rows(&format!(
+            "SELECT 1 FROM {usermeta} WHERE meta_key = '_application_passwords' LIMIT 1"
+        ))?;
+        if !rows.is_empty() {
+            wprs_options::update(
+                ctx,
+                "using_application_passwords",
+                Value::Int(1),
+                &Value::Null,
+            )?;
+        }
+    }
+
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_590()`.
+pub fn upgrade_590<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 51917
+        && let Value::Array(crons) = wprs_options::get(ctx, "cron", None)?
+        && !crons.is_empty()
+    {
+        let mut filtered = PhpArray::new();
+        for (k, v) in crons.iter() {
+            if v.to_bool() {
+                filtered.insert(k.clone(), v.clone());
+            }
+        }
+        wprs_options::update(ctx, "cron", Value::Array(filtered), &Value::Bool(true))?;
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_600()`.
+pub fn upgrade_600<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 53011 {
+        let users = ctx.upgrade_table("users")?;
+        let rows = ctx.upgrade_query_rows(&format!("SELECT COUNT(ID) as c FROM {users}"))?;
+        let count = first_var(&rows).unwrap_or(b"0").to_vec();
+        wprs_options::update(ctx, "user_count", Value::String(count), &Value::Null)?;
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_630()`.
+pub fn upgrade_630<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 55853 {
+        let val = wprs_options::get(ctx, "can_compress_scripts", Some(Value::Bool(false)))?;
+        if val != Value::Bool(false) {
+            let _ = wprs_options::delete(ctx, "can_compress_scripts")?;
+            let _ = wprs_options::add(ctx, "can_compress_scripts", val, &Value::Bool(true))?;
+        }
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_640()`.
+pub fn upgrade_640<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 56657 {
+        wprs_options::update(
+            ctx,
+            "wp_attachment_pages_enabled",
+            Value::Int(1),
+            &Value::Null,
+        )?;
+        if let Value::Array(crons) = wprs_options::get(ctx, "cron", None)? {
+            let hk = Key::from_bytes(b"wp_https_detection".to_vec());
+            let empty_sig = Key::from_bytes(b"40cd750bba9870f18aada2478b24840a".to_vec());
+            let mut changed = false;
+            let mut updated = PhpArray::new();
+            for (ts_k, ts_v) in crons.iter() {
+                if let Value::Array(hooks) = ts_v
+                    && let Some(Value::Array(sigs)) = hooks.get(&hk)
+                    && sigs.get(&empty_sig).is_some()
+                {
+                    changed = true;
+                    let mut new_sigs = sigs.clone();
+                    new_sigs.remove(&empty_sig);
+                    let mut new_hooks = hooks.clone();
+                    if new_sigs.is_empty() {
+                        new_hooks.remove(&hk);
+                    } else {
+                        new_hooks.insert(hk.clone(), Value::Array(new_sigs));
+                    }
+                    if !new_hooks.is_empty() {
+                        updated.insert(ts_k.clone(), Value::Array(new_hooks));
+                    }
+                    continue;
+                }
+                updated.insert(ts_k.clone(), ts_v.clone());
+            }
+            if changed {
+                wprs_options::update(ctx, "cron", Value::Array(updated), &Value::Bool(true))?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_650()`.
+pub fn upgrade_650<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 57155 {
+        let stylesheet = wprs_options::get(ctx, "stylesheet", None)?;
+        let stylesheet = String::from_utf8_lossy(&stylesheet.to_string_bytes()).into_owned();
+        let active_key = format!("theme_mods_{stylesheet}");
+        let options_table = ctx.upgrade_table("options")?;
+        let sql = format!(
+            "SELECT option_name FROM {options_table} WHERE autoload = 'yes' AND option_name != {} AND option_name LIKE {}",
+            sql_quote(active_key.as_bytes()),
+            sql_quote(format!("{}%", esc_like("theme_mods_")).as_bytes()),
+        );
+        let rows = ctx.upgrade_query_rows(&sql)?;
+        let mut autoload = PhpArray::new();
+        for row in rows {
+            if let Some(name) = row.first().and_then(|(_, v)| v.as_ref()) {
+                autoload.insert(Key::from_bytes(name.clone()), Value::Bool(false));
+            }
+        }
+        let _ = wprs_options::set_autoload_values(ctx, &autoload)?;
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_670()`.
+pub fn upgrade_670<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 58975 {
+        const OPTIONS: &[&str] = &[
+            "recently_activated",
+            "_wp_suggested_policy_text_has_changed",
+            "dashboard_widget_options",
+            "ftp_credentials",
+            "adminhash",
+            "nav_menu_options",
+            "wp_force_deactivated_plugins",
+            "delete_blog_hash",
+            "allowedthemes",
+            "recovery_keys",
+            "https_detection_errors",
+            "fresh_site",
+        ];
+        let _ = wprs_options::set_options_autoload(ctx, OPTIONS, &Value::Bool(false))?;
+    }
+    Ok(())
+}
+
+fn force_https_scheme(url: &[u8]) -> Vec<u8> {
+    let trimmed = url.trim_ascii();
+    if let Some(rest) = trimmed.strip_prefix(b"//") {
+        let mut out = b"https:".to_vec();
+        out.extend_from_slice(rest);
+        return out;
+    }
+    let word = trimmed
+        .iter()
+        .take_while(|c| c.is_ascii_alphanumeric() || **c == b'_')
+        .count();
+    if word > 0 && trimmed[word..].starts_with(b"://") {
+        let mut out = b"https".to_vec();
+        out.extend_from_slice(&trimmed[word..]);
+        return out;
+    }
+    trimmed.to_vec()
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_682()`.
+pub fn upgrade_682<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 60421 {
+        let raw = wprs_options::get(ctx, "ping_sites", None)?;
+        let text = String::from_utf8_lossy(&raw.to_string_bytes()).into_owned();
+        let mut out_lines = Vec::new();
+        for line in text.split('\n') {
+            let trimmed = trim_php_ws(line);
+            let mut sanitized =
+                sanitize_url(ctx, Value::String(trimmed.as_bytes().to_vec()), Value::Null)
+                    .map_err(|_| ModelError::Unsupported("sanitize_url failed in upgrade_682"))?
+                    .to_string_bytes();
+            let with_slash = trailingslashit(&sanitized);
+            if with_slash.ends_with(b"://rpc.pingomatic.com/")
+                || with_slash.ends_with(b"://rpc.twingly.com/")
+            {
+                sanitized = force_https_scheme(&sanitized);
+            }
+            if !sanitized.is_empty() && sanitized != b"0" {
+                out_lines.push(String::from_utf8_lossy(&sanitized).into_owned());
+            }
+        }
+        let joined = out_lines.join("\n");
+        wprs_options::update(
+            ctx,
+            "ping_sites",
+            Value::String(joined.into_bytes()),
+            &Value::Null,
+        )?;
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_700()`.
+pub fn upgrade_700<C: UpgradeDbContext>(
+    ctx: &mut C,
+    current_db_version: i64,
+) -> Result<(), ModelError> {
+    if current_db_version < 61644 {
+        let usermeta = ctx.upgrade_table("usermeta")?;
+        let _ = ctx.upgrade_execute(&format!(
+            "UPDATE {usermeta} SET meta_value = 'modern' WHERE meta_key = 'admin_color' AND meta_value = 'fresh'"
+        ))?;
+    }
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::upgrade_all()`.
+pub fn upgrade_all<C: UpgradeDbContext>(ctx: &mut C, wp_db_version: i64) -> Result<(), ModelError> {
+    let mut current_db_version = __get_option(ctx, "db_version")?.to_int();
+    if wp_db_version == current_db_version {
+        return Ok(());
+    }
+    if current_db_version == 0 {
+        let template = __get_option(ctx, "template")?;
+        if template.to_bool() {
+            current_db_version = 2541;
+        }
+    }
+
+    if current_db_version < 44719 {
+        upgrade_510(ctx)?;
+    }
+    if current_db_version < 45744 {
+        upgrade_530(ctx)?;
+    }
+    if current_db_version < 48575 {
+        upgrade_550(ctx, current_db_version)?;
+    }
+    if current_db_version < 49752 {
+        upgrade_560(ctx, current_db_version)?;
+    }
+    if current_db_version < 51917 {
+        upgrade_590(ctx, current_db_version)?;
+    }
+    if current_db_version < 53011 {
+        upgrade_600(ctx, current_db_version)?;
+    }
+    if current_db_version < 55853 {
+        upgrade_630(ctx, current_db_version)?;
+    }
+    if current_db_version < 56657 {
+        upgrade_640(ctx, current_db_version)?;
+    }
+    if current_db_version < 57155 {
+        upgrade_650(ctx, current_db_version)?;
+    }
+    if current_db_version < 58975 {
+        upgrade_670(ctx, current_db_version)?;
+    }
+    if current_db_version < 60421 {
+        upgrade_682(ctx, current_db_version)?;
+    }
+    if current_db_version < 61644 {
+        upgrade_700(ctx, current_db_version)?;
+    }
+
+    maybe_disable_link_manager(ctx, current_db_version)?;
+    maybe_disable_automattic_widgets(ctx)?;
+
+    wprs_options::update(ctx, "db_version", Value::Int(wp_db_version), &Value::Null)?;
+    wprs_options::update(ctx, "db_upgraded", Value::Bool(true), &Value::Null)?;
+    Ok(())
+}
+
+/// `wp-admin/includes/upgrade.php::wp_upgrade()`.
+pub fn wp_upgrade<C: UpgradeDbContext>(ctx: &mut C) -> Result<(), ModelError> {
+    let wp_db_version: i64 = wprs_db::DB_VERSION.parse().unwrap_or(61833);
+    let current_db_version = __get_option(ctx, "db_version")?.to_int();
+    if wp_db_version == current_db_version {
+        return Ok(());
+    }
+    // is_blog_installed(): single-site check that siteurl option exists.
+    let options_table = ctx.upgrade_table("options")?;
+    let installed = ctx
+        .upgrade_query_rows(&format!(
+            "SELECT option_value FROM {options_table} WHERE option_name = 'siteurl' LIMIT 1"
+        ))
+        .is_ok_and(|rows| !rows.is_empty());
+    if !installed {
+        return Ok(());
+    }
+
+    wp_check_mysql_version(ctx)?;
+    ctx.cache().flush();
+    pre_schema_upgrade(ctx, current_db_version)?;
+    make_db_current_silent(ctx, "all")?;
+    upgrade_all(ctx, wp_db_version)?;
+    ctx.cache().flush();
+
+    let _ = wprs_options::transients::delete(ctx, "wp_core_block_css_files")?;
+    do_action(
+        ctx,
+        "wp_upgrade",
+        &[Value::Int(wp_db_version), Value::Int(current_db_version)],
+    );
     Ok(())
 }

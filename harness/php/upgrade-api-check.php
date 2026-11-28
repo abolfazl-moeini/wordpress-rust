@@ -207,9 +207,163 @@ try {
                 $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
                 $val = $wpdb->get_var($sql);
                 break;
+            case 'get_option':
+                $val = get_option($cargs[0] ?? '', $cargs[1] ?? false);
+                break;
+            case 'get_option_autoload':
+                $opt = $cargs[0] ?? '';
+                $val = $wpdb->get_var($wpdb->prepare("SELECT autoload FROM $wpdb->options WHERE option_name = %s", $opt));
+                break;
+            case 'set_transient':
+                $val = (bool) set_transient($cargs[0] ?? '', $cargs[1] ?? '', (int) ($cargs[2] ?? 0));
+                break;
+            case 'get_transient':
+                $val = get_transient($cargs[0] ?? '');
+                break;
+            case 'set_current_user':
+                wp_set_current_user((int) ($cargs[0] ?? 0));
+                $val = (int) get_current_user_id();
+                break;
+            case 'pre_schema_upgrade':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                pre_schema_upgrade();
+                $val = true;
+                break;
+            case 'upgrade_420':
+                upgrade_420();
+                $val = true;
+                break;
+            case 'upgrade_431':
+                upgrade_431();
+                $val = true;
+                break;
+            case 'upgrade_500':
+                upgrade_500();
+                $val = true;
+                break;
+            case 'upgrade_510':
+                upgrade_510();
+                $val = true;
+                break;
+            case 'upgrade_530':
+                upgrade_530();
+                $val = true;
+                break;
+            case 'upgrade_550':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_550();
+                $val = true;
+                break;
+            case 'upgrade_560':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_560();
+                $val = true;
+                break;
+            case 'upgrade_590':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_590();
+                $val = true;
+                break;
+            case 'upgrade_600':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_600();
+                $val = true;
+                break;
+            case 'upgrade_630':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_630();
+                $val = true;
+                break;
+            case 'upgrade_640':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_640();
+                $val = true;
+                break;
+            case 'upgrade_650':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_650();
+                $val = true;
+                break;
+            case 'upgrade_670':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_670();
+                $val = true;
+                break;
+            case 'upgrade_682':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_682();
+                $val = true;
+                break;
+            case 'upgrade_700':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_700();
+                $val = true;
+                break;
+            case 'upgrade_all':
+                upgrade_all();
+                $val = true;
+                break;
+            case 'wp_upgrade':
+                $observed = [];
+                $cb = function ($new_ver, $old_ver) use (&$observed) {
+                    $observed[] = [(int) $new_ver, (int) $old_ver];
+                };
+                add_action('wp_upgrade', $cb, 10, 2);
+                wp_upgrade();
+                remove_action('wp_upgrade', $cb, 10);
+                $val = ['observed' => $observed];
+                break;
+            case 'wp_new_blog_notification':
+                $title = (string) ($cargs[0] ?? '');
+                $url = (string) ($cargs[1] ?? '');
+                $uid = (int) ($cargs[2] ?? 1);
+                $pw = (string) ($cargs[3] ?? '');
+                $captured = [];
+                $email_cb = function ($email, $user, $btitle, $burl, $bpw) use (&$captured) {
+                    $captured['hook_args'] = [
+                        'orig_subject' => $email['subject'],
+                        'user_id' => (int) $user->ID,
+                        'title' => $btitle,
+                        'url' => $burl,
+                        'password' => $bpw,
+                    ];
+                    $email['subject'] = 'Filtered: ' . $email['subject'];
+                    return $email;
+                };
+                $mail_cb = function ($null, $atts) use (&$captured) {
+                    $captured['sent'] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                        'headers' => $atts['headers'],
+                    ];
+                    return true;
+                };
+                add_filter('wp_installed_email', $email_cb, 10, 5);
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                wp_new_blog_notification($title, $url, $uid, $pw);
+                remove_filter('wp_installed_email', $email_cb, 10);
+                remove_filter('pre_wp_mail', $mail_cb, 10);
+                $val = $captured;
+                break;
+            case 'cron_has_hook':
+                $hook = (string) ($cargs[0] ?? '');
+                $crons = _get_cron_array();
+                $found = false;
+                if (is_array($crons)) {
+                    foreach ($crons as $ts => $hooks) {
+                        if (is_array($hooks) && isset($hooks[$hook])) {
+                            $found = true;
+                            break;
+                        }
+                    }
+                }
+                $val = $found;
+                break;
             case 'sql':
                 $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
                 $wpdb->query($sql);
+                wp_cache_flush();
                 $val = true;
                 break;
             default:

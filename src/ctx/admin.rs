@@ -70,4 +70,8 @@ impl wprs_admin::upgrade_helpers::UpgradeDbContext for Ctx {
         }
         out
     }
+
+    fn upgrade_current_user_can(&mut self, cap: &str) -> bool {
+        wprs_auth::capabilities::current_user_can(self, cap.as_bytes(), &[]).unwrap_or(false)
+    }
 }
