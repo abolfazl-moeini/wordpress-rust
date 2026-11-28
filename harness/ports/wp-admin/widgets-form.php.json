@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/widgets-form.php:wp-admin/widgets-form.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs (guarded direct-access check)",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

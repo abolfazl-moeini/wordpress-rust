@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/sodium_compat/src/SodiumException.php:SodiumException": {
+    "rust": "wprs_auth::sodium::SodiumError",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Util::substr"
+    ]
+  }
+}

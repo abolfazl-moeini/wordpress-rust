@@ -1,0 +1,22 @@
+{
+  "function:wp-includes/blocks/image.php:block_core_image_get_lightbox_settings": {
+    "rust": "wprs-theme::blocks::render core/image (theme lightbox settings refuse)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/image.php:register_block_core_image": {
+    "rust": "wprs-blocks::registry (core block.json registration of image)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/image.php:render_block_core_image": {
+    "rust": "wprs-theme::blocks::render core/image (no data-id, empty figcaption or lightbox)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

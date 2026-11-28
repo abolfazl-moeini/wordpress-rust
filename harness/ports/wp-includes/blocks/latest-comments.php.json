@@ -1,0 +1,22 @@
+{
+  "function:wp-includes/blocks/latest-comments.php:register_block_core_latest_comments": {
+    "rust": "wprs-blocks::registry (core block.json registration of latest_comments)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/latest-comments.php:render_block_core_latest_comments": {
+    "rust": "wprs-theme::latest_comments render callback",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/latest-comments.php:wp_latest_comments_draft_or_post_title": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::wp_latest_comments_draft_or_post_title",
+    "cases": [
+      "suite:wp_latest_comments_draft_or_post_title"
+    ]
+  }
+}

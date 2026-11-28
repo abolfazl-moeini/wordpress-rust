@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/users.php:wp-admin/users.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/users.rs::serve",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  }
+}

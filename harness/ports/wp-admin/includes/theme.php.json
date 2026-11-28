@@ -1,0 +1,9 @@
+{
+  "function:wp-admin/includes/theme.php:customize_themes_print_templates": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (themes JS templates)"
+  }
+}

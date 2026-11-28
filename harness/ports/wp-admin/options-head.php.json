@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/options-head.php:wp-admin/options-head.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/page.rs (options_head), wp-admin/wprs-admin/src/screens/pre_admin.rs (guarded)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  }
+}

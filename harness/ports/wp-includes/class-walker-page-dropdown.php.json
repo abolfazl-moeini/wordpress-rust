@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/class-walker-page-dropdown.php:Walker_PageDropdown": {
+    "rust": "wp-includes/wprs-theme/src/server/page_walkers.rs (WalkerPageDropdown)",
+    "cases": [
+      "suite:Walker_PageDropdown::start_el"
+    ]
+  },
+  "hook:wp-includes/class-walker-page-dropdown.php:list_pages": {
+    "rust": "wp-includes/wprs-theme/src/server/page_walkers.rs::WalkerPageDropdown::start_el",
+    "cases": [
+      "suite:Walker_PageDropdown::start_el"
+    ]
+  },
+  "method:wp-includes/class-walker-page-dropdown.php:Walker_PageDropdown::start_el": {
+    "rust": "wp-includes/wprs-theme/src/server/page_walkers.rs::WalkerPageDropdown::start_el",
+    "cases": [
+      "suite:Walker_PageDropdown::start_el"
+    ]
+  }
+}

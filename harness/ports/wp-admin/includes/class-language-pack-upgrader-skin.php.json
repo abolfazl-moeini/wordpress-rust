@@ -1,0 +1,38 @@
+{
+  "class:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin": {
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::LanguagePackUpgraderSkin",
+    "cases": [
+      "golden:Language_Pack_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::LanguagePackUpgraderSkin::construct",
+    "cases": [
+      "golden:Language_Pack_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::after": {
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::LanguagePackUpgraderSkin::after",
+    "cases": [
+      "golden:Language_Pack_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::before": {
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::LanguagePackUpgraderSkin::before",
+    "cases": [
+      "golden:Language_Pack_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::bulk_footer": {
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::LanguagePackUpgraderSkin::bulk_footer",
+    "cases": [
+      "golden:Language_Pack_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::error": {
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_skins_api.rs::LanguagePackUpgraderSkin::error",
+    "cases": [
+      "golden:Language_Pack_Upgrader_Skin::__construct:0000"
+    ]
+  }
+}

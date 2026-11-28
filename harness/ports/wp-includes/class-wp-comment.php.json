@@ -1,0 +1,63 @@
+{
+  "class:wp-includes/class-wp-comment.php:WP_Comment": {
+    "rust": "wprs-model::comment",
+    "cases": [
+      "http:rest-comments",
+      "admin:comment-moderation"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::__construct": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::__get": {
+    "rust": "wp-includes/wprs-model/src/server/comment/maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post)",
+    "cases": [
+      "theme:tags-comment-db"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::__isset": {
+    "rust": "wp-includes/wprs-model/src/server/comment/maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post)",
+    "cases": [
+      "theme:tags-comment-db"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::add_child": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::add_child"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::get_child": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::get_child"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::get_children": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::get_children"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::get_instance": {
+    "rust": "wp-includes/wprs-model/src/server/comment/maintenance.rs::wp_comment_magic (comment row by id; post_fields read through get_post)",
+    "cases": [
+      "theme:tags-comment-db"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::populated_children": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::populated_children"
+    ]
+  },
+  "method:wp-includes/class-wp-comment.php:WP_Comment::to_array": {
+    "rust": "wprs_model::comment_object::WpComment",
+    "cases": [
+      "suite:WP_Comment::to_array"
+    ]
+  }
+}

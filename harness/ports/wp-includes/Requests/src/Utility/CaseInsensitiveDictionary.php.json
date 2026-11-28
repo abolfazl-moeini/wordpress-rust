@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary": {
+    "rust": "wprs_http_client::requests::dictionary",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::__construct",
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetExists",
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetGet",
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetSet",
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetUnset",
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getIterator",
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getAll"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::__construct": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getAll": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::getAll",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getAll"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getIterator": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::getIterator",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::getIterator"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetExists": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::offsetExists",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetExists"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetGet": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::offsetGet",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetGet"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetSet": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::offsetSet",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetSet"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/CaseInsensitiveDictionary.php:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetUnset": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::offsetUnset",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\CaseInsensitiveDictionary::offsetUnset"
+    ]
+  }
+}

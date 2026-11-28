@@ -1,0 +1,44 @@
+{
+  "function:wp-includes/icons.php:_wp_register_default_icon_collections": {
+    "rust": "wprs-rest::icons (_wp_register_default_icon_collections)",
+    "cases": [
+      "http:rest-icons-all"
+    ]
+  },
+  "function:wp-includes/icons.php:_wp_register_default_icons": {
+    "rust": "wprs-rest::icons (_wp_register_default_icons)",
+    "cases": [
+      "http:rest-icons-all"
+    ]
+  },
+  "function:wp-includes/icons.php:wp_get_icon": {
+    "rust": "wprs-rest::icons (wp_get_icon)",
+    "cases": [
+      "http:rest-icons-all"
+    ]
+  },
+  "function:wp-includes/icons.php:wp_register_icon": {
+    "rust": "wprs-rest::icons_api::wp_register_icon",
+    "cases": [
+      "taxonomy-api:icons-and-pattern-cats"
+    ]
+  },
+  "function:wp-includes/icons.php:wp_register_icon_collection": {
+    "rust": "wprs-rest::icons_api::wp_register_icon_collection",
+    "cases": [
+      "taxonomy-api:icons-and-pattern-cats"
+    ]
+  },
+  "function:wp-includes/icons.php:wp_unregister_icon": {
+    "rust": "wprs-rest::icons_api::wp_unregister_icon",
+    "cases": [
+      "taxonomy-api:icons-and-pattern-cats"
+    ]
+  },
+  "function:wp-includes/icons.php:wp_unregister_icon_collection": {
+    "rust": "wprs-rest::icons_api::wp_unregister_icon_collection",
+    "cases": [
+      "taxonomy-api:icons-and-pattern-cats"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "function:wp-includes/blocks/post-title.php:register_block_core_post_title": {
+    "rust": "wprs-blocks::registry (core block.json registration of post_title)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/post-title.php:render_block_core_post_title": {
+    "rust": "wprs-theme::blocks::render (core/post-title arm)",
+    "cases": [
+      "http:category",
+      "http:home",
+      "http:rest-block-renderer-post-title",
+      "http:rest-block-renderer-subscriber-post",
+      "http:search",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

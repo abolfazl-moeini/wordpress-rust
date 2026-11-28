@@ -1,0 +1,16 @@
+{
+  "class:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native": {
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff.rs (Text_Diff_Engine_native)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_shiftBoundaries": {
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff.rs::shift_boundaries",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

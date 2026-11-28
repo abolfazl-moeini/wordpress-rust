@@ -1,0 +1,32 @@
+{
+  "admin-entry:wp-admin/media-upload.php:wp-admin/media-upload.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_upload.rs (handle; legacy media upload popup, upload_files/edit_post/action=edit checks, chromeless and type=file|image|audio|video)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "hook:wp-admin/media-upload.php:dynamic: \"media_upload_{$tab}\" ); }": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/media-upload.php:dynamic: \"media_upload_{$type}\" ); } else { /** * Fires inside limited and specific upload-tab views in the legacy * (pre-3.5.0) media popup. * * The dynamic portion of the hook name, `$tab`, refers to the specific * media upload tab. Possible values include 'library' (Media Library), * or any custom tab registered via the {@see 'media_upload_tabs'} filter. * * @since 2.5.0 */ do_action( \"media_upload_{$tab}\" ); }": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/media-upload.php:media_upload_default_tab": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  },
+  "hook:wp-admin/media-upload.php:media_upload_default_type": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:image-editor-widgets"
+    ]
+  }
+}

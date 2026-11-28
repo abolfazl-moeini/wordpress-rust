@@ -1,0 +1,65 @@
+{
+  "class:wp-includes/sitemaps/class-wp-sitemaps-renderer.php:WP_Sitemaps_Renderer": {
+    "rust": "wprs-feeds::sitemaps (6 ported method(s))",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-categories",
+      "http:sitemap-pages",
+      "http:sitemap-posts",
+      "http:sitemap-tags",
+      "http:sitemap-users",
+      "http:sitemap-users-unpaged"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps-renderer.php:WP_Sitemaps_Renderer::get_sitemap_index_stylesheet_url": {
+    "rust": "wprs-feeds::sitemaps::stylesheet_pi",
+    "cases": [
+      "http:sitemap"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps-renderer.php:WP_Sitemaps_Renderer::get_sitemap_index_xml": {
+    "rust": "wprs-feeds::sitemaps::render_xml (index)",
+    "cases": [
+      "http:sitemap"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps-renderer.php:WP_Sitemaps_Renderer::get_sitemap_stylesheet_url": {
+    "rust": "wprs-feeds::sitemaps::stylesheet_pi",
+    "cases": [
+      "http:sitemap-posts",
+      "http:sitemap-pages",
+      "http:sitemap-categories",
+      "http:sitemap-tags",
+      "http:sitemap-users",
+      "http:sitemap-users-unpaged"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps-renderer.php:WP_Sitemaps_Renderer::get_sitemap_xml": {
+    "rust": "wprs-feeds::sitemaps::render_xml (urlset)",
+    "cases": [
+      "http:sitemap-posts",
+      "http:sitemap-pages",
+      "http:sitemap-categories",
+      "http:sitemap-tags",
+      "http:sitemap-users",
+      "http:sitemap-users-unpaged"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps-renderer.php:WP_Sitemaps_Renderer::render_index": {
+    "rust": "wprs-feeds::sitemaps::render_xml",
+    "cases": [
+      "http:sitemap"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps-renderer.php:WP_Sitemaps_Renderer::render_sitemap": {
+    "rust": "wprs-feeds::sitemaps::render_xml",
+    "cases": [
+      "http:sitemap-posts",
+      "http:sitemap-pages",
+      "http:sitemap-categories",
+      "http:sitemap-tags",
+      "http:sitemap-users",
+      "http:sitemap-users-unpaged"
+    ]
+  }
+}

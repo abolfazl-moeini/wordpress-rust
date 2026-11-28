@@ -1,0 +1,29 @@
+{
+  "class:wp-includes/sitemaps/class-wp-sitemaps-registry.php:WP_Sitemaps_Registry": {
+    "rust": "wprs-feeds::sitemaps (1 ported method(s))",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-categories",
+      "http:sitemap-pages",
+      "http:sitemap-posts",
+      "http:sitemap-stylesheet",
+      "http:sitemap-stylesheet-index",
+      "http:sitemap-tags",
+      "http:sitemap-users"
+    ]
+  },
+  "method:wp-includes/sitemaps/class-wp-sitemaps-registry.php:WP_Sitemaps_Registry::get_provider": {
+    "rust": "wprs-feeds::sitemaps::render_sitemaps",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-posts",
+      "http:sitemap-pages",
+      "http:sitemap-categories",
+      "http:sitemap-tags",
+      "http:sitemap-users",
+      "http:sitemap-users-unpaged",
+      "http:sitemap-stylesheet",
+      "http:sitemap-stylesheet-index"
+    ]
+  }
+}

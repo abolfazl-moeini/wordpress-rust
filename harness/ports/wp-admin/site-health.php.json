@@ -1,0 +1,21 @@
+{
+  "admin-entry:wp-admin/site-health.php:wp-admin/site-health.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::serve",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "hook:wp-admin/site-health.php:site_health_navigation_tabs": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs (serve)"
+  },
+  "hook:wp-admin/site-health.php:site_health_tab_content": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs (serve)"
+  }
+}

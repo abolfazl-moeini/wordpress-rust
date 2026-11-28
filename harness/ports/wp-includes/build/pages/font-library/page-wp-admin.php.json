@@ -1,0 +1,20 @@
+{
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_enqueue_scripts": {
+    "rust": "wp-admin/wprs-admin/src/screens/boot_pages.rs (admin_enqueue_scripts / enqueue_boot_assets for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_preload_data": {
+    "rust": "wp-admin/wprs-admin/src/screens/boot_pages.rs (enqueue_boot_assets REST preload middleware for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_font_library_wp_admin_render_page": {
+    "rust": "wp-admin/wprs-admin/src/screens/boot_pages.rs (serve_boot_page critical CSS and mount container for font-library)",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

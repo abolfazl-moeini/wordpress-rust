@@ -1,0 +1,48 @@
+{
+  "class:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs (FontUtils)",
+    "cases": [
+      "suite:WP_Font_Utils::maybe_add_quotes",
+      "suite:WP_Font_Utils::sanitize_font_family",
+      "suite:WP_Font_Utils::get_font_face_slug",
+      "suite:WP_Font_Utils::sanitize_from_schema",
+      "suite:WP_Font_Utils::get_allowed_font_mime_types"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::apply_sanitizer": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontUtils::apply_sanitizer",
+    "cases": [
+      "suite:WP_Font_Utils::sanitize_from_schema"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::get_allowed_font_mime_types": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontUtils::get_allowed_font_mime_types",
+    "cases": [
+      "suite:WP_Font_Utils::get_allowed_font_mime_types"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::get_font_face_slug": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontUtils::get_font_face_slug",
+    "cases": [
+      "suite:WP_Font_Utils::get_font_face_slug"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::maybe_add_quotes": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontUtils::maybe_add_quotes",
+    "cases": [
+      "suite:WP_Font_Utils::maybe_add_quotes"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::sanitize_font_family": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontUtils::sanitize_font_family",
+    "cases": [
+      "suite:WP_Font_Utils::sanitize_font_family"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::sanitize_from_schema": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontUtils::sanitize_from_schema",
+    "cases": [
+      "suite:WP_Font_Utils::sanitize_from_schema"
+    ]
+  }
+}

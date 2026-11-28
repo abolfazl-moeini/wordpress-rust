@@ -1,0 +1,26 @@
+{
+  "function:wp-includes/bookmark-template.php:_walk_bookmarks": {
+    "rust": "wprs::admin::links::bookmark_api::walk_bookmarks",
+    "cases": [
+      "taxonomy-api:bookmarks"
+    ]
+  },
+  "function:wp-includes/bookmark-template.php:wp_list_bookmarks": {
+    "rust": "wprs::admin::links::bookmark_api::wp_list_bookmarks",
+    "cases": [
+      "taxonomy-api:bookmarks"
+    ]
+  },
+  "hook:wp-includes/bookmark-template.php:link_category": {
+    "rust": "wprs::admin::links::bookmark_api::wp_list_bookmarks",
+    "cases": [
+      "taxonomy-api:bookmarks"
+    ]
+  },
+  "hook:wp-includes/bookmark-template.php:wp_list_bookmarks": {
+    "rust": "wprs::admin::links::bookmark_api::wp_list_bookmarks",
+    "cases": [
+      "taxonomy-api:bookmarks"
+    ]
+  }
+}

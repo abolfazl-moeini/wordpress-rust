@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::isIdempotent"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::hasBody": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::hasBody",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::hasBody"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Enums/HttpMethodEnum.php:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::isIdempotent": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::isIdempotent",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\HttpMethodEnum::isIdempotent"
+    ]
+  }
+}

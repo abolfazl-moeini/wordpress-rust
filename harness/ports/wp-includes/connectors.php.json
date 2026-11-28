@@ -1,0 +1,14 @@
+{
+  "function:wp-includes/connectors.php:_wp_connectors_get_connector_script_module_data": {
+    "rust": "wp-admin/wprs-admin/src/screens/boot_pages.rs (connectors_script_module_data for default built-in connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/connectors.php:_wp_connectors_mask_api_key": {
+    "rust": "wp-admin/wprs-admin/src/screens/options.rs (mask_api_key)",
+    "cases": [
+      "admin:settings"
+    ]
+  }
+}

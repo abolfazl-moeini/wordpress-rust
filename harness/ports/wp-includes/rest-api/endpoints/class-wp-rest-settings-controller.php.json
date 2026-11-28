@@ -1,0 +1,46 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller": {
+    "rust": "wprs-rest::settings (4 ported method(s))",
+    "cases": [
+      "http:rest-admin-settings",
+      "http:rest-admin-settings-fields",
+      "http:rest-settings-anonymous",
+      "http:rest-subscriber-settings"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::get_item": {
+    "rust": "wprs-rest::settings::get_item",
+    "cases": [
+      "http:rest-admin-settings",
+      "http:rest-admin-settings-fields"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::get_item_permissions_check": {
+    "rust": "wprs-rest::settings::permission",
+    "cases": [
+      "http:rest-admin-settings",
+      "http:rest-admin-settings-fields",
+      "http:rest-subscriber-settings",
+      "http:rest-settings-anonymous"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::get_registered_options": {
+    "rust": "wprs-rest::settings::settings (core show_in_rest registrations)",
+    "cases": [
+      "http:rest-admin-settings"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::prepare_value": {
+    "rust": "wprs-rest::settings::prepare_value (string/integer/boolean schemas, email/uri formats, enums)",
+    "cases": [
+      "http:rest-admin-settings"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-settings-controller.php:WP_REST_Settings_Controller::update_item": {
+    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_settings_controller.rs::update_item",
+    "cases": [
+      "http:rest-settings-anonymous",
+      "http:rest-settings-update-title"
+    ]
+  }
+}

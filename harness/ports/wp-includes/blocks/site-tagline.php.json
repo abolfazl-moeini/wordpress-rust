@@ -1,0 +1,20 @@
+{
+  "function:wp-includes/blocks/site-tagline.php:register_block_core_site_tagline": {
+    "rust": "wprs-blocks::registry (core block.json registration of site_tagline)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/site-tagline.php:render_block_core_site_tagline": {
+    "rust": "wprs-theme::blocks::render (core/site-tagline arm)",
+    "cases": [
+      "http:404",
+      "http:category",
+      "http:home",
+      "http:search",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

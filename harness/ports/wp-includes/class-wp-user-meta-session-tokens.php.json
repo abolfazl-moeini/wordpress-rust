@@ -1,0 +1,61 @@
+{
+  "class:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens": {
+    "rust": "wprs-auth::cookie (1 ported method(s))",
+    "cases": [
+      "http:rest-cookie-bad-hash",
+      "http:rest-cookie-bad-nonce",
+      "http:rest-cookie-no-nonce"
+    ]
+  },
+  "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::destroy_all_sessions": {
+    "rust": "wp-includes/wprs-auth/src/wp_user_meta_session_tokens.rs::destroy_all",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::destroy_other_sessions": {
+    "rust": "wp-includes/wprs-auth/src/wp_user_meta_session_tokens.rs::destroy_other_sessions",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::drop_sessions": {
+    "rust": "src/checks/post_api_check.rs::call",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::get_session": {
+    "rust": "wprs-auth::cookie::verify_session",
+    "cases": [
+      "http:rest-cookie-no-nonce",
+      "http:rest-cookie-bad-nonce",
+      "http:rest-cookie-bad-hash"
+    ]
+  },
+  "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::get_sessions": {
+    "rust": "wp-includes/wprs-auth/src/wp_user_meta_session_tokens.rs::get_sessions",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::prepare_session": {
+    "rust": "wp-includes/wprs-auth/src/wp_user_meta_session_tokens.rs::prepare_session",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::update_session": {
+    "rust": "wp-includes/wprs-auth/src/wp_user_meta_session_tokens.rs::create",
+    "cases": [
+      "suite:auth",
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::update_sessions": {
+    "rust": "wp-includes/wprs-auth/src/wp_user_meta_session_tokens.rs::update_sessions",
+    "cases": [
+      "post-api:users"
+    ]
+  }
+}

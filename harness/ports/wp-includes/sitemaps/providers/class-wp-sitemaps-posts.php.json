@@ -1,0 +1,39 @@
+{
+  "class:wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php:WP_Sitemaps_Posts": {
+    "rust": "wprs-feeds::sitemaps::Provider (4 ported method(s))",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-pages",
+      "http:sitemap-posts"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php:WP_Sitemaps_Posts::get_max_num_pages": {
+    "rust": "wprs-feeds::sitemaps::Provider::max_num_pages (WP_Query fields=ids)",
+    "cases": [
+      "http:sitemap"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php:WP_Sitemaps_Posts::get_object_subtypes": {
+    "rust": "wprs-feeds::sitemaps::Provider::subtypes",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-posts",
+      "http:sitemap-pages"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php:WP_Sitemaps_Posts::get_posts_query_args": {
+    "rust": "wprs-feeds::sitemaps::posts_query_args",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-posts",
+      "http:sitemap-pages"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-posts.php:WP_Sitemaps_Posts::get_url_list": {
+    "rust": "wprs-feeds::sitemaps::posts_url_list (incl. posts-front-page entry)",
+    "cases": [
+      "http:sitemap-posts",
+      "http:sitemap-pages"
+    ]
+  }
+}

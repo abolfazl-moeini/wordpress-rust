@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs (FontLibrary)",
+    "cases": [
+      "suite:WP_Font_Library::register_font_collection"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::get_font_collection": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontLibrary::get_font_collection",
+    "cases": [
+      "suite:WP_Font_Library::register_font_collection"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::get_font_collections": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontLibrary::get_font_collections",
+    "cases": [
+      "suite:WP_Font_Library::register_font_collection"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::get_instance": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontLibrary::get_instance",
+    "cases": [
+      "suite:WP_Font_Library::register_font_collection"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::is_collection_registered": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontLibrary::is_collection_registered",
+    "cases": [
+      "suite:WP_Font_Library::register_font_collection"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::register_font_collection": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontLibrary::register_font_collection",
+    "cases": [
+      "suite:WP_Font_Library::register_font_collection"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-library.php:WP_Font_Library::unregister_font_collection": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontLibrary::unregister_font_collection",
+    "cases": [
+      "suite:WP_Font_Library::register_font_collection"
+    ]
+  }
+}

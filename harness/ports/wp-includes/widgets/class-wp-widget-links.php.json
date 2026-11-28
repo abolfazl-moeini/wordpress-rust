@@ -1,0 +1,8 @@
+{
+  "method:wp-includes/widgets/class-wp-widget-links.php:WP_Widget_Links::__construct": {
+    "rust": "wprs_model::core_widgets::core_widget",
+    "cases": [
+      "suite:WP_Widget_Links::__construct"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "block:wp-includes/blocks/file/block.json:core/file": {
+    "rust": "wprs-theme::blocks::render (core/file arm)",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks",
+      "theme:media-blocks"
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::convert_font_face_properties": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontFaceResolver::convert_font_face_properties",
+    "cases": [
+      "suite:WP_Font_Face_Resolver::parse_settings"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::maybe_parse_name_from_comma_separated_list": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontFaceResolver::maybe_parse_name_from_comma_separated_list",
+    "cases": [
+      "suite:WP_Font_Face_Resolver::parse_settings"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::parse_settings": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontFaceResolver::parse_settings",
+    "cases": [
+      "suite:WP_Font_Face_Resolver::parse_settings"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::to_kebab_case": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontFaceResolver::to_kebab_case",
+    "cases": [
+      "suite:WP_Font_Face_Resolver::parse_settings"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::to_theme_file_uri": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontFaceResolver::to_theme_file_uri",
+    "cases": [
+      "suite:WP_Font_Face_Resolver::parse_settings"
+    ]
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "class:wp-includes/sodium_compat/src/Core32/X25519.php:ParagonIE_Sodium_Core32_X25519": {
+    "rust": "wprs_auth::sodium::x25519",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10",
+      "suite:ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10_base",
+      "suite:ParagonIE_Sodium_Core32_X25519::edwards_to_montgomery",
+      "suite:ParagonIE_Sodium_Core32_X25519::fe_cswap",
+      "suite:ParagonIE_Sodium_Core32_X25519::fe_mul121666"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/X25519.php:ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/X25519.php:ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10_base": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10_base)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_X25519::crypto_scalarmult_curve25519_ref10_base"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/X25519.php:ParagonIE_Sodium_Core32_X25519::edwards_to_montgomery": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core32_X25519::edwards_to_montgomery)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_X25519::edwards_to_montgomery"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/X25519.php:ParagonIE_Sodium_Core32_X25519::fe_cswap": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core32_X25519::fe_cswap)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_X25519::fe_cswap"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/X25519.php:ParagonIE_Sodium_Core32_X25519::fe_mul121666": {
+    "rust": "wprs_auth::sodium::x25519 (ParagonIE_Sodium_Core32_X25519::fe_mul121666)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_X25519::fe_mul121666"
+    ]
+  }
+}

@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry"
+  },
+  "method:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry::get_all_registered": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry::get_all_registered"
+  },
+  "method:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry::get_by_query": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry::get_by_query"
+  },
+  "method:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry::get_by_slug": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry::get_by_slug"
+  },
+  "method:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry::get_instance": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry::get_instance"
+  },
+  "method:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry::get_registered": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry::get_registered"
+  },
+  "method:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry::is_registered": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry::is_registered"
+  },
+  "method:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry::register": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry::register"
+  },
+  "method:wp-includes/class-wp-block-templates-registry.php:WP_Block_Templates_Registry::unregister": {
+    "cases": [
+      "theme:block-template-api"
+    ],
+    "rust": "wprs-theme::block_templates::BlockTemplatesRegistry::unregister"
+  }
+}

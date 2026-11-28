@@ -1,0 +1,238 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller": {
+    "rust": "wprs-rest::terms (4 ported method(s))",
+    "cases": [
+      "http:rest-categories",
+      "http:rest-categories-exclude",
+      "http:rest-categories-hide-empty",
+      "http:rest-categories-hide-empty-invalid",
+      "http:rest-categories-include-desc",
+      "http:rest-categories-include-order",
+      "http:rest-categories-include-slugs",
+      "http:rest-categories-orderby-count"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_after_insert_{$this->taxonomy}\", $term, $request, false ); $response = $this->prepare_item_for_response( $term, $request ); return rest_ensure_response( $response ); } /** * Checks if a request has access to delete the specified term. * * @since 4.7.0 * * @param WP_REST_Request $request Full details about the request. * @return true|WP_Error True if the request has access to delete the item, otherwise false or WP_Error object. */ public function delete_item_permissions_check( $request ) { $term = $this->get_term( $request['id'] ); if ( is_wp_error( $term": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_after_insert_{$this->taxonomy}\", $term, $request, true ); $response = $this->prepare_item_for_response( $term, $request ); $response = rest_ensure_response( $response ); $response->set_status( 201 ); $response->header( 'Location', rest_url( $this->namespace . '/' . $this->rest_base . '/' . $term->term_id": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_delete_{$this->taxonomy}\", $term, $response, $request ); return $response; } /** * Prepares a single term for create or update. * * @since 4.7.0 * * @param WP_REST_Request $request Request object. * @return object Term object. */ public function prepare_item_for_database( $request ) { $prepared_term = new stdClass(); $schema = $this->get_item_schema(); if ( isset( $request['name']": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_insert_{$this->taxonomy}\", $term, $request, false ); $schema = $this->get_item_schema(); if ( ! empty( $schema['properties']['meta']": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_insert_{$this->taxonomy}\", $term, $request, true ); $schema = $this->get_item_schema(); if ( ! empty( $schema['properties']['meta']": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_pre_insert_{$this->taxonomy}\", $prepared_term, $request ); } /** * Prepares a single term output for response. * * @since 4.7.0 * * @param WP_Term $item Term object. * @param WP_REST_Request $request Request object. * @return WP_REST_Response Response object. */ public function prepare_item_for_response( $item, $request ) { // Don't prepare the response body for HEAD requests. if ( $request->is_method( 'HEAD'": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_prepare_{$this->taxonomy}\", $response, $item, $request ); } /** * Prepares links for the request. * * @since 4.7.0 * * @param WP_Term $term Term object. * @return array Links for the given term. */ protected function prepare_links( $term ) { $links = array( 'self' => array( 'href' => rest_url( rest_get_route_for_term( $term ) )": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_prepare_{$this->taxonomy}\", new WP_REST_Response( array()": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_{$this->taxonomy}_collection_params\", $query_params, $taxonomy ); } /** * Checks that the taxonomy is valid. * * @since 4.7.0 * * @param string $taxonomy Taxonomy to check. * @return bool Whether the taxonomy is allowed for REST management. */ protected function check_is_taxonomy_allowed( $taxonomy ) { $taxonomy_obj = get_taxonomy( $taxonomy ); if ( $taxonomy_obj && ! empty( $taxonomy_obj->show_in_rest": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:dynamic: \"rest_{$this->taxonomy}_query\", $prepared_args, $request ); if ( ! empty( $prepared_args['post']": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::__construct": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::check_is_taxonomy_allowed": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::check_read_terms_permission_for_post": {
+    "rust": "wp-includes/wprs-rest/src/endpoints/wp_rest_terms_controller/read.rs::check_read_terms_permission_for_post",
+    "cases": [
+      "http:rest-categories",
+      "http:rest-tags"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::create_item": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::create_item_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::delete_item": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::delete_item_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_collection_params": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_item": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_item_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_item_schema": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_items": {
+    "rust": "wprs-rest::terms::get_items (category/post_tag, view/embed); shared terms resolve to the last taxonomy row (edit-context list)",
+    "cases": [
+      "http:rest-categories-search",
+      "http:rest-categories-search-miss",
+      "http:rest-categories-include-order",
+      "http:rest-categories-include-desc",
+      "http:rest-categories-exclude",
+      "http:rest-categories-orderby-id",
+      "http:rest-categories-orderby-count",
+      "http:rest-categories-orderby-slug",
+      "http:rest-categories-orderby-description",
+      "http:rest-categories-hide-empty",
+      "http:rest-categories-parent-top",
+      "http:rest-categories-parent-leaf",
+      "http:rest-categories-include-slugs",
+      "http:rest-categories-slug-sanitized",
+      "http:rest-categories-search-paged",
+      "http:rest-categories-post-ordered",
+      "http:rest-tags-offset",
+      "http:rest-tags-hide-empty",
+      "http:rest-tags-search-desc",
+      "http:rest-tags-include-missing",
+      "http:rest-categories-hide-empty-invalid",
+      "http:rest-categories-orderby-invalid",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::terms::get_items_permission (logged-out)",
+    "cases": [
+      "http:rest-tags-post-draft",
+      "http:rest-tags-post-missing"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::get_term": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::prepare_item_for_database": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::terms::prepare_item (view context)",
+    "cases": [
+      "http:rest-categories",
+      "http:rest-tags",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::prepare_links": {
+    "rust": "wprs-rest::terms::prepare_links",
+    "cases": [
+      "http:rest-categories",
+      "http:rest-tags",
+      "editor:administrator:matrix-pattern-categories-edit",
+      "editor:editor:matrix-pattern-categories-edit",
+      "editor:author:matrix-pattern-categories-edit",
+      "editor:contributor:matrix-pattern-categories-edit",
+      "editor:subscriber:matrix-pattern-categories-edit",
+      "editor:anonymous:matrix-pattern-categories-edit"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::register_routes": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::update_item": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-terms-controller.php:WP_REST_Terms_Controller::update_item_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  }
+}

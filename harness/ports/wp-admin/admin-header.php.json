@@ -1,0 +1,15 @@
+{
+  "admin-entry:wp-admin/admin-header.php:wp-admin/admin-header.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs (guarded direct-access check)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "hook:wp-admin/admin-header.php:admin_body_class": {
+    "rust": "wp-admin/wprs-admin/src/screens/page.rs (dispatches admin_body_class)",
+    "cases": [
+      "admin:core",
+      "admin:settings"
+    ]
+  }
+}

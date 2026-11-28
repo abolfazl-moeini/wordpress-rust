@@ -1,0 +1,8 @@
+{
+  "function:wp-includes/block-supports/utils.php:wp_should_skip_block_supports_serialization": {
+    "rust": "wprs-blocks::registry::should_skip_serialization",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  }
+}

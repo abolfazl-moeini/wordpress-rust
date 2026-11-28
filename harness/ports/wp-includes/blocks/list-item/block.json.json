@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/list-item/block.json:core/list-item": {
+    "rust": "wprs-theme::blocks::render (static save markup with block supports: layout, colors, typography, spacing, border, elements)",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "function:wp-includes/nav-menu-template.php:_nav_menu_item_id_use_once": {
+    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::nav_menu_item_id_use_once",
+    "cases": [
+      "suite:Walker_Nav_Menu::start_el"
+    ]
+  },
+  "function:wp-includes/nav-menu-template.php:walk_nav_menu_tree": {
+    "rust": "wp-admin/wprs-admin/src/screens/nav_menus.rs::checklist",
+    "cases": [
+      "admin:nav-menus:create-menu",
+      "admin:nav-menus:save-existing-menu"
+    ]
+  },
+  "function:wp-includes/nav-menu-template.php:wp_nav_menu_remove_menu_item_has_children_class": {
+    "rust": "wp-includes/wprs-theme/src/server/nav_menu_walker.rs::wp_nav_menu_remove_menu_item_has_children_class",
+    "cases": [
+      "suite:Walker_Nav_Menu::start_el"
+    ]
+  }
+}

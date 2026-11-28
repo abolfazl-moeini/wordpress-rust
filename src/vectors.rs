@@ -1,8 +1,10 @@
 //! `wprs vectors <function>`: replay oracle vectors read as JSON lines from
 //! stdin and write one JSON result per line to stdout.
 //!
-//! To add a vector, add one line to `VECTORS` (keep it next to related names)
-//! and, if it needs more than a call, a small function below the table.
+//! To add vectors, prefer a self-registering adapter: a new
+//! `src/vectors/<name>_vectors.rs` with the `//! wprs: auto-vector` marker,
+//! `NAMES` and `replay` (see build.rs); it needs no edit here or in main.rs.
+//! Older adapters are listed in `VECTORS` below.
 
 use serde_json::{Value as Json, json};
 use std::error::Error;
@@ -6537,26 +6539,6 @@ const VECTORS: &[(&str, Replay)] = &[
         crate::rest_endpoints_batch_vectors::evaluate,
     ),
     (
-        "WP_REST_Abilities_V1_Run_Controller::execute_ability",
-        crate::rest_endpoints_batch2_vectors::evaluate,
-    ),
-    (
-        "WP_REST_Abilities_V1_List_Controller::get_items",
-        crate::rest_endpoints_batch2_vectors::evaluate,
-    ),
-    (
-        "WP_REST_Font_Collections_Controller::get_items",
-        crate::rest_endpoints_batch2_vectors::evaluate,
-    ),
-    (
-        "WP_REST_Icon_Collections_Controller::get_items",
-        crate::rest_endpoints_batch2_vectors::evaluate,
-    ),
-    (
-        "WP_REST_Icons_Controller::get_icon",
-        crate::rest_endpoints_batch2_vectors::evaluate,
-    ),
-    (
         "WP_Screen::render_screen_options",
         crate::screen_post_vectors::evaluate,
     ),
@@ -6673,7 +6655,13 @@ pub fn run(function: &str) -> Result<()> {
     let replay = VECTORS
         .iter()
         .find(|(name, _)| *name == function)
-        .map(|(_, replay)| *replay);
+        .map(|(_, replay)| *replay)
+        .or_else(|| {
+            crate::AUTO_VECTORS
+                .iter()
+                .find(|(names, _)| names.contains(&function))
+                .map(|(_, replay)| *replay)
+        });
     let mut output = std::io::BufWriter::new(std::io::stdout().lock());
     for line in std::io::stdin().lock().lines() {
         let input: Json = serde_json::from_str(&line?)?;
@@ -8933,9 +8921,16 @@ mod tests {
     #[test]
     fn vector_names_are_unique() {
         let mut names: Vec<_> = VECTORS.iter().map(|(name, _)| *name).collect();
+        for (auto, _) in crate::AUTO_VECTORS {
+            names.extend_from_slice(auto);
+        }
         names.sort_unstable();
         let count = names.len();
         names.dedup();
-        assert_eq!(names.len(), count, "duplicate name in VECTORS");
+        assert_eq!(
+            names.len(),
+            count,
+            "duplicate name in VECTORS or AUTO_VECTORS"
+        );
     }
 }

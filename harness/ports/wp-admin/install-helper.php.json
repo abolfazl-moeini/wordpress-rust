@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/install-helper.php:wp-admin/install-helper.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs::empty_page",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

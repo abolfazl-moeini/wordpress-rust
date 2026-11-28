@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/edit-comments.php:wp-admin/edit-comments.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/edit_comments/list.rs / wp-admin/wprs-admin/src/screens/edit_comments/bulk.rs",
+    "cases": [
+      "admin:edit-comments",
+      "admin:comment-moderation"
+    ]
+  }
+}

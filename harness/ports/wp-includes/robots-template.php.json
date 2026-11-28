@@ -1,0 +1,43 @@
+{
+  "function:wp-includes/robots-template.php:wp_robots": {
+    "rust": "wprs-theme::page::robots (core filters)",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  },
+  "function:wp-includes/robots-template.php:wp_robots_no_robots": {
+    "rust": "wprs-theme::page::robots (replytocom, unapproved comment preview)",
+    "cases": [
+      "http:post-replytocom",
+      "http:post-unapproved-preview"
+    ]
+  },
+  "function:wp-includes/robots-template.php:wp_robots_noindex": {
+    "rust": "wprs-theme::page::robots",
+    "cases": [
+      "http:home-private",
+      "http:post-private-site",
+      "http:search-private"
+    ]
+  },
+  "function:wp-includes/robots-template.php:wp_robots_sensitive_page": {
+    "rust": "src/entry_points/wp_login/mod.rs Login::robots",
+    "cases": [
+      "http:login",
+      "http:login-lostpassword",
+      "http:login-lostpassword-invalidkey",
+      "http:login-registration-disabled",
+      "http:login-loggedout",
+      "http:login-interim",
+      "http:login-checkemail-confirm",
+      "http:login-checkemail-registered",
+      "http:login-redirect-to",
+      "http:login-unknown-action"
+    ]
+  }
+}

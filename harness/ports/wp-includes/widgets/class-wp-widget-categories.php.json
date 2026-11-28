@@ -1,0 +1,57 @@
+{
+  "class:wp-includes/widgets/class-wp-widget-categories.php:WP_Widget_Categories": {
+    "rust": "wprs_model::core_widgets::core_widget; wprs_rest::widget_update::update; wprs_theme::classic::legacy_widgets::widget; wprs_theme::classic::widget_forms::form",
+    "cases": [
+      "suite:WP_Widget_Categories::__construct",
+      "theme:tags-core-widgets"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-categories.php:navigation_widgets_format": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_categories_args": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_categories_dropdown_args": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-categories.php:widget_title": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-categories.php:WP_Widget_Categories::__construct": {
+    "rust": "wprs_model::core_widgets::core_widget",
+    "cases": [
+      "suite:WP_Widget_Categories::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-categories.php:WP_Widget_Categories::form": {
+    "rust": "wprs_theme::classic::widget_forms::form",
+    "cases": [
+      "theme:tags-core-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-categories.php:WP_Widget_Categories::update": {
+    "rust": "wprs_rest::widget_update::update",
+    "cases": [
+      "theme:tags-core-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-categories.php:WP_Widget_Categories::widget": {
+    "rust": "wprs_theme::classic::legacy_widgets::widget",
+    "cases": [
+      "theme:tags-core-widgets"
+    ]
+  }
+}

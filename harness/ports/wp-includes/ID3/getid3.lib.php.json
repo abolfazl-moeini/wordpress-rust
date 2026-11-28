@@ -1,0 +1,448 @@
+{
+  "class:wp-includes/ID3/getid3.lib.php:getid3_lib": {
+    "rust": "wprs_media::getid3_extra",
+    "cases": [
+      "suite:getid3_lib::XML2array",
+      "suite:getid3_lib::SimpleXMLelement2array",
+      "suite:getid3_lib::hash_data",
+      "suite:getid3_lib::CopyFileParts",
+      "suite:getid3_lib::iconv_fallback",
+      "suite:getid3_lib::GetDataImageSize",
+      "suite:getid3_lib::CopyTagsToComments",
+      "suite:getid3_lib::IncludeDependency",
+      "suite:getid3_lib::getFileSizeSyscall",
+      "suite:getid3_lib::truepath"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::BigEndian2Bin": {
+    "rust": "wprs_media::getid3_lib::big_endian2bin",
+    "cases": [
+      "suite:getid3_lib::BigEndian2Bin"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::BigEndian2Float": {
+    "rust": "wprs_media::getid3_lib::big_endian2float",
+    "cases": [
+      "suite:getid3_lib::BigEndian2Float"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::BigEndian2Int": {
+    "rust": "wprs_media::getid3_lib::big_endian2int",
+    "cases": [
+      "suite:getid3_lib::BigEndian2Int"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::BigEndian2String": {
+    "rust": "wprs_media::getid3_lib::big_endian2string",
+    "cases": [
+      "suite:getid3_lib::BigEndian2String"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::Bin2Dec": {
+    "rust": "wprs_media::getid3_lib::bin2dec",
+    "cases": [
+      "suite:getid3_lib::Bin2Dec"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::Bin2String": {
+    "rust": "wprs_media::getid3_lib::bin2string",
+    "cases": [
+      "suite:getid3_lib::Bin2String"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::CastAsInt": {
+    "rust": "wprs_media::getid3_lib::cast_as_int",
+    "cases": [
+      "suite:getid3_lib::CastAsInt"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::CopyFileParts": {
+    "rust": "wprs_media::getid3_extra (CopyFileParts)",
+    "cases": [
+      "suite:getid3_lib::CopyFileParts"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::CopyTagsToComments": {
+    "rust": "wprs_media::getid3_extra (CopyTagsToComments)",
+    "cases": [
+      "suite:getid3_lib::CopyTagsToComments"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::CreateDeepArray": {
+    "rust": "wprs_media::getid3_lib::create_deep_array",
+    "cases": [
+      "suite:getid3_lib::CreateDeepArray"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::DateMac2Unix": {
+    "rust": "wprs_media::getid3_lib::date_mac2unix",
+    "cases": [
+      "suite:getid3_lib::DateMac2Unix"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::Dec2Bin": {
+    "rust": "wprs_media::getid3_lib::dec2bin",
+    "cases": [
+      "suite:getid3_lib::Dec2Bin"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::DecimalBinary2Float": {
+    "rust": "wprs_media::getid3_lib::decimal_binary2float",
+    "cases": [
+      "suite:getid3_lib::DecimalBinary2Float"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::DecimalizeFraction": {
+    "rust": "wprs_media::getid3_lib::decimalize_fraction",
+    "cases": [
+      "suite:getid3_lib::DecimalizeFraction"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::EmbeddedLookup": {
+    "rust": "wprs_media::getid3_modules::embedded_lookup",
+    "cases": [
+      "suite:getid3_id3v2::LanguageLookup",
+      "suite:getid3_id3v2::FrameNameLongLookup",
+      "suite:getid3_id3v2::FrameNameShortLookup",
+      "suite:getid3_riff::waveSNDMtagLookup",
+      "suite:getid3_riff::wFormatTagLookup",
+      "suite:getid3_riff::fourccLookup"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::FixedPoint16_16": {
+    "rust": "wprs_media::getid3_lib::fixed_point16_16",
+    "cases": [
+      "suite:getid3_lib::FixedPoint16_16"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::FixedPoint2_30": {
+    "rust": "wprs_media::getid3_lib::fixed_point2_30",
+    "cases": [
+      "suite:getid3_lib::FixedPoint2_30"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::FixedPoint8_8": {
+    "rust": "wprs_media::getid3_lib::fixed_point8_8",
+    "cases": [
+      "suite:getid3_lib::FixedPoint8_8"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::Float2BinaryDecimal": {
+    "rust": "wprs_media::getid3_lib::float2binary_decimal",
+    "cases": [
+      "suite:getid3_lib::Float2BinaryDecimal"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::Float2String": {
+    "rust": "wprs_media::getid3_lib::float2string",
+    "cases": [
+      "suite:getid3_lib::Float2String"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::GetDataImageSize": {
+    "rust": "wprs_media::getid3_extra (GetDataImageSize)",
+    "cases": [
+      "suite:getid3_lib::GetDataImageSize"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::ImageExtFromMime": {
+    "rust": "wprs_media::getid3_lib::image_ext_from_mime",
+    "cases": [
+      "suite:getid3_lib::ImageExtFromMime"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::IncludeDependency": {
+    "rust": "wprs_media::getid3_extra (IncludeDependency)",
+    "cases": [
+      "suite:getid3_lib::IncludeDependency"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::LittleEndian2Bin": {
+    "rust": "wprs_media::getid3_lib::little_endian2bin",
+    "cases": [
+      "suite:getid3_lib::LittleEndian2Bin"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::LittleEndian2Float": {
+    "rust": "wprs_media::getid3_lib::little_endian2float",
+    "cases": [
+      "suite:getid3_lib::LittleEndian2Float"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::LittleEndian2Int": {
+    "rust": "wprs_media::getid3_lib::little_endian2int",
+    "cases": [
+      "suite:getid3_lib::LittleEndian2Int"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::LittleEndian2String": {
+    "rust": "wprs_media::getid3_lib::little_endian2string",
+    "cases": [
+      "suite:getid3_lib::LittleEndian2String"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::MultiByteCharString2HTML": {
+    "rust": "wprs_media::getid3_lib::multi_byte_char_string2html",
+    "cases": [
+      "suite:getid3_lib::MultiByteCharString2HTML"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::NormalizeBinaryPoint": {
+    "rust": "wprs_media::getid3_lib::normalize_binary_point",
+    "cases": [
+      "suite:getid3_lib::NormalizeBinaryPoint"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::PlaytimeString": {
+    "rust": "wprs_media::getid3_lib::playtime_string",
+    "cases": [
+      "suite:getid3_lib::PlaytimeString"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::PrintHexBytes": {
+    "rust": "wprs_media::getid3_lib::print_hex_bytes",
+    "cases": [
+      "suite:getid3_lib::PrintHexBytes"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::RGADadjustmentLookup": {
+    "rust": "wprs_media::getid3_lib::rgad_adjustment_lookup",
+    "cases": [
+      "suite:getid3_lib::RGADadjustmentLookup"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::RGADamplitude2dB": {
+    "rust": "wprs_media::getid3_lib::rgad_amplitude2db",
+    "cases": [
+      "suite:getid3_lib::RGADamplitude2dB"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::RGADgainString": {
+    "rust": "wprs_media::getid3_lib::rgad_gain_string",
+    "cases": [
+      "suite:getid3_lib::RGADgainString"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::RGADnameLookup": {
+    "rust": "wprs_media::getid3_lib::rgad_name_lookup",
+    "cases": [
+      "suite:getid3_lib::RGADnameLookup"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::RGADoriginatorLookup": {
+    "rust": "wprs_media::getid3_lib::rgad_originator_lookup",
+    "cases": [
+      "suite:getid3_lib::RGADoriginatorLookup"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::SafeDiv": {
+    "rust": "wprs_media::getid3_lib::safe_div",
+    "cases": [
+      "suite:getid3_lib::SafeDiv"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::SimpleXMLelement2array": {
+    "rust": "wprs_media::getid3_extra (SimpleXMLelement2array)",
+    "cases": [
+      "suite:getid3_lib::SimpleXMLelement2array"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::XML2array": {
+    "rust": "wprs_media::getid3_extra (XML2array)",
+    "cases": [
+      "suite:getid3_lib::XML2array"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::array_max": {
+    "rust": "wprs_media::getid3_lib::array_max",
+    "cases": [
+      "suite:getid3_lib::array_max"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::array_merge_clobber": {
+    "rust": "wprs_media::getid3_lib::array_merge_clobber",
+    "cases": [
+      "suite:getid3_lib::array_merge_clobber"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::array_merge_noclobber": {
+    "rust": "wprs_media::getid3_lib::array_merge_noclobber",
+    "cases": [
+      "suite:getid3_lib::array_merge_noclobber"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::array_min": {
+    "rust": "wprs_media::getid3_lib::array_min",
+    "cases": [
+      "suite:getid3_lib::array_min"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::fileextension": {
+    "rust": "wprs_media::getid3_lib::fileextension",
+    "cases": [
+      "suite:getid3_lib::fileextension"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::flipped_array_merge_noclobber": {
+    "rust": "wprs_media::getid3_lib::flipped_array_merge_noclobber",
+    "cases": [
+      "suite:getid3_lib::flipped_array_merge_noclobber"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::getFileSizeSyscall": {
+    "rust": "wprs_media::getid3_extra (getFileSizeSyscall)",
+    "cases": [
+      "suite:getid3_lib::getFileSizeSyscall"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::hash_data": {
+    "rust": "wprs_media::getid3_extra (hash_data)",
+    "cases": [
+      "suite:getid3_lib::hash_data"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback": {
+    "rust": "wprs_media::getid3_extra (iconv_fallback)",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_int_utf8": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_int_utf8",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_int_utf8"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_iso88591_utf16": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_iso88591_utf16",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_iso88591_utf16"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_iso88591_utf16be": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_iso88591_utf16be",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_iso88591_utf16be"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_iso88591_utf16le": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_iso88591_utf16le",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_iso88591_utf16le"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_iso88591_utf8": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_iso88591_utf8",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_iso88591_utf8"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf16_iso88591": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf16_iso88591",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf16_iso88591"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf16_utf8": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf16_utf8",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf16_utf8"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf16be_iso88591": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf16be_iso88591",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf16be_iso88591"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf16be_utf8": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf16be_utf8",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf16be_utf8"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf16le_iso88591": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf16le_iso88591",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf16le_iso88591"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf16le_utf8": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf16le_utf8",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf16le_utf8"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf8_iso88591": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf8_iso88591",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf8_iso88591"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf8_utf16": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf8_utf16",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf8_utf16"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf8_utf16be": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf8_utf16be",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf8_utf16be"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::iconv_fallback_utf8_utf16le": {
+    "rust": "wprs_media::getid3_lib::iconv_fallback_utf8_utf16le",
+    "cases": [
+      "suite:getid3_lib::iconv_fallback_utf8_utf16le"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::intValueSupported": {
+    "rust": "wprs_media::getid3_lib::int_value_supported",
+    "cases": [
+      "suite:getid3_lib::intValueSupported"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::ksort_recursive": {
+    "rust": "wprs_media::getid3_modules::ksort_recursive",
+    "cases": [
+      "suite:getid3_lib::ksort_recursive"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::mb_basename": {
+    "rust": "wprs_media::getid3_lib::mb_basename",
+    "cases": [
+      "suite:getid3_lib::mb_basename"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::recursiveMultiByteCharString2HTML": {
+    "rust": "wprs_media::getid3_lib::recursive_multi_byte_char_string2html",
+    "cases": [
+      "suite:getid3_lib::recursiveMultiByteCharString2HTML"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::safe_inc": {
+    "rust": "wprs_media::getid3_modules::safe_inc",
+    "cases": [
+      "suite:getid3_lib::safe_inc"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::trimNullByte": {
+    "rust": "wprs_media::getid3_lib::trim_null_byte",
+    "cases": [
+      "suite:getid3_lib::trimNullByte"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::truepath": {
+    "rust": "wprs_media::getid3_extra (truepath)",
+    "cases": [
+      "suite:getid3_lib::truepath"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.lib.php:getid3_lib::trunc": {
+    "rust": "wprs_media::getid3_lib::trunc",
+    "cases": [
+      "suite:getid3_lib::trunc"
+    ]
+  }
+}

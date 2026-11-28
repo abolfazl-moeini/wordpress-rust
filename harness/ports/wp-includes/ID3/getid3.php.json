@@ -1,0 +1,125 @@
+{
+  "class:wp-includes/ID3/getid3.php:getid3_exception": {
+    "rust": "wprs_media::getid3_lib::Thrown (getid3_exception)",
+    "cases": [
+      "suite:getid3_lib::hash_data",
+      "suite:getid3_handler::fread",
+      "suite:getid3_handler::fseek"
+    ]
+  },
+  "class:wp-includes/ID3/getid3.php:getid3_handler": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler",
+    "cases": [
+      "suite:getid3_handler::__construct",
+      "suite:getid3_handler::Analyze",
+      "suite:getid3_handler::AnalyzeString",
+      "suite:getid3_handler::setStringMode",
+      "suite:getid3_handler::ftell",
+      "suite:getid3_handler::fread",
+      "suite:getid3_handler::fseek",
+      "suite:getid3_handler::fgets",
+      "suite:getid3_handler::feof",
+      "suite:getid3_handler::isDependencyFor",
+      "suite:getid3_handler::error",
+      "suite:getid3_handler::warning",
+      "suite:getid3_handler::notice",
+      "suite:getid3_handler::saveAttachment"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::GetFileFormat": {
+    "rust": "wprs_media::getid3_modules::getid3_get_file_format",
+    "cases": [
+      "suite:getID3::GetFileFormat"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::GetFileFormatArray": {
+    "rust": "wprs_media::getid3_modules::getid3_get_file_format_array",
+    "cases": [
+      "suite:getID3::GetFileFormatArray"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::Analyze": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (Analyze)",
+    "cases": [
+      "suite:getid3_handler::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::AnalyzeString": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (AnalyzeString)",
+    "cases": [
+      "suite:getid3_handler::AnalyzeString"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::__construct": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (__construct)",
+    "cases": [
+      "suite:getid3_handler::__construct"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::error": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (error)",
+    "cases": [
+      "suite:getid3_handler::error"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::feof": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (feof)",
+    "cases": [
+      "suite:getid3_handler::feof"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::fgets": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (fgets)",
+    "cases": [
+      "suite:getid3_handler::fgets"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::fread": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (fread)",
+    "cases": [
+      "suite:getid3_handler::fread"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::fseek": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (fseek)",
+    "cases": [
+      "suite:getid3_handler::fseek"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::ftell": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (ftell)",
+    "cases": [
+      "suite:getid3_handler::ftell"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::isDependencyFor": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (isDependencyFor)",
+    "cases": [
+      "suite:getid3_handler::isDependencyFor"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::notice": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (notice)",
+    "cases": [
+      "suite:getid3_handler::notice"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::saveAttachment": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (saveAttachment)",
+    "cases": [
+      "suite:getid3_handler::saveAttachment"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::setStringMode": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (setStringMode)",
+    "cases": [
+      "suite:getid3_handler::setStringMode"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getid3_handler::warning": {
+    "rust": "wprs_media::getid3_handler::GetId3Handler (warning)",
+    "cases": [
+      "suite:getid3_handler::warning"
+    ]
+  }
+}

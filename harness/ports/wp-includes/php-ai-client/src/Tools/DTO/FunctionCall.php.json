@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::__construct",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::fromArray": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::fromArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getArgs": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::getArgs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getArgs"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getId": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::getId",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getId"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::getJsonSchema",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getName": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::getName",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getName"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::toArray": {
+    "rust": "wprs_http_client::ai_client::tools::FunctionCall::toArray",
+    "cases": [
+      "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::toArray"
+    ]
+  }
+}

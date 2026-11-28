@@ -1,0 +1,45 @@
+{
+  "class:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (header_image control)"
+  },
+  "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageControl::new",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::enqueue": {
+    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageControl::enqueue",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::get_current_image_src": {
+    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageControl::get_current_image_src",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::prepare_control": {
+    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageControl::prepare_control",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::print_header_image_template": {
+    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageControl::print_header_image_template",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::render_content": {
+    "rust": "wp-admin/wprs-admin/src/screens/customize_image.rs::WpCustomizeHeaderImageControl::render_content",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  }
+}

@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs (FontCollection)",
+    "cases": [
+      "suite:WP_Font_Collection::__construct"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::__construct": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontCollection::new",
+    "cases": [
+      "suite:WP_Font_Collection::__construct"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::get_data": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontCollection::get_data",
+    "cases": [
+      "suite:WP_Font_Collection::__construct"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::get_sanitization_schema": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontCollection::get_sanitization_schema",
+    "cases": [
+      "suite:WP_Font_Collection::__construct"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::load_from_file": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontCollection::load_from_file",
+    "cases": [
+      "suite:WP_Font_Collection::__construct"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::load_from_json": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontCollection::load_from_json",
+    "cases": [
+      "suite:WP_Font_Collection::__construct"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::load_from_url": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontCollection::load_from_url",
+    "cases": [
+      "suite:WP_Font_Collection::__construct"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::sanitize_and_validate_data": {
+    "rust": "wp-includes/wprs-theme/src/server/fonts.rs::FontCollection::sanitize_and_validate_data",
+    "cases": [
+      "suite:WP_Font_Collection::__construct"
+    ]
+  }
+}

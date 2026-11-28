@@ -1,0 +1,14 @@
+{
+  "function:wp-includes/block-bindings/term-data.php:_block_bindings_term_data_get_value": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_bindings/term_data.rs::block_bindings_term_data_get_value",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  },
+  "function:wp-includes/block-bindings/term-data.php:_register_block_bindings_term_data_source": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_bindings/term_data.rs::register_block_bindings_term_data_source",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  }
+}

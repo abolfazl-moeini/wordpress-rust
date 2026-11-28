@@ -1,0 +1,296 @@
+{
+  "function:wp-admin/includes/file.php:WP_Filesystem": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::wp_filesystem",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "function:wp-admin/includes/file.php:_unzip_file_pclzip": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_unzip_file_pclzip",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:_unzip_file_ziparchive": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_unzip_file_ziparchive",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:_wp_handle_upload": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:copy_dir": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::copy_dir",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "function:wp-admin/includes/file.php:download_url": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_ops.rs::download_url",
+    "cases": [
+      "taxonomy-api:media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:get_file_description": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::get_file_description",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  },
+  "function:wp-admin/includes/file.php:get_filesystem_method": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::get_filesystem_method",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "function:wp-admin/includes/file.php:get_home_path": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::get_home_path",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/file.php:list_files": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::list_files",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  },
+  "function:wp-admin/includes/file.php:move_dir": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::move_dir",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "function:wp-admin/includes/file.php:request_filesystem_credentials": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::request_filesystem_credentials",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:unzip_file": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::unzip_file",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:validate_file_to_edit": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::validate_file_to_edit",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/file.php:verify_file_md5": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::verify_file_md5",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  },
+  "function:wp-admin/includes/file.php:verify_file_signature": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_ops.rs::verify_file_signature",
+    "cases": [
+      "taxonomy-api:media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_edit_theme_plugin_file": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_ops.rs::wp_edit_theme_plugin_file",
+    "cases": [
+      "taxonomy-api:media-upload-hooks"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_get_plugin_file_editable_extensions": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::wp_get_plugin_file_editable_extensions",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_get_theme_file_editable_extensions": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::wp_get_theme_file_editable_extensions",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_handle_sideload": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::wp_handle_sideload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_handle_upload": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_handle_upload_error": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::wp_handle_upload_error",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_opcache_invalidate": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::wp_opcache_invalidate",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_opcache_invalidate_directory": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::wp_opcache_invalidate_directory",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_print_file_editor_templates": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::wp_print_file_editor_templates",
+    "cases": [
+      "taxonomy-api:media-filters"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_print_request_filesystem_credentials_modal": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::wp_print_request_filesystem_credentials_modal",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_tempnam": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::wp_tempnam",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_trusted_keys": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::wp_trusted_keys",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  },
+  "function:wp-admin/includes/file.php:wp_zip_file_is_valid": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::wp_zip_file_is_valid",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:download_url_error_max_body_size": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_ops.rs::download_url",
+    "cases": [
+      "taxonomy-api:media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:dynamic: \"{$action}_overrides\", $overrides, $file ); // You may define your own function and pass the name in $overrides['upload_error_handler']. $upload_error_handler = 'wp_handle_upload_error'; if ( isset( $overrides['upload_error_handler']": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:dynamic: \"{$action}_prefilter\", $file ); /** * Filters the override parameters for a file before it is uploaded to WordPress. * * The dynamic portion of the hook name, `$action`, refers to the post action. * * Possible hook names include: * * - `wp_handle_sideload_overrides` * - `wp_handle_upload_overrides` * * @since 5.7.0 * * @param array|false $overrides An array of override parameters for this file. Boolean false if none are * provided. See {@see _wp_handle_upload()}. * @param array $file { * Reference to a single element from `$_FILES`. * * @type string $name The original name of the file on the client machine. * @type string $type The mime type of the file, if the browser provided this information. * @type string $tmp_name The temporary filename of the file in which the uploaded file was stored on the server. * @type int $size The size, in bytes, of the uploaded file. * @type int $error The error code associated with this file upload. * } */ $overrides = apply_filters( \"{$action}_overrides\", $overrides, $file ); // You may define your own function and pass the name in $overrides['upload_error_handler']. $upload_error_handler = 'wp_handle_upload_error'; if ( isset( $overrides['upload_error_handler'] ) ) { $upload_error_handler = $overrides['upload_error_handler']; } // You may have had one or more 'wp_handle_upload_prefilter' functions error out the file. Handle that gracefully. if ( isset( $file['error'] ) && ! is_numeric( $file['error'] ) && $file['error'] ) { return call_user_func_array( $upload_error_handler, array( &$file": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:editable_extensions": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::wp_get_plugin_file_editable_extensions",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:filesystem_method": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::get_filesystem_method",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:filesystem_method_file": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::wp_filesystem",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:fs_ftp_connection_types": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::request_filesystem_credentials",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:https_local_ssl_verify": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_ops.rs::wp_edit_theme_plugin_file",
+    "cases": [
+      "taxonomy-api:media-remaining"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:pre_move_uploaded_file": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:pre_unzip_file": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_unzip_file_ziparchive",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:request_filesystem_credentials": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::request_filesystem_credentials",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:unzip_file": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_unzip_file_ziparchive",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:unzip_file_use_ziparchive": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::wp_zip_file_is_valid",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:wp_handle_upload": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/operations.rs::_wp_handle_upload",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:wp_opcache_invalidate_file": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs::wp_opcache_invalidate",
+    "cases": [
+      "taxonomy-api:fs-direct"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:wp_signature_hosts": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_ops.rs::download_url",
+    "cases": [
+      "taxonomy-api:media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:wp_signature_softfail": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_ops.rs::download_url",
+    "cases": [
+      "taxonomy-api:media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:wp_signature_url": {
+    "rust": "wp-admin/wprs-admin/src/screens/media_ops.rs::download_url",
+    "cases": [
+      "taxonomy-api:media-ops"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:wp_theme_editor_filetypes": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::wp_get_theme_file_editable_extensions",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  },
+  "hook:wp-admin/includes/file.php:wp_trusted_keys": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/file/helpers.rs::wp_trusted_keys",
+    "cases": [
+      "taxonomy-api:file-helpers"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/contribute.php:wp-admin/contribute.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/about.rs::serve",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "class:wp-includes/customize/class-wp-customize-background-position-control.php:WP_Customize_Background_Position_Control": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize.rs (background_position control)"
+  },
+  "method:wp-includes/customize/class-wp-customize-background-position-control.php:WP_Customize_Background_Position_Control::content_template": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/templates/customize_templates.html (tmpl-customize-control-background_position-content)"
+  },
+  "method:wp-includes/customize/class-wp-customize-background-position-control.php:WP_Customize_Background_Position_Control::render_content": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/templates/customize_templates.html (tmpl-customize-control-background_position-content)"
+  }
+}

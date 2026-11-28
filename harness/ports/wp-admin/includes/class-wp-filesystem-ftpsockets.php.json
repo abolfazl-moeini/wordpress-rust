@@ -1,0 +1,170 @@
+{
+  "class:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::new",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::__destruct": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::destruct",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::atime": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::atime",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::chdir": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::chdir",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::chmod": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::chmod",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::connect": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::connect",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::copy": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::copy",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::cwd": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::cwd",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::delete": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::delete",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::dirlist": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::dirlist",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::exists": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::exists",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::get_contents": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::get_contents",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::get_contents_array": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::get_contents_array",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::getchmod": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::getchmod",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::group": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::group",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::is_dir": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::is_dir",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::is_file": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::is_file",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::is_readable": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::is_readable",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::is_writable": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::is_writable",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::mkdir": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::mkdir",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::move": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::move_path",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::mtime": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::mtime",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::owner": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::owner",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::put_contents": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::put_contents",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::rmdir": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::rmdir",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::size": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::size",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-filesystem-ftpsockets.php:WP_Filesystem_ftpsockets::touch": {
+    "rust": "wp-admin/wprs-admin/src/screens/filesystem_remote.rs::FsFtpsockets::touch",
+    "cases": [
+      "taxonomy-api:fs-remote"
+    ]
+  }
+}

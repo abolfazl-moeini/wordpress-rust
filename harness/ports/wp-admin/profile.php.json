@@ -1,0 +1,10 @@
+{
+  "admin-entry:wp-admin/profile.php:wp-admin/profile.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/profile.rs / wp-admin/wprs-admin/src/screens/user_edit.rs",
+    "cases": [
+      "admin:anonymous-entry",
+      "admin:users",
+      "admin:user-writes"
+    ]
+  }
+}

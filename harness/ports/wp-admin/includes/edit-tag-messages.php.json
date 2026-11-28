@@ -1,0 +1,8 @@
+{
+  "hook:wp-admin/includes/edit-tag-messages.php:term_updated_messages": {
+    "rust": "wp-admin/wprs-admin/src/screens/edit_tags.rs::term_updated_message",
+    "cases": [
+      "taxonomy-api:edit-tags-hooks"
+    ]
+  }
+}

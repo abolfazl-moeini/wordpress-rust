@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/class-walker-category.php:Walker_Category": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::WalkerCategory",
+    "cases": [
+      "theme-api:category-template"
+    ]
+  },
+  "hook:wp-includes/class-walker-category.php:category_css_class": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::Walker_Category::start_el",
+    "cases": [
+      "taxonomy-api:image-walker-split"
+    ]
+  },
+  "hook:wp-includes/class-walker-category.php:category_description": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::Walker_Category::start_el",
+    "cases": [
+      "taxonomy-api:image-walker-split"
+    ]
+  },
+  "hook:wp-includes/class-walker-category.php:category_list_link_attributes": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::Walker_Category::start_el",
+    "cases": [
+      "taxonomy-api:image-walker-split"
+    ]
+  },
+  "hook:wp-includes/class-walker-category.php:list_cats": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::Walker_Category::start_el",
+    "cases": [
+      "taxonomy-api:image-walker-split"
+    ]
+  },
+  "method:wp-includes/class-walker-category.php:Walker_Category::end_el": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::WalkerCategory::end_el",
+    "cases": [
+      "theme-api:category-template"
+    ]
+  },
+  "method:wp-includes/class-walker-category.php:Walker_Category::end_lvl": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::WalkerCategory::end_lvl",
+    "cases": [
+      "theme-api:category-template"
+    ]
+  },
+  "method:wp-includes/class-walker-category.php:Walker_Category::start_el": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::WalkerCategory::start_el",
+    "cases": [
+      "theme-api:category-template"
+    ]
+  },
+  "method:wp-includes/class-walker-category.php:Walker_Category::start_lvl": {
+    "rust": "wp-includes/wprs-theme/src/server/category_template.rs::WalkerCategory::start_lvl",
+    "cases": [
+      "theme-api:category-template"
+    ]
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "admin-entry:wp-admin/index.php:wp-admin/index.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/dashboard.rs / wp-admin/wprs-admin/src/screens/screens.rs",
+    "cases": [
+      "admin:anonymous-entry",
+      "admin:core",
+      "admin:core-writes",
+      "admin:screen:administrator:/wp-admin/index.php"
+    ]
+  }
+}

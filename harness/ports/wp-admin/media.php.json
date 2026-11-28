@@ -1,0 +1,11 @@
+{
+  "admin-entry:wp-admin/media.php:wp-admin/media.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/screens.rs::media_php",
+    "cases": [
+      "admin:screen:administrator:/wp-admin/media.php",
+      "admin:screen:administrator:/wp-admin/media.php?action=edit&attachment_id=7",
+      "admin:screen:administrator:/wp-admin/media.php?action=editattachment",
+      "admin:screen:administrator:/wp-admin/media.php?action=other"
+    ]
+  }
+}

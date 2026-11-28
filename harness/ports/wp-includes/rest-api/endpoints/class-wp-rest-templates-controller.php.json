@@ -1,0 +1,24 @@
+{
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php:the_title": {
+    "rust": "wp-admin/wprs-admin/src/screens/nav_menus.rs, wp-includes/wprs-rest/src/endpoints/wp_rest_templates_controller.rs (dispatches the_title)",
+    "cases": [
+      "admin:nav-menus:create-menu",
+      "admin:nav-menus:save-existing-menu",
+      "http:rest-comments",
+      "http:rest-index",
+      "http:rest-posts",
+      "http:rest-users"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-templates-controller.php:WP_REST_Templates_Controller::get_template_fallback": {
+    "rust": "wprs-rest::templates::lookup",
+    "cases": [
+      "editor:administrator:part-lookup-header",
+      "editor:editor:part-lookup-header",
+      "editor:author:part-lookup-header",
+      "editor:administrator:template-lookup-single",
+      "editor:editor:template-lookup-single",
+      "editor:author:template-lookup-single"
+    ]
+  }
+}

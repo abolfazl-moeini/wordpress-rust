@@ -1,0 +1,34 @@
+{
+  "function:wp-includes/blocks/footnotes.php:register_block_core_footnotes": {
+    "rust": "wprs-blocks::registry (core block.json registration of footnotes)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/footnotes.php:register_block_core_footnotes_post_meta": {
+    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "cases": [
+      "suite:styles_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/footnotes.php:render_block_core_footnotes": {
+    "rust": "wprs-theme::footnotes",
+    "cases": [
+      "synced_blocks_check:footnotes"
+    ]
+  },
+  "function:wp-includes/blocks/footnotes.php:wp_add_footnotes_to_revision": {
+    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "cases": [
+      "suite:styles_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/footnotes.php:wp_get_footnotes_from_revision": {
+    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "cases": [
+      "suite:styles_for_block_core_search"
+    ]
+  }
+}

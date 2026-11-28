@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/theme-install.php:wp-admin/theme-install.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/theme_install.rs::serve",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

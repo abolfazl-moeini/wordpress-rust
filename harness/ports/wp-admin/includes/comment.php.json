@@ -1,0 +1,28 @@
+{
+  "function:wp-admin/includes/comment.php:comment_footer_die": {
+    "rust": "admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments)",
+    "cases": [
+      "admin:comment-moderation",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:edit_comment": {
+    "rust": "admin::comment::form::save (editedcomment: fields, status, date and parent checks)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:get_comment_to_edit": {
+    "rust": "admin::comment::form::edit (comment fields escaped with esc_textarea for the form)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:get_pending_comments_num": {
+    "rust": "wp-admin/wprs-admin/src/screens/edit_comments/list.rs::pending_counts",
+    "cases": [
+      "admin:edit-comments",
+      "admin:comment-moderation"
+    ]
+  }
+}

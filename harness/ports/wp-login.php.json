@@ -1,0 +1,47 @@
+{
+  "function:wp-login.php:login_footer": {
+    "rust": "src/entry_points/wp_login/mod.rs Login::footer (no language packs)",
+    "cases": [
+      "http:login",
+      "http:login-lostpassword",
+      "http:login-lostpassword-invalidkey",
+      "http:login-registration-disabled",
+      "http:login-loggedout",
+      "http:login-interim",
+      "http:login-checkemail-confirm",
+      "http:login-checkemail-registered",
+      "http:login-redirect-to",
+      "http:login-unknown-action"
+    ]
+  },
+  "function:wp-login.php:login_header": {
+    "rust": "src/entry_points/wp_login/mod.rs Login::header (default locale, no plugin login_head output)",
+    "cases": [
+      "http:login",
+      "http:login-lostpassword",
+      "http:login-lostpassword-invalidkey",
+      "http:login-registration-disabled",
+      "http:login-loggedout",
+      "http:login-interim",
+      "http:login-checkemail-confirm",
+      "http:login-checkemail-registered",
+      "http:login-redirect-to",
+      "http:login-unknown-action"
+    ]
+  },
+  "function:wp-login.php:wp_login_viewport_meta": {
+    "rust": "src/entry_points/wp_login/mod.rs Login::header",
+    "cases": [
+      "http:login",
+      "http:login-lostpassword",
+      "http:login-lostpassword-invalidkey",
+      "http:login-registration-disabled",
+      "http:login-loggedout",
+      "http:login-interim",
+      "http:login-checkemail-confirm",
+      "http:login-checkemail-registered",
+      "http:login-redirect-to",
+      "http:login-unknown-action"
+    ]
+  }
+}

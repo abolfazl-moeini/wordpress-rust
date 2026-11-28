@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/media-text.php:register_block_core_media_text": {
+    "rust": "wprs-blocks::registry (core block.json registration of media_text)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/media-text.php:render_block_core_media_text": {
+    "rust": "wprs-theme::media_text render callback",
+    "cases": [
+      "theme:media-blocks"
+    ]
+  }
+}

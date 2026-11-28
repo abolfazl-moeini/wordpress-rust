@@ -1,0 +1,91 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES": {
+    "rust": "wprs_auth::sodium::aes",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::sbox",
+      "suite:ParagonIE_Sodium_Core_AES::invSbox",
+      "suite:ParagonIE_Sodium_Core_AES::processInversion",
+      "suite:ParagonIE_Sodium_Core_AES::subWord",
+      "suite:ParagonIE_Sodium_Core_AES::keySchedule",
+      "suite:ParagonIE_Sodium_Core_AES::addRoundKey",
+      "suite:ParagonIE_Sodium_Core_AES::decryptBlockECB",
+      "suite:ParagonIE_Sodium_Core_AES::encryptBlockECB",
+      "suite:ParagonIE_Sodium_Core_AES::bitsliceEncryptBlock",
+      "suite:ParagonIE_Sodium_Core_AES::aesRound",
+      "suite:ParagonIE_Sodium_Core_AES::doubleRound",
+      "suite:ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::addRoundKey": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::addRoundKey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::addRoundKey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::aesRound": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::aesRound)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::aesRound"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::bitsliceDecryptBlock"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::bitsliceEncryptBlock": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::bitsliceEncryptBlock)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::bitsliceEncryptBlock"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::decryptBlockECB": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::decryptBlockECB)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::decryptBlockECB"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::doubleRound": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::doubleRound)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::doubleRound"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::encryptBlockECB": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::encryptBlockECB)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::encryptBlockECB"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::invSbox": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::invSbox)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::invSbox"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::keySchedule": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::keySchedule)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::keySchedule"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::processInversion": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::processInversion)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::processInversion"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::sbox": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::sbox)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::sbox"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES.php:ParagonIE_Sodium_Core_AES::subWord": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES::subWord)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES::subWord"
+    ]
+  }
+}

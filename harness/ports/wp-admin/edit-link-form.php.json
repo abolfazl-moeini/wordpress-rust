@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/edit-link-form.php:wp-admin/edit-link-form.php": {
+    "rust": "admin::links::form::screen (shared Add/Edit Link form and meta boxes)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  }
+}

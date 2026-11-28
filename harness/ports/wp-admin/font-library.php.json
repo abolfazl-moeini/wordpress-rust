@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/font-library.php:wp-admin/font-library.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/boot_pages.rs (font_library; Appearance > Fonts boot page and edit_theme_options check)",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

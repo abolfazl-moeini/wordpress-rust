@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/media-new.php:wp-admin/media-new.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/screens.rs / wp-admin/wprs-admin/src/screens/media_new.rs",
+    "cases": [
+      "admin:screen:administrator:/wp-admin/media-new.php"
+    ]
+  }
+}

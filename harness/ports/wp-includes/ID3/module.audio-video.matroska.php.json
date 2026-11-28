@@ -1,0 +1,26 @@
+{
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::BlockLacingType": {
+    "rust": "wprs_media::getid3_modules::mkv_block_lacing_type",
+    "cases": [
+      "suite:getid3_matroska::BlockLacingType"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::CodecIDtoCommonName": {
+    "rust": "wprs_media::getid3_modules::mkv_codec_id_to_common_name",
+    "cases": [
+      "suite:getid3_matroska::CodecIDtoCommonName"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::TargetTypeValue": {
+    "rust": "wprs_media::getid3_modules::mkv_target_type_value",
+    "cases": [
+      "suite:getid3_matroska::TargetTypeValue"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::displayUnit": {
+    "rust": "wprs_media::getid3_modules::mkv_display_unit",
+    "cases": [
+      "suite:getid3_matroska::displayUnit"
+    ]
+  }
+}

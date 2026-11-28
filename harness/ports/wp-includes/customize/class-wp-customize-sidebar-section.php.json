@@ -1,0 +1,9 @@
+{
+  "class:wp-includes/customize/class-wp-customize-sidebar-section.php:WP_Customize_Sidebar_Section": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/templates/customize_templates.html (tmpl-customize-section-sidebar)"
+  }
+}

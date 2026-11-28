@@ -1,0 +1,8 @@
+{
+  "hook:wp-includes/theme-compat/embed-404.php:embed_content": {
+    "rust": "wp-includes/wprs-theme/src/server/embed/template.rs::render_embed_404",
+    "cases": [
+      "taxonomy-api:term-data-embed-hooks"
+    ]
+  }
+}

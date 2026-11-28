@@ -1,0 +1,74 @@
+{
+  "class:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::__clone": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::__construct": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::get": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::get"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::usingModelRole": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::usingModelRole"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::usingRole": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::usingRole"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::usingUserRole": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::usingUserRole"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::withFile": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::withFile"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::withFunctionCall": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::withFunctionCall"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::withFunctionResponse": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::withFunctionResponse"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::withMessageParts": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::withMessageParts"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/MessageBuilder.php:WordPress\\AiClient\\Builders\\MessageBuilder::withText": {
+    "rust": "wprs_http_client::ai_client::requirements::MessageBuilder",
+    "cases": [
+      "suite:WordPress\\AiClient\\Builders\\MessageBuilder::withText"
+    ]
+  }
+}

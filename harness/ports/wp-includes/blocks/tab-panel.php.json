@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/tab-panel.php:block_core_tab_panel_render": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::block_core_tab_panel_render",
+    "cases": [
+      "suite:block_core_tab_panel_render"
+    ]
+  },
+  "function:wp-includes/blocks/tab-panel.php:register_block_core_tab_panel": {
+    "rust": "wprs-blocks::registry (core block.json registration of tab_panel)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  }
+}

@@ -1,0 +1,296 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::__clone": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::fromArray": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getCandidateCount": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getCandidateCount"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getCustomOptions": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getCustomOptions"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getFrequencyPenalty": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getFrequencyPenalty"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getFunctionDeclarations": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getFunctionDeclarations"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getLogprobs": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getLogprobs"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getMaxTokens": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getMaxTokens"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputFileType": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputFileType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMediaAspectRatio": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMediaAspectRatio"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMediaOrientation": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMediaOrientation"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMimeType": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputMimeType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputModalities": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputModalities"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputSchema": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputSpeechVoice": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getOutputSpeechVoice"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getPresencePenalty": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getPresencePenalty"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getStopSequences": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getStopSequences"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getSystemInstruction": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getSystemInstruction"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTemperature": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTemperature"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopK": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopK"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopLogprobs": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopLogprobs"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopP": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getTopP"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getWebSearch": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::getWebSearch"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCandidateCount": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCandidateCount"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCustomOption": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCustomOption"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCustomOptions": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setCustomOptions"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setFrequencyPenalty": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setFrequencyPenalty"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setFunctionDeclarations": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setFunctionDeclarations"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setLogprobs": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setLogprobs"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setMaxTokens": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setMaxTokens"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputFileType": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputFileType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMediaAspectRatio": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMediaAspectRatio"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMediaOrientation": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMediaOrientation"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMimeType": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputMimeType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputModalities": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputModalities"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputSchema": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputSpeechVoice": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setOutputSpeechVoice"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setPresencePenalty": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setPresencePenalty"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setStopSequences": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setStopSequences"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setSystemInstruction": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setSystemInstruction"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTemperature": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTemperature"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopK": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopK"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopLogprobs": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopLogprobs"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopP": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setTopP"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setWebSearch": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::setWebSearch"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::toArray": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelConfig.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::validateMediaOrientationAspectRatioCompatibility": {
+    "rust": "wprs_http_client::ai_client::model_config::ModelConfig",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelConfig::validateMediaOrientationAspectRatioCompatibility"
+    ]
+  }
+}

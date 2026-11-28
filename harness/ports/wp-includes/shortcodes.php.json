@@ -1,0 +1,128 @@
+{
+  "function:wp-includes/shortcodes.php:_filter_do_shortcode_context": {
+    "rust": "wprs-feeds::content::shortcodes::filter_do_shortcode_context",
+    "cases": [
+      "suite:_filter_do_shortcode_context"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:add_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::add_shortcode / ShortcodeRegistry::add (doing_it_wrong_run on invalid names)",
+    "cases": [
+      "suite:add_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:apply_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::apply_shortcodes / apply_shortcodes_tagged",
+    "cases": [
+      "suite:apply_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:do_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcode / do_shortcode_tagged (registered callbacks through ShortcodeHost)",
+    "cases": [
+      "suite:do_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:do_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcode_tag_matches",
+    "cases": [
+      "suite:do_shortcode_tag"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:do_shortcodes_in_html_tags": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcodes_in_html_tags (callbacks and wp_kses_one_attr through ShortcodeHost)",
+    "cases": [
+      "suite:do_shortcodes_in_html_tags"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_atts_regex": {
+    "rust": "wprs-feeds::content::shortcodes::SHORTCODE_ATTS_REGEX",
+    "cases": [
+      "suite:get_shortcode_atts_regex"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_regex": {
+    "rust": "wprs-feeds::content::shortcodes::get_shortcode_regex_source",
+    "cases": [
+      "suite:get_shortcode_regex"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_tags_in_content": {
+    "rust": "wprs-feeds::content::shortcodes::get_shortcode_tags_in_content (registered tags passed in)",
+    "cases": [
+      "suite:get_shortcode_tags_in_content"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:has_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::has_shortcode (registered tags passed in)",
+    "cases": [
+      "suite:has_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:remove_all_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::remove_all",
+    "cases": [
+      "suite:remove_all_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:remove_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::remove",
+    "cases": [
+      "suite:remove_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:shortcode_atts": {
+    "rust": "wprs-feeds::content::shortcodes::shortcode_atts (shortcode_atts_{$shortcode} filter)",
+    "cases": [
+      "suite:shortcode_atts"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:shortcode_exists": {
+    "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::exists",
+    "cases": [
+      "suite:shortcode_exists"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:shortcode_parse_atts": {
+    "rust": "wprs-feeds::content::shortcodes::shortcode_parse_atts",
+    "cases": [
+      "suite:shortcode_parse_atts"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:strip_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::strip_shortcode_tag",
+    "cases": [
+      "suite:strip_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:strip_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::strip_shortcodes / strip_shortcodes_tagged",
+    "cases": [
+      "suite:strip_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:unescape_invalid_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::unescape_invalid_shortcodes",
+    "cases": [
+      "suite:unescape_invalid_shortcodes"
+    ]
+  },
+  "hook:wp-includes/shortcodes.php:do_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcode_tag_matches",
+    "cases": [
+      "suite:do_shortcode_tag"
+    ]
+  },
+  "hook:wp-includes/shortcodes.php:pre_do_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcode_tag_matches",
+    "cases": [
+      "suite:do_shortcode_tag"
+    ]
+  },
+  "hook:wp-includes/shortcodes.php:strip_shortcodes_tagnames": {
+    "rust": "wprs-feeds::content::shortcodes::strip_shortcodes",
+    "cases": [
+      "suite:strip_shortcodes"
+    ]
+  }
+}

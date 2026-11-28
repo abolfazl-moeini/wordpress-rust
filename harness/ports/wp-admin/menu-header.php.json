@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/menu-header.php:wp-admin/menu-header.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/pre_admin.rs (guarded direct-access check); the menu markup itself is rendered by wp-admin/wprs-admin/src/screens/menu.rs for every admin screen",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

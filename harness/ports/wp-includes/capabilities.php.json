@@ -1,0 +1,111 @@
+{
+  "function:wp-includes/capabilities.php:add_role": {
+    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (add_role: wp_roles()->add_role)",
+    "cases": [
+      "cli:role:manage"
+    ]
+  },
+  "function:wp-includes/capabilities.php:author_can": {
+    "rust": "wprs-auth::capabilities::author_can (post ID)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:current_user_can": {
+    "rust": "wprs-auth::capabilities::current_user_can",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:current_user_can_for_site": {
+    "rust": "wp-includes/wprs-auth/src/capabilities.rs::current_user_can_for_site",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/capabilities.php:get_role": {
+    "rust": "wp-includes/wprs-auth/src/roles.rs::get_role",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/capabilities.php:get_super_admins": {
+    "rust": "wp-includes/wprs-auth/src/capabilities.rs::get_super_admins",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/capabilities.php:grant_super_admin": {
+    "rust": "wp-includes/wprs-auth/src/capabilities.rs::grant_super_admin",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/capabilities.php:is_super_admin": {
+    "rust": "wprs-auth::capabilities::is_super_admin (single site: delete_users)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:map_meta_cap": {
+    "rust": "wprs-auth::capabilities::map_meta_cap (single site; post/term objects by ID; custom_css *_page property warnings unsupported)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:remove_role": {
+    "rust": "wp-includes/wprs-auth/src/wp_roles.rs (remove_role: wp_roles()->remove_role)",
+    "cases": [
+      "cli:role:manage"
+    ]
+  },
+  "function:wp-includes/capabilities.php:revoke_super_admin": {
+    "rust": "wp-includes/wprs-auth/src/capabilities.rs::revoke_super_admin",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/capabilities.php:user_can": {
+    "rust": "wprs-auth::capabilities::user_can (user ID)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:user_can_for_site": {
+    "rust": "wp-includes/wprs-auth/src/capabilities.rs::user_can_for_site",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "function:wp-includes/capabilities.php:wp_maybe_grant_install_languages_cap": {
+    "rust": "wprs-auth::capabilities::register_defaults",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:wp_maybe_grant_resume_extensions_caps": {
+    "rust": "wprs-auth::capabilities::register_defaults",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:wp_maybe_grant_site_health_caps": {
+    "rust": "wprs-auth::capabilities::register_defaults (single site)",
+    "cases": [
+      "suite:caps"
+    ]
+  },
+  "function:wp-includes/capabilities.php:wp_roles": {
+    "rust": "wp-admin/wprs-admin/src/screens/users.rs::roles",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-includes/capabilities.php:map_meta_cap": {
+    "rust": "wp-includes/wprs-auth/src/capabilities.rs (dispatches map_meta_cap)",
+    "cases": [
+      "suite:caps"
+    ]
+  }
+}

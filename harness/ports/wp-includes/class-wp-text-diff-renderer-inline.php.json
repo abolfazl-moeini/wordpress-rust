@@ -1,0 +1,16 @@
+{
+  "class:wp-includes/class-wp-text-diff-renderer-inline.php:WP_Text_Diff_Renderer_inline": {
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff.rs (WP_Text_Diff_Renderer_inline)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-inline.php:WP_Text_Diff_Renderer_inline::_splitOnWords": {
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff.rs::split_on_words",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

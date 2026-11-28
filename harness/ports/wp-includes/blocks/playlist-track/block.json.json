@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/playlist-track/block.json:core/playlist-track": {
+    "rust": "wprs-theme::playlist::renderers",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

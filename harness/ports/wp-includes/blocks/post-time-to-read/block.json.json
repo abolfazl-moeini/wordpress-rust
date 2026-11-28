@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/post-time-to-read/block.json:core/post-time-to-read": {
+    "rust": "wprs-theme::post_time_to_read::renderers",
+    "cases": [
+      "theme:post-meta-blocks"
+    ]
+  }
+}

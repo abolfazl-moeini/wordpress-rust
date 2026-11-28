@@ -1,0 +1,21 @@
+{
+  "class:wp-includes/Requests/src/HookManager.php:WpOrg\\Requests\\HookManager": {
+    "cases": [
+      "suite:WpOrg\\Requests\\HookManager::register",
+      "suite:WpOrg\\Requests\\HookManager::dispatch"
+    ],
+    "rust": "wp-includes/wprs-http-client/src/requests/core.rs"
+  },
+  "method:wp-includes/Requests/src/HookManager.php:WpOrg\\Requests\\HookManager::dispatch": {
+    "cases": [
+      "suite:WpOrg\\Requests\\HookManager::dispatch"
+    ],
+    "rust": "wp-includes/wprs-http-client/src/requests/core.rs"
+  },
+  "method:wp-includes/Requests/src/HookManager.php:WpOrg\\Requests\\HookManager::register": {
+    "cases": [
+      "suite:WpOrg\\Requests\\HookManager::register"
+    ],
+    "rust": "wp-includes/wprs-http-client/src/requests/core.rs"
+  }
+}

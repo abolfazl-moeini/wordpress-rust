@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/update-core.php:wp-admin/update-core.php": {
+    "rust": "wp-admin/wprs-admin/src/screens/update_core.rs::serve",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

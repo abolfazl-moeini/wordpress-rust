@@ -1,0 +1,22 @@
+{
+  "function:wp-includes/blocks/categories.php:build_dropdown_script_block_core_categories": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_states_editor.rs",
+    "cases": [
+      "suite:wp_normalize_state_preset_vars"
+    ]
+  },
+  "function:wp-includes/blocks/categories.php:register_block_core_categories": {
+    "rust": "wprs-blocks::registry (core block.json registration of categories)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/categories.php:render_block_core_categories": {
+    "rust": "wprs-theme::categories render callback",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  }
+}

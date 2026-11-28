@@ -1,0 +1,64 @@
+{
+  "function:wp-includes/blocks/search.php:apply_block_core_search_border_style": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::apply_block_core_search_border_style",
+    "cases": [
+      "suite:apply_block_core_search_border_styles"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:apply_block_core_search_border_styles": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::apply_block_core_search_border_styles",
+    "cases": [
+      "suite:apply_block_core_search_border_styles"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:classnames_for_block_core_search": {
+    "rust": "wprs-theme::search::render",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:get_border_color_classes_for_block_core_search": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::get_border_color_classes_for_block_core_search",
+    "cases": [
+      "suite:get_border_color_classes_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:get_color_classes_for_block_core_search": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::get_color_classes_for_block_core_search",
+    "cases": [
+      "suite:get_color_classes_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:get_typography_classes_for_block_core_search": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::get_typography_classes_for_block_core_search",
+    "cases": [
+      "suite:get_typography_classes_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:get_typography_styles_for_block_core_search": {
+    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "cases": [
+      "suite:styles_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:register_block_core_search": {
+    "rust": "wprs-blocks::registry (core block.json registration of search)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:render_block_core_search": {
+    "rust": "wprs-theme::search::render (no style/color/typography/width; no button-only)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/search.php:styles_for_block_core_search": {
+    "rust": "wp-includes/wprs-blocks/src/server/core_block_helpers.rs",
+    "cases": [
+      "suite:styles_for_block_core_search"
+    ]
+  }
+}

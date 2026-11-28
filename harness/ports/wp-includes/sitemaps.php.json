@@ -1,0 +1,14 @@
+{
+  "function:wp-includes/sitemaps.php:wp_sitemaps_get_max_urls": {
+    "rust": "wprs-feeds::sitemaps::max_urls",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-posts",
+      "http:sitemap-pages",
+      "http:sitemap-categories",
+      "http:sitemap-tags",
+      "http:sitemap-users",
+      "http:sitemap-users-unpaged"
+    ]
+  }
+}

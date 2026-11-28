@@ -1,0 +1,368 @@
+{
+  "class:wp-admin/includes/class-wp-site-health.php:WP_Site_Health": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs"
+  },
+  "hook:wp-admin/includes/class-wp-site-health.php:site_status_test_result": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs (run_test)"
+  },
+  "hook:wp-admin/includes/class-wp-site-health.php:site_status_tests": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs (site_status_tests)"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::serve",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Initializes Site Health screen and test registry"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::admin_body_class": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::serve"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::available_object_cache_services": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::persistent_object_cache",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Lists available object cache services"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::can_perform_loopback": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::check_for_page_caching": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test",
+    "cases": [
+      "admin:core-writes"
+    ],
+    "notes": "Checks page caching headers and response times"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::check_wp_version_check_exists": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::wordpress_version",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks for wp_version_check scheduled event"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::detect_plugin_theme_auto_update_issues": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::plugin_theme_auto_updates",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Detects plugin and theme auto-update issues"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::enqueue_scripts": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_autoloaded_options_size": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::autoloaded"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_cron_tasks": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::scheduled_events",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Reads scheduled cron events for Site Health"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_good_response_time_threshold": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test",
+    "cases": [
+      "admin:core-writes"
+    ],
+    "notes": "Returns page cache response time threshold"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_instance": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::serve",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Returns Site Health handler instance"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_page_cache_detail": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test",
+    "cases": [
+      "admin:core-writes"
+    ],
+    "notes": "Extracts page cache detection details"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_page_cache_headers": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test",
+    "cases": [
+      "admin:core-writes"
+    ],
+    "notes": "Returns page cache header patterns"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_authorization_header": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::authorization_header"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_autoloaded_options": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::autoloaded_options"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_available_updates_disk_space": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_background_updates": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_dotorg_communication": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_file_uploads": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_http_requests": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::http_requests"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_https_status": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::https_status"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_insecure_registration": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::insecure_registration"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_is_in_debug_mode": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::is_in_debug_mode"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_loopback_requests": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_opcode_cache": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_page_cache": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::async_test"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_persistent_object_cache": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::persistent_object_cache"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_php_default_timezone": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_php_extensions": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_php_sessions": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_php_version": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_plugin_theme_auto_updates": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::plugin_theme_auto_updates"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_plugin_version": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::plugin_version"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_rest_availability": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::rest_availability"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_scheduled_events": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::scheduled_events"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_search_engine_visibility": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::search_engine_visibility"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_sql_server": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::sql_server"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_ssl_support": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_theme_version": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::theme_version"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_update_temp_backup_writable": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_wordpress_version": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::wordpress_version"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_tests": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::has_late_cron": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::scheduled_events",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks for late cron events"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::has_missed_cron": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::scheduled_events",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks for missed cron events"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::is_development_environment": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::require_production",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks whether the site is in a development environment"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::maybe_create_scheduled_event": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::maybe_create_scheduled_event",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::perform_test": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Executes a direct Site Health test and formats its result"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::prepare_sql_data": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::sql_server",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Queries MySQL version and capabilities for Site Health"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::should_suggest_persistent_object_cache": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::persistent_object_cache",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Determines whether persistent object cache should be suggested"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::show_site_health_tab": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::serve"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::test_php_extension_availability": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::localize",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Checks required and optional PHP extensions"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::wp_cron_scheduled_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::maybe_create_scheduled_event",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Runs scheduled Site Health check"
+  },
+  "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::wp_schedule_test_init": {
+    "rust": "wp-admin/wprs-admin/src/screens/site_health.rs::maybe_create_scheduled_event",
+    "cases": [
+      "admin:core"
+    ],
+    "notes": "Initializes scheduled Site Health tests"
+  }
+}

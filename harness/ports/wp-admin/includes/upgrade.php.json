@@ -1,0 +1,14 @@
+{
+  "function:wp-admin/includes/upgrade.php:wp_install": {
+    "rust": "wprs-admin::upgrade::wp_install (fresh English single site; update-check cron, permalink loopback probe/rewrite flush and new-site email are recorded deviations)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-admin/includes/upgrade.php:wp_install_defaults": {
+    "rust": "wprs-admin::upgrade::install_defaults (single-site branch; UTC current_time only)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  }
+}

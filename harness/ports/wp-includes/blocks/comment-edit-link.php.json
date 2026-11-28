@@ -1,0 +1,40 @@
+{
+  "function:wp-includes/blocks/comment-edit-link.php:register_block_core_comment_edit_link": {
+    "rust": "wprs-blocks::registry (core block.json registration of comment_edit_link)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/comment-edit-link.php:render_block_core_comment_edit_link": {
+    "rust": "wprs-theme::comments::edit_link (anonymous only); wprs-theme::comments::edit_link (current viewer edit_comment capability, block attributes and edit URL)",
+    "cases": [
+      "theme:comment-blocks",
+      "http:front-administrator-home",
+      "http:front-administrator-post",
+      "http:front-administrator-page",
+      "http:front-administrator-archive",
+      "http:front-administrator-search",
+      "http:front-administrator-404",
+      "http:front-editor-home",
+      "http:front-editor-post",
+      "http:front-editor-page",
+      "http:front-editor-archive",
+      "http:front-editor-search",
+      "http:front-editor-404",
+      "http:front-author-home",
+      "http:front-author-post",
+      "http:front-author-page",
+      "http:front-author-archive",
+      "http:front-author-search",
+      "http:front-author-404",
+      "http:front-subscriber-home",
+      "http:front-subscriber-post",
+      "http:front-subscriber-page",
+      "http:front-subscriber-archive",
+      "http:front-subscriber-search",
+      "http:front-subscriber-404"
+    ]
+  }
+}

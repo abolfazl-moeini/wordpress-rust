@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/rest-api/fields/class-wp-rest-user-meta-fields.php:WP_REST_User_Meta_Fields": {
+    "rust": "wprs_rest::meta_fields::WpRestUserMetaFields",
+    "cases": [
+      "suite:WP_REST_Meta_Fields::get_field_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/fields/class-wp-rest-user-meta-fields.php:WP_REST_User_Meta_Fields::get_meta_subtype": {
+    "rust": "wprs_rest::meta_fields::WpRestUserMetaFields::get_meta_subtype",
+    "cases": [
+      "suite:WP_REST_Meta_Fields::get_field_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/fields/class-wp-rest-user-meta-fields.php:WP_REST_User_Meta_Fields::get_meta_type": {
+    "rust": "wprs_rest::meta_fields::WpRestUserMetaFields::get_meta_type",
+    "cases": [
+      "suite:WP_REST_Meta_Fields::get_field_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/fields/class-wp-rest-user-meta-fields.php:WP_REST_User_Meta_Fields::get_rest_field_type": {
+    "rust": "wprs_rest::meta_fields::WpRestUserMetaFields::get_rest_field_type",
+    "cases": [
+      "suite:WP_REST_Meta_Fields::get_field_schema"
+    ]
+  }
+}

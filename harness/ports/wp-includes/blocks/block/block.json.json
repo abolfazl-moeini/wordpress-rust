@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/block/block.json:core/block": {
+    "rust": "wprs-theme::reusable_block",
+    "cases": [
+      "synced_blocks_check"
+    ]
+  }
+}

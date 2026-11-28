@@ -1,0 +1,22 @@
+{
+  "function:wp-includes/blocks/post-time-to-read.php:block_core_post_time_to_read_word_count": {
+    "rust": "wp-includes/wprs-blocks/src/server/block_helpers.rs::block_core_post_time_to_read_word_count",
+    "cases": [
+      "suite:block_core_post_time_to_read_word_count"
+    ]
+  },
+  "function:wp-includes/blocks/post-time-to-read.php:register_block_core_post_time_to_read": {
+    "rust": "wprs-blocks::registry (core block.json registration of post_time_to_read)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/post-time-to-read.php:render_block_core_post_time_to_read": {
+    "rust": "wprs-theme::post_time_to_read render callback",
+    "cases": [
+      "theme:post-meta-blocks"
+    ]
+  }
+}

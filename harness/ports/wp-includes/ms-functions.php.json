@@ -1,0 +1,20 @@
+{
+  "hook:wp-includes/ms-functions.php:enable_live_network_counts": {
+    "rust": "wp-includes/wprs-model/src/user/create.rs (dispatches enable_live_network_counts)",
+    "cases": [
+      "admin:user-writes",
+      "rest:user-create:preferences"
+    ]
+  },
+  "hook:wp-includes/ms-functions.php:illegal_user_logins": {
+    "rust": "wp-includes/wprs-model/src/user/create.rs, wp-includes/wprs-rest/src/endpoints/wp_rest_users_controller/create.rs (dispatches illegal_user_logins)",
+    "cases": [
+      "admin:user-writes",
+      "http:rest-comments",
+      "http:rest-index",
+      "http:rest-posts",
+      "http:rest-users",
+      "rest:user-create:preferences"
+    ]
+  }
+}
