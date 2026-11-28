@@ -1184,7 +1184,6 @@ pub(crate) fn body_class<C: ThemeContext>(
     main: &WpQuery,
     queried: &Option<QueriedObject>,
 ) -> Result<Vec<u8>, ThemeError> {
-    require_unhooked(ctx, "body_class")?;
     Ok(body_classes(ctx, main, queried)?.join(&b' '))
 }
 
@@ -1450,27 +1449,25 @@ pub(crate) fn body_classes<C: ThemeContext>(
     for class in classes {
         escaped.push(esc_attr(ctx, &class)?);
     }
-    if classic.is_some() {
-        let mut list = wprs_php::PhpArray::new();
-        for (i, class) in escaped.into_iter().enumerate() {
-            list.insert(Key::Int(i as i64), Value::String(class));
-        }
-        let filtered = apply_filters(
-            ctx,
-            "body_class",
-            Value::Array(list),
-            &[Value::Array(wprs_php::PhpArray::new())],
-        );
-        crate::classic::take_hook_error(ctx)?;
-        let Value::Array(filtered) = filtered else {
-            return unsupported("non-array body_class filter results");
-        };
-        escaped = Vec::new();
-        for (_, class) in filtered.iter() {
-            match class {
-                Value::String(s) => escaped.push(s.clone()),
-                _ => return unsupported("non-string body classes"),
-            }
+    let mut list = wprs_php::PhpArray::new();
+    for (i, class) in escaped.into_iter().enumerate() {
+        list.insert(Key::Int(i as i64), Value::String(class));
+    }
+    let filtered = apply_filters(
+        ctx,
+        "body_class",
+        Value::Array(list),
+        &[Value::Array(wprs_php::PhpArray::new())],
+    );
+    crate::classic::take_hook_error(ctx)?;
+    let Value::Array(filtered) = filtered else {
+        return unsupported("non-array body_class filter results");
+    };
+    escaped = Vec::new();
+    for (_, class) in filtered.iter() {
+        match class {
+            Value::String(s) => escaped.push(s.clone()),
+            _ => return unsupported("non-string body classes"),
         }
     }
     let mut unique: Vec<Vec<u8>> = Vec::new();

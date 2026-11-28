@@ -18,6 +18,8 @@ mod customize_api;
 mod feed_hooks;
 #[path = "formatting_hooks.rs"]
 mod formatting_hooks;
+#[path = "post_template_hooks.rs"]
+mod post_template_hooks;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -229,6 +231,9 @@ fn call(
         }
         "wprs_cron_hooks" => {
             cron_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_post_template_hooks" => {
+            post_template_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

@@ -372,6 +372,9 @@ def cases(native, root, local, binary, config, selected):
     if selected is None or selected == 'theme:tags-cron-hooks':
         items = [{'path': '/', 'ops': CRON_HOOK_OPS, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-cron-hooks', CRON_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-post-template-hooks':
+        items = [{'path': '/', 'ops': POST_TEMPLATE_HOOK_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-post-template-hooks', POST_TEMPLATE_HOOK_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -822,6 +825,12 @@ FORMATTING_HOOK_OPS = [
 CRON_HOOK_OPS = [
     _op('wprs_cron_hooks', {'op': 'cron_schedule_and_query_hooks'}),
     _op('wprs_cron_hooks', {'op': 'cron_spawn_request_hooks'}),
+]
+
+POST_TEMPLATE_HOOK_OPS = [
+    _op('wprs_post_template_hooks', {'op': 'pt_body_titles_password'}),
+    _op('wprs_post_template_hooks', {'op': 'pt_content_excerpt_meta_guid'}),
+    _op('wprs_post_template_hooks', {'op': 'pt_pages_and_revision'}),
 ]
 
 

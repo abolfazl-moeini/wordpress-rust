@@ -89,8 +89,45 @@ pub fn post_password_required<C: FeedContext>(ctx: &mut C, post: &Row) -> bool {
 
 /// post-template.php::get_the_password_form for an anonymous visitor.
 pub fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    password_form_with_invalid(ctx, post, false)
+}
+
+/// post-template.php::get_the_password_form with optional invalid-password state
+/// (when referer matches the post permalink and a wp-postpass cookie is present).
+pub fn password_form_with_invalid<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    invalid: bool,
+) -> Result<Vec<u8>, FeedError> {
     let id = post_id(post);
     let field_id = format!("pwbox-{id}");
+    let (invalid_password, invalid_password_html, aria, class): (Vec<u8>, Vec<u8>, Vec<u8>, &[u8]) =
+        if id != 0 && invalid {
+            let msg = bytes(&apply_filters(
+                ctx,
+                "the_password_form_incorrect_password",
+                text(b"Invalid password."),
+                &[post_value(post)],
+            ));
+            let html = [
+                b"<div class=\"post-password-form-invalid-password\" role=\"alert\"><p id=\"error-"
+                    .as_slice(),
+                field_id.as_bytes(),
+                b"\">",
+                &msg,
+                b"</p></div>",
+            ]
+            .concat();
+            let aria = [
+                b" aria-describedby=\"error-".as_slice(),
+                field_id.as_bytes(),
+                b"\"",
+            ]
+            .concat();
+            (msg, html, aria, b" password-form-error")
+        } else {
+            (Vec::new(), Vec::new(), Vec::new(), b"")
+        };
     let permalink = get_permalink(ctx, post)?;
     let escaped = esc_attr(ctx, &permalink)?;
     let redirect = [
@@ -126,13 +163,18 @@ pub fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
     let output = [
         b"<form action=\"".as_slice(),
         &action,
-        b"\" class=\"post-password-form\" method=\"post\">",
+        b"\" class=\"post-password-form",
+        class,
+        b"\" method=\"post\">",
         &redirect,
+        &invalid_password_html,
         b"\n\t<p>This content is password-protected. To view it, please enter the password below.</p>\n\t<p><label for=\"",
         field_id.as_bytes(),
         b"\">Password: <input name=\"post_password\" id=\"",
         field_id.as_bytes(),
-        b"\" type=\"password\" spellcheck=\"false\" required size=\"20\" /></label> ",
+        b"\" type=\"password\" spellcheck=\"false\" required size=\"20\"",
+        &aria,
+        b" /></label> ",
         open,
         b"<input type=\"submit\" name=\"Submit\"",
         button_class,
@@ -145,7 +187,7 @@ pub fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
         ctx,
         "the_password_form",
         text(&output),
-        &[post_value(post), text(b"")],
+        &[post_value(post), text(&invalid_password)],
     )))
 }
 

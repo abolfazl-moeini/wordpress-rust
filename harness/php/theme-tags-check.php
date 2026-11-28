@@ -2614,6 +2614,217 @@ function wprs_cron_hooks($sc) {
     }
 }
 
+/** Differential check for all 21 remaining wp-includes/post-template.php hooks. */
+function wprs_post_template_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ('pt_body_titles_password' === $op) {
+        $cb_bc = static function ($classes) {
+            $classes[] = 'wprs-custom-body';
+            return $classes;
+        };
+        add_filter('body_class', $cb_bc, 20, 2);
+        ob_start();
+        try {
+            body_class();
+            $body_class_attr = ob_get_clean();
+        } finally {
+            remove_filter('body_class', $cb_bc, 20);
+        }
+
+        $cb_prot = static fn() => 'Locked: %s';
+        $cb_priv = static fn() => 'Secret: %s';
+        add_filter('protected_title_format', $cb_prot, 20, 2);
+        add_filter('private_title_format', $cb_priv, 20, 2);
+        try {
+            $prot_title = get_the_title(11);
+            $priv_title = get_the_title(8);
+        } finally {
+            remove_filter('protected_title_format', $cb_prot, 20);
+            remove_filter('private_title_format', $cb_priv, 20);
+        }
+
+        $cb_ppr = static fn($req) => ! $req;
+        add_filter('post_password_required', $cb_ppr, 20, 2);
+        try {
+            $ppr_pub = (bool) post_password_required(5);
+            $ppr_prot = (bool) post_password_required(11);
+        } finally {
+            remove_filter('post_password_required', $cb_ppr, 20);
+        }
+
+        $cb_ipw = static fn($v) => $v . ' [BADPW]';
+        $cb_pwf = static fn($v, $post, $inv = '') => $v . '<!--PWF:' . $inv . '-->';
+        add_filter('the_password_form_incorrect_password', $cb_ipw, 20, 2);
+        add_filter('the_password_form', $cb_pwf, 20, 3);
+        $saved_ref = $_SERVER['HTTP_REFERER'] ?? null;
+        $cookie_key = 'wp-postpass_' . COOKIEHASH;
+        $saved_cookie = $_COOKIE[$cookie_key] ?? null;
+        try {
+            unset($_SERVER['HTTP_REFERER'], $_COOKIE[$cookie_key]);
+            $pw_form_normal = get_the_password_form(11);
+            $_SERVER['HTTP_REFERER'] = get_permalink(11);
+            $_COOKIE[$cookie_key] = 'wrong_pass_cookie';
+            $pw_form_invalid = get_the_password_form(11);
+        } finally {
+            remove_filter('the_password_form_incorrect_password', $cb_ipw, 20);
+            remove_filter('the_password_form', $cb_pwf, 20);
+            if (null === $saved_ref) { unset($_SERVER['HTTP_REFERER']); } else { $_SERVER['HTTP_REFERER'] = $saved_ref; }
+            if (null === $saved_cookie) { unset($_COOKIE[$cookie_key]); } else { $_COOKIE[$cookie_key] = $saved_cookie; }
+        }
+
+        return [
+            'body_class_attr' => $body_class_attr,
+            'prot_title' => $prot_title,
+            'priv_title' => $priv_title,
+            'ppr_pub' => $ppr_pub,
+            'ppr_prot' => $ppr_prot,
+            'pw_form_normal' => $pw_form_normal,
+            'pw_form_invalid' => $pw_form_invalid,
+        ];
+    }
+    if ('pt_content_excerpt_meta_guid' === $op) {
+        global $post, $more, $wpdb;
+        $post5 = get_post(5);
+        $cb_tc = static fn($v) => $v . '[TC]';
+        $cb_ml = static fn($v) => $v . '[ML]';
+        $cb_gte = static fn($v) => $v . '[GTE]';
+        $cb_te = static fn($v) => $v . '[TE]';
+        add_filter('the_content', $cb_tc, 20, 1);
+        add_filter('the_content_more_link', $cb_ml, 20, 2);
+        add_filter('get_the_excerpt', $cb_gte, 20, 2);
+        add_filter('the_excerpt', $cb_te, 20, 1);
+        $saved_post = $post ?? null;
+        $saved_more = $more ?? null;
+        try {
+            $more_post = clone $post5;
+            $more_post->post_content = 'Before <!--more--> After';
+            $post = $more_post;
+            setup_postdata($more_post);
+            $more = 0;
+            $raw_more = get_the_content('Read on', false, $more_post);
+            $content_out = apply_filters('the_content', $raw_more);
+            $gte = get_the_excerpt($post5);
+            $te = apply_filters('the_excerpt', $gte);
+        } finally {
+            remove_filter('the_content', $cb_tc, 20);
+            remove_filter('the_content_more_link', $cb_ml, 20);
+            remove_filter('get_the_excerpt', $cb_gte, 20);
+            remove_filter('the_excerpt', $cb_te, 20);
+        }
+
+        $paged_post = clone $post5;
+        $paged_post->post_content = 'First page<!--nextpage-->Second page';
+        $post = $paged_post;
+        setup_postdata($paged_post);
+        $cb_lpa = static function ($args) {
+            $args['separator'] = ' | ';
+            return $args;
+        };
+        $cb_lpl = static fn($link) => '[' . $link . ']';
+        $cb_lp = static fn($html) => $html . '<!--LP-->';
+        add_filter('wp_link_pages_args', $cb_lpa, 20, 1);
+        add_filter('wp_link_pages_link', $cb_lpl, 20, 2);
+        add_filter('wp_link_pages', $cb_lp, 20, 2);
+        try {
+            $link_pages = wp_link_pages(['echo' => 0]);
+        } finally {
+            remove_filter('wp_link_pages_args', $cb_lpa, 20);
+            remove_filter('wp_link_pages_link', $cb_lpl, 20);
+            remove_filter('wp_link_pages', $cb_lp, 20);
+        }
+
+        $post = $post5;
+        $cb_tg = static fn($v) => $v . '#tg';
+        add_filter('the_guid', $cb_tg, 20, 2);
+        ob_start();
+        try {
+            the_guid(5);
+            $guid_out = ob_get_clean();
+        } finally {
+            remove_filter('the_guid', $cb_tg, 20);
+        }
+
+        $wpdb->insert($wpdb->postmeta, ['post_id' => 5, 'meta_key' => 'wprs_pt_key', 'meta_value' => 'meta_val']);
+        wp_cache_delete(5, 'post_meta');
+        $cb_tmk = static fn($v) => '<!--MK-->' . $v;
+        add_filter('the_meta_key', $cb_tmk, 20, 3);
+        ob_start();
+        try {
+            the_meta();
+            $meta_out = ob_get_clean();
+        } finally {
+            remove_filter('the_meta_key', $cb_tmk, 20);
+            $wpdb->delete($wpdb->postmeta, ['post_id' => 5, 'meta_key' => 'wprs_pt_key', 'meta_value' => 'meta_val']);
+            wp_cache_delete(5, 'post_meta');
+            $post = $saved_post;
+            $more = $saved_more;
+        }
+
+        return [
+            'content_out' => $content_out,
+            'gte' => $gte,
+            'te' => $te,
+            'link_pages' => $link_pages,
+            'guid_out' => $guid_out,
+            'meta_out' => $meta_out,
+        ];
+    }
+    if ('pt_pages_and_revision' === $op) {
+        $cb_lpe = static function ($ex) {
+            $ex[] = 12;
+            return $ex;
+        };
+        $cb_wlp = static fn($v) => $v . '<!--WLP-->';
+        add_filter('wp_list_pages_excludes', $cb_lpe, 20, 1);
+        add_filter('wp_list_pages', $cb_wlp, 20, 3);
+        try {
+            $list_pages = (string) wp_list_pages(['echo' => 0]);
+        } finally {
+            remove_filter('wp_list_pages_excludes', $cb_lpe, 20);
+            remove_filter('wp_list_pages', $cb_wlp, 20);
+        }
+
+        $cb_pma = static function ($args) {
+            $args['menu_class'] = 'wprs-menu-cls';
+            return $args;
+        };
+        $cb_pm = static fn($v) => $v . '<!--WPM-->';
+        add_filter('wp_page_menu_args', $cb_pma, 20, 1);
+        add_filter('wp_page_menu', $cb_pm, 20, 2);
+        try {
+            $page_menu = (string) wp_page_menu(['echo' => false]);
+        } finally {
+            remove_filter('wp_page_menu_args', $cb_pma, 20);
+            remove_filter('wp_page_menu', $cb_pm, 20);
+        }
+
+        $cb_ddp = static fn($v) => $v . '<!--DDP-->';
+        add_filter('wp_dropdown_pages', $cb_ddp, 20, 3);
+        try {
+            $dropdown = (string) wp_dropdown_pages(['echo' => 0]);
+        } finally {
+            remove_filter('wp_dropdown_pages', $cb_ddp, 20);
+        }
+
+        $cb_rte = static fn($v) => $v . ' [RTE]';
+        add_filter('wp_post_revision_title_expanded', $cb_rte, 20, 3);
+        try {
+            $rev_title = (string) wp_post_revision_title_expanded(19, false);
+        } finally {
+            remove_filter('wp_post_revision_title_expanded', $cb_rte, 20);
+        }
+
+        return [
+            'list_pages' => $list_pages,
+            'page_menu' => $page_menu,
+            'dropdown' => $dropdown,
+            'rev_has_rte' => str_ends_with($rev_title, ' [RTE]'),
+            'rev_has_avatar' => str_contains($rev_title, '<img '),
+        ];
+    }
+    throw new RuntimeException('unknown post_template_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
