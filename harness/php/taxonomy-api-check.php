@@ -9291,6 +9291,269 @@ endforeach;
             ];
             break;
         }
+        case 'admin_theme_probe': {
+            require_once ABSPATH . 'wp-admin/includes/theme.php';
+            require_once ABSPATH . 'wp-admin/includes/file.php';
+            $orig_user = get_current_user_id();
+            wp_set_current_user(1);
+
+            $strip_nonce = function ($s) {
+                if (!is_string($s)) {
+                    return $s;
+                }
+                return preg_replace('/_wpnonce=[0-9a-f]+/', '_wpnonce=NONCE', $s);
+            };
+
+            // 1. _get_template_edit_filename
+            $edit_fn_1 = _get_template_edit_filename(
+                '/var/www/wp-content/themes/twentytwentyfive/style.css',
+                '/var/www/wp-content/themes/twentytwentyfive/style.css'
+            );
+            $edit_fn_2 = _get_template_edit_filename('/a/b/c/d.php', '/a/b/c/d.php');
+            $edit_fn_3 = _get_template_edit_filename('/x/y.php', '/x/y.php');
+
+            // 2. get_page_templates
+            $tpl_cb = function ($templates) {
+                $templates['custom-tpl.php'] = 'Custom Template';
+                return $templates;
+            };
+            add_filter('theme_page_templates', $tpl_cb);
+            $page_templates = get_page_templates(null, 'page');
+            remove_filter('theme_page_templates', $tpl_cb);
+
+            // 3. get_theme_update_available & theme_update_available
+            $active_slug = get_stylesheet();
+            $active_theme = wp_get_theme($active_slug);
+
+            wp_set_current_user(0);
+            $upd_no_cap = get_theme_update_available($active_theme);
+            wp_set_current_user(1);
+
+            // Note: get_theme_update_available caches $themes_update in a PHP static
+            // variable before checking `$theme instanceof WP_Theme`, so set the
+            // transient BEFORE the first authorized call.
+            $fake_upd = new stdClass();
+            $fake_upd->response = [
+                $active_slug => [
+                    'theme' => $active_slug,
+                    'new_version' => '9.9.9',
+                    'url' => 'https://wordpress.org/themes/' . $active_slug . '/',
+                    'package' => 'https://downloads.wordpress.org/theme/' . $active_slug . '.9.9.9.zip',
+                ],
+            ];
+            set_site_transient('update_themes', $fake_upd);
+            $upd_invalid = get_theme_update_available('not-a-theme');
+            $upd_with_pkg = $strip_nonce(get_theme_update_available($active_theme));
+            ob_start();
+            theme_update_available($active_theme);
+            $upd_echoed = $strip_nonce(ob_get_clean());
+            delete_site_transient('update_themes');
+
+            // 3b. customize_themes_print_templates
+            ob_start();
+            customize_themes_print_templates();
+            $cust_tpl_html = ob_get_clean();
+
+            // 4. get_theme_feature_list
+            $feat_no_api = get_theme_feature_list(false);
+            $feat_api_cb = function ($res, $action, $args) {
+                if ($action === 'feature_list') {
+                    return ['Subject' => ['blog', 'custom-slug'], 'Layout' => ['grid-layout']];
+                }
+                return $res;
+            };
+            add_filter('themes_api', $feat_api_cb, 10, 3);
+            delete_site_transient('wporg_theme_feature_list');
+            $feat_with_api = get_theme_feature_list(true);
+            remove_filter('themes_api', $feat_api_cb, 10);
+            delete_site_transient('wporg_theme_feature_list');
+
+            // 5. themes_api + themes_api_args, themes_api, themes_api_result
+            $api_args_seen = null;
+            $api_override_seen = null;
+            $api_result_seen = null;
+            $cb_args = function ($args, $action) use (&$api_args_seen) {
+                $api_args_seen = [
+                    'action' => $action,
+                    'per_page' => $args->per_page ?? null,
+                    'locale' => $args->locale ?? null,
+                    'wp_version' => $args->wp_version ?? null,
+                    'search' => $args->search ?? null,
+                ];
+                $args->custom_flag = 'yes';
+                return $args;
+            };
+            $cb_api = function ($res, $action, $args) use (&$api_override_seen) {
+                $api_override_seen = [
+                    'action' => $action,
+                    'custom_flag' => $args->custom_flag ?? null,
+                ];
+                return ['ok' => true, 'action' => $action];
+            };
+            $cb_res = function ($res, $action, $args) use (&$api_result_seen) {
+                $api_result_seen = ['action' => $action, 'ok' => $res['ok'] ?? false];
+                $res['filtered'] = true;
+                return $res;
+            };
+            add_filter('themes_api_args', $cb_args, 10, 2);
+            add_filter('themes_api', $cb_api, 10, 3);
+            add_filter('themes_api_result', $cb_res, 10, 3);
+            $api_res = themes_api('query_themes', ['search' => 'block']);
+            remove_filter('themes_api_args', $cb_args, 10);
+            remove_filter('themes_api', $cb_api, 10);
+            remove_filter('themes_api_result', $cb_res, 10);
+
+            // 6. wp_prepare_themes_for_js + pre_prepare_themes_for_js + wp_prepare_themes_for_js
+            $pre_seen = null;
+            $cb_pre = function ($prepared, $themes, $current) use (&$pre_seen) {
+                $pre_seen = $current;
+                return ['early' => ['id' => 'early']];
+            };
+            add_filter('pre_prepare_themes_for_js', $cb_pre, 10, 3);
+            $prep_early = wp_prepare_themes_for_js();
+            remove_filter('pre_prepare_themes_for_js', $cb_pre, 10);
+
+            $prep_keys = [];
+            $cb_prep = function ($prepared) use (&$prep_keys) {
+                $prep_keys = array_keys($prepared);
+                return $prepared;
+            };
+            $orig_req_uri = $_SERVER['REQUEST_URI'] ?? null;
+            $_SERVER['REQUEST_URI'] = '/wp-admin/themes.php';
+            add_filter('wp_prepare_themes_for_js', $cb_prep, 10, 1);
+            $prep_list = wp_prepare_themes_for_js([$active_theme]);
+            remove_filter('wp_prepare_themes_for_js', $cb_prep, 10);
+            if ($orig_req_uri === null) {
+                unset($_SERVER['REQUEST_URI']);
+            } else {
+                $_SERVER['REQUEST_URI'] = $orig_req_uri;
+            }
+            $prep_first = $prep_list[0] ?? [];
+            $prep_summary = [
+                'id' => $prep_first['id'] ?? null,
+                'name' => $prep_first['name'] ?? null,
+                'active' => $prep_first['active'] ?? null,
+                'blockTheme' => $prep_first['blockTheme'] ?? null,
+                'compatibleWP' => $prep_first['compatibleWP'] ?? null,
+                'compatiblePHP' => $prep_first['compatiblePHP'] ?? null,
+                'hasUpdate' => $prep_first['hasUpdate'] ?? null,
+                'hasPackage' => $prep_first['hasPackage'] ?? null,
+                'parent' => $prep_first['parent'] ?? null,
+                'version' => $prep_first['version'] ?? null,
+                'activate' => $strip_nonce($prep_first['actions']['activate'] ?? null),
+                'customize' => $prep_first['actions']['customize'] ?? null,
+                'delete' => $strip_nonce($prep_first['actions']['delete'] ?? null),
+            ];
+
+            // 7. is_theme_paused, wp_get_theme_error, paused_themes_notice, resume_theme
+            $orig_paused = $GLOBALS['_paused_themes'] ?? null;
+            $orig_pagenow = $GLOBALS['pagenow'] ?? null;
+            unset($GLOBALS['_paused_themes']);
+            $paused_unset = is_theme_paused($active_slug);
+            $err_unset = wp_get_theme_error($active_slug);
+            $GLOBALS['pagenow'] = 'index.php';
+            ob_start();
+            paused_themes_notice();
+            $notice_unset = ob_get_clean();
+
+            $GLOBALS['_paused_themes'] = [
+                $active_slug => ['type' => 1, 'message' => 'Boom'],
+            ];
+            $paused_active = is_theme_paused($active_slug);
+            $paused_other = is_theme_paused('other-theme');
+            $err_active = wp_get_theme_error($active_slug);
+            $err_other = wp_get_theme_error('other-theme');
+            ob_start();
+            paused_themes_notice();
+            $notice_index = ob_get_clean();
+            $GLOBALS['pagenow'] = 'themes.php';
+            ob_start();
+            paused_themes_notice();
+            $notice_themes = ob_get_clean();
+
+            $resume_res = resume_theme($active_slug);
+            $resume_err = is_wp_error($resume_res) ? [$resume_res->get_error_code(), $resume_res->get_error_message()] : $resume_res;
+
+            if ($orig_paused === null) {
+                unset($GLOBALS['_paused_themes']);
+            } else {
+                $GLOBALS['_paused_themes'] = $orig_paused;
+            }
+            if ($orig_pagenow === null) {
+                unset($GLOBALS['pagenow']);
+            } else {
+                $GLOBALS['pagenow'] = $orig_pagenow;
+            }
+
+            // 8. delete_theme + delete_theme / deleted_theme hooks
+            $del_empty = delete_theme('');
+            $del_events = [];
+            $cb_del = function ($s) use (&$del_events) {
+                $del_events[] = ['delete_theme', $s];
+            };
+            $cb_deled = function ($s, $ok) use (&$del_events) {
+                $del_events[] = ['deleted_theme', $s, (bool) $ok];
+            };
+            add_action('delete_theme', $cb_del, 10, 1);
+            add_action('deleted_theme', $cb_deled, 10, 2);
+            $fs_method_cb = function () {
+                return 'direct';
+            };
+            add_filter('filesystem_method', $fs_method_cb);
+            $dummy_slug = 'wprs-tmp-del-theme';
+            $dummy_dir = trailingslashit(get_theme_root()) . $dummy_slug;
+            @mkdir($dummy_dir, 0777, true);
+            @file_put_contents($dummy_dir . '/style.css', "/* Theme Name: Dummy */\n");
+            $del_ok = delete_theme($dummy_slug);
+            $dummy_exists_after = file_exists($dummy_dir);
+            $del_missing = delete_theme('wprs-nonexistent-theme-xyz');
+            $del_missing_err = is_wp_error($del_missing)
+                ? [$del_missing->get_error_code(), $del_missing->get_error_message()]
+                : $del_missing;
+            remove_filter('filesystem_method', $fs_method_cb);
+            remove_action('delete_theme', $cb_del, 10);
+            remove_action('deleted_theme', $cb_deled, 10);
+
+            wp_set_current_user($orig_user);
+
+            $val = [
+                'edit_fn_1' => $edit_fn_1,
+                'edit_fn_2' => $edit_fn_2,
+                'edit_fn_3' => $edit_fn_3,
+                'page_templates' => $page_templates,
+                'upd_no_cap' => $upd_no_cap,
+                'upd_invalid' => $upd_invalid,
+                'upd_with_pkg' => $upd_with_pkg,
+                'upd_echoed_same' => ($upd_echoed === $upd_with_pkg),
+                'cust_tpl_html' => $cust_tpl_html,
+                'feat_no_api' => $feat_no_api,
+                'feat_with_api' => $feat_with_api,
+                'api_args_seen' => $api_args_seen,
+                'api_override_seen' => $api_override_seen,
+                'api_result_seen' => $api_result_seen,
+                'api_res' => $api_res,
+                'pre_seen' => $pre_seen,
+                'prep_early' => $prep_early,
+                'prep_keys' => $prep_keys,
+                'prep_summary' => $prep_summary,
+                'paused_unset' => $paused_unset,
+                'err_unset' => $err_unset,
+                'notice_unset' => $notice_unset,
+                'paused_active' => $paused_active,
+                'paused_other' => $paused_other,
+                'err_active' => $err_active,
+                'err_other' => $err_other,
+                'notice_index' => $notice_index,
+                'notice_themes' => $notice_themes,
+                'resume_err' => $resume_err,
+                'del_empty' => $del_empty,
+                'del_ok' => $del_ok,
+                'dummy_exists_after' => $dummy_exists_after,
+                'del_missing_err' => $del_missing_err,
+                'del_events' => $del_events,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

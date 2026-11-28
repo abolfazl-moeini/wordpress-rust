@@ -82,6 +82,7 @@ pub(crate) mod template_misc_api;
 pub(crate) mod terms;
 pub(crate) mod terms_list_table;
 mod text_diff;
+pub(crate) mod theme_api;
 mod theme_editor;
 mod theme_install;
 pub(crate) mod theme_switch;

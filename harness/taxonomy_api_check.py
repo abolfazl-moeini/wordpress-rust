@@ -3722,6 +3722,12 @@ def theme_remaining_calls():
     ]
 
 
+def admin_theme_calls():
+    return [
+        {'fn': 'admin_theme_probe'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3785,6 +3791,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:sitemaps-core', native, root, local, binary, config, selected, sitemaps_core_calls())
         + run_suite('taxonomy-api:sitemaps-providers', native, root, local, binary, config, selected, sitemaps_providers_calls())
         + run_suite('taxonomy-api:theme-remaining', native, root, local, binary, config, selected, theme_remaining_calls())
+        + run_suite('taxonomy-api:admin-theme', native, root, local, binary, config, selected, admin_theme_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

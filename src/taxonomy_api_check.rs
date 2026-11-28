@@ -18149,6 +18149,551 @@ fn dispatch(
             put(&mut out, "hooks", Value::Array(hook_results));
             Value::Array(out)
         }
+        "admin_theme_probe" => {
+            use crate::admin::theme_api::{self as ta, ThemeAdminCaps};
+            use std::sync::{Arc, Mutex};
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let extract_wp_error_pair = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errors)) =
+                        properties.get(&Key::from_bytes(b"errors".to_vec()))
+                    && let Some((code_k, Value::Array(msgs))) = errors.iter().next()
+                {
+                    let code = match code_k {
+                        Key::String(b) => Value::String(b.clone()),
+                        Key::Int(n) => Value::Int(*n),
+                    };
+                    let msg = msgs.get(&Key::Int(0)).cloned().unwrap_or(Value::Null);
+                    let mut pair = PhpArray::new();
+                    pair.insert(Key::Int(0), code);
+                    pair.insert(Key::Int(1), msg);
+                    return Value::Array(pair);
+                }
+                v.clone()
+            };
+            let strip_nonce = |input: &str| -> String {
+                let mut out = String::with_capacity(input.len());
+                let bytes = input.as_bytes();
+                let needle = b"_wpnonce=";
+                let mut i = 0;
+                while i < bytes.len() {
+                    if bytes[i..].starts_with(needle) {
+                        out.push_str("_wpnonce=NONCE");
+                        i += needle.len();
+                        while i < bytes.len() && bytes[i].is_ascii_hexdigit() {
+                            i += 1;
+                        }
+                    } else {
+                        out.push(bytes[i] as char);
+                        i += 1;
+                    }
+                }
+                out
+            };
+
+            let all_caps = ThemeAdminCaps::from_list([
+                "update_themes",
+                "install_themes",
+                "switch_themes",
+                "delete_themes",
+                "edit_theme_options",
+                "customize",
+                "update_core",
+                "update_php",
+                "resume_themes",
+            ]);
+
+            // 1. _get_template_edit_filename
+            let edit_fn_1 = ta::_get_template_edit_filename(
+                "/var/www/wp-content/themes/twentytwentyfive/style.css",
+                "/var/www/wp-content/themes/twentytwentyfive/style.css",
+            );
+            let edit_fn_2 = ta::_get_template_edit_filename("/a/b/c/d.php", "/a/b/c/d.php");
+            let edit_fn_3 = ta::_get_template_edit_filename("/x/y.php", "/x/y.php");
+
+            // 2. get_page_templates
+            ctx.hooks.add(
+                "theme_page_templates",
+                "probe_tpl",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.insert(
+                            Key::from_bytes(b"custom-tpl.php".to_vec()),
+                            Value::String(b"Custom Template".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let page_templates = ta::get_page_templates(ctx, Value::Null, "page")
+                .map_err(|_| QueryError::Unsupported("get_page_templates"))?;
+            ctx.hooks.remove("theme_page_templates", "probe_tpl", 10);
+
+            // 3. get_theme_update_available & theme_update_available
+            let active_slug = String::from_utf8_lossy(
+                &wprs_options::get(ctx, "stylesheet", Some(Value::String(Vec::new())))
+                    .map_err(|_| QueryError::Unsupported("stylesheet"))?
+                    .to_string_bytes(),
+            )
+            .into_owned();
+            let active_theme = crate::wp_theme::wp_get_theme(ctx, active_slug.as_bytes())
+                .map_err(|_| QueryError::Unsupported("wp_get_theme"))?;
+
+            let upd_no_cap = ta::get_theme_update_available(ctx, Some(&active_theme), false)
+                .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+            let upd_invalid = ta::get_theme_update_available(ctx, None, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+
+            let mut entry = PhpArray::new();
+            put(&mut entry, "theme", s(&active_slug));
+            put(&mut entry, "new_version", s("9.9.9"));
+            put(
+                &mut entry,
+                "url",
+                s(&format!("https://wordpress.org/themes/{active_slug}/")),
+            );
+            put(
+                &mut entry,
+                "package",
+                s(&format!(
+                    "https://downloads.wordpress.org/theme/{active_slug}.9.9.9.zip"
+                )),
+            );
+            let mut resp = PhpArray::new();
+            put(&mut resp, &active_slug, Value::Array(entry));
+            let mut fake_upd_props = PhpArray::new();
+            put(&mut fake_upd_props, "response", Value::Array(resp));
+            let fake_upd = Value::Object {
+                class: "stdClass".to_string(),
+                properties: fake_upd_props,
+            };
+            let _ =
+                wprs_options::site_transients::set(ctx, "update_themes", fake_upd, &Value::Int(0));
+            let upd_with_pkg_raw =
+                ta::get_theme_update_available(ctx, Some(&active_theme), true)
+                    .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+            let upd_with_pkg = match &upd_with_pkg_raw {
+                Value::String(b) => s(&strip_nonce(&String::from_utf8_lossy(b))),
+                other => other.clone(),
+            };
+            let upd_echoed_raw = ta::theme_update_available(ctx, Some(&active_theme), true)
+                .map_err(|_| QueryError::Unsupported("theme_update_available"))?;
+            let upd_echoed_same = s(&strip_nonce(&upd_echoed_raw)) == upd_with_pkg;
+            let _ = wprs_options::site_transients::delete(ctx, "update_themes");
+
+            // 3b. customize_themes_print_templates
+            let cust_tpl_html = ta::customize_themes_print_templates(ctx, &all_caps)
+                .map_err(|_| QueryError::Unsupported("customize_themes_print_templates"))?;
+
+            // 4. get_theme_feature_list
+            let feat_no_api = ta::get_theme_feature_list(ctx, false, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_feature_list"))?;
+            ctx.hooks.add(
+                "themes_api",
+                "probe_feat",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let act = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if act == "feature_list" {
+                            let mut subj = PhpArray::new();
+                            subj.insert(Key::Int(0), Value::String(b"blog".to_vec()));
+                            subj.insert(Key::Int(1), Value::String(b"custom-slug".to_vec()));
+                            let mut lay = PhpArray::new();
+                            lay.insert(Key::Int(0), Value::String(b"grid-layout".to_vec()));
+                            let mut m = PhpArray::new();
+                            m.insert(Key::from_bytes(b"Subject".to_vec()), Value::Array(subj));
+                            m.insert(Key::from_bytes(b"Layout".to_vec()), Value::Array(lay));
+                            return Value::Array(m);
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let _ = wprs_options::site_transients::delete(ctx, "wporg_theme_feature_list");
+            let feat_with_api = ta::get_theme_feature_list(ctx, true, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_feature_list"))?;
+            ctx.hooks.remove("themes_api", "probe_feat", 10);
+            let _ = wprs_options::site_transients::delete(ctx, "wporg_theme_feature_list");
+
+            // 5. themes_api + themes_api_args, themes_api, themes_api_result
+            let api_args_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_override_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_result_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_args_seen_c = Arc::clone(&api_args_seen);
+            let api_override_seen_c = Arc::clone(&api_override_seen);
+            let api_result_seen_c = Arc::clone(&api_result_seen);
+
+            ctx.hooks.add(
+                "themes_api_args",
+                "probe_api_args",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let mut props = match args.first() {
+                            Some(Value::Object { properties, .. }) => properties.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action);
+                        for k in ["per_page", "locale", "wp_version", "search"] {
+                            let v = props
+                                .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null);
+                            seen.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+                        }
+                        *api_args_seen_c.lock().unwrap() = Value::Array(seen);
+                        props.insert(
+                            Key::from_bytes(b"custom_flag".to_vec()),
+                            Value::String(b"yes".to_vec()),
+                        );
+                        Value::Object {
+                            class: "stdClass".to_string(),
+                            properties: props,
+                        }
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            ctx.hooks.add(
+                "themes_api",
+                "probe_api",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let custom_flag = match args.get(2) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"custom_flag".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action.clone());
+                        seen.insert(Key::from_bytes(b"custom_flag".to_vec()), custom_flag);
+                        *api_override_seen_c.lock().unwrap() = Value::Array(seen);
+                        let mut res = PhpArray::new();
+                        res.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(true));
+                        res.insert(Key::from_bytes(b"action".to_vec()), action);
+                        Value::Array(res)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            ctx.hooks.add(
+                "themes_api_result",
+                "probe_api_res",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let mut res = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let ok_val = res
+                            .get(&Key::from_bytes(b"ok".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Bool(false));
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action);
+                        seen.insert(Key::from_bytes(b"ok".to_vec()), ok_val);
+                        *api_result_seen_c.lock().unwrap() = Value::Array(seen);
+                        res.insert(Key::from_bytes(b"filtered".to_vec()), Value::Bool(true));
+                        Value::Array(res)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let mut query_args = PhpArray::new();
+            put(&mut query_args, "search", s("block"));
+            let api_res = ta::themes_api(ctx, "query_themes", Value::Array(query_args))
+                .map_err(|_| QueryError::Unsupported("themes_api"))?;
+            ctx.hooks.remove("themes_api_args", "probe_api_args", 10);
+            ctx.hooks.remove("themes_api", "probe_api", 10);
+            ctx.hooks.remove("themes_api_result", "probe_api_res", 10);
+
+            // 6. wp_prepare_themes_for_js + pre_prepare_themes_for_js + wp_prepare_themes_for_js
+            let pre_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let pre_seen_c = Arc::clone(&pre_seen);
+            ctx.hooks.add(
+                "pre_prepare_themes_for_js",
+                "probe_pre",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *pre_seen_c.lock().unwrap() = args.get(2).cloned().unwrap_or(Value::Null);
+                        let mut inner = PhpArray::new();
+                        inner.insert(
+                            Key::from_bytes(b"id".to_vec()),
+                            Value::String(b"early".to_vec()),
+                        );
+                        let mut outer = PhpArray::new();
+                        outer.insert(Key::from_bytes(b"early".to_vec()), Value::Array(inner));
+                        Value::Array(outer)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_early =
+                ta::wp_prepare_themes_for_js(ctx, None, &all_caps, "/wp-admin/themes.php")
+                    .map_err(|_| QueryError::Unsupported("wp_prepare_themes_for_js"))?;
+            ctx.hooks
+                .remove("pre_prepare_themes_for_js", "probe_pre", 10);
+
+            let prep_keys: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let prep_keys_c = Arc::clone(&prep_keys);
+            ctx.hooks.add(
+                "wp_prepare_themes_for_js",
+                "probe_prep",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ks = PhpArray::new();
+                        if let Some(Value::Array(a)) = args.first() {
+                            for (i, (k, _)) in a.iter().enumerate() {
+                                let kv = match k {
+                                    Key::String(b) => Value::String(b.clone()),
+                                    Key::Int(n) => Value::Int(*n),
+                                };
+                                ks.insert(Key::Int(i as i64), kv);
+                            }
+                        }
+                        *prep_keys_c.lock().unwrap() = ks;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let active_theme2 = crate::wp_theme::wp_get_theme(ctx, active_slug.as_bytes())
+                .map_err(|_| QueryError::Unsupported("wp_get_theme"))?;
+            let prep_list = ta::wp_prepare_themes_for_js(
+                ctx,
+                Some(vec![active_theme2]),
+                &all_caps,
+                "/wp-admin/themes.php",
+            )
+            .map_err(|_| QueryError::Unsupported("wp_prepare_themes_for_js"))?;
+            ctx.hooks
+                .remove("wp_prepare_themes_for_js", "probe_prep", 10);
+
+            let mut prep_summary = PhpArray::new();
+            if let Some(Value::Array(first)) = prep_list.get(&Key::Int(0)) {
+                for k in [
+                    "id",
+                    "name",
+                    "active",
+                    "blockTheme",
+                    "compatibleWP",
+                    "compatiblePHP",
+                    "hasUpdate",
+                    "hasPackage",
+                    "parent",
+                    "version",
+                ] {
+                    let v = first
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    put(&mut prep_summary, k, v);
+                }
+                let actions = first.get(&Key::from_bytes(b"actions".to_vec()));
+                let get_act = |name: &str, strip: bool| -> Value {
+                    let v = match actions {
+                        Some(Value::Array(a)) => a
+                            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                        _ => Value::Null,
+                    };
+                    if strip {
+                        match &v {
+                            Value::String(b) => s(&strip_nonce(&String::from_utf8_lossy(b))),
+                            _ => v,
+                        }
+                    } else {
+                        v
+                    }
+                };
+                put(&mut prep_summary, "activate", get_act("activate", true));
+                put(&mut prep_summary, "customize", get_act("customize", false));
+                put(&mut prep_summary, "delete", get_act("delete", true));
+            }
+
+            // 7. is_theme_paused, wp_get_theme_error, paused_themes_notice, resume_theme
+            let paused_unset = ta::is_theme_paused(ctx, &active_slug, None)
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let err_unset = ta::wp_get_theme_error(&active_slug, None);
+            let notice_unset = ta::paused_themes_notice(ctx, "index.php", true, None)
+                .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+
+            let mut err_entry = PhpArray::new();
+            put(&mut err_entry, "type", Value::Int(1));
+            put(&mut err_entry, "message", s("Boom"));
+            let mut paused_map = PhpArray::new();
+            put(&mut paused_map, &active_slug, Value::Array(err_entry));
+
+            let paused_active = ta::is_theme_paused(ctx, &active_slug, Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let paused_other = ta::is_theme_paused(ctx, "other-theme", Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let err_active = ta::wp_get_theme_error(&active_slug, Some(&paused_map));
+            let err_other = ta::wp_get_theme_error("other-theme", Some(&paused_map));
+            let notice_index = ta::paused_themes_notice(ctx, "index.php", true, Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+            let notice_themes =
+                ta::paused_themes_notice(ctx, "themes.php", true, Some(&paused_map))
+                    .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+
+            let resume_res = ta::resume_theme(ctx, &active_slug, "", None)
+                .map_err(|_| QueryError::Unsupported("resume_theme"))?;
+            let resume_err = extract_wp_error_pair(&resume_res);
+
+            // 8. delete_theme + delete_theme / deleted_theme hooks
+            let del_empty = ta::delete_theme(ctx, "", "", None, true, None)
+                .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let del_events: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let del_events_c1 = Arc::clone(&del_events);
+            let del_events_c2 = Arc::clone(&del_events);
+            ctx.hooks.add(
+                "delete_theme",
+                "probe_del",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ev = PhpArray::new();
+                        ev.insert(Key::Int(0), Value::String(b"delete_theme".to_vec()));
+                        ev.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        let mut guard = del_events_c1.lock().unwrap();
+                        let idx = guard.iter().count() as i64;
+                        guard.insert(Key::Int(idx), Value::Array(ev));
+                        Value::Null
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            ctx.hooks.add(
+                "deleted_theme",
+                "probe_deled",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ev = PhpArray::new();
+                        ev.insert(Key::Int(0), Value::String(b"deleted_theme".to_vec()));
+                        ev.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        ev.insert(
+                            Key::Int(2),
+                            Value::Bool(args.get(1).is_some_and(Value::to_bool)),
+                        );
+                        let mut guard = del_events_c2.lock().unwrap();
+                        let idx = guard.iter().count() as i64;
+                        guard.insert(Key::Int(idx), Value::Array(ev));
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let tmp_themes_root = std::env::temp_dir().join("wprs-admin-theme-del-test");
+            let dummy_slug = "wprs-tmp-del-theme";
+            let dummy_dir = tmp_themes_root.join(dummy_slug);
+            let _ = std::fs::create_dir_all(&dummy_dir);
+            let _ = std::fs::write(dummy_dir.join("style.css"), "/* Theme Name: Dummy */\n");
+            let del_ok = ta::delete_theme(ctx, dummy_slug, "", Some(&tmp_themes_root), true, None)
+                .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let dummy_exists_after = dummy_dir.exists();
+            let del_missing = ta::delete_theme(
+                ctx,
+                "wprs-nonexistent-theme-xyz",
+                "",
+                Some(&tmp_themes_root),
+                true,
+                None,
+            )
+            .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let del_missing_err = extract_wp_error_pair(&del_missing);
+            let _ = std::fs::remove_dir_all(&tmp_themes_root);
+            ctx.hooks.remove("delete_theme", "probe_del", 10);
+            ctx.hooks.remove("deleted_theme", "probe_deled", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "edit_fn_1", s(&edit_fn_1));
+            put(&mut out, "edit_fn_2", s(&edit_fn_2));
+            put(&mut out, "edit_fn_3", s(&edit_fn_3));
+            put(&mut out, "page_templates", Value::Array(page_templates));
+            put(&mut out, "upd_no_cap", upd_no_cap);
+            put(&mut out, "upd_invalid", upd_invalid);
+            put(&mut out, "upd_with_pkg", upd_with_pkg);
+            put(&mut out, "upd_echoed_same", Value::Bool(upd_echoed_same));
+            put(&mut out, "cust_tpl_html", s(&cust_tpl_html));
+            put(&mut out, "feat_no_api", Value::Array(feat_no_api));
+            put(&mut out, "feat_with_api", Value::Array(feat_with_api));
+            put(
+                &mut out,
+                "api_args_seen",
+                api_args_seen.lock().unwrap().clone(),
+            );
+            put(
+                &mut out,
+                "api_override_seen",
+                api_override_seen.lock().unwrap().clone(),
+            );
+            put(
+                &mut out,
+                "api_result_seen",
+                api_result_seen.lock().unwrap().clone(),
+            );
+            put(&mut out, "api_res", api_res);
+            put(&mut out, "pre_seen", pre_seen.lock().unwrap().clone());
+            put(&mut out, "prep_early", Value::Array(prep_early));
+            put(
+                &mut out,
+                "prep_keys",
+                Value::Array(prep_keys.lock().unwrap().clone()),
+            );
+            put(&mut out, "prep_summary", Value::Array(prep_summary));
+            put(&mut out, "paused_unset", Value::Bool(paused_unset));
+            put(&mut out, "err_unset", err_unset);
+            put(&mut out, "notice_unset", s(&notice_unset));
+            put(&mut out, "paused_active", Value::Bool(paused_active));
+            put(&mut out, "paused_other", Value::Bool(paused_other));
+            put(&mut out, "err_active", err_active);
+            put(&mut out, "err_other", err_other);
+            put(&mut out, "notice_index", s(&notice_index));
+            put(&mut out, "notice_themes", s(&notice_themes));
+            put(&mut out, "resume_err", resume_err);
+            put(&mut out, "del_empty", del_empty);
+            put(&mut out, "del_ok", del_ok);
+            put(
+                &mut out,
+                "dummy_exists_after",
+                Value::Bool(dummy_exists_after),
+            );
+            put(&mut out, "del_missing_err", del_missing_err);
+            put(
+                &mut out,
+                "del_events",
+                Value::Array(del_events.lock().unwrap().clone()),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
