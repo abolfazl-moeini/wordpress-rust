@@ -8587,6 +8587,87 @@ endforeach;
             ];
             break;
         }
+        case 'opml_parse_and_gallery_context_test': {
+            global $opml, $names, $urls, $targets, $descriptions, $feeds;
+            $opml = '<?xml version="1.0"?>' . "\n"
+                . '<opml version="1.0">' . "\n"
+                . '<head><title>Links</title></head>' . "\n"
+                . '<body>' . "\n"
+                . '<outline type="category" title="News &amp; Tech">' . "\n"
+                . '  <outline text="Alpha &quot;Site&quot;" htmlUrl="https://alpha.test/" xmlUrl="https://alpha.test/rss" target="_top" description="A &lt;desc&gt;" />' . "\n"
+                . '  <outline text="Beta" url="https://beta.test/" />' . "\n"
+                . '</outline>' . "\n"
+                . '</body>' . "\n"
+                . '</opml>';
+            $names = [];
+            $urls = [];
+            $targets = [];
+            $descriptions = [];
+            $feeds = [];
+            require ABSPATH . 'wp-admin/link-parse-opml.php';
+            $parsed = [
+                'names' => $names,
+                'urls' => $urls,
+                'targets' => $targets,
+                'feeds' => $feeds,
+                'descriptions' => $descriptions,
+            ];
+
+            // Direct startElement / endElement calls
+            $names = [];
+            $urls = [];
+            $targets = [];
+            $descriptions = [];
+            $feeds = [];
+            startElement(null, 'OUTLINE', [
+                'TEXT' => 'Text Only',
+                'URL' => 'https://url.example/',
+                'TARGET' => '_blank',
+                'XMLURL' => 'https://url.example/feed',
+                'DESCRIPTION' => 'Desc 1',
+            ]);
+            endElement(null, 'OUTLINE');
+            startElement(null, 'OUTLINE', [
+                'TEXT' => 'Ignored Text',
+                'TITLE' => 'Title Wins',
+                'URL' => 'https://ignored.example/',
+                'HTMLURL' => 'https://htmlurl.example/',
+            ]);
+            endElement(null, 'OUTLINE');
+            startElement(null, 'HEAD', ['TITLE' => 'Head Title']);
+            endElement(null, 'HEAD');
+            startElement(null, 'OUTLINE', []);
+            endElement(null, 'OUTLINE');
+            $direct = [
+                'names' => $names,
+                'urls' => $urls,
+                'targets' => $targets,
+                'feeds' => $feeds,
+                'descriptions' => $descriptions,
+            ];
+
+            // block_core_gallery_render_context
+            $base_ctx = ['postId' => 42];
+            $res_other = block_core_gallery_render_context($base_ctx, ['blockName' => 'core/paragraph']);
+            $res_gal1 = block_core_gallery_render_context($base_ctx, ['blockName' => 'core/gallery']);
+            usleep(2);
+            $res_gal2 = block_core_gallery_render_context($base_ctx, ['blockName' => 'core/gallery']);
+
+            $gid1 = (string) ($res_gal1['galleryId'] ?? '');
+            $gid2 = (string) ($res_gal2['galleryId'] ?? '');
+
+            $val = [
+                'direct' => $direct,
+                'parsed' => $parsed,
+                'other_ctx' => $res_other,
+                'gal1_valid' => (bool) preg_match('/^[0-9a-f]{13}$/', $gid1),
+                'gal1_post_id' => (int) ($res_gal1['postId'] ?? 0),
+                'gal2_valid' => (bool) preg_match('/^[0-9a-f]{13}$/', $gid2),
+                'gal2_post_id' => (int) ($res_gal2['postId'] ?? 0),
+                'gal_distinct' => $gid1 !== $gid2,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

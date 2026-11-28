@@ -204,6 +204,216 @@ pub(crate) fn render(
     Ok(body)
 }
 
+/// Accumulated globals populated by `wp-admin/link-parse-opml.php`
+/// (`$names`, `$urls`, `$targets`, `$descriptions`, `$feeds`).
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub(crate) struct OpmlParseState {
+    pub names: Vec<String>,
+    pub urls: Vec<String>,
+    pub targets: Vec<String>,
+    pub descriptions: Vec<String>,
+    pub feeds: Vec<String>,
+}
+
+/// `wp-admin/link-parse-opml.php::startElement( $parser, $tag_name, $attrs )`.
+pub(crate) fn start_element(state: &mut OpmlParseState, tag_name: &str, attrs: &PhpArray) {
+    if tag_name == "OUTLINE" {
+        let mut name = String::new();
+        if let Some(v) = attrs.get(&Key::from_bytes(b"TEXT".to_vec()))
+            && !matches!(v, Value::Null)
+        {
+            name = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+        }
+        if let Some(v) = attrs.get(&Key::from_bytes(b"TITLE".to_vec()))
+            && !matches!(v, Value::Null)
+        {
+            name = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+        }
+        let mut url = String::new();
+        if let Some(v) = attrs.get(&Key::from_bytes(b"URL".to_vec()))
+            && !matches!(v, Value::Null)
+        {
+            url = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+        }
+        if let Some(v) = attrs.get(&Key::from_bytes(b"HTMLURL".to_vec()))
+            && !matches!(v, Value::Null)
+        {
+            url = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+        }
+        let get_or_empty = |k: &[u8]| -> String {
+            attrs
+                .get(&Key::from_bytes(k.to_vec()))
+                .filter(|v| !matches!(v, Value::Null))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default()
+        };
+
+        state.names.push(name);
+        state.urls.push(url);
+        state.targets.push(get_or_empty(b"TARGET"));
+        state.feeds.push(get_or_empty(b"XMLURL"));
+        state.descriptions.push(get_or_empty(b"DESCRIPTION"));
+    }
+}
+
+/// `wp-admin/link-parse-opml.php::endElement( $parser, $tag_name )`.
+pub(crate) fn end_element(_state: &mut OpmlParseState, _tag_name: &str) {
+    // Nothing to do.
+}
+
+fn decode_xml_entities(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut rest = input;
+    while let Some(amp) = rest.find('&') {
+        out.push_str(&rest[..amp]);
+        rest = &rest[amp + 1..];
+        if let Some(semi) = rest.find(';') {
+            let entity = &rest[..semi];
+            let decoded = match entity {
+                "amp" => Some("&".to_string()),
+                "lt" => Some("<".to_string()),
+                "gt" => Some(">".to_string()),
+                "quot" => Some("\"".to_string()),
+                "apos" => Some("'".to_string()),
+                _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                    u32::from_str_radix(&entity[2..], 16)
+                        .ok()
+                        .and_then(char::from_u32)
+                        .map(|c| c.to_string())
+                }
+                _ if entity.starts_with('#') => entity[1..]
+                    .parse::<u32>()
+                    .ok()
+                    .and_then(char::from_u32)
+                    .map(|c| c.to_string()),
+                _ => None,
+            };
+            if let Some(s) = decoded {
+                out.push_str(&s);
+                rest = &rest[semi + 1..];
+                continue;
+            }
+        }
+        out.push('&');
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Parses an OPML XML string using `start_element` and `end_element`
+/// with PHP `xml_parser_create()` case-folding semantics.
+pub(crate) fn parse_opml(opml: &str) -> OpmlParseState {
+    let mut state = OpmlParseState::default();
+    let bytes = opml.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if bytes[i..].starts_with(b"<!--") {
+            if let Some(end) = opml[i + 4..].find("-->") {
+                i = i + 4 + end + 3;
+            } else {
+                break;
+            }
+            continue;
+        }
+        if bytes[i..].starts_with(b"<?") {
+            if let Some(end) = opml[i + 2..].find("?>") {
+                i = i + 2 + end + 2;
+            } else {
+                break;
+            }
+            continue;
+        }
+        if bytes[i..].starts_with(b"<!") {
+            if let Some(end) = opml[i + 2..].find('>') {
+                i = i + 2 + end + 1;
+            } else {
+                break;
+            }
+            continue;
+        }
+        let is_close = i + 1 < bytes.len() && bytes[i + 1] == b'/';
+        let name_start = if is_close { i + 2 } else { i + 1 };
+        let mut j = name_start;
+        while j < bytes.len() && !matches!(bytes[j], b' ' | b'\t' | b'\r' | b'\n' | b'>' | b'/') {
+            j += 1;
+        }
+        let tag_name = opml[name_start..j].to_ascii_uppercase();
+        if is_close {
+            end_element(&mut state, &tag_name);
+            while j < bytes.len() && bytes[j] != b'>' {
+                j += 1;
+            }
+            i = (j + 1).min(bytes.len());
+            continue;
+        }
+        let mut attrs = PhpArray::new();
+        let mut self_closing = false;
+        while j < bytes.len() {
+            while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\r' | b'\n') {
+                j += 1;
+            }
+            if j >= bytes.len() {
+                break;
+            }
+            if bytes[j] == b'>' {
+                j += 1;
+                break;
+            }
+            if bytes[j] == b'/' && j + 1 < bytes.len() && bytes[j + 1] == b'>' {
+                self_closing = true;
+                j += 2;
+                break;
+            }
+            let attr_start = j;
+            while j < bytes.len()
+                && !matches!(bytes[j], b'=' | b' ' | b'\t' | b'\r' | b'\n' | b'>' | b'/')
+            {
+                j += 1;
+            }
+            let attr_name = opml[attr_start..j].to_ascii_uppercase();
+            while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\r' | b'\n') {
+                j += 1;
+            }
+            if j < bytes.len() && bytes[j] == b'=' {
+                j += 1;
+                while j < bytes.len() && matches!(bytes[j], b' ' | b'\t' | b'\r' | b'\n') {
+                    j += 1;
+                }
+                if j < bytes.len() && (bytes[j] == b'"' || bytes[j] == b'\'') {
+                    let quote = bytes[j];
+                    j += 1;
+                    let val_start = j;
+                    while j < bytes.len() && bytes[j] != quote {
+                        j += 1;
+                    }
+                    let val = decode_xml_entities(&opml[val_start..j]);
+                    if j < bytes.len() {
+                        j += 1;
+                    }
+                    if !attr_name.is_empty() {
+                        attrs.insert(
+                            Key::from_bytes(attr_name.into_bytes()),
+                            Value::String(val.into_bytes()),
+                        );
+                    }
+                }
+            }
+        }
+        if !tag_name.is_empty() {
+            start_element(&mut state, &tag_name, &attrs);
+            if self_closing {
+                end_element(&mut state, &tag_name);
+            }
+        }
+        i = j;
+    }
+    state
+}
+
 pub(crate) fn serve(ctx: &mut Ctx) -> Result<Option<Response>> {
     for hook in ["get_terms_args", "get_terms", "list_terms_exclusions"] {
         if ctx.hooks().has(hook, None, None).to_bool() {

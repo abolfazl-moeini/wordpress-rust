@@ -16512,6 +16512,111 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "opml_parse_and_gallery_context_test" => {
+            use crate::opml::{OpmlParseState, end_element, parse_opml, start_element};
+
+            // 1. Direct startElement / endElement calls
+            let mut st = OpmlParseState::default();
+            let mut a1 = PhpArray::new();
+            put(&mut a1, "TEXT", text("Text Only"));
+            put(&mut a1, "URL", text("https://url.example/"));
+            put(&mut a1, "TARGET", text("_blank"));
+            put(&mut a1, "XMLURL", text("https://url.example/feed"));
+            put(&mut a1, "DESCRIPTION", text("Desc 1"));
+            start_element(&mut st, "OUTLINE", &a1);
+            end_element(&mut st, "OUTLINE");
+
+            let mut a2 = PhpArray::new();
+            put(&mut a2, "TEXT", text("Ignored Text"));
+            put(&mut a2, "TITLE", text("Title Wins"));
+            put(&mut a2, "URL", text("https://ignored.example/"));
+            put(&mut a2, "HTMLURL", text("https://htmlurl.example/"));
+            start_element(&mut st, "OUTLINE", &a2);
+            end_element(&mut st, "OUTLINE");
+
+            // Non-OUTLINE tag is ignored
+            let mut a3 = PhpArray::new();
+            put(&mut a3, "TITLE", text("Head Title"));
+            start_element(&mut st, "HEAD", &a3);
+            end_element(&mut st, "HEAD");
+
+            // Empty OUTLINE
+            start_element(&mut st, "OUTLINE", &PhpArray::new());
+            end_element(&mut st, "OUTLINE");
+
+            let state_to_php = |s: &OpmlParseState| -> Value {
+                let to_arr = |v: &[String]| -> Value {
+                    let mut arr = PhpArray::new();
+                    for (idx, item) in v.iter().enumerate() {
+                        arr.insert(Key::Int(idx as i64), text(item));
+                    }
+                    Value::Array(arr)
+                };
+                let mut m = PhpArray::new();
+                put(&mut m, "names", to_arr(&s.names));
+                put(&mut m, "urls", to_arr(&s.urls));
+                put(&mut m, "targets", to_arr(&s.targets));
+                put(&mut m, "feeds", to_arr(&s.feeds));
+                put(&mut m, "descriptions", to_arr(&s.descriptions));
+                Value::Array(m)
+            };
+
+            // 2. Full OPML document parse (case folding + entity decoding)
+            let opml_xml = "<?xml version=\"1.0\"?>\n<opml version=\"1.0\">\n<head><title>Links</title></head>\n<body>\n<outline type=\"category\" title=\"News &amp; Tech\">\n  <outline text=\"Alpha &quot;Site&quot;\" htmlUrl=\"https://alpha.test/\" xmlUrl=\"https://alpha.test/rss\" target=\"_top\" description=\"A &lt;desc&gt;\" />\n  <outline text=\"Beta\" url=\"https://beta.test/\" />\n</outline>\n</body>\n</opml>";
+            let parsed = parse_opml(opml_xml);
+
+            // 3. block_core_gallery_render_context
+            let mut base_ctx = PhpArray::new();
+            put(&mut base_ctx, "postId", Value::Int(42));
+            let base_ctx_val = Value::Array(base_ctx);
+
+            let mut other_blk = PhpArray::new();
+            put(&mut other_blk, "blockName", text("core/paragraph"));
+            let res_other = wprs_blocks::render::block_core_gallery_render_context(
+                &base_ctx_val,
+                &Value::Array(other_blk),
+            );
+
+            let mut gal_blk = PhpArray::new();
+            put(&mut gal_blk, "blockName", text("core/gallery"));
+            let gal_blk_val = Value::Array(gal_blk);
+            let res_gal1 =
+                wprs_blocks::render::block_core_gallery_render_context(&base_ctx_val, &gal_blk_val);
+            let res_gal2 =
+                wprs_blocks::render::block_core_gallery_render_context(&base_ctx_val, &gal_blk_val);
+
+            let check_uniqid = |v: &Value| -> (bool, i64, String) {
+                if let Value::Array(a) = v {
+                    let post_id = a
+                        .get(&Key::from_bytes(b"postId".to_vec()))
+                        .map_or(0, Value::to_int);
+                    let gid = a
+                        .get(&Key::from_bytes(b"galleryId".to_vec()))
+                        .map(|g| String::from_utf8_lossy(&g.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                    let valid = gid.len() == 13
+                        && gid
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+                    (valid, post_id, gid)
+                } else {
+                    (false, 0, String::new())
+                }
+            };
+            let (valid1, pid1, gid1) = check_uniqid(&res_gal1);
+            let (valid2, pid2, gid2) = check_uniqid(&res_gal2);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "direct", state_to_php(&st));
+            put(&mut out, "parsed", state_to_php(&parsed));
+            put(&mut out, "other_ctx", res_other);
+            put(&mut out, "gal1_valid", Value::Bool(valid1));
+            put(&mut out, "gal1_post_id", Value::Int(pid1));
+            put(&mut out, "gal2_valid", Value::Bool(valid2));
+            put(&mut out, "gal2_post_id", Value::Int(pid2));
+            put(&mut out, "gal_distinct", Value::Bool(gid1 != gid2));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
