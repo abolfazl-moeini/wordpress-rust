@@ -18694,6 +18694,232 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "rest_themes_controller_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_rest::RestContext;
+            use wprs_rest::themes::WpRestThemesController;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            let mut ctrl = WpRestThemesController::new();
+            let routes = ctrl.register_routes(ctx);
+            let has_col_route = routes
+                .get(&Key::from_bytes(b"/wp/v2/themes".to_vec()))
+                .is_some();
+            let item_route_key = format!(
+                "/wp/v2/themes/(?P<stylesheet>{})",
+                WpRestThemesController::PATTERN
+            );
+            let has_item_route = routes
+                .get(&Key::from_bytes(item_route_key.into_bytes()))
+                .is_some();
+
+            // 2. get_collection_params + rest_themes_collection_params
+            let params_default = ctrl.get_collection_params(ctx);
+            let cp_seen = Arc::new(Mutex::new(false));
+            let cp_seen_c = Arc::clone(&cp_seen);
+            ctx.hooks.add(
+                "rest_themes_collection_params",
+                "probe_cp",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *cp_seen_c.lock().unwrap() = true;
+                        let mut p = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut ex = PhpArray::new();
+                        ex.insert(
+                            Key::from_bytes(b"type".to_vec()),
+                            Value::String(b"string".to_vec()),
+                        );
+                        p.insert(Key::from_bytes(b"extra_param".to_vec()), Value::Array(ex));
+                        Value::Array(p)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let params_filtered = ctrl.get_collection_params(ctx);
+            ctx.hooks
+                .remove("rest_themes_collection_params", "probe_cp", 10);
+            let params_filtered_has_extra = params_filtered
+                .get(&Key::from_bytes(b"extra_param".to_vec()))
+                .is_some();
+
+            // 3. get_items_permissions_check + check_read_active_theme_permission
+            ctx.set_current_user(0);
+            let perm_anon_all_code = match ctrl
+                .get_items_permissions_check(ctx, None)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let active_only = vec![b"active".to_vec()];
+            let perm_anon_active_code = match ctrl
+                .get_items_permissions_check(ctx, Some(&active_only))
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(1);
+            let perm_admin_all = match ctrl
+                .get_items_permissions_check(ctx, None)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(0);
+
+            // 4. is_same_theme + prepare_theme_support
+            let active_slug = wprs_options::get(ctx, "stylesheet", Some(s("")))
+                .map_err(|_| QueryError::Unsupported("stylesheet"))?
+                .to_string_bytes();
+            let same_true = ctrl.is_same_theme(&active_slug, &active_slug);
+            let same_false = ctrl.is_same_theme(&active_slug, b"nonexistent-theme");
+
+            let mk_sup_args = |ty: &str| -> PhpArray {
+                let mut sc = PhpArray::new();
+                sc.insert(Key::from_bytes(b"type".to_vec()), s(ty));
+                let mut sir = PhpArray::new();
+                sir.insert(Key::from_bytes(b"schema".to_vec()), Value::Array(sc));
+                let mut a = PhpArray::new();
+                a.insert(Key::from_bytes(b"variadic".to_vec()), Value::Bool(false));
+                a.insert(Key::from_bytes(b"show_in_rest".to_vec()), Value::Array(sir));
+                a
+            };
+            let sup_bool =
+                ctrl.prepare_theme_support(Value::Bool(true), &mk_sup_args("boolean"), "menus");
+            let mut arr_hello = PhpArray::new();
+            arr_hello.insert(Key::Int(0), s("hello"));
+            let sup_str = ctrl.prepare_theme_support(
+                Value::Array(arr_hello),
+                &mk_sup_args("string"),
+                "custom-feature",
+            );
+            let mut arr_42 = PhpArray::new();
+            arr_42.insert(Key::Int(0), s("42"));
+            let sup_int = ctrl.prepare_theme_support(
+                Value::Array(arr_42),
+                &mk_sup_args("integer"),
+                "custom-int",
+            );
+
+            // 5. get_item_schema
+            let schema = ctrl.get_item_schema();
+            let schema_title = schema
+                .get(&Key::from_bytes(b"title".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let schema_type = schema
+                .get(&Key::from_bytes(b"type".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let mut prop_keys: Vec<String> =
+                match schema.get(&Key::from_bytes(b"properties".to_vec())) {
+                    Some(Value::Array(p)) => p
+                        .iter()
+                        .map(|(k, _)| match k {
+                            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                            Key::Int(i) => i.to_string(),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+            prop_keys.sort();
+            let mut schema_prop_keys = PhpArray::new();
+            for (i, k) in prop_keys.iter().enumerate() {
+                schema_prop_keys.insert(Key::Int(i as i64), s(k));
+            }
+
+            // 6. sanitize_theme_status
+            let san_ok_vec = ctrl
+                .sanitize_theme_status(&s("active, inactive, active"))
+                .unwrap_or_default();
+            let mut san_ok = PhpArray::new();
+            for (i, v) in san_ok_vec.iter().enumerate() {
+                san_ok.insert(Key::Int(i as i64), s(v));
+            }
+            let san_bad_code = match ctrl.sanitize_theme_status(&s("bogus")) {
+                Ok(_) => Value::Null,
+                Err(code) => s(code),
+            };
+
+            // 7. rest_prepare_theme filter
+            let prep_theme_seen = Arc::new(Mutex::new(false));
+            let prep_theme_seen_c = Arc::clone(&prep_theme_seen);
+            ctx.hooks.add(
+                "rest_prepare_theme",
+                "probe_pt",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *prep_theme_seen_c.lock().unwrap() = true;
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        data.insert(
+                            Key::from_bytes(b"custom_injected".to_vec()),
+                            Value::String(b"ok".to_vec()),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_resp = ctrl.apply_rest_prepare_theme(
+                ctx,
+                Value::Array(PhpArray::new()),
+                Value::Null,
+                Value::Null,
+            );
+            ctx.hooks.remove("rest_prepare_theme", "probe_pt", 10);
+            let prep_custom_injected = match &prep_resp {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"custom_injected".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "has_col_route", Value::Bool(has_col_route));
+            put(&mut out, "has_item_route", Value::Bool(has_item_route));
+            put(&mut out, "params_default", Value::Array(params_default));
+            put(&mut out, "cp_seen", Value::Bool(*cp_seen.lock().unwrap()));
+            put(
+                &mut out,
+                "params_filtered_has_extra",
+                Value::Bool(params_filtered_has_extra),
+            );
+            put(&mut out, "perm_anon_all_code", perm_anon_all_code);
+            put(&mut out, "perm_anon_active_code", perm_anon_active_code);
+            put(&mut out, "perm_admin_all", perm_admin_all);
+            put(&mut out, "same_true", Value::Bool(same_true));
+            put(&mut out, "same_false", Value::Bool(same_false));
+            put(&mut out, "sup_bool", sup_bool);
+            put(&mut out, "sup_str", sup_str);
+            put(&mut out, "sup_int", sup_int);
+            put(&mut out, "schema_title", schema_title);
+            put(&mut out, "schema_type", schema_type);
+            put(&mut out, "schema_prop_keys", Value::Array(schema_prop_keys));
+            put(&mut out, "san_ok", Value::Array(san_ok));
+            put(&mut out, "san_bad_code", san_bad_code);
+            put(
+                &mut out,
+                "prep_theme_seen",
+                Value::Bool(*prep_theme_seen.lock().unwrap()),
+            );
+            put(&mut out, "prep_custom_injected", prep_custom_injected);
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

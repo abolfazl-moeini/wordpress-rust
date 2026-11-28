@@ -9554,6 +9554,139 @@ endforeach;
             ];
             break;
         }
+        case 'rest_themes_controller_probe': {
+            $orig_user = get_current_user_id();
+            $ctrl = new WP_REST_Themes_Controller();
+
+            // 1. __construct + PATTERN + register_routes
+            $server = rest_get_server();
+            $ctrl->register_routes();
+            $all_routes = $server->get_routes();
+            $has_col_route = isset($all_routes['/wp/v2/themes']);
+            $item_route_key = '/wp/v2/themes/(?P<stylesheet>' . WP_REST_Themes_Controller::PATTERN . ')';
+            $has_item_route = isset($all_routes[$item_route_key]);
+
+            // 2. get_collection_params + rest_themes_collection_params hook
+            $params_default = $ctrl->get_collection_params();
+            $cp_seen = false;
+            $cb_cp = function ($p) use (&$cp_seen) {
+                $cp_seen = true;
+                $p['extra_param'] = ['type' => 'string'];
+                return $p;
+            };
+            add_filter('rest_themes_collection_params', $cb_cp);
+            $params_filtered = $ctrl->get_collection_params();
+            remove_filter('rest_themes_collection_params', $cb_cp);
+
+            // 3. get_items_permissions_check + check_read_active_theme_permission
+            wp_set_current_user(0);
+            $req_all = new WP_REST_Request('GET', '/wp/v2/themes');
+            $perm_anon_all = $ctrl->get_items_permissions_check($req_all);
+            $perm_anon_all_code = is_wp_error($perm_anon_all) ? $perm_anon_all->get_error_code() : $perm_anon_all;
+
+            $req_active = new WP_REST_Request('GET', '/wp/v2/themes');
+            $req_active->set_param('status', ['active']);
+            $perm_anon_active = $ctrl->get_items_permissions_check($req_active);
+            $perm_anon_active_code = is_wp_error($perm_anon_active) ? $perm_anon_active->get_error_code() : $perm_anon_active;
+
+            wp_set_current_user(1);
+            $perm_admin_all = $ctrl->get_items_permissions_check($req_all);
+
+            // 4. is_same_theme + prepare_theme_support (via ReflectionMethod)
+            $active_theme = wp_get_theme();
+            $ref_same = new ReflectionMethod($ctrl, 'is_same_theme');
+            $ref_same->setAccessible(true);
+            $same_true = $ref_same->invoke($ctrl, $active_theme, wp_get_theme());
+            $same_false = $ref_same->invoke($ctrl, $active_theme, wp_get_theme('nonexistent-theme'));
+
+            $ref_sup = new ReflectionMethod($ctrl, 'prepare_theme_support');
+            $ref_sup->setAccessible(true);
+            $sup_bool = $ref_sup->invoke(
+                $ctrl,
+                true,
+                ['variadic' => false, 'show_in_rest' => ['schema' => ['type' => 'boolean']]],
+                'menus',
+                $req_all
+            );
+            $sup_str = $ref_sup->invoke(
+                $ctrl,
+                ['hello'],
+                ['variadic' => false, 'show_in_rest' => ['schema' => ['type' => 'string']]],
+                'custom-feature',
+                $req_all
+            );
+            $sup_int = $ref_sup->invoke(
+                $ctrl,
+                ['42'],
+                ['variadic' => false, 'show_in_rest' => ['schema' => ['type' => 'integer']]],
+                'custom-int',
+                $req_all
+            );
+
+            // 5. get_item_schema
+            $schema = $ctrl->get_item_schema();
+            $schema_prop_keys = array_keys($schema['properties']);
+            sort($schema_prop_keys);
+
+            // 6. sanitize_theme_status
+            $dep_cb = function () {
+                return false;
+            };
+            add_filter('deprecated_function_trigger_error', $dep_cb);
+            $req_san = new WP_REST_Request('GET', '/wp/v2/themes');
+            $req_san->set_attributes([
+                'args' => [
+                    'status' => [
+                        'type' => 'string',
+                        'enum' => ['active', 'inactive'],
+                    ],
+                ],
+            ]);
+            $san_ok = $ctrl->sanitize_theme_status('active, inactive, active', $req_san, 'status');
+            $san_bad = $ctrl->sanitize_theme_status('bogus', $req_san, 'status');
+            $san_bad_code = is_wp_error($san_bad) ? $san_bad->get_error_code() : $san_bad;
+            remove_filter('deprecated_function_trigger_error', $dep_cb);
+
+            // 7. rest_prepare_theme filter
+            $prep_theme_seen = false;
+            $cb_pt = function ($response, $theme, $request) use (&$prep_theme_seen) {
+                $prep_theme_seen = true;
+                $data = $response->get_data();
+                $data['custom_injected'] = 'ok';
+                $response->set_data($data);
+                return $response;
+            };
+            add_filter('rest_prepare_theme', $cb_pt, 10, 3);
+            $prep_resp = $ctrl->prepare_item_for_response($active_theme, $req_all);
+            remove_filter('rest_prepare_theme', $cb_pt, 10);
+            $prep_data = $prep_resp->get_data();
+
+            wp_set_current_user($orig_user);
+
+            $val = [
+                'has_col_route' => $has_col_route,
+                'has_item_route' => $has_item_route,
+                'params_default' => $params_default,
+                'cp_seen' => $cp_seen,
+                'params_filtered_has_extra' => isset($params_filtered['extra_param']),
+                'perm_anon_all_code' => $perm_anon_all_code,
+                'perm_anon_active_code' => $perm_anon_active_code,
+                'perm_admin_all' => $perm_admin_all,
+                'same_true' => $same_true,
+                'same_false' => $same_false,
+                'sup_bool' => $sup_bool,
+                'sup_str' => $sup_str,
+                'sup_int' => $sup_int,
+                'schema_title' => $schema['title'],
+                'schema_type' => $schema['type'],
+                'schema_prop_keys' => $schema_prop_keys,
+                'san_ok' => $san_ok,
+                'san_bad_code' => $san_bad_code,
+                'prep_theme_seen' => $prep_theme_seen,
+                'prep_custom_injected' => $prep_data['custom_injected'] ?? null,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

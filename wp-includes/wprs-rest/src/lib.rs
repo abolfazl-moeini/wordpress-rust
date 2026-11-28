@@ -127,7 +127,7 @@ pub mod icons_controllers;
 pub mod navigation_fallback_controller;
 pub mod taxonomy_controllers;
 mod terms;
-mod themes;
+pub mod themes;
 mod type_objects;
 pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;
