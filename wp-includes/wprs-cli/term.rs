@@ -1,8 +1,7 @@
 //! `wp term` (wp-cli/entity-command Term_Command, WP-CLI 2.11.0).
 //!
-//! list, get, create, update, delete, recount and generate. migrate and
-//! the `wp term meta` commands are listed so usage stays exact and fail
-//! explicitly.
+//! list, get, create, update, delete, recount, generate and migrate.
+//! `wp term meta` lives in `term_meta.rs`.
 
 use super::format::{Formatter, arg_string, out, truthy};
 use super::{Arg, Assoc, Cli, Command, Halt, Param, unsupported};
@@ -81,8 +80,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "term migrate",
         alias: None,
         synopsis: "<term> [--by=<field>] [--from=<taxonomy>] [--to=<taxonomy>]",
-        params: &[],
-        run: None,
+        params: &[BY],
+        run: Some(migrate),
     },
     Command {
         path: "term recount",
@@ -738,5 +737,147 @@ fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
         let noun = if total > 1 { "Terms" } else { "Term" };
         cli.success(&format!("{noun} already deleted."));
     }
+    Ok(())
+}
+
+/// PHP stripslashes() / wp_unslash() on a byte string.
+fn unslash(bytes: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'\\' && i + 1 < bytes.len() {
+            out.push(if bytes[i + 1] == b'0' {
+                0
+            } else {
+                bytes[i + 1]
+            });
+            i += 2;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    out
+}
+
+/// Term_Command::migrate: copy a term into `--to`, reassign matching posts
+/// from `--from`, clean caches, and delete the old term.
+fn migrate(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let term_reference = &args[0];
+    let original_taxonomy = assoc.get("from").map_or_else(String::new, arg_string);
+    let destination_taxonomy = assoc.get("to").map_or_else(String::new, arg_string);
+
+    let Some(row) = get_term_by(cli, &by(assoc), term_reference, &original_taxonomy)? else {
+        return Err(cli.error(&format!(
+            "Taxonomy term '{term_reference}' for taxonomy '{original_taxonomy}' doesn't exist."
+        )));
+    };
+    let Some(orig_tax) = wprs_model::registry::taxonomy(original_taxonomy.as_bytes()) else {
+        return Err(cli.error(&format!(
+            "Taxonomy term '{term_reference}' for taxonomy '{original_taxonomy}' doesn't exist."
+        )));
+    };
+
+    if !taxonomy_exists(&destination_taxonomy) {
+        return Err(cli.error("Invalid taxonomy."));
+    }
+
+    let old_term_id = int(&text(&row, "term_id"));
+    let name = unslash(&text(&row, "name"));
+    let raw_slug = text(&row, "slug");
+    let slug_arg = unslash(&raw_slug);
+    let description = unslash(&text(&row, "description"));
+    let slug_str = String::from_utf8_lossy(&raw_slug).into_owned();
+
+    let new_term_id = match wprs_rest::wp_insert_term(
+        &mut cli.ctx,
+        &destination_taxonomy,
+        &name,
+        &slug_arg,
+        &description,
+        0,
+    )
+    .map_err(rest_error)?
+    {
+        Ok(id) => id,
+        Err(e) => return Err(cli.error(&e.message)),
+    };
+
+    // get_objects_in_term( $term->term_id, $original_taxonomy->name ) (ORDER BY tr.object_id ASC).
+    let prefix = wprs_query::QueryContext::table_prefix(&cli.ctx);
+    let post_ids: Vec<i64> = wprs_query::QueryContext::query_column(
+        &mut cli.ctx,
+        &format!(
+            "SELECT tr.object_id FROM {prefix}term_relationships AS tr INNER JOIN {prefix}term_taxonomy AS tt ON tr.term_taxonomy_id = tt.term_taxonomy_id WHERE tt.taxonomy IN ({}) AND tt.term_id IN ('{old_term_id}') ORDER BY tr.object_id ASC",
+            sql_list(&[orig_tax.name.to_string()])
+        ),
+    )
+    .map_err(query_error)?
+    .iter()
+    .map(|id| int(id))
+    .collect();
+
+    for &post_id in &post_ids {
+        let post_type = wprs_query::cache::get_post(&mut cli.ctx, post_id)
+            .map_err(query_error)?
+            .map(|p| String::from_utf8_lossy(super::post::row_text(&p, "post_type")).into_owned());
+        if let Some(ref post_type) = post_type
+            && orig_tax.object_type.contains(&post_type.as_str())
+        {
+            match wprs_rest::wp_set_object_terms_mixed(
+                &mut cli.ctx,
+                post_id,
+                &[wprs_rest::ObjectTerm::Id(new_term_id)],
+                &destination_taxonomy,
+                true,
+            )
+            .map_err(rest_error)?
+            {
+                Ok(_) => {
+                    cli.log(format!("Term '{slug_str}' assigned to post {post_id}.").as_bytes());
+                }
+                Err(e) => {
+                    return Err(cli.error(&format!(
+                        "Failed to assign the term '{slug_str}' to the post {post_id}. Reason: {}",
+                        e.message
+                    )));
+                }
+            }
+        }
+        wprs_query::cache::clean_post_cache(&mut cli.ctx, &[post_id]);
+    }
+
+    // clean_term_cache( $term->term_id ) with empty $taxonomy looks up
+    // term_taxonomy_id IN ($old_term_id) and runs clean_taxonomy_cache()
+    // on each matching taxonomy (which deletes + rebuilds {$tax}_children
+    // for hierarchical taxonomies).
+    let cache_taxonomies = wprs_query::QueryContext::query_column(
+        &mut cli.ctx,
+        &format!(
+            "SELECT DISTINCT taxonomy FROM {prefix}term_taxonomy WHERE term_taxonomy_id = {old_term_id}"
+        ),
+    )
+    .map_err(query_error)?;
+    wprs_query::cache::clean_term_cache(&mut cli.ctx, &[old_term_id]);
+    for tax_bytes in cache_taxonomies {
+        let tax_name = String::from_utf8_lossy(&tax_bytes);
+        if wprs_model::registry::taxonomy(&tax_bytes).is_some_and(|t| t.hierarchical) {
+            wprs_rest::clean_term_cache(&mut cli.ctx, &tax_name).map_err(rest_error)?;
+        }
+    }
+    cli.log(format!("Term '{slug_str}' migrated.").as_bytes());
+
+    let _ =
+        wprs_rest::wp_delete_term(&mut cli.ctx, orig_tax.name, old_term_id).map_err(rest_error)?;
+
+    cli.log(
+        format!("Old instance of term '{slug_str}' removed from its original taxonomy.").as_bytes(),
+    );
+    let post_count = post_ids.len();
+    let post_plural = if post_count == 1 { "post" } else { "posts" };
+    cli.success(&format!(
+        "Migrated the term '{slug_str}' from taxonomy '{}' to taxonomy '{destination_taxonomy}' for {post_count} {post_plural}.",
+        orig_tax.name
+    ));
     Ok(())
 }

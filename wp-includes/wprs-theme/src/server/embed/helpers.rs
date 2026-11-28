@@ -539,7 +539,7 @@ impl WpEmbed {
         } else if let Some(cpid) = cached_post_id {
             let prefix = ctx.database.prefix().to_string();
             let sql = format!(
-                "SELECT post_content, UNIX_TIMESTAMP(post_modified_gmt) AS ts FROM {prefix}posts WHERE ID = {cpid} LIMIT 1"
+                "SELECT post_content, post_modified_gmt FROM {prefix}posts WHERE ID = {cpid} LIMIT 1"
             );
             if let Ok(rows) = ctx.database.query_rows(&mut ctx.connection, &sql)
                 && let Some(row) = rows.first()
@@ -551,15 +551,26 @@ impl WpEmbed {
                 {
                     cache = c.clone();
                 }
-                if let Some(Some(t)) = row.iter().find(|(k, _)| k == "ts").map(|(_, v)| v) {
-                    cache_time = Value::String(t.clone()).to_int();
+                if let Some(Some(t)) = row
+                    .iter()
+                    .find(|(k, _)| k == "post_modified_gmt")
+                    .map(|(_, v)| v)
+                {
+                    let ts_str = String::from_utf8_lossy(t);
+                    if let Ok(dt) =
+                        chrono::NaiveDateTime::parse_from_str(&ts_str, "%Y-%m-%d %H:%M:%S")
+                    {
+                        cache_time = dt.and_utc().timestamp();
+                    }
                 }
             }
         }
 
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
+        let now = wprs_query::QueryContext::query_time(ctx).unwrap_or_else(|_| {
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs() as i64)
+        });
         let cached_recently = (now - cache_time) < ttl;
 
         if self.usecache || cached_recently {
@@ -568,7 +579,7 @@ impl WpEmbed {
                     .maybe_make_link(ctx, &url_bytes)
                     .unwrap_or(Value::Bool(false));
             }
-            if !cache.is_empty() {
+            if !cache.is_empty() && cache != b"0" {
                 return apply_filters(
                     ctx,
                     "embed_oembed_html",
@@ -590,71 +601,105 @@ impl WpEmbed {
         let merged_final = Value::Array(attr_with_discover);
 
         let html = wprs_http_client::oembed::wp_oembed_get(ctx, &url_str, &oembed_args);
+        let cache_empty = cache.is_empty() || cache == b"0";
 
         if let Some(pid) = post_id {
-            let prefix = ctx.database.prefix().to_string();
-            let esc_ck =
-                String::from_utf8_lossy(&wprs_db::esc_sql(cachekey.as_bytes())).into_owned();
-            let esc_ckt =
-                String::from_utf8_lossy(&wprs_db::esc_sql(cachekey_time.as_bytes())).into_owned();
+            let pid_u64 = pid as u64;
             if let Some(ref h) = html {
-                let esc_h = String::from_utf8_lossy(&wprs_db::esc_sql(h.as_bytes())).into_owned();
-                let _ = ctx.database.execute(
-                    &mut ctx.connection,
-                    &format!(
-                        "DELETE FROM {prefix}postmeta WHERE post_id = {pid} AND meta_key IN ('{esc_ck}', '{esc_ckt}')"
-                    ),
+                let _ = wprs_model::meta::update(
+                    ctx,
+                    wprs_model::meta::MetaType::Post,
+                    pid_u64,
+                    cachekey.as_bytes(),
+                    Value::String(h.as_bytes().to_vec()),
                 );
-                let _ = ctx.database.execute(
-                    &mut ctx.connection,
-                    &format!(
-                        "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '{esc_ck}', '{esc_h}'), ({pid}, '{esc_ckt}', '{now}')"
-                    ),
+                let _ = wprs_model::meta::update(
+                    ctx,
+                    wprs_model::meta::MetaType::Post,
+                    pid_u64,
+                    cachekey_time.as_bytes(),
+                    Value::Int(now),
                 );
-                let _ = ctx.cache.delete(&Value::Int(pid), b"post_meta");
-            } else if cache.is_empty() {
-                let _ = ctx.database.execute(
-                    &mut ctx.connection,
-                    &format!(
-                        "DELETE FROM {prefix}postmeta WHERE post_id = {pid} AND meta_key = '{esc_ck}'"
-                    ),
+            } else if cache_empty {
+                let _ = wprs_model::meta::update(
+                    ctx,
+                    wprs_model::meta::MetaType::Post,
+                    pid_u64,
+                    cachekey.as_bytes(),
+                    Value::String(b"{{unknown}}".to_vec()),
                 );
-                let _ = ctx.database.execute(
-                    &mut ctx.connection,
-                    &format!(
-                        "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({pid}, '{esc_ck}', '{{{{unknown}}}}')"
-                    ),
-                );
-                let _ = ctx.cache.delete(&Value::Int(pid), b"post_meta");
             }
         } else {
+            let now_local = wprs_theme::date::current_time_mysql(ctx, false)
+                .map(|b| String::from_utf8_lossy(b.as_bytes()).into_owned())
+                .unwrap_or_default();
+            let now_gmt = wprs_theme::date::current_time_mysql(ctx, true)
+                .map(|b| String::from_utf8_lossy(b.as_bytes()).into_owned())
+                .unwrap_or_else(|_| now_local.clone());
             let prefix = ctx.database.prefix().to_string();
             let esc_name =
                 String::from_utf8_lossy(&wprs_db::esc_sql(key_suffix.as_bytes())).into_owned();
+            let esc_local =
+                String::from_utf8_lossy(&wprs_db::esc_sql(now_local.as_bytes())).into_owned();
+            let esc_gmt =
+                String::from_utf8_lossy(&wprs_db::esc_sql(now_gmt.as_bytes())).into_owned();
+            let insert_cache_post = |ctx: &mut crate::Ctx, body: &[u8]| {
+                let esc_body = String::from_utf8_lossy(&wprs_db::esc_sql(body)).into_owned();
+                let insert_sql = format!(
+                    "INSERT INTO {prefix}posts (post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (0, '{esc_local}', '{esc_gmt}', '{esc_body}', '', '', 'publish', 'closed', 'closed', '', '{esc_name}', '', '', '{esc_local}', '{esc_gmt}', '', 0, '', 0, 'oembed_cache', '', 0)"
+                );
+                if ctx
+                    .database
+                    .execute(&mut ctx.connection, &insert_sql)
+                    .is_ok()
+                    && let Ok(rows) = ctx
+                        .database
+                        .query_rows(&mut ctx.connection, "SELECT LAST_INSERT_ID() AS id")
+                    && let Some(id_bytes) = rows
+                        .first()
+                        .and_then(|r| r.iter().find(|(k, _)| k == "id"))
+                        .and_then(|(_, v)| v.as_deref())
+                {
+                    let new_id = Value::String(id_bytes.to_vec()).to_int();
+                    if new_id > 0 {
+                        let home = wprs_options::get(ctx, "home", None)
+                            .ok()
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let base = home.trim_end_matches('/');
+                        let guid = format!("{base}/?p={new_id}");
+                        let esc_guid = String::from_utf8_lossy(&wprs_db::esc_sql(guid.as_bytes()))
+                            .into_owned();
+                        let _ = ctx.database.execute(
+                            &mut ctx.connection,
+                            &format!(
+                                "UPDATE {prefix}posts SET guid = '{esc_guid}' WHERE ID = {new_id}"
+                            ),
+                        );
+                        let _ = ctx.cache.set(
+                            &s(key_suffix.as_bytes()),
+                            Value::Int(new_id),
+                            b"oembed_cache_post",
+                            0,
+                        );
+                    }
+                }
+            };
             if let Some(ref h) = html {
-                let esc_h = String::from_utf8_lossy(&wprs_db::esc_sql(h.as_bytes())).into_owned();
                 if let Some(cpid) = cached_post_id {
+                    let esc_h =
+                        String::from_utf8_lossy(&wprs_db::esc_sql(h.as_bytes())).into_owned();
                     let _ = ctx.database.execute(
                         &mut ctx.connection,
                         &format!(
-                            "UPDATE {prefix}posts SET post_content = '{esc_h}', post_modified_gmt = UTC_TIMESTAMP() WHERE ID = {cpid}"
+                            "UPDATE {prefix}posts SET post_content = '{esc_h}', post_modified = '{esc_local}', post_modified_gmt = '{esc_gmt}' WHERE ID = {cpid}"
                         ),
                     );
                 } else {
-                    let _ = ctx.database.execute(
-                        &mut ctx.connection,
-                        &format!(
-                            "INSERT INTO {prefix}posts (post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (0, NOW(), UTC_TIMESTAMP(), '{esc_h}', '', '', 'publish', 'closed', 'closed', '', '{esc_name}', '', '', NOW(), UTC_TIMESTAMP(), '', 0, '', 0, 'oembed_cache', '', 0)"
-                        ),
-                    );
+                    insert_cache_post(ctx, h.as_bytes());
                 }
-            } else if cache.is_empty() {
-                let _ = ctx.database.execute(
-                    &mut ctx.connection,
-                    &format!(
-                        "INSERT INTO {prefix}posts (post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (0, NOW(), UTC_TIMESTAMP(), '{{{{unknown}}}}', '', '', 'publish', 'closed', 'closed', '', '{esc_name}', '', '', NOW(), UTC_TIMESTAMP(), '', 0, '', 0, 'oembed_cache', '', 0)"
-                    ),
-                );
+            } else if cache_empty {
+                insert_cache_post(ctx, b"{{unknown}}");
             }
         }
 
@@ -841,7 +886,7 @@ impl WpEmbed {
             .unwrap_or_default();
 
         let mut default_types = PhpArray::new();
-        for pt in ["post", "page", "attachment", "wp_navigation"] {
+        for pt in ["post", "page", "attachment", "wp_block", "wp_navigation"] {
             default_types.insert(key(pt), Value::String(pt.as_bytes().to_vec()));
         }
         let filtered_types = apply_filters(

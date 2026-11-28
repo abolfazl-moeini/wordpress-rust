@@ -14,6 +14,7 @@ mod comment_write;
 mod core;
 mod cron;
 mod db;
+mod embed;
 mod export;
 mod format;
 mod init;
@@ -61,6 +62,7 @@ static TABLES: &[&[Command]] = &[
     core::COMMANDS,
     cron::COMMANDS,
     db::COMMANDS,
+    embed::COMMANDS,
     export::COMMANDS,
     maintenance_mode::COMMANDS,
     menu::COMMANDS,
