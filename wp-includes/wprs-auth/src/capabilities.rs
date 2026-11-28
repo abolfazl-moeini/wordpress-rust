@@ -1651,6 +1651,56 @@ pub fn is_super_admin<C: CapabilityContext>(ctx: &mut C, user_id: i64) -> Result
     }
 }
 
+/// `capabilities.php::current_user_can_for_site( $site_id, $capability, ...$args )` (single-site).
+pub fn current_user_can_for_site<C: CapabilityContext>(
+    ctx: &mut C,
+    _site_id: i64,
+    cap: &[u8],
+    args: &[Value],
+) -> Result<bool, CapError> {
+    current_user_can(ctx, cap, args)
+}
+
+/// `capabilities.php::user_can_for_site( $user, $site_id, $capability, ...$args )` (single-site).
+pub fn user_can_for_site<C: CapabilityContext>(
+    ctx: &mut C,
+    user_id: i64,
+    site_id: &Value,
+    cap: &[u8],
+    args: &[Value],
+) -> Result<bool, CapError> {
+    let numeric = match site_id {
+        Value::Int(n) => Some(*n),
+        Value::Float(f) if f.is_finite() => Some(*f as i64),
+        Value::String(_) => site_id.numeric_value().map(|n| n.to_int()),
+        _ => None,
+    };
+    let Some(sid) = numeric else {
+        return Ok(false);
+    };
+    if sid <= 0 {
+        return Ok(false);
+    }
+    user_can(ctx, user_id, cap, args)
+}
+
+/// `capabilities.php::get_super_admins()` (single-site: `get_site_option( 'site_admins', ['admin'] )`).
+pub fn get_super_admins<C: CapabilityContext>(ctx: &mut C) -> Result<Value, CapError> {
+    let mut default = PhpArray::new();
+    default.insert(Key::Int(0), Value::String(b"admin".to_vec()));
+    wprs_options::site::get(ctx, "site_admins", Value::Array(default)).map_err(CapError::from)
+}
+
+/// `capabilities.php::grant_super_admin( $user_id )` (single-site: always false when `!is_multisite()`).
+pub fn grant_super_admin(_user_id: i64) -> bool {
+    false
+}
+
+/// `capabilities.php::revoke_super_admin( $user_id )` (single-site: always false when `!is_multisite()`).
+pub fn revoke_super_admin(_user_id: i64) -> bool {
+    false
+}
+
 // ---------------------------------------------------------------------------
 // Default callbacks.
 

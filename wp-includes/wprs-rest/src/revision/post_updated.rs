@@ -28,6 +28,23 @@ pub(crate) fn save_revision<C: RestContext>(
     id: i64,
     post: &Row,
 ) -> Result<(), RestError> {
+    save_revision_inner(ctx, id, post, true)
+}
+
+pub(crate) fn save_revision_forced<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    post: &Row,
+) -> Result<(), RestError> {
+    save_revision_inner(ctx, id, post, false)
+}
+
+fn save_revision_inner<C: RestContext>(
+    ctx: &mut C,
+    id: i64,
+    post: &Row,
+    check_for_changes: bool,
+) -> Result<(), RestError> {
     let post_type = String::from_utf8_lossy(&field(post, "post_type")).into_owned();
     let meta_keys = revisioned_meta_keys(&post_type);
     if !meta_keys.is_empty() {
@@ -35,7 +52,11 @@ pub(crate) fn save_revision<C: RestContext>(
         crate::require_unhooked(ctx, "_wp_post_revision_field_footnotes")?;
     }
     let prefix = ctx.table_prefix();
-    let latest = ctx.query_rows(&format!("SELECT * FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit' AND post_name LIKE '{id}-revision%' ORDER BY post_date DESC, ID DESC LIMIT 1"))?;
+    let latest = if check_for_changes {
+        ctx.query_rows(&format!("SELECT * FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit' AND post_name LIKE '{id}-revision%' ORDER BY post_date DESC, ID DESC LIMIT 1"))?
+    } else {
+        Vec::new()
+    };
     if let Some(latest) = latest.first() {
         let latest_id = Value::String(field(latest, "ID")).to_int();
         // _wp_post_revision_fields: title, content, excerpt and (filtered in
