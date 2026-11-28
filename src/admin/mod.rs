@@ -35,7 +35,7 @@ mod general;
 mod iframe_assets;
 pub(crate) mod image_edit;
 mod importers;
-mod links;
+pub(crate) mod links;
 mod list_table;
 pub(crate) mod list_table_api;
 pub(crate) mod list_table_subclasses_api;
