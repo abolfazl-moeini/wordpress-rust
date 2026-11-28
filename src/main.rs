@@ -110,6 +110,7 @@ mod requests_ext_vectors;
 mod requests_transport_vectors;
 mod requests_vectors;
 mod rest_core_vectors;
+mod rest_endpoints_batch_vectors;
 mod rest_meta_fields_vectors;
 mod rest_route_vectors;
 mod rest_schema_vectors;
