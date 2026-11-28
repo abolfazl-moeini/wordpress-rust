@@ -82,8 +82,8 @@ fn remove_args<C: FeedContext>(
     add_query_arg(ctx, &args, query).map_err(|e| ThemeError::Unsupported(e.0.into()))
 }
 
-/// _remove_qs_args_if_not_in_url.
-fn remove_if_not_in_url<C: FeedContext>(
+/// canonical.php::_remove_qs_args_if_not_in_url.
+pub fn remove_if_not_in_url<C: FeedContext>(
     ctx: &mut C,
     query: &[u8],
     keys: &[&str],
@@ -312,10 +312,29 @@ fn get_post_status<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, T
     ))
 }
 
-fn redirect_guess_404_permalink<C: FeedContext>(
+/// canonical.php::redirect_guess_404_permalink.
+pub fn redirect_guess_404_permalink<C: FeedContext>(
     ctx: &mut C,
     main: &WpQuery,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
+    if matches!(
+        apply_filters(
+            ctx,
+            "do_redirect_guess_404_permalink",
+            Value::Bool(true),
+            &[]
+        ),
+        Value::Bool(false)
+    ) {
+        return Ok(None);
+    }
+    let pre = apply_filters(ctx, "pre_redirect_guess_404_permalink", Value::Null, &[]);
+    if !matches!(pre, Value::Null) {
+        return match pre {
+            Value::Bool(false) => Ok(None),
+            other => Ok(Some(other.to_string_bytes())),
+        };
+    }
     let name = var_bytes(main, "name");
     if name.is_empty() || name == b"0" {
         return Ok(None);
@@ -325,32 +344,57 @@ fn redirect_guess_404_permalink<C: FeedContext>(
         .filter(|t| !t.exclude_from_search && wprs_model::registry::is_post_type_viewable(t))
         .map(|t| t.name)
         .collect();
-    let like = {
-        let mut out = Vec::new();
-        for c in &name {
-            if matches!(c, b'%' | b'_' | b'\\') {
-                out.push(b'\\');
-            }
-            out.push(*c);
-        }
-        out.extend(b"%");
-        out
-    };
     let quote = |b: &[u8]| -> Result<String, ThemeError> {
         String::from_utf8(wprs_db::esc_sql(b))
             .map(|s| format!("'{s}'"))
             .map_err(|_| ThemeError::Unsupported("non-UTF-8 canonical SQL".into()))
     };
-    let mut r#where = format!("post_name LIKE {}", quote(&like)?);
-    let post_type = var_bytes(main, "post_type");
-    if !post_type.is_empty() && post_type != b"0" {
-        if !types.iter().any(|t| t.as_bytes() == post_type.as_slice()) {
-            return Ok(None);
-        }
-        r#where += &format!(" AND post_type = {}", quote(&post_type)?);
+    let strict_guess = apply_filters(
+        ctx,
+        "strict_redirect_guess_404_permalink",
+        Value::Bool(false),
+        &[],
+    )
+    .to_bool();
+    let mut r#where = if strict_guess {
+        format!("post_name = {}", quote(&name)?)
     } else {
-        let list: Vec<String> = types.iter().map(|t| format!("'{t}'")).collect();
-        r#where += &format!(" AND post_type IN ({})", list.join(", "));
+        let mut like = Vec::new();
+        for c in &name {
+            if matches!(c, b'%' | b'_' | b'\\') {
+                like.push(b'\\');
+            }
+            like.push(*c);
+        }
+        like.extend(b"%");
+        format!("post_name LIKE {}", quote(&like)?)
+    };
+    match var(main, "post_type") {
+        Some(Value::Array(arr)) if !arr.is_empty() => {
+            let mut matched = Vec::new();
+            for (_, v) in arr.iter() {
+                let pt = v.to_string_bytes();
+                if let Some(&t) = types.iter().find(|t| t.as_bytes() == pt.as_slice()) {
+                    matched.push(format!("'{t}'"));
+                }
+            }
+            if matched.is_empty() {
+                return Ok(None);
+            }
+            r#where += &format!(" AND post_type IN ({})", matched.join(", "));
+        }
+        _ => {
+            let post_type = var_bytes(main, "post_type");
+            if !post_type.is_empty() && post_type != b"0" {
+                if !types.iter().any(|t| t.as_bytes() == post_type.as_slice()) {
+                    return Ok(None);
+                }
+                r#where += &format!(" AND post_type = {}", quote(&post_type)?);
+            } else {
+                let list: Vec<String> = types.iter().map(|t| format!("'{t}'")).collect();
+                r#where += &format!(" AND post_type IN ({})", list.join(", "));
+            }
+        }
     }
     for (name, function) in [
         ("year", "YEAR(post_date)"),
@@ -375,7 +419,10 @@ fn redirect_guess_404_permalink<C: FeedContext>(
         return Ok(None);
     };
     if truthy(var(main, "feed")) {
-        return Ok(Some(pl::get_post_comments_feed_link(ctx, &post)?));
+        let feed_str = String::from_utf8_lossy(&var_bytes(main, "feed")).into_owned();
+        return Ok(Some(pl::get_post_comments_feed_link_for(
+            ctx, &post, &feed_str,
+        )?));
     }
     let page = var_int(main, "page");
     if page > 1 {
@@ -384,6 +431,87 @@ fn redirect_guess_404_permalink<C: FeedContext>(
         return Ok(Some([link, tail].concat()));
     }
     Ok(Some(pl::get_permalink(ctx, &post)?))
+}
+
+/// canonical.php::wp_redirect_admin_locations: returns the redirect target URL
+/// when `is_404 && using_permalinks()` and `request_uri` matches an admin or
+/// login shorthand path, or `None` otherwise.
+pub fn wp_redirect_admin_locations<C: FeedContext>(
+    ctx: &mut C,
+    is_404: bool,
+    request_uri: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let rw = pl::rewrite(ctx)?;
+    if !(is_404 && rw.using_permalinks()) {
+        return Ok(None);
+    }
+    let relative_path = |base_url: &[u8], suffix: &str| -> Vec<u8> {
+        let mut url = base_url.to_vec();
+        if !suffix.is_empty() {
+            while url.ends_with(b"/") {
+                url.pop();
+            }
+            url.push(b'/');
+            url.extend_from_slice(suffix.trim_start_matches('/').as_bytes());
+        }
+        // set_url_scheme( $url, 'relative' ): strip scheme://authority
+        if let Some(pos) = url.windows(2).position(|w| w == b"//") {
+            let after_slashes = &url[pos + 2..];
+            if let Some(slash) = after_slashes.iter().position(|&b| b == b'/') {
+                after_slashes[slash..].to_vec()
+            } else {
+                Vec::new()
+            }
+        } else {
+            url
+        }
+    };
+    let home = wprs_options::get(ctx, "home", None)
+        .map_err(wprs_feeds::FeedError::from)?
+        .to_string_bytes();
+    let siteurl = wprs_options::get(ctx, "siteurl", None)
+        .map_err(wprs_feeds::FeedError::from)?
+        .to_string_bytes();
+    let trimmed = pl::untrailingslashit(request_uri.to_vec());
+    let admins = [
+        relative_path(&home, "wp-admin"),
+        relative_path(&home, "dashboard"),
+        relative_path(&home, "admin"),
+        relative_path(&siteurl, "dashboard"),
+        relative_path(&siteurl, "admin"),
+    ];
+    if admins.iter().any(|p| p == &trimmed) {
+        return Ok(Some(wprs_feeds::links::admin_url(ctx, b"")?));
+    }
+    let logins = [
+        relative_path(&home, "wp-login.php"),
+        relative_path(&home, "login.php"),
+        relative_path(&home, "login"),
+        relative_path(&siteurl, "login"),
+    ];
+    if logins.iter().any(|p| p == &trimmed) {
+        let mut login_url = siteurl;
+        while login_url.ends_with(b"/") {
+            login_url.pop();
+        }
+        login_url.extend_from_slice(b"/wp-login.php");
+        let login_url = apply_filters(
+            ctx,
+            "site_url",
+            Value::String(login_url),
+            &[text(b"wp-login.php"), text(b"login"), Value::Null],
+        )
+        .to_string_bytes();
+        let login_url = apply_filters(
+            ctx,
+            "login_url",
+            Value::String(login_url),
+            &[text(b""), Value::Bool(false)],
+        )
+        .to_string_bytes();
+        return Ok(Some(login_url));
+    }
+    Ok(None)
 }
 
 fn checkdate(month: i64, day: i64, year: i64) -> bool {
@@ -534,6 +662,21 @@ pub fn redirect_canonical<C: ThemeContext>(
         return Ok(None);
     }
     crate::canonical::redirect_response(ctx, main, &target)
+}
+
+/// canonical.php::redirect_canonical( $requested_url, false ).
+pub fn redirect_canonical_url<C: ThemeContext>(
+    ctx: &mut C,
+    main: &WpQuery,
+    requested_url: &[u8],
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    let f = main.flags;
+    if f.is_admin || f.is_search || f.is_preview || f.is_trackback || f.is_favicon {
+        return Ok(None);
+    }
+    let mut immediate = None;
+    let target = canonical_url(ctx, main, requested_url, &mut immediate)?;
+    Ok(immediate.or(target))
 }
 
 /// The body of redirect_canonical( $requested_url, false ) after the
@@ -1364,7 +1507,7 @@ fn key_bytes(key: &Key) -> Vec<u8> {
 }
 
 /// preg_replace_callback( '|%[a-fA-F0-9][a-fA-F0-9]|', 'lowercase_octets', ... ).
-fn lowercase_octets(url: &[u8]) -> Vec<u8> {
+pub fn lowercase_octets(url: &[u8]) -> Vec<u8> {
     let mut out = url.to_vec();
     let mut i = 0;
     while i + 2 < out.len() {
@@ -1380,7 +1523,7 @@ fn lowercase_octets(url: &[u8]) -> Vec<u8> {
 }
 
 /// canonical.php::strip_fragment_from_url.
-fn strip_fragment_from_url(url: &[u8]) -> Vec<u8> {
+pub fn strip_fragment_from_url(url: &[u8]) -> Vec<u8> {
     let Value::Array(parts) = wprs_formatting::url_parse::wp_parse_url(url, -1) else {
         return url.to_vec();
     };

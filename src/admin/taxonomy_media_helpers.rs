@@ -148,18 +148,36 @@ fn walk_checklist_tree(
     if terms.is_empty() {
         return Vec::new();
     }
-    let mut by_id: HashMap<i64, usize> = HashMap::new();
-    for (idx, t) in terms.iter().enumerate() {
-        by_id.insert(term_prop_int(t, "term_id"), idx);
-    }
     let mut top_level: Vec<usize> = Vec::new();
     let mut children: HashMap<i64, Vec<usize>> = HashMap::new();
+    let mut child_order: Vec<i64> = Vec::new();
     for (idx, t) in terms.iter().enumerate() {
         let parent = term_prop_int(t, "parent");
-        if parent == 0 || !by_id.contains_key(&parent) {
+        if parent == 0 {
             top_level.push(idx);
         } else {
+            if !children.contains_key(&parent) {
+                child_order.push(parent);
+            }
             children.entry(parent).or_default().push(idx);
+        }
+    }
+
+    // Match Walker::walk(): if no element has parent == 0, use the first element's parent as root.
+    if top_level.is_empty() {
+        let root_parent = term_prop_int(&terms[0], "parent");
+        children.clear();
+        child_order.clear();
+        for (idx, t) in terms.iter().enumerate() {
+            let parent = term_prop_int(t, "parent");
+            if parent == root_parent {
+                top_level.push(idx);
+            } else {
+                if !children.contains_key(&parent) {
+                    child_order.push(parent);
+                }
+                children.entry(parent).or_default().push(idx);
+            }
         }
     }
 
@@ -169,7 +187,7 @@ fn walk_checklist_tree(
         idx: usize,
         depth: i64,
         terms: &[Value],
-        children: &HashMap<i64, Vec<usize>>,
+        children: &mut HashMap<i64, Vec<usize>>,
         args: &Value,
         id_counters: &mut HashMap<Vec<u8>, i64>,
         output: &mut Vec<u8>,
@@ -177,11 +195,11 @@ fn walk_checklist_tree(
         let term = &terms[idx];
         let tid = term_prop_int(term, "term_id");
         WalkerCategoryChecklist::start_el(ctx, output, term, args, id_counters);
-        if let Some(kids) = children.get(&tid)
+        if let Some(kids) = children.remove(&tid)
             && !kids.is_empty()
         {
             WalkerCategoryChecklist::start_lvl(output, depth, args);
-            for &k in kids {
+            for k in kids {
                 walk_node(
                     ctx,
                     k,
@@ -200,7 +218,33 @@ fn walk_checklist_tree(
 
     let mut out = Vec::new();
     for &idx in &top_level {
-        walk_node(ctx, idx, 0, terms, &children, args, id_counters, &mut out);
+        walk_node(
+            ctx,
+            idx,
+            0,
+            terms,
+            &mut children,
+            args,
+            id_counters,
+            &mut out,
+        );
+    }
+    let mut empty_children: HashMap<i64, Vec<usize>> = HashMap::new();
+    for parent in child_order {
+        if let Some(orphans) = children.remove(&parent) {
+            for idx in orphans {
+                walk_node(
+                    ctx,
+                    idx,
+                    0,
+                    terms,
+                    &mut empty_children,
+                    args,
+                    id_counters,
+                    &mut out,
+                );
+            }
+        }
     }
     out
 }

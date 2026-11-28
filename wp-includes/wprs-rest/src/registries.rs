@@ -377,3 +377,70 @@ pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C
         }),
     ]
 }
+
+/// Direct object port of `WP_REST_Block_Pattern_Categories_Controller`
+/// (`wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php`).
+#[derive(Debug, Clone)]
+pub struct WpRestBlockPatternCategoriesController {
+    pub namespace: String,
+    pub rest_base: String,
+}
+
+impl Default for WpRestBlockPatternCategoriesController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WpRestBlockPatternCategoriesController {
+    /// `WP_REST_Block_Pattern_Categories_Controller::__construct()`.
+    pub fn new() -> Self {
+        Self {
+            namespace: "wp/v2".to_owned(),
+            rest_base: "block-patterns/categories".to_owned(),
+        }
+    }
+
+    /// `WP_REST_Block_Pattern_Categories_Controller::register_routes()`.
+    pub fn register_routes(&self) -> Value {
+        let route = format!("/{}/{}", self.namespace, self.rest_base);
+        let entry = assoc(vec![
+            ("methods", text(b"GET")),
+            ("callback", text(b"get_items")),
+            ("permission_callback", text(b"get_items_permissions_check")),
+        ]);
+        let mut routes = PhpArray::new();
+        routes.insert(wprs_php::Key::from_bytes(route.into_bytes()), entry);
+        Value::Array(routes)
+    }
+
+    /// `WP_REST_Block_Pattern_Categories_Controller::get_item_schema()`.
+    pub fn get_item_schema(&self) -> Value {
+        let make_prop = |desc: &[u8]| {
+            let ctxs = list(vec![text(b"view"), text(b"edit"), text(b"embed")]);
+            assoc(vec![
+                ("description", text(desc)),
+                ("type", text(b"string")),
+                ("readonly", Value::Bool(true)),
+                ("context", ctxs),
+            ])
+        };
+        let properties = assoc(vec![
+            ("name", make_prop(b"The category name.")),
+            (
+                "label",
+                make_prop(b"The category label, in human readable format."),
+            ),
+            (
+                "description",
+                make_prop(b"The category description, in human readable format."),
+            ),
+        ]);
+        assoc(vec![
+            ("$schema", text(b"http://json-schema.org/draft-04/schema#")),
+            ("title", text(b"block-pattern-category")),
+            ("type", text(b"object")),
+            ("properties", properties),
+        ])
+    }
+}

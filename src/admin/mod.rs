@@ -3,6 +3,7 @@
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
 mod about;
 mod ajax;
+pub(crate) mod ajax_tax_media_hooks;
 mod anonymous;
 mod authorize_application;
 mod block_editor_settings;
@@ -48,6 +49,7 @@ pub(crate) mod media_list_table;
 pub(crate) mod media_ops;
 mod media_upload;
 mod menu;
+pub(crate) mod meta_boxes_tax_media;
 mod misc;
 pub(crate) mod misc_rewrite;
 mod nav_menus;

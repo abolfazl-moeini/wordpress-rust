@@ -21,6 +21,7 @@ wprs-query = { path = "../wprs-query" }
 wprs-feeds = { path = "../wprs-feeds" }
 wprs-model = { path = "../wprs-model" }
 wprs-formatting = { path = "../wprs-formatting" }
+wprs-html = { path = "../wprs-html" }
 wprs-blocks = { path = "../wprs-blocks" }
 wprs-db = { path = "../wprs-db" }
 wprs-theme = { path = "../wprs-theme" }
