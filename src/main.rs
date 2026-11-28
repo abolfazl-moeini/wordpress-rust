@@ -293,6 +293,8 @@ mod tinymce_vectors;
 mod tooling;
 #[path = "vectors/transient_vectors.rs"]
 mod transient_vectors;
+#[path = "checks/upgrade_api_check.rs"]
+mod upgrade_api_check;
 #[path = "vectors/upgrader_skins_extra_vectors.rs"]
 mod upgrader_skins_extra_vectors;
 #[path = "vectors/upgrader_skins_vectors.rs"]
@@ -447,6 +449,13 @@ enum Command {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
         /// JSON object with `setup` SQL statements and `calls`.
+        input: PathBuf,
+    },
+    /// Run wp-admin/includes/upgrade.php helpers against scratch tables (test tooling).
+    UpgradeApiCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON object with `setup`/`calls`/`teardown`.
         input: PathBuf,
     },
     /// Run WP_Date_Query cases against temporary tables (test tooling).
@@ -1311,6 +1320,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         Command::TaxonomyApiCheck { config, input } => {
             taxonomy_api_check::taxonomy_api_check_file(&config, &input)?
+        }
+        Command::UpgradeApiCheck { config, input } => {
+            upgrade_api_check::upgrade_api_check_file(&config, &input)?
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
