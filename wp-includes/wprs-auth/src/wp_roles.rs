@@ -381,3 +381,188 @@ pub fn remove_cap<C: RoleContext + OptionsWriteContext>(
     caps.remove(&Key::from_bytes(cap.to_vec()));
     save(ctx, roles, &Value::Null)
 }
+
+/// `WP_Role` (`wp-includes/class-wp-role.php`).
+#[derive(Debug, Clone)]
+pub struct WpRole {
+    pub name: Vec<u8>,
+    pub capabilities: PhpArray,
+}
+
+impl WpRole {
+    /// `WP_Role::__construct( $role, $capabilities )`.
+    pub fn new(role: Vec<u8>, capabilities: PhpArray) -> Self {
+        Self {
+            name: role,
+            capabilities,
+        }
+    }
+
+    /// `WP_Role::has_cap( $cap )` with `role_has_cap` filter.
+    pub fn has_cap<C: wprs_hooks::HookContext>(&self, ctx: &mut C, cap: &[u8]) -> Value {
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "role_has_cap",
+            Value::Array(self.capabilities.clone()),
+            &[
+                Value::String(cap.to_vec()),
+                Value::String(self.name.clone()),
+            ],
+        );
+        if let Value::Array(caps) = filtered
+            && let Some(v) = caps.get(&Key::from_bytes(cap.to_vec()))
+            && v.to_bool()
+        {
+            return v.clone();
+        }
+        Value::Bool(false)
+    }
+
+    /// Converts to a `PhpArray` representation (`name`, `capabilities`).
+    pub fn to_array(&self) -> PhpArray {
+        let mut out = PhpArray::new();
+        out.insert(key("name"), Value::String(self.name.clone()));
+        out.insert(key("capabilities"), Value::Array(self.capabilities.clone()));
+        out
+    }
+}
+
+/// `WP_Roles` (`wp-includes/class-wp-roles.php`).
+#[derive(Debug, Clone)]
+pub struct WpRoles {
+    pub roles: PhpArray,
+    pub role_objects: Vec<(Vec<u8>, WpRole)>,
+    pub role_names: PhpArray,
+    pub role_key: String,
+    pub use_db: bool,
+    site_id: i64,
+}
+
+impl WpRoles {
+    /// `WP_Roles::__construct( $site_id = null )`.
+    pub fn new<C: RoleContext>(ctx: &mut C, site_id: Option<i64>) -> Result<Self, OptionError> {
+        let mut this = Self {
+            roles: PhpArray::new(),
+            role_objects: Vec::new(),
+            role_names: PhpArray::new(),
+            role_key: String::new(),
+            use_db: ctx.role_state().use_db,
+            site_id: 0,
+        };
+        this.for_site(ctx, site_id)?;
+        Ok(this)
+    }
+
+    /// `WP_Roles::__call( $name, $arguments )`.
+    pub fn call<C: RoleContext>(&mut self, ctx: &mut C, name: &str) -> Result<Value, OptionError> {
+        if name == "_init" {
+            self._init(ctx)?;
+            return Ok(Value::Null);
+        }
+        Ok(Value::Bool(false))
+    }
+
+    /// `WP_Roles::_init()` (deprecated alias for `for_site()`).
+    pub fn _init<C: RoleContext>(&mut self, ctx: &mut C) -> Result<(), OptionError> {
+        self.for_site(ctx, None)
+    }
+
+    /// `WP_Roles::reinit()` (deprecated alias for `for_site()`).
+    pub fn reinit<C: RoleContext>(&mut self, ctx: &mut C) -> Result<(), OptionError> {
+        self.for_site(ctx, None)
+    }
+
+    /// `WP_Roles::for_site( $site_id = null )`.
+    pub fn for_site<C: RoleContext>(
+        &mut self,
+        ctx: &mut C,
+        site_id: Option<i64>,
+    ) -> Result<(), OptionError> {
+        self.site_id = match site_id {
+            Some(id) if id != 0 => id.abs(),
+            _ => 1,
+        };
+        self.role_key = ctx.role_key();
+        if !self.roles.is_empty() && !self.use_db {
+            return Ok(());
+        }
+        self.roles = self.get_roles_data(ctx)?;
+        self.init_roles(ctx);
+        Ok(())
+    }
+
+    /// `WP_Roles::get_site_id()`.
+    pub fn get_site_id(&self) -> i64 {
+        self.site_id
+    }
+
+    /// `WP_Roles::get_roles_data()`.
+    pub fn get_roles_data<C: RoleContext>(&self, ctx: &mut C) -> Result<PhpArray, OptionError> {
+        let value = wprs_options::get(ctx, &self.role_key, Some(Value::Array(PhpArray::new())))?;
+        match value {
+            Value::Array(arr) => Ok(arr),
+            _ => Ok(PhpArray::new()),
+        }
+    }
+
+    /// `WP_Roles::init_roles()`.
+    pub fn init_roles<C: RoleContext>(&mut self, ctx: &mut C) {
+        if self.roles.is_empty() {
+            return;
+        }
+        self.role_objects.clear();
+        self.role_names = PhpArray::new();
+        for (k, entry) in self.roles.iter() {
+            let role_bytes = match k {
+                Key::Int(n) => n.to_string().into_bytes(),
+                Key::String(s) => s.clone(),
+            };
+            if let Value::Array(arr) = entry {
+                let caps = match arr.get(&key("capabilities")) {
+                    Some(Value::Array(c)) => c.clone(),
+                    _ => PhpArray::new(),
+                };
+                let display = arr.get(&key("name")).cloned().unwrap_or(Value::Null);
+                self.role_objects.push((
+                    role_bytes,
+                    WpRole::new(
+                        match k {
+                            Key::Int(n) => n.to_string().into_bytes(),
+                            Key::String(s) => s.clone(),
+                        },
+                        caps,
+                    ),
+                ));
+                self.role_names.insert(k.clone(), display);
+            }
+        }
+        do_action(ctx, "wp_roles_init", &[Value::Null]);
+    }
+
+    /// `WP_Roles::get_role( $role )`.
+    pub fn get_role(&self, role: &[u8]) -> Option<&WpRole> {
+        self.role_objects
+            .iter()
+            .find(|(name, _)| name.as_slice() == role)
+            .map(|(_, obj)| obj)
+    }
+
+    /// `WP_Roles::get_names()`.
+    pub fn get_names(&self) -> &PhpArray {
+        &self.role_names
+    }
+}
+
+/// `capabilities.php::get_role( $role )` -> `wp_roles()->get_role( $role )`.
+pub fn get_role<C: RoleContext>(ctx: &mut C, role: &[u8]) -> Result<Option<WpRole>, OptionError> {
+    load(ctx)?;
+    let roles = ctx.role_state().data.as_ref().expect("loaded roles");
+    let Some(Value::Array(entry)) = roles.get(&Key::from_bytes(role.to_vec())) else {
+        return Ok(None);
+    };
+    let caps = match entry.get(&key("capabilities")) {
+        Some(Value::Array(c)) => c.clone(),
+        _ => PhpArray::new(),
+    };
+    Ok(Some(WpRole::new(role.to_vec(), caps)))
+}

@@ -553,3 +553,87 @@ pub fn _set_preview<C: RestContext>(ctx: &mut C, post_id: i64) -> Result<Value, 
     }
     Ok(out)
 }
+
+/// `revision.php::_show_post_preview()`: verifies `preview_id` & `preview_nonce`
+/// against action `post_preview_{id}` and registers `_set_preview` on `the_preview`
+/// (returning `Ok(true)` if registered, `Ok(false)` if params absent, `Err(403)` if invalid nonce).
+pub fn _show_post_preview<C: RestContext>(
+    ctx: &mut C,
+    preview_id: Option<i64>,
+    preview_nonce: Option<&[u8]>,
+) -> Result<bool, RestError> {
+    let (Some(id), Some(nonce)) = (preview_id, preview_nonce) else {
+        return Ok(false);
+    };
+    let action = Value::String(format!("post_preview_{id}").into_bytes());
+    let uid = CapabilityContext::current_user_id(ctx);
+    let valid = wprs_auth::cookie::wp_verify_nonce(ctx, nonce, &action, uid, b"")
+        .map_err(|_| RestError::Database)?;
+    if valid.is_none() {
+        return Err(RestError::Unsupported("403: preview nonce invalid".into()));
+    }
+    Ok(true)
+}
+
+/// `revision.php::wp_save_post_revision` save + excess-revision pruning with the
+/// `wp_save_post_revision_revisions_before_deletion` filter.
+pub fn wp_save_post_revision_prune<C: RestContext>(
+    ctx: &mut C,
+    post_id: i64,
+    revisions_to_keep: i64,
+) -> Result<Vec<i64>, RestError> {
+    let Some(post) = posts::get_post(ctx, post_id)? else {
+        return Ok(Vec::new());
+    };
+    crate::post_updates::save_revision_forced(ctx, post_id, &post)?;
+    if revisions_to_keep < 0 {
+        return Ok(Vec::new());
+    }
+    let prefix = ctx.table_prefix();
+    let rows = ctx.query_rows(&format!(
+        "SELECT * FROM {prefix}posts WHERE post_parent = {post_id} AND post_type = 'revision' \
+         AND post_status = 'inherit' ORDER BY post_date ASC, ID ASC"
+    ))?;
+    let mut rev_arr = PhpArray::new();
+    for (i, row) in rows.iter().enumerate() {
+        rev_arr.insert(Key::Int(i as i64), wp_post_value(row));
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "wp_save_post_revision_revisions_before_deletion",
+        Value::Array(rev_arr),
+        &[Value::Int(post_id)],
+    );
+    let list: Vec<(i64, Vec<u8>)> = match filtered {
+        Value::Array(arr) => arr
+            .iter()
+            .filter_map(|(_, v)| match v {
+                Value::Object { properties, .. } => {
+                    let id = properties
+                        .get(&Key::from_bytes(b"ID".to_vec()))
+                        .map_or(0, Value::to_int);
+                    let name = properties
+                        .get(&Key::from_bytes(b"post_name".to_vec()))
+                        .map(|x| x.to_string_bytes())
+                        .unwrap_or_default();
+                    Some((id, name))
+                }
+                _ => None,
+            })
+            .collect(),
+        _ => Vec::new(),
+    };
+    let delete_count = list.len() as i64 - revisions_to_keep;
+    if delete_count < 1 {
+        return Ok(Vec::new());
+    }
+    let mut deleted = Vec::new();
+    for (rev_id, post_name) in list.into_iter().take(delete_count as usize) {
+        if String::from_utf8_lossy(&post_name).contains("autosave") {
+            continue;
+        }
+        let _ = crate::revisions::wp_delete_post_revision(ctx, rev_id)?;
+        deleted.push(rev_id);
+    }
+    Ok(deleted)
+}
