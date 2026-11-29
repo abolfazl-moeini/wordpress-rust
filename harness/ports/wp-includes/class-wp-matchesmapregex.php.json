@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex": {
+    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex::__construct": {
+    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex::new",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex::_map": {
+    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex::map_subject",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex::apply": {
+    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex::apply",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex::callback": {
+    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex::callback",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  }
+}

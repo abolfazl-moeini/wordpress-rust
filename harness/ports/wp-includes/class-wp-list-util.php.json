@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/class-wp-list-util.php:WP_List_Util": {
+    "rust": "wprs-php::class_wp_list_util::WpListUtil",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-list-util.php:WP_List_Util::__construct": {
+    "rust": "wprs-php::class_wp_list_util::WpListUtil::new",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-list-util.php:WP_List_Util::filter": {
+    "rust": "wprs-php::class_wp_list_util::WpListUtil::filter",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-list-util.php:WP_List_Util::get_input": {
+    "rust": "wprs-php::class_wp_list_util::WpListUtil::get_input",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-list-util.php:WP_List_Util::get_output": {
+    "rust": "wprs-php::class_wp_list_util::WpListUtil::get_output",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-list-util.php:WP_List_Util::pluck": {
+    "rust": "wprs-php::class_wp_list_util::WpListUtil::pluck",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-list-util.php:WP_List_Util::sort": {
+    "rust": "wprs-php::class_wp_list_util::WpListUtil::sort",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-list-util.php:WP_List_Util::sort_callback": {
+    "rust": "wprs-php::class_wp_list_util::WpListUtil::sort_callback",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  }
+}

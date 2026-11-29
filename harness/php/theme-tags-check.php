@@ -8092,6 +8092,383 @@ function wprs_blocks_recovery_rest_hooks($sc) {
     throw new RuntimeException('unknown blocks_recovery_rest_hooks op: ' . $op);
 }
 
+/** Differential check for 12 core wp-includes classes (Batch 1). */
+function wprs_core_classes_batch1($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('list_util_and_matches_map' === $op) {
+        $input = [
+            'a' => ['id' => 1, 'name' => 'Charlie', 'group' => 'x', 'score' => 20],
+            'b' => ['id' => 2, 'name' => 'Alice', 'group' => 'y', 'score' => 10],
+            'c' => ['id' => 3, 'name' => 'Bob', 'group' => 'x', 'score' => 30],
+            'd' => ['id' => 4, 'name' => 'Dave', 'group' => 'y', 'score' => 20],
+        ];
+        $u1 = new WP_List_Util($input);
+        $input_count = count($u1->get_input());
+        $f_and = $u1->filter(['group' => 'x', 'score' => 30], 'AND');
+
+        $u2 = new WP_List_Util($input);
+        $f_or = $u2->filter(['group' => 'x', 'score' => 10], 'OR');
+        $u3 = new WP_List_Util($input);
+        $f_not = $u3->filter(['group' => 'x'], 'NOT');
+        $f_not_out = $u3->get_output();
+
+        $u4 = new WP_List_Util($input);
+        $f_bad_op = $u4->filter(['group' => 'x'], 'XOR');
+
+        $u5 = new WP_List_Util($input);
+        $plucked_plain = $u5->pluck('name', null);
+
+        $u6 = new WP_List_Util($input);
+        $plucked_indexed = $u6->pluck('name', 'id');
+
+        $u7 = new WP_List_Util($input);
+        $sorted_multi = $u7->sort(['score' => 'DESC', 'name' => 'ASC'], 'ASC', false);
+
+        $u8 = new WP_List_Util($input);
+        $sorted_keep_keys = $u8->sort(['name' => 'ASC'], 'ASC', true);
+
+        $matches = ['full', 'hello world', '2026/11', 'a&b=c'];
+        $mm1 = new WP_MatchesMapRegex('index.php?s=$matches[1]&d=$matches[2]&x=$matches[9]&z=$matches[0]', $matches);
+        $mm_apply = WP_MatchesMapRegex::apply('q=$matches[3]&n=$matches[1]', $matches);
+        $mm_cb = $mm1->callback(['$matches[2]']);
+
+        return [
+            'input_count' => $input_count,
+            'f_and' => $f_and,
+            'f_or' => $f_or,
+            'f_not' => $f_not,
+            'f_not_out' => $f_not_out,
+            'f_bad_op' => $f_bad_op,
+            'plucked_plain' => $plucked_plain,
+            'plucked_indexed' => $plucked_indexed,
+            'sorted_multi' => $sorted_multi,
+            'sorted_keep_keys' => $sorted_keep_keys,
+            'mm_output' => $mm1->output,
+            'mm_apply' => $mm_apply,
+            'mm_cb' => $mm_cb,
+        ];
+    }
+
+    if ('speculation_and_token_map' === $op) {
+        $sr = new WP_Speculation_Rules();
+        $ok_valid_modes = [
+            WP_Speculation_Rules::is_valid_mode('prefetch'),
+            WP_Speculation_Rules::is_valid_mode('prerender'),
+            WP_Speculation_Rules::is_valid_mode('invalid'),
+        ];
+        $ok_valid_eagerness = [
+            WP_Speculation_Rules::is_valid_eagerness('conservative'),
+            WP_Speculation_Rules::is_valid_eagerness('moderate'),
+            WP_Speculation_Rules::is_valid_eagerness('eager'),
+            WP_Speculation_Rules::is_valid_eagerness('immediate'),
+            WP_Speculation_Rules::is_valid_eagerness('instant'),
+        ];
+        $ok_valid_sources = [
+            WP_Speculation_Rules::is_valid_source('list'),
+            WP_Speculation_Rules::is_valid_source('document'),
+            WP_Speculation_Rules::is_valid_source('other'),
+        ];
+
+        $r_doc = ['source' => 'document', 'where' => ['href_matches' => '/*'], 'eagerness' => 'conservative'];
+        $r_list = ['source' => 'list', 'urls' => ['/about', '/contact'], 'eagerness' => 'immediate'];
+        $r_bad_imm = ['source' => 'document', 'where' => ['href_matches' => '/*'], 'eagerness' => 'immediate'];
+        $r_bad_mix = ['source' => 'list', 'where' => ['href_matches' => '/*']];
+        $r_both = ['urls' => ['/a'], 'where' => ['href_matches' => '/*']];
+
+        $add_ok1 = $sr->add_rule('prefetch', 'main-doc', $r_doc);
+        $add_dup = $sr->add_rule('prefetch', 'main-doc', $r_doc);
+        $add_bad_id = $sr->add_rule('prefetch', 'BadID', $r_doc);
+        $add_bad_mode = $sr->add_rule('nope', 'valid-id', $r_doc);
+        $add_ok2 = $sr->add_rule('prerender', 'list_rule', $r_list);
+        $add_bad_imm = $sr->add_rule('prefetch', 'imm-doc', $r_bad_imm);
+        $add_bad_mix = $sr->add_rule('prefetch', 'mix-rule', $r_bad_mix);
+        $add_both = $sr->add_rule('prefetch', 'both-rule', $r_both);
+        $has_1 = $sr->has_rule('prefetch', 'main-doc');
+        $has_missing = $sr->has_rule('prefetch', 'no-such');
+        $serialized = $sr->jsonSerialize();
+
+        $pairs = [
+            ':)' => '🙂',
+            ':(' => '🙁',
+            'a' => 'A',
+            'Cap' => 'SHORT',
+            'CapitalD' => 'LONG',
+            'sob:' => '😭',
+            'soba:' => '🍜',
+        ];
+        $tm = WP_Token_Map::from_array($pairs, 2);
+        $too_long = (null === WP_Token_Map::from_array([str_repeat('x', 256) => 'y'], 2));
+
+        $contains_exact = $tm->contains(':)', 'case-sensitive');
+        $contains_short = $tm->contains('a', 'case-sensitive');
+        $contains_long = $tm->contains('CapitalD', 'case-sensitive');
+        $contains_ci = $tm->contains('capitald', 'ascii-case-insensitive');
+        $contains_miss = $tm->contains('missing', 'case-sensitive');
+        $contains_nul = $tm->contains("a\0", 'case-sensitive');
+
+        $read_one = static function (WP_Token_Map $m, string $txt, int $off, string $cs) {
+            $len = null;
+            $val = $m->read_token($txt, $off, $len, $cs);
+            return null === $val ? null : [$val, $len];
+        };
+        $rt_long = $read_one($tm, 'xxCapitalDyy', 2, 'case-sensitive');
+        $rt_short = $read_one($tm, 'xx:)yy', 2, 'case-sensitive');
+        $rt_ci = $read_one($tm, 'xxSOBA:yy', 2, 'ascii-case-insensitive');
+        $rt_miss = $read_one($tm, 'xxZZZyy', 2, 'case-sensitive');
+        $rt_1char = $read_one($tm, 'ab', 0, 'case-sensitive');
+
+        $to_arr = $tm->to_array();
+        $php_src = $tm->precomputed_php_source_table('    ');
+
+        $roundtrip_map = eval('return ' . $php_src . ';');
+        $roundtrip = ($roundtrip_map instanceof WP_Token_Map) && $roundtrip_map->contains('soba:', 'case-sensitive');
+        $bad_ver = (null === WP_Token_Map::from_precomputed_table([
+            'storage_version' => '0.0.0',
+            'key_length' => 2,
+            'groups' => '',
+            'large_words' => [],
+            'small_words' => '',
+            'small_mappings' => [],
+        ]));
+
+        return [
+            'sr_modes' => $ok_valid_modes,
+            'sr_eagerness' => $ok_valid_eagerness,
+            'sr_sources' => $ok_valid_sources,
+            'sr_adds' => [$add_ok1, $add_dup, $add_bad_id, $add_bad_mode, $add_ok2, $add_bad_imm, $add_bad_mix, $add_both],
+            'sr_has' => [$has_1, $has_missing],
+            'sr_json' => $serialized,
+            'tm_too_long' => $too_long,
+            'tm_contains' => [$contains_exact, $contains_short, $contains_long, $contains_ci, $contains_miss, $contains_nul],
+            'tm_reads' => [$rt_long, $rt_short, $rt_ci, $rt_miss, $rt_1char],
+            'tm_to_array' => $to_arr,
+            'tm_php_src' => $php_src,
+            'tm_roundtrip' => $roundtrip,
+            'tm_bad_ver' => $bad_ver,
+        ];
+    }
+
+    if ('error_cache_deps_connectors' === $op) {
+        $ex = new WP_Exception('boom msg', 42);
+        $s1 = new WP_Filter_Sentinel();
+        $s2 = new WP_Filter_Sentinel();
+        $sentinel_same = ($s1 === $s1);
+        $sentinel_diff = ($s1 !== $s2);
+
+        if (!class_exists('SimplePie\\Cache', false)) {
+            require_once ABSPATH . WPINC . '/class-simplepie.php';
+        }
+        $cb_dep_no = static fn() => false;
+        add_filter('deprecated_file_trigger_error', $cb_dep_no, 10);
+        try {
+            if (!class_exists('WP_Feed_Cache', false)) {
+                require_once ABSPATH . WPINC . '/class-wp-feed-cache.php';
+            }
+            if (!class_exists('WP_Feed_Cache_Transient', false)) {
+                require_once ABSPATH . WPINC . '/class-wp-feed-cache-transient.php';
+            }
+        } finally {
+            remove_filter('deprecated_file_trigger_error', $cb_dep_no, 10);
+        }
+
+        $fc = (new ReflectionClass('WP_Feed_Cache'))->newInstanceWithoutConstructor();
+        $cache = $fc->create('', 'wprs_fc_test', 'spc');
+        $fc_names = [$cache->name, $cache->mod_name];
+        $fc_lifetime = (int) $cache->lifetime;
+        try {
+            $saved = (bool) $cache->save(['title' => 'Feed Title']);
+            $loaded = $cache->load();
+            $mtime = $cache->mtime();
+            $mtime_is_int = is_int($mtime) && $mtime > 0;
+            $touched = is_bool($cache->touch());
+            $unlinked = (bool) $cache->unlink();
+            $loaded_after = $cache->load();
+        } finally {
+            $cache->unlink();
+        }
+
+        // WP_Paused_Extensions_Storage
+        $pes_inactive = new WP_Paused_Extensions_Storage('plugin');
+        $pes_inactive_opt = (string) (new ReflectionMethod($pes_inactive, 'get_option_name'))->invoke($pes_inactive);
+        $pes_inactive_set = (bool) $pes_inactive->set('p1', 'e');
+
+        $pes = new class('plugin') extends WP_Paused_Extensions_Storage {
+            protected function get_option_name() {
+                return 'wprs_sess_test_paused_extensions';
+            }
+            public function pub_is_api_loaded(): bool {
+                return (bool) $this->is_api_loaded();
+            }
+            public function pub_opt_name(): string {
+                return (string) $this->get_option_name();
+            }
+        };
+        try {
+            $pes_loaded = $pes->pub_is_api_loaded();
+            $pes_opt_name = $pes->pub_opt_name();
+            $err1 = ['type' => 1, 'message' => 'fatal 1'];
+            $err2 = ['type' => 1, 'message' => 'fatal 2'];
+            $pes_set1 = (bool) $pes->set('plug-a', $err1);
+            $pes_set1_dup = (bool) $pes->set('plug-a', $err1);
+            $pes_set2 = (bool) $pes->set('plug-b', $err2);
+            $pes_get_a = $pes->get('plug-a');
+            $pes_get_missing = $pes->get('nope');
+            $pes_all_count = count($pes->get_all());
+            $pes_del_a = (bool) $pes->delete('plug-a');
+            $pes_del_missing = (bool) $pes->delete('plug-a');
+            $pes_after_del = count($pes->get_all());
+            $pes_del_all = (bool) $pes->delete_all();
+            $pes_final_count = count($pes->get_all());
+        } finally {
+            delete_option('wprs_sess_test_paused_extensions');
+        }
+
+        // _WP_Dependency
+        $dep = new _WP_Dependency('wprs-script', 'https://example.com/a.js', ['jquery'], '1.2.3', 1);
+        $dep_add_ok = (bool) $dep->add_data('strategy', 'defer');
+        $dep_add_bad = (bool) $dep->add_data([], 'x');
+        $dep_tr_ok = (bool) $dep->set_translations('my-domain', '/lang');
+        $dep_tr_bad = (bool) $dep->set_translations(5, '/lang');
+
+        // WP_Connector_Registry
+        $creg = new WP_Connector_Registry();
+        $c_args = [
+            'name' => 'Test Conn',
+            'description' => 'Desc',
+            'type' => 'ai_provider',
+            'authentication' => [
+                'method' => 'api_key',
+                'credentials_url' => 'https://example.com/keys',
+            ],
+            'plugin' => [
+                'file' => 'test/test.php',
+            ],
+        ];
+        $c_bad_id = (null === $creg->register('Bad ID!', $c_args));
+        $c_reg = $creg->register('my-conn', $c_args);
+        $c_dup = (null === $creg->register('my-conn', $c_args));
+        $c_is_reg = $creg->is_registered('my-conn');
+        $c_got = $creg->get_registered('my-conn');
+        $c_all_keys = array_keys($creg->get_all_registered());
+        $c_unreg = (null !== $creg->unregister('my-conn'));
+        $c_unreg_again = (null === $creg->unregister('my-conn'));
+
+        $inst_prop = new ReflectionProperty('WP_Connector_Registry', 'instance');
+        $inst_prop->setAccessible(true);
+        $saved_inst = $inst_prop->getValue();
+        try {
+            $inst_prop->setValue(null, null);
+            WP_Connector_Registry::set_instance($creg);
+            $c_set_outside_init = (null !== WP_Connector_Registry::get_instance());
+
+            global $wp_current_filter;
+            $wp_current_filter[] = 'init';
+            try {
+                WP_Connector_Registry::set_instance($creg);
+            } finally {
+                array_pop($wp_current_filter);
+            }
+            $c_set_in_init = (null !== WP_Connector_Registry::get_instance());
+            $c_has_inst = (null !== WP_Connector_Registry::get_instance());
+        } finally {
+            $inst_prop->setValue(null, $saved_inst);
+        }
+
+        // WP_Fatal_Error_Handler
+        $fatal_err = ['type' => E_ERROR, 'message' => 'boom', 'file' => 'test.php', 'line' => 10];
+        $notice_err = ['type' => E_NOTICE, 'message' => 'notice', 'file' => 'test.php', 'line' => 11];
+        $fh_msg = '';
+        $fh_code = 0;
+        $cb_die = static function () use (&$fh_msg, &$fh_code) {
+            return static function ($msg, $title = '', $args = []) use (&$fh_msg, &$fh_code) {
+                $fh_msg = is_wp_error($msg) ? $msg->get_error_message() : (string) $msg;
+                $fh_code = (int) ($args['response'] ?? 500);
+            };
+        };
+        add_filter('wp_die_handler', $cb_die, 999);
+        try {
+            $fh = new class($fatal_err) extends WP_Fatal_Error_Handler {
+                private array $fake_err;
+                public function __construct(array $err) { $this->fake_err = $err; }
+                protected function detect_error() {
+                    return $this->should_handle_error($this->fake_err) ? $this->fake_err : null;
+                }
+                public function pub_should(array $e): bool { return (bool) $this->should_handle_error($e); }
+                public function pub_detect() { return $this->detect_error(); }
+            };
+            $fh_should_fatal = $fh->pub_should($fatal_err);
+            $fh_should_notice_default = $fh->pub_should($notice_err);
+            $cb_sh = static fn() => true;
+            add_filter('wp_should_handle_php_error', $cb_sh, 10, 2);
+            $fh_should_notice_filtered = $fh->pub_should($notice_err);
+            remove_filter('wp_should_handle_php_error', $cb_sh, 10);
+            $fh_detected = (null !== $fh->pub_detect());
+            $fh->handle();
+        } finally {
+            remove_filter('wp_die_handler', $cb_die, 999);
+        }
+
+        return [
+            'ex' => [$ex->getMessage(), $ex->getCode()],
+            'sentinel' => [$sentinel_same, $sentinel_diff],
+            'fc_names' => $fc_names,
+            'fc_lifetime' => $fc_lifetime,
+            'fc_saved' => $saved,
+            'fc_loaded' => $loaded,
+            'fc_mtime_is_int' => $mtime_is_int,
+            'fc_touched' => $touched,
+            'fc_unlinked' => $unlinked,
+            'fc_loaded_after' => $loaded_after,
+            'pes_inactive' => [$pes_inactive_opt, $pes_inactive_set],
+            'pes_loaded' => $pes_loaded,
+            'pes_opt_name' => $pes_opt_name,
+            'pes_sets' => [$pes_set1, $pes_set1_dup, $pes_set2],
+            'pes_get_a' => $pes_get_a,
+            'pes_get_missing' => $pes_get_missing,
+            'pes_counts' => [$pes_all_count, $pes_after_del, $pes_final_count],
+            'pes_dels' => [$pes_del_a, $pes_del_missing, $pes_del_all],
+            'dep' => [
+                'handle' => $dep->handle,
+                'src' => $dep->src,
+                'deps' => $dep->deps,
+                'ver' => $dep->ver,
+                'args' => $dep->args,
+                'add_ok' => $dep_add_ok,
+                'add_bad' => $dep_add_bad,
+                'extra' => $dep->extra,
+                'tr_ok' => $dep_tr_ok,
+                'tr_bad' => $dep_tr_bad,
+                'textdomain' => $dep->textdomain,
+                'translations_path' => $dep->translations_path,
+            ],
+            'conn' => [
+                'bad_id' => $c_bad_id,
+                'reg' => $c_reg,
+                'dup' => $c_dup,
+                'is_reg' => $c_is_reg,
+                'got' => $c_got,
+                'all_keys' => $c_all_keys,
+                'unreg' => $c_unreg,
+                'unreg_again' => $c_unreg_again,
+                'set_outside_init' => $c_set_outside_init,
+                'set_in_init' => $c_set_in_init,
+                'has_inst' => $c_has_inst,
+            ],
+            'fh' => [
+                'should_fatal' => $fh_should_fatal,
+                'should_notice_default' => $fh_should_notice_default,
+                'should_notice_filtered' => $fh_should_notice_filtered,
+                'detected' => $fh_detected,
+                'message' => $fh_msg,
+                'response_code' => $fh_code,
+            ],
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch1 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

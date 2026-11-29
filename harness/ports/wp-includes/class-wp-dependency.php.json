@@ -1,4 +1,16 @@
 {
+  "class:wp-includes/class-wp-dependency.php:_WP_Dependency": {
+    "rust": "wprs-scripts::deps::WpDependency",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-dependency.php:_WP_Dependency::__construct": {
+    "rust": "wprs-scripts::deps::WpDependency::new",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
   "method:wp-includes/class-wp-dependency.php:_WP_Dependency::add_data": {
     "rust": "wprs-scripts::deps::WpDeps (add_data)",
     "cases": [

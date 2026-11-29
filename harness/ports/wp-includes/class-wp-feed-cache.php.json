@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/class-wp-feed-cache.php:WP_Feed_Cache": {
+    "rust": "wprs-feeds::class_wp_feed_cache::WpFeedCache",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-feed-cache.php:WP_Feed_Cache::create": {
+    "rust": "wprs-feeds::class_wp_feed_cache::WpFeedCache::create",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  }
+}

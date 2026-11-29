@@ -5,6 +5,7 @@
 //! anonymous, plain-permalink single-site paths are ported; unported
 //! branches raise [`FeedError::Unsupported`].
 pub mod canonical;
+pub mod class_wp_feed_cache;
 pub mod clickable;
 #[path = "feed.rs"]
 pub mod content;

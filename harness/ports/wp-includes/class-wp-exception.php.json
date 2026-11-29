@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/class-wp-exception.php:WP_Exception": {
+    "rust": "wprs-hooks::class_wp_exception::WpException",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  }
+}

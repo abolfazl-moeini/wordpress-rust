@@ -18,6 +18,8 @@ mod blocks_recovery_rest_hooks;
 mod comment_php_hooks;
 #[path = "comment_template_hooks.rs"]
 mod comment_template_hooks;
+#[path = "core_classes_batch1.rs"]
+mod core_classes_batch1;
 #[path = "core_misc_hooks.rs"]
 mod core_misc_hooks;
 #[path = "cron_hooks.rs"]
@@ -321,6 +323,9 @@ fn call(
         }
         "wprs_blocks_recovery_rest_hooks" => blocks_recovery_rest_hooks::run(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_core_classes_batch1" => {
+            core_classes_batch1::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_wp_comment_magic" => crate::comment_maintenance::wp_comment_magic(ctx, args)

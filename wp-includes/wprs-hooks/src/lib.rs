@@ -4,6 +4,11 @@
 //! registrations made by callbacks are always local to one request.
 
 pub mod blocks_recovery_hooks;
+pub mod class_wp_connector_registry;
+pub mod class_wp_exception;
+pub mod class_wp_fatal_error_handler;
+pub mod class_wp_filter_sentinel;
+pub mod class_wp_speculation_rules;
 pub mod core_misc_hooks;
 pub mod functions_php;
 pub mod load_php;

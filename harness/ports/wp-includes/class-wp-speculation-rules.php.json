@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/class-wp-speculation-rules.php:WP_Speculation_Rules": {
+    "rust": "wprs-hooks::class_wp_speculation_rules::WpSpeculationRules",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-speculation-rules.php:WP_Speculation_Rules::add_rule": {
+    "rust": "wprs-hooks::class_wp_speculation_rules::WpSpeculationRules::add_rule",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-speculation-rules.php:WP_Speculation_Rules::has_rule": {
+    "rust": "wprs-hooks::class_wp_speculation_rules::WpSpeculationRules::has_rule",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-speculation-rules.php:WP_Speculation_Rules::is_valid_eagerness": {
+    "rust": "wprs-hooks::class_wp_speculation_rules::WpSpeculationRules::is_valid_eagerness",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-speculation-rules.php:WP_Speculation_Rules::is_valid_id": {
+    "rust": "wprs-hooks::class_wp_speculation_rules::WpSpeculationRules::is_valid_id",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-speculation-rules.php:WP_Speculation_Rules::is_valid_mode": {
+    "rust": "wprs-hooks::class_wp_speculation_rules::WpSpeculationRules::is_valid_mode",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-speculation-rules.php:WP_Speculation_Rules::is_valid_source": {
+    "rust": "wprs-hooks::class_wp_speculation_rules::WpSpeculationRules::is_valid_source",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-speculation-rules.php:WP_Speculation_Rules::jsonSerialize": {
+    "rust": "wprs-hooks::class_wp_speculation_rules::WpSpeculationRules::json_serialize",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  }
+}

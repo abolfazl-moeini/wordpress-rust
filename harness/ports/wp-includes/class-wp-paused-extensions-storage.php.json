@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage::__construct": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage::new",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage::delete": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage::delete",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage::delete_all": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage::delete_all",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage::get": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage::get",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage::get_all": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage::get_all",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage::get_option_name": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage::get_option_name",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage::is_api_loaded": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage::is_api_loaded",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-paused-extensions-storage.php:WP_Paused_Extensions_Storage::set": {
+    "rust": "wprs-options::class_wp_paused_extensions_storage::WpPausedExtensionsStorage::set",
+    "cases": [
+      "theme:tags-core-classes-batch1"
+    ]
+  }
+}

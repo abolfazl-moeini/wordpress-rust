@@ -6,7 +6,5 @@ license.workspace = true
 
 [dependencies]
 indexmap = "2"
-wprs-php = { path = "../wprs-php" }
-
-[dev-dependencies]
 serde_json.workspace = true
+wprs-php = { path = "../wprs-php" }
