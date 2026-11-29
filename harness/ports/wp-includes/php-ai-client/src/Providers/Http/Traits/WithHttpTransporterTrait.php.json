@@ -1,32 +1,37 @@
 {
   "class:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithHttpTransporterTrait": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithHttpTransporterTrait::getHttpTransporter": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithHttpTransporterTrait::setHttpTransporter": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\ProviderRegistry::getHttpTransporter": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\ProviderRegistry::setHttpTransporterOriginal": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   }
 }

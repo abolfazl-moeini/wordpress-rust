@@ -1,14 +1,16 @@
 {
   "class:wp-includes/php-ai-client/src/Providers/Models/TextToSpeechConversion/Contracts/TextToSpeechConversionOperationModelInterface.php:WordPress\\AiClient\\Providers\\Models\\TextToSpeechConversion\\Contracts\\TextToSpeechConversionOperationModelInterface": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/TextToSpeechConversion/Contracts/TextToSpeechConversionOperationModelInterface.php:WordPress\\AiClient\\Providers\\Models\\TextToSpeechConversion\\Contracts\\TextToSpeechConversionOperationModelInterface::convertTextToSpeechOperation": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   }
 }

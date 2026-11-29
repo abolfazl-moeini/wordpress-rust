@@ -1,8 +1,9 @@
 {
   "class:wp-includes/php-ai-client/third-party/Psr/Http/Client/ClientExceptionInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Client\\ClientExceptionInterface": {
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+    ]
   }
 }

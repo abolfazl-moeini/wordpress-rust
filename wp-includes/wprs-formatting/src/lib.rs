@@ -37,6 +37,7 @@ pub mod kses;
 pub mod links;
 #[path = "functions/numbers.rs"]
 pub mod numbers;
+pub mod pomo;
 #[path = "kses/protocols.rs"]
 pub mod protocols;
 pub mod query_arg;

@@ -1,32 +1,37 @@
 {
   "class:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface::getConfig": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface::metadata": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface::providerMetadata": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface::setConfig": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+    ]
   }
 }

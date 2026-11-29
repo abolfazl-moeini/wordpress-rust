@@ -1,20 +1,23 @@
 {
   "class:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException::stringify": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+    ]
   }
 }

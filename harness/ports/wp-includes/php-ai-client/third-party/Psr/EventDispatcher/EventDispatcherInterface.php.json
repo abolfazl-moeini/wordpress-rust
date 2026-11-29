@@ -1,14 +1,16 @@
 {
   "class:wp-includes/php-ai-client/third-party/Psr/EventDispatcher/EventDispatcherInterface.php:WordPress\\AiClientDependencies\\Psr\\EventDispatcher\\EventDispatcherInterface": {
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+    ]
   },
   "method:wp-includes/php-ai-client/third-party/Psr/EventDispatcher/EventDispatcherInterface.php:WordPress\\AiClientDependencies\\Psr\\EventDispatcher\\EventDispatcherInterface::dispatch": {
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+    ]
   }
 }
