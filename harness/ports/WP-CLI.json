@@ -172,6 +172,12 @@
       "cli:cli:cache-alias"
     ]
   },
+  "cli-command:WP-CLI:wp cli cmd-dump": {
+    "rust": "wp-includes/wprs-cli/help.rs",
+    "cases": [
+      "cli:help:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp cli completions": {
     "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::completions)",
     "cases": [
@@ -497,6 +503,12 @@
       "cli:cron:schedule-list"
     ]
   },
+  "cli-command:WP-CLI:wp cron test": {
+    "rust": "wp-includes/wprs-cli/cron.rs",
+    "cases": [
+      "cli:cron:test"
+    ]
+  },
   "cli-command:WP-CLI:wp db": {
     "rust": "src/cli/db.rs (DB_Command; CompositeCommand::show_usage)",
     "cases": [
@@ -673,6 +685,12 @@
       "cli:export"
     ]
   },
+  "cli-command:WP-CLI:wp help": {
+    "rust": "wp-includes/wprs-cli/help.rs",
+    "cases": [
+      "cli:help:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp i18n": {
     "rust": "wp-includes/wprs-cli/mod.rs (wp i18n usage and subcommand suggestions)",
     "cases": [
@@ -733,6 +751,18 @@
       "cli:language:commands"
     ]
   },
+  "cli-command:WP-CLI:wp language core uninstall": {
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "cases": [
+      "cli:language:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp language core update": {
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "cases": [
+      "cli:language:manage"
+    ]
+  },
   "cli-command:WP-CLI:wp language plugin": {
     "rust": "wp-includes/wprs-cli/mod.rs (wp language plugin usage and subcommand suggestions)",
     "cases": [
@@ -745,6 +775,18 @@
       "cli:language:commands"
     ]
   },
+  "cli-command:WP-CLI:wp language plugin uninstall": {
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "cases": [
+      "cli:language:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp language plugin update": {
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "cases": [
+      "cli:language:manage"
+    ]
+  },
   "cli-command:WP-CLI:wp language theme": {
     "rust": "wp-includes/wprs-cli/mod.rs (wp language theme usage and subcommand suggestions)",
     "cases": [
@@ -755,6 +797,18 @@
     "rust": "wp-includes/wprs-cli/language.rs (Theme_Language_Command::is_installed)",
     "cases": [
       "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language theme uninstall": {
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "cases": [
+      "cli:language:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp language theme update": {
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "cases": [
+      "cli:language:manage"
     ]
   },
   "cli-command:WP-CLI:wp maintenance-mode": {
@@ -907,6 +961,60 @@
       "cli:menu:crud"
     ]
   },
+  "cli-command:WP-CLI:wp network": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp network meta": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp network meta add": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp network meta delete": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp network meta get": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp network meta list": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp network meta patch": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp network meta pluck": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp network meta update": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp option": {
     "rust": "src/cli/mod.rs (wp option usage and subcommand suggestions)",
     "cases": [
@@ -972,6 +1080,24 @@
     "cases": [
       "cli:option:update",
       "cli:option:usage"
+    ]
+  },
+  "cli-command:WP-CLI:wp package": {
+    "rust": "wp-includes/wprs-cli/package.rs",
+    "cases": [
+      "cli:package:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp package list": {
+    "rust": "wp-includes/wprs-cli/package.rs",
+    "cases": [
+      "cli:package:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp package path": {
+    "rust": "wp-includes/wprs-cli/package.rs",
+    "cases": [
+      "cli:package:commands"
     ]
   },
   "cli-command:WP-CLI:wp plugin": {
@@ -1046,6 +1172,12 @@
       "cli:plugin:list"
     ]
   },
+  "cli-command:WP-CLI:wp plugin path": {
+    "rust": "wp-includes/wprs-cli/plugin.rs",
+    "cases": [
+      "cli:theme:path"
+    ]
+  },
   "cli-command:WP-CLI:wp plugin toggle": {
     "rust": "src/cli/plugin.rs (Plugin_Command::toggle)",
     "cases": [
@@ -1074,6 +1206,12 @@
     "rust": "src/cli/post.rs (delete_callback over wprs_rest::wp_delete_post)",
     "cases": [
       "cli:post:delete"
+    ]
+  },
+  "cli-command:WP-CLI:wp post edit": {
+    "rust": "wp-includes/wprs-cli/post.rs",
+    "cases": [
+      "cli:post:edit"
     ]
   },
   "cli-command:WP-CLI:wp post exists": {
@@ -1280,6 +1418,54 @@
       "cli:role:manage"
     ]
   },
+  "cli-command:WP-CLI:wp scaffold": {
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "cases": [
+      "cli:scaffold:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp scaffold block": {
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "cases": [
+      "cli:scaffold:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp scaffold child-theme": {
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "cases": [
+      "cli:scaffold:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp scaffold plugin": {
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "cases": [
+      "cli:scaffold:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp scaffold plugin-tests": {
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "cases": [
+      "cli:scaffold:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp scaffold post-type": {
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "cases": [
+      "cli:scaffold:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp scaffold taxonomy": {
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "cases": [
+      "cli:scaffold:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp scaffold theme-tests": {
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "cases": [
+      "cli:scaffold:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp search-replace": {
     "rust": "src/cli/search_replace.rs (Search_Replace_Command, SearchReplacer; wprs JSON storage columns value-aware)",
     "cases": [
@@ -1304,10 +1490,34 @@
       "cli:site:empty"
     ]
   },
+  "cli-command:WP-CLI:wp site create": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site delete": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp site empty": {
     "rust": "src/cli/site.rs (Site_Command::empty_)",
     "cases": [
       "cli:site:empty"
+    ]
+  },
+  "cli-command:WP-CLI:wp site generate": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site list": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
     ]
   },
   "cli-command:WP-CLI:wp site meta": {
@@ -1316,16 +1526,124 @@
       "cli:site:empty"
     ]
   },
+  "cli-command:WP-CLI:wp site meta add": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site meta delete": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site meta get": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site meta list": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site meta patch": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site meta pluck": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site meta update": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp site option": {
     "rust": "src/cli/mod.rs (wp site option usage)",
     "cases": [
       "cli:site:empty"
     ]
   },
+  "cli-command:WP-CLI:wp site option add": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site option delete": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site option get": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site option list": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site option patch": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site option pluck": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site option update": {
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp site switch-language": {
     "rust": "wp-includes/wprs-cli/language.rs (Site_Switch_Language_Command::__invoke)",
     "cases": [
       "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp super-admin": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp super-admin add": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp super-admin list": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp super-admin remove": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
     ]
   },
   "cli-command:WP-CLI:wp taxonomy": {
@@ -1554,6 +1872,12 @@
     "rust": "src/cli/theme.rs (Theme_Mod_Command::set)",
     "cases": [
       "cli:theme:mod"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme path": {
+    "rust": "wp-includes/wprs-cli/theme.rs",
+    "cases": [
+      "cli:theme:path"
     ]
   },
   "cli-command:WP-CLI:wp theme status": {
@@ -1819,6 +2143,42 @@
       "cli:user:roles"
     ]
   },
+  "cli-command:WP-CLI:wp user signup": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp user signup activate": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp user signup delete": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp user signup get": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp user signup list": {
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp user spam": {
+    "rust": "wp-includes/wprs-cli/user.rs",
+    "cases": [
+      "cli:multisite:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp user term": {
     "rust": "src/cli/mod.rs (nested composite dispatch and usage)",
     "cases": [
@@ -1847,6 +2207,12 @@
     "rust": "src/cli/object_terms.rs (CommandWithTerms::set)",
     "cases": [
       "cli:post-term:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp user unspam": {
+    "rust": "wp-includes/wprs-cli/user.rs",
+    "cases": [
+      "cli:multisite:commands"
     ]
   },
   "cli-command:WP-CLI:wp user update": {

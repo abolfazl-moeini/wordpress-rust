@@ -40,6 +40,14 @@ CLI_HOME_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-home-'))
 (CLI_HOME_DIR / '.wp-cli' / 'config.yml').write_text('')
 CLI_NO_CFG_HOME = Path(tempfile.mkdtemp(prefix='wprs-cli-nocfg-'))
 
+# Scratch directories for wp package, wp scaffold, and wp post edit.
+PACKAGE_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-pkg-'))
+(PACKAGE_DIR / 'vendor' / 'demo' / 'pkg').mkdir(parents=True, exist_ok=True)
+SCAFFOLD_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-scaffold-'))
+POST_EDIT_SCRIPT = Path(tempfile.mkdtemp(prefix='wprs-cli-editor-')) / 'edit.sh'
+POST_EDIT_SCRIPT.write_text('#!/bin/sh\nprintf " edited" >> "$1"\n')
+POST_EDIT_SCRIPT.chmod(0o755)
+
 I18N_SRC_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-src-'))
 I18N_OUT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-out-'))
 I18N_PLUG_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-plug-'))
@@ -2271,32 +2279,175 @@ CASES = [
         ['i18n', 'update-po', str(I18N_OUT_DIR / 'my-plugin.pot'), str(I18N_OUT_DIR / 'missing.po')],
         ['i18n', 'update-po', str(I18N_OUT_DIR / 'my-plugin.pot'), str(I18N_OUT_DIR / 'my-plugin-es_ES.po')],
     ]),
+    ('multisite:commands', [
+        ['network'],
+        ['network', 'bogus'],
+        ['network', 'meta'],
+        ['network', 'meta', 'add', '1', 'k', 'v'],
+        ['network', 'meta', 'delete', '1', 'k'],
+        ['network', 'meta', 'get', '1', 'k'],
+        ['network', 'meta', 'list', '1'],
+        ['network', 'meta', 'patch', 'insert', '1', 'k', 'a', 'v'],
+        ['network', 'meta', 'pluck', '1', 'k', 'a'],
+        ['network', 'meta', 'update', '1', 'k', 'v'],
+        ['super-admin'],
+        ['super-admin', 'bogus'],
+        ['super-admin', 'list'],
+        ['super-admin', 'list', '--format=xml'],
+        ['super-admin', 'add', '1'],
+        ['super-admin', 'remove', '1'],
+        ['site', 'create', '--slug=demo'],
+        ['site', 'delete', '1'],
+        ['site', 'generate'],
+        ['site', 'list'],
+        ['site', 'meta'],
+        ['site', 'meta', 'add', '1', 'k', 'v'],
+        ['site', 'meta', 'delete', '1', 'k'],
+        ['site', 'meta', 'get', '1', 'k'],
+        ['site', 'meta', 'list', '1'],
+        ['site', 'meta', 'patch', 'insert', '1', 'k', 'a', 'v'],
+        ['site', 'meta', 'pluck', '1', 'k', 'a'],
+        ['site', 'meta', 'update', '1', 'k', 'v'],
+        ['site', 'option'],
+        ['site', 'option', 'add', 'k', 'v'],
+        ['site', 'option', 'delete', 'k'],
+        ['site', 'option', 'get', 'k'],
+        ['site', 'option', 'list'],
+        ['site', 'option', 'patch', 'insert', 'k', 'a', 'v'],
+        ['site', 'option', 'pluck', 'k', 'a'],
+        ['site', 'option', 'update', 'k', 'v'],
+        ['user', 'spam', '1'],
+        ['user', 'unspam', '1'],
+        ['user', 'signup'],
+        ['user', 'signup', 'activate', 'abc'],
+        ['user', 'signup', 'delete', 'abc'],
+        ['user', 'signup', 'get', 'abc'],
+        ['user', 'signup', 'list'],
+    ]),
+    ('package:commands', [{**s, 'no_php_deprecated': True} for s in [
+        {'argv': ['package'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'bogus'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'path'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'path', 'missing/pkg'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'path', 'demo/pkg'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--format=json'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--format=csv'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--format=yaml'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--format=ids'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--fields=name,version'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+    ]]),
+    ('scaffold:commands', [{'argv': a, 'no_php_deprecated': True} for a in [
+        ['scaffold'],
+        ['scaffold', 'bogus'],
+        ['scaffold', 'post-type', 'movie', '--label=Movie'],
+        ['scaffold', 'cpt', 'book', '--raw', '--dashicon=dashicons-book', '--textdomain=books-td'],
+        ['scaffold', 'post-type', 'this_slug_is_way_too_long_21'],
+        ['scaffold', 'taxonomy', 'genre', '--post_types=book,movie'],
+        ['scaffold', 'tax', 'topic', '--raw', '--label=Topic'],
+        ['scaffold', 'block', 'BadSlug', '--theme=twentytwentyfive'],
+        ['scaffold', 'block', 'ok-slug'],
+        ['scaffold', 'block', 'ok-slug', '--theme=missing-theme'],
+        ['scaffold', 'child-theme', '.', '--parent_theme=twentytwentyfive'],
+        ['scaffold', 'child-theme', 'wprs-child-demo', '--parent_theme=twentytwentyfive',
+         '--theme_name=WPRS Child', '--author=Alice', '--force', '--quiet'],
+        ['scaffold', 'block', 'demo-block', '--theme=wprs-child-demo',
+         '--title=Demo Block', '--dashicon=smiley', '--category=common', '--force'],
+        ['scaffold', 'theme-tests', 'nonexistent-theme'],
+        ['scaffold', 'theme-tests', 'twentytwentyfive',
+         f'--dir={SCAFFOLD_DIR}/wprs-demo-theme', '--force'],
+        ['scaffold', 'post-type', 'book', '--label=Book', '--theme=wprs-child-demo', '--force', '--quiet'],
+        ['scaffold', 'plugin', '.'],
+        ['scaffold', 'plugin', 'demo-plug', '--dir=/nonexistent-wprs-scaffold-dir'],
+        ['scaffold', 'plugin', 'wprs-demo-plug', f'--dir={SCAFFOLD_DIR}', '--ci=github', '--force'],
+        ['scaffold', 'plugin-tests', 'wprs-demo-plug',
+         f'--dir={SCAFFOLD_DIR}/wprs-demo-plug', '--ci=gitlab', '--force'],
+        ['scaffold', 'plugin-tests'],
+    ]]),
+    ('post:edit', [
+        ['post', 'edit'],
+        ['post', 'edit', '99999'],
+        {'argv': ['post', 'edit', '1'], 'env': {'EDITOR': 'true'}},
+        {'argv': ['post', 'edit', '1'], 'env': {'EDITOR': str(POST_EDIT_SCRIPT)}, 'clock': True},
+        ['post', 'get', '1', '--field=post_content'],
+    ]),
+    ('theme:path', [
+        ['theme', 'path'],
+        ['theme', 'path', 'twentytwentyfive'],
+        ['theme', 'path', 'twentytwentyfive', '--dir'],
+        ['theme', 'path', 'twentytwentyfiv'],
+        ['theme', 'path', 'nonexistent'],
+        ['plugin', 'path'],
+        ['plugin', 'path', 'nonexistent'],
+        ['plugin', 'path', 'nonexistent', '--dir'],
+    ]),
+    ('help:commands', [{'argv': a, 'no_php_deprecated': True} for a in [
+        ['help'],
+        ['help', 'option'],
+        ['help', 'option', 'get'],
+        ['help', 'scaffold', 'cpt'],
+        ['help', 'nonexistent'],
+        ['help', 'option', 'bogus'],
+        ['cli', 'cmd-dump'],
+    ]]),
+    ('cron:test', [
+        ['cron', 'test'],
+    ]),
+    ('language:manage', [{'argv': a, 'clock': True} for a in [
+        ['language', 'core', 'update'],
+        ['language', 'core', 'update', '--dry-run'],
+        ['language', 'plugin', 'update'],
+        ['language', 'plugin', 'update', '--all'],
+        ['language', 'plugin', 'update', 'akismet'],
+        ['language', 'theme', 'update'],
+        ['language', 'theme', 'update', '--all'],
+        ['language', 'theme', 'update', 'twentytwentyfive'],
+        ['language', 'core', 'uninstall', 'en_US'],
+        ['language', 'core', 'uninstall', 'fr_FR'],
+        ['language', 'plugin', 'uninstall'],
+        ['language', 'plugin', 'uninstall', '--all', 'fr_FR'],
+        ['language', 'plugin', 'uninstall', 'akismet', 'fr_FR'],
+        ['language', 'plugin', 'uninstall', 'akismet', 'fr_FR', '--format=json'],
+        ['language', 'theme', 'uninstall'],
+        ['language', 'theme', 'uninstall', '--all', 'fr_FR'],
+        ['language', 'theme', 'uninstall', 'twentytwentyfive', 'fr_FR'],
+    ]]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
 # switch: docs/DEVIATIONS.md, "Theme pattern file caches are not stored".
 # Those rows are mirrored to the target after each invocation, as
 # admin_core_check does, so later rows get the same option IDs.
-MIRROR_PATTERN_CACHES = {'theme:activate'}
+MIRROR_PATTERN_CACHES = {'theme:activate', 'language:manage'}
 
 # Cases run with the reference site's stock PHP plugins moved aside
 # (admin_core_check.no_php_plugins).
-PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list'}
+PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list', 'theme:path',
+                     'language:manage'}
+
+# Cases where target runs with `--path=<reference site>` so read-only path
+# output (`wp theme path`, `wp plugin path`) compares equal.
+SAME_PATH_CASES = {'theme:path'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
 RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
-                 'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search'}
+                 'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
+                 'post:edit', 'language:manage'}
 
 # Cases that write uploaded files into wp-content/uploads: newly created files
 # are removed on both sides after the case so repeated runs stay deterministic.
 CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation'}
 
+# Cases that create temporary scaffolded theme dirs inside wp-content/themes.
+CLEAN_SCAFFOLD_AFTER = {'scaffold:commands'}
+
 # Cases whose steps share a local SQL dump file between export and import:
 # reference stores PHP-serialized options while target stores JSON (ADR 0004),
 # so each side runs its full sequence against its own dump before comparing.
-PER_SIDE_RUN = {'db:export-import', 'config:commands', 'cli:cache-alias', 'i18n:commands'}
+PER_SIDE_RUN = {'db:export-import', 'config:commands', 'cli:cache-alias', 'i18n:commands',
+                'package:commands', 'scaffold:commands'}
 
 
 @contextlib.contextmanager
@@ -2317,6 +2468,17 @@ def clean_uploads(roots):
                     d.rmdir()
                 except OSError:
                     pass
+
+
+@contextlib.contextmanager
+def clean_scaffold(paths):
+    for p in paths:
+        shutil.rmtree(p, ignore_errors=True)
+    try:
+        yield
+    finally:
+        for p in paths:
+            shutil.rmtree(p, ignore_errors=True)
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -2370,10 +2532,46 @@ def cases(native, root, local, binary, config, selected, fetch):
                 clean_uploads([native.SITE / 'wp-content/uploads', root / 'wp-content/uploads'])
                 if name in CLEAN_UPLOADS_AFTER else contextlib.nullcontext()
             )
-            with aside, uploads_guard:
+            scaffold_guard = (
+                clean_scaffold([
+                    native.SITE / 'wp-content/themes/wprs-child-demo',
+                    root / 'wp-content/themes/wprs-child-demo',
+                    SCAFFOLD_DIR / 'wprs-demo-plug',
+                    SCAFFOLD_DIR / 'wprs-demo-theme',
+                ])
+                if name in CLEAN_SCAFFOLD_AFTER else contextlib.nullcontext()
+            )
+            lang_dirs_guard = (
+                clean_scaffold([
+                    native.SITE / 'wp-content/languages/themes',
+                    root / 'wp-content/languages/themes',
+                    native.SITE / 'wp-content/languages/plugins',
+                    root / 'wp-content/languages/plugins',
+                ])
+                if name == 'language:manage' else contextlib.nullcontext()
+            )
+            case_target = (
+                [binary, 'wp', f'--config={config}', f'--path={native.SITE}']
+                if name in SAME_PATH_CASES else target
+            )
+            with aside, uploads_guard, scaffold_guard, lang_dirs_guard:
+                if name == 'language:manage':
+                    for d in (
+                        native.SITE / 'wp-content/languages/themes',
+                        root / 'wp-content/languages/themes',
+                        native.SITE / 'wp-content/languages/plugins',
+                        root / 'wp-content/languages/plugins',
+                    ):
+                        d.mkdir(parents=True, exist_ok=True)
                 if name in PER_SIDE_RUN:
+                    if name in CLEAN_SCAFFOLD_AFTER:
+                        (SCAFFOLD_DIR / 'wprs-demo-theme').mkdir(parents=True, exist_ok=True)
                     ref_outs = [invoke(reference, step) for step in steps]
-                    tgt_outs = [invoke(target, step) for step in steps]
+                    if name in CLEAN_SCAFFOLD_AFTER:
+                        shutil.rmtree(SCAFFOLD_DIR / 'wprs-demo-plug', ignore_errors=True)
+                        shutil.rmtree(SCAFFOLD_DIR / 'wprs-demo-theme', ignore_errors=True)
+                        (SCAFFOLD_DIR / 'wprs-demo-theme').mkdir(parents=True, exist_ok=True)
+                    tgt_outs = [invoke(case_target, step) for step in steps]
                     for step, want, got in zip(steps, ref_outs, tgt_outs):
                         if want != got:
                             differences.append({'invocation': step, 'reference': want, 'wprs': got})
@@ -2382,7 +2580,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         if isinstance(step, dict) and step.get('clock'):
                             # Both programs stamp the same second (harness/fixed_clock.py).
                             fixed_clock.step()
-                        want, got = invoke(reference, step), invoke(target, step)
+                        want, got = invoke(reference, step), invoke(case_target, step)
                         if want != got:
                             differences.append({'invocation': step, 'reference': want, 'wprs': got})
                         if name in MIRROR_PATTERN_CACHES:

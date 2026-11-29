@@ -154,7 +154,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[<theme>] [--dir]",
         params: &[],
-        run: None,
+        run: Some(path),
     },
     Command {
         path: "theme search",
@@ -355,6 +355,23 @@ pub(super) fn fetch_check(
         msg.push_str(&format!(" Did you mean '{inexact}'?"));
     }
     Err(cli.error(&msg))
+}
+
+/// Theme_Command::path: prints themes root or a theme's `style.css` (or dir with `--dir`).
+fn path(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let themes_dir = cli.root.join("wp-content/themes");
+    let out = if let Some(name) = args.first() {
+        let theme = fetch_check(cli, name)?;
+        let mut p = themes_dir.join(theme.stylesheet);
+        if !flag(assoc, "dir") {
+            p.push("style.css");
+        }
+        p
+    } else {
+        themes_dir
+    };
+    cli.line(out.to_string_lossy().as_bytes());
+    Ok(())
 }
 
 /// Theme_Command::is_installed: wp_get_theme( $theme )->exists().

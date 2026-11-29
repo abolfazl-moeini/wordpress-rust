@@ -26,7 +26,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<id>",
         params: &[],
-        run: None,
+        run: Some(edit),
     },
     Command {
         path: "post exists",
@@ -126,6 +126,92 @@ fn exists(cli: &mut Cli, args: &[String], _: &Assoc) -> Result<(), Halt> {
         Ok(())
     } else {
         Err(Halt(1))
+    }
+}
+
+/// Post_Command::edit: launches `$EDITOR` on a temp file holding `post_content`.
+fn edit(cli: &mut Cli, args: &[String], _: &Assoc) -> Result<(), Halt> {
+    let row = fetch_check(cli, &args[0])?;
+    let id = row_int(&row, "ID");
+    let original = row_text(&row, "post_content").to_vec();
+    let edited = launch_editor_for_input(&original, &format!("WP-CLI post {id}"), "tmp")?;
+    match edited {
+        None => {
+            cli.warning("No change made to post content.");
+            Ok(())
+        }
+        Some(new_content) => {
+            let mut upd = Assoc::default();
+            upd.set(
+                "post_content",
+                Arg::Str(String::from_utf8_lossy(&new_content).into_owned()),
+            );
+            update(cli, args, &upd)
+        }
+    }
+}
+
+/// `WP_CLI\Utils\launch_editor_for_input`.
+fn launch_editor_for_input(input: &[u8], title: &str, ext: &str) -> Result<Option<Vec<u8>>, Halt> {
+    let tmpdir = std::env::temp_dir();
+    let base = title.rsplit('/').next().unwrap_or(title);
+    let stem = match base.rfind('.') {
+        Some(pos) => &base[..pos],
+        None => base,
+    };
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let mut tmpfile = None;
+    for attempt in 0u32..32 {
+        let tag = format!(
+            "{:06x}",
+            (nanos as u64 ^ ((pid as u64) << 16) ^ (attempt as u64)) & 0xffffff
+        );
+        let candidate = tmpdir.join(format!("{stem}-{tag}.{ext}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut f) => {
+                use std::io::Write;
+                if f.write_all(input).is_err() {
+                    let _ = std::fs::remove_file(&candidate);
+                    return Err(super::error("Error creating temporary file."));
+                }
+                tmpfile = Some(candidate);
+                break;
+            }
+            Err(_) => continue,
+        }
+    }
+    let Some(tmpfile) = tmpfile else {
+        return Err(super::error("Error creating temporary file."));
+    };
+    let editor = std::env::var("EDITOR")
+        .ok()
+        .filter(|e| !e.is_empty())
+        .unwrap_or_else(|| "vi".to_string());
+    let escaped = format!("'{}'", tmpfile.to_string_lossy().replace('\'', "'\\''"));
+    let cmd = format!("{editor} {escaped}");
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&cmd)
+        .status()
+        .map_err(|_| super::error("Error launching editor."))?;
+    if !status.success() {
+        let _ = std::fs::remove_file(&tmpfile);
+        return Err(Halt(status.code().unwrap_or(1)));
+    }
+    let output = std::fs::read(&tmpfile).unwrap_or_default();
+    let _ = std::fs::remove_file(&tmpfile);
+    if output == input {
+        Ok(None)
+    } else {
+        Ok(Some(output))
     }
 }
 

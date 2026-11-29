@@ -117,7 +117,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "",
         params: &[],
-        run: None,
+        run: Some(cmd_dump_cli),
     },
     Command {
         path: "cli completions",
@@ -733,8 +733,13 @@ pub(super) fn try_run_before_wp_load(
         "cli alias list" => Some(alias_list_direct(assoc)),
         "cli alias get" => Some(alias_get_direct(globals.quiet, args)),
         "cli alias is-group" => Some(alias_is_group_direct(args)),
+        "cli cmd-dump" => Some(super::help::cmd_dump()),
         _ => None,
     }
+}
+
+fn cmd_dump_cli(_: &mut Cli, _: &[String], _: &Assoc) -> Result<(), Halt> {
+    super::help::cmd_dump()
 }
 
 fn home_dir() -> String {

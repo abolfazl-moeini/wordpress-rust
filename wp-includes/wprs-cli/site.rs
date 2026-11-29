@@ -6,9 +6,34 @@
 //! wp_upload_dir() here, and its uploads base is inside the install.
 
 use super::format::{arg_string, truthy};
-use super::{Assoc, Cli, Command, Halt, unsupported};
+use super::multisite::{
+    META_GET_FORMAT, META_LIST_FORMAT, META_LIST_ORDER, META_LIST_ORDERBY, META_WRITE_FORMAT,
+    not_multisite,
+};
+use super::{Assoc, Cli, Command, Halt, Param, unsupported};
 use wprs_php::{PhpArray, Value};
 use wprs_query::QueryContext;
+
+const SITE_GENERATE_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["progress", "ids"],
+    default: Some("progress"),
+};
+
+const SITE_LIST_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "count", "ids", "json", "yaml"],
+    default: Some("table"),
+};
+
+const SITE_OPTION_LIST_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "json", "csv", "count", "yaml", "total_bytes"],
+    default: Some("table"),
+};
 
 /// A leaf wprs has not ported: listed so `wp site` usage stays exact.
 const fn later(path: &'static str, synopsis: &'static str) -> Command {
@@ -24,15 +49,21 @@ const fn later(path: &'static str, synopsis: &'static str) -> Command {
 pub(super) static COMMANDS: &[Command] = &[
     later("site activate", "[<id>...] [--slug=<slug>]"),
     later("site archive", "[<id>...] [--slug=<slug>]"),
-    later(
-        "site create",
-        "--slug=<slug> [--title=<title>] [--email=<email>] [--network_id=<network-id>] [--private] [--porcelain]",
-    ),
+    Command {
+        path: "site create",
+        alias: None,
+        synopsis: "--slug=<slug> [--title=<title>] [--email=<email>] [--network_id=<network-id>] [--private] [--porcelain]",
+        params: &[],
+        run: Some(not_multisite),
+    },
     later("site deactivate", "[<id>...] [--slug=<slug>]"),
-    later(
-        "site delete",
-        "[<site-id>] [--slug=<slug>] [--yes] [--keep-tables]",
-    ),
+    Command {
+        path: "site delete",
+        alias: None,
+        synopsis: "[<site-id>] [--slug=<slug>] [--yes] [--keep-tables]",
+        params: &[],
+        run: Some(not_multisite),
+    },
     Command {
         path: "site empty",
         alias: None,
@@ -40,52 +71,121 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(empty),
     },
-    later(
-        "site generate",
-        "[--count=<number>] [--slug=<slug>] [--email=<email>] [--network_id=<network-id>] [--private] [--format=<format>]",
-    ),
-    later(
-        "site list",
-        "[--network=<id>] [--<field>=<value>] [--site__in=<value>] [--site_user=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-    ),
+    Command {
+        path: "site generate",
+        alias: None,
+        synopsis: "[--count=<number>] [--slug=<slug>] [--email=<email>] [--network_id=<network-id>] [--private] [--format=<format>]",
+        params: &[SITE_GENERATE_FORMAT],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site list",
+        alias: None,
+        synopsis: "[--network=<id>] [--<field>=<value>] [--site__in=<value>] [--site_user=<value>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
+        params: &[SITE_LIST_FORMAT],
+        run: Some(not_multisite),
+    },
     later("site mature", "[<id>...] [--slug=<slug>]"),
     later("site meta", "<command>"),
-    later("site meta add", "<id> <key> [<value>] [--format=<format>]"),
-    later("site meta delete", "<id> [<key>] [<value>] [--all]"),
-    later("site meta get", "<id> <key> [--format=<format>]"),
-    later(
-        "site meta list",
-        "<id> [--keys=<keys>] [--fields=<fields>] [--format=<format>] [--orderby=<fields>] [--order=<order>] [--unserialize]",
-    ),
-    later(
-        "site meta patch",
-        "<action> <id> <key> <key-path>... [<value>] [--format=<format>]",
-    ),
-    later(
-        "site meta pluck",
-        "<id> <key> <key-path>... [--format=<format>]",
-    ),
-    later(
-        "site meta update",
-        "<id> <key> [<value>] [--format=<format>]",
-    ),
+    Command {
+        path: "site meta add",
+        alias: None,
+        synopsis: "<id> <key> [<value>] [--format=<format>]",
+        params: &[META_WRITE_FORMAT],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site meta delete",
+        alias: None,
+        synopsis: "<id> [<key>] [<value>] [--all]",
+        params: &[],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site meta get",
+        alias: None,
+        synopsis: "<id> <key> [--format=<format>]",
+        params: &[META_GET_FORMAT],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site meta list",
+        alias: None,
+        synopsis: "<id> [--keys=<keys>] [--fields=<fields>] [--format=<format>] [--orderby=<fields>] [--order=<order>] [--unserialize]",
+        params: &[META_LIST_FORMAT, META_LIST_ORDERBY, META_LIST_ORDER],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site meta patch",
+        alias: None,
+        synopsis: "<action> <id> <key> <key-path>... [<value>] [--format=<format>]",
+        params: &[META_WRITE_FORMAT],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site meta pluck",
+        alias: None,
+        synopsis: "<id> <key> <key-path>... [--format=<format>]",
+        params: &[],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site meta update",
+        alias: None,
+        synopsis: "<id> <key> [<value>] [--format=<format>]",
+        params: &[META_WRITE_FORMAT],
+        run: Some(not_multisite),
+    },
     later("site option", "<command>"),
-    later("site option add", "<key> [<value>] [--format=<format>]"),
-    later("site option delete", "<key>"),
-    later("site option get", "<key> [--format=<format>]"),
-    later(
-        "site option list",
-        "[--search=<pattern>] [--site_id=<id>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-    ),
-    later(
-        "site option patch",
-        "<action> <key> <key-path>... [<value>] [--format=<format>]",
-    ),
-    later(
-        "site option pluck",
-        "<key> <key-path>... [--format=<format>]",
-    ),
-    later("site option update", "<key> [<value>] [--format=<format>]"),
+    Command {
+        path: "site option add",
+        alias: None,
+        synopsis: "<key> [<value>] [--format=<format>]",
+        params: &[META_WRITE_FORMAT],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site option delete",
+        alias: None,
+        synopsis: "<key>",
+        params: &[],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site option get",
+        alias: None,
+        synopsis: "<key> [--format=<format>]",
+        params: &[META_GET_FORMAT],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site option list",
+        alias: None,
+        synopsis: "[--search=<pattern>] [--site_id=<id>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
+        params: &[SITE_OPTION_LIST_FORMAT],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site option patch",
+        alias: None,
+        synopsis: "<action> <key> <key-path>... [<value>] [--format=<format>]",
+        params: &[META_WRITE_FORMAT],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site option pluck",
+        alias: None,
+        synopsis: "<key> <key-path>... [--format=<format>]",
+        params: &[],
+        run: Some(not_multisite),
+    },
+    Command {
+        path: "site option update",
+        alias: None,
+        synopsis: "<key> [<value>] [--format=<format>]",
+        params: &[META_WRITE_FORMAT],
+        run: Some(not_multisite),
+    },
     later("site private", "[<id>...] [--slug=<slug>]"),
     later("site public", "[<id>...] [--slug=<slug>]"),
     later("site spam", "[<id>...] [--slug=<slug>]"),

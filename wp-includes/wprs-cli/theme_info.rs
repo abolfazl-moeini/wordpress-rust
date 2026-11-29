@@ -130,7 +130,7 @@ fn non_empty(value: Option<&Value>) -> bool {
 }
 
 /// wp_update_themes() offline (the CommandWithUpgrade `upgrade_refresh`).
-fn update_check(cli: &mut Cli) -> Result<(), Halt> {
+pub(super) fn update_check(cli: &mut Cli) -> Result<(), Halt> {
     crate::admin::require_unhooked(&mut cli.ctx, "themes_update_check_locales")
         .map_err(admin_error)?;
     let checked: Vec<(String, String)> = installed(cli)?

@@ -215,7 +215,7 @@ fn optional_args_and_all(
 /// wp_update_plugins() offline (the CommandWithUpgrade `upgrade_refresh`
 /// that `status` runs first): no plugin is installed, so `checked` is empty
 /// and a due check only stamps last_checked, as when the request fails.
-fn update_check(cli: &mut Cli) -> Result<(), Halt> {
+pub(super) fn update_check(cli: &mut Cli) -> Result<(), Halt> {
     crate::admin::require_unhooked(&mut cli.ctx, "plugins_update_check_locales")
         .map_err(super::theme::admin_error)?;
     crate::admin::themes::offline_update_check(&mut cli.ctx, "update_plugins", 12 * 3600, &[])
@@ -308,10 +308,15 @@ fn is_installed(_cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), 
 
 /// Plugin_Command::path. Without a plugin it prints WP_PLUGIN_DIR, which
 /// wprs does not have.
+/// Plugin_Command::path.
 fn path(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
     match args.first() {
         Some(name) => Err(not_found(cli, name)),
-        None => Err(super::unsupported("`wp plugin path` without a plugin")),
+        None => {
+            let dir = cli.root.join("wp-content/plugins");
+            cli.line(dir.to_string_lossy().as_bytes());
+            Ok(())
+        }
     }
 }
 

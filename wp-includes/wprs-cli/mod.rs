@@ -20,6 +20,7 @@ mod db;
 mod embed;
 mod export;
 mod format;
+mod help;
 mod i18n;
 mod init;
 mod language;
@@ -31,14 +32,17 @@ mod media_regenerate;
 mod menu;
 mod menu_item;
 mod meta;
+mod multisite;
 mod object_terms;
 mod option;
+mod package;
 mod plugin;
 mod post;
 mod post_meta;
 mod post_type;
 mod rewrite;
 mod role;
+mod scaffold;
 mod search_replace;
 mod site;
 mod taxonomy;
@@ -73,20 +77,24 @@ static TABLES: &[&[Command]] = &[
     db::COMMANDS,
     embed::COMMANDS,
     export::COMMANDS,
+    help::COMMANDS,
     i18n::COMMANDS,
     language::COMMANDS,
     maintenance_mode::COMMANDS,
     menu::COMMANDS,
     media::COMMANDS,
     menu_item::COMMANDS,
+    multisite::COMMANDS,
     object_terms::COMMANDS,
     option::COMMANDS,
+    package::COMMANDS,
     plugin::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
     post_type::COMMANDS,
     rewrite::COMMANDS,
     role::COMMANDS,
+    scaffold::COMMANDS,
     search_replace::COMMANDS,
     site::COMMANDS,
     taxonomy::COMMANDS,
@@ -308,7 +316,7 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     let (positional, mut assoc) = parse_args(argv);
     let globals = take_globals(&mut assoc)?;
     let Some(top) = positional.first() else {
-        return Err(unsupported("'wp help'"));
+        return help::run_help(&[]);
     };
     let all = || TABLES.iter().flat_map(|table| table.iter());
     if !all().any(|c| c.path.split(' ').next() == Some(top.as_str())) {
@@ -381,10 +389,16 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     if let Some(result) = cli_cmd::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
         return result;
     }
+    if let Some(result) = help::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
     if let Some(result) = config::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
         return result;
     }
     if let Some(result) = i18n::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    if let Some(result) = package::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
         return result;
     }
     if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {
