@@ -191,6 +191,8 @@ pub(crate) mod widgets_wp_plugins_hooks_api;
 pub(crate) use themes::human_time_diff;
 mod update;
 mod update_core;
+#[path = "includes/ajax_actions/updates.rs"]
+pub(crate) mod updates_ajax;
 pub(crate) mod upload;
 pub(crate) mod user_ability_template_hooks_api;
 pub(crate) mod user_edit;
@@ -356,6 +358,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = utility_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = updates_ajax::serve(ctx, query)? {
         return Ok(response);
     }
     if let Some(response) = comment_ajax::serve(ctx, query)? {
