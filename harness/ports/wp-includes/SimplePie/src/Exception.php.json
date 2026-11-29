@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/SimplePie/src/Exception.php:SimplePie\\Exception": {
+    "rust": "wprs_http_client::simplepie::exception::Exception",
+    "cases": [
+      "suite:SimplePie\\Gzdecode::__set"
+    ]
+  }
+}

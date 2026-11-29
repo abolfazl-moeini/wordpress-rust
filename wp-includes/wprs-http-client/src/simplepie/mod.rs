@@ -4,6 +4,7 @@ pub mod cache;
 pub mod date;
 pub mod decode_entities;
 pub mod enclosure;
+pub mod exception;
 pub mod file;
 pub mod gzdecode;
 pub mod http;

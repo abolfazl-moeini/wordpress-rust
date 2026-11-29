@@ -1,7 +1,7 @@
 //! HTTP client contract from `wp-includes/SimplePie/src/HTTP/Client.php`.
 
-use super::super::http_client::CLIENT_EXCEPTION_CLASS;
 use super::super::sniffer;
+use super::client_exception::ClientException;
 use crate::requests::Thrown;
 use crate::{HttpContext, HttpResponse, RequestArgs, make_absolute_url, wp_safe_remote_get};
 
@@ -80,18 +80,12 @@ impl<C: HttpContext> Client for WordPressClient<'_, C> {
                     ..RequestArgs::default()
                 },
             )
-            .map_err(|error| Thrown {
-                class: CLIENT_EXCEPTION_CLASS,
-                message: error.message,
-            })?;
+            .map_err(|error| ClientException::new(error.message))?;
             if matches!(response.response.code, 300 | 301 | 302 | 303 | 307 | 308)
                 && let Some(location) = response.headers.get("location")
             {
                 if redirects == 5 {
-                    return Err(Thrown {
-                        class: CLIENT_EXCEPTION_CLASS,
-                        message: "Too many redirects.".into(),
-                    });
+                    return Err(ClientException::new("Too many redirects.").into());
                 }
                 requested_uri = make_absolute_url(location.as_str(), &requested_uri);
                 if response.response.code == 301 && !saw_permanent_redirect {

@@ -1,0 +1,9 @@
+{
+  "class:wp-includes/SimplePie/src/HTTP/ClientException.php:SimplePie\\HTTP\\ClientException": {
+    "rust": "wprs_http_client::simplepie::http::client_exception::ClientException",
+    "cases": [
+      "suite:SimplePie\\HTTP\\FileClient::request",
+      "suite:SimplePie\\HTTP\\Psr18Client::request"
+    ]
+  }
+}
