@@ -674,6 +674,16 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch16', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch17':
+        import instance
+        wp_root = str(instance.SHARED / 'wordpress')
+        ops = [
+            _op('wprs_core_classes_batch17', {'op': 'http_cache_update_cron'}),
+            _op('wprs_core_classes_batch17', {'op': 'templates_bindings_editor', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch17', {'op': 'functions_patterns_routes', 'wp_root': wp_root}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch17', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

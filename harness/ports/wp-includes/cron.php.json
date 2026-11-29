@@ -17,6 +17,12 @@
       "theme-api:cron"
     ]
   },
+  "function:wp-includes/cron.php:_wp_cron": {
+    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::_wp_cron",
+    "cases": [
+      "theme:tags-core-classes-batch17"
+    ]
+  },
   "function:wp-includes/cron.php:spawn_cron": {
     "status": "verified",
     "rust": "wprs::cron_api::spawn_cron",
@@ -28,6 +34,12 @@
     "rust": "src/cron_api.rs::wp_clear_scheduled_hook (array arguments)",
     "cases": [
       "theme-api:cron"
+    ]
+  },
+  "function:wp-includes/cron.php:wp_cron": {
+    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_cron",
+    "cases": [
+      "theme:tags-core-classes-batch17"
     ]
   },
   "function:wp-includes/cron.php:wp_get_ready_cron_jobs": {

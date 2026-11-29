@@ -10,5 +10,17 @@
     "cases": [
       "suite:styles_for_block_core_search"
     ]
+  },
+  "function:wp-includes/theme-templates.php:wp_filter_wp_template_unique_post_slug": {
+    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_filter_wp_template_unique_post_slug",
+    "cases": [
+      "theme:tags-core-classes-batch17"
+    ]
+  },
+  "function:wp-includes/theme-templates.php:wp_set_unique_slug_on_create_template_part": {
+    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_set_unique_slug_on_create_template_part",
+    "cases": [
+      "theme:tags-core-classes-batch17"
+    ]
   }
 }
