@@ -14,8 +14,10 @@ use wprs_php::storage::{php_serialize, php_unserialize};
 use wprs_php::{PhpArray, Value};
 
 pub mod base;
+pub mod data_cache;
 
 use base::Base;
+use data_cache::DataCache;
 
 pub const CACHE_CLASS: &str = "SimplePie\\Cache";
 pub const CACHE_BASE_INTERFACE: &str = "SimplePie\\Cache\\Base";
@@ -542,9 +544,56 @@ impl BaseDataCache {
 
     pub fn get_data(&self, args: &[Value]) -> Result<Value, Thrown> {
         let f = format!("{}::get_data", Self::CLASS);
-        let null = Value::Null;
-        let _key = weak_string(&f, 1, "key", args.first().unwrap_or(&null))?;
+        let cache_key = weak_string(&f, 1, "key", args.first().unwrap_or(&Value::Null))?;
         let default = args.get(1).cloned().unwrap_or(Value::Null);
+        DataCache::get_data(self, &cache_key, default)
+    }
+
+    pub fn set_data(&self, args: &[Value]) -> Result<bool, Thrown> {
+        let f = format!("{}::set_data", Self::CLASS);
+        let null = Value::Null;
+        weak_string(&f, 1, "key", args.first().unwrap_or(&null))?;
+        let value = req_array(&f, 2, "value", args.get(1).unwrap_or(&null))?;
+        let ttl = opt_weak_int(&f, 3, "ttl", args.get(2).unwrap_or(&null))?;
+        Ok(self.store_at(value, ttl, now_epoch()))
+    }
+
+    pub fn delete_data(&self, args: &[Value]) -> Result<bool, Thrown> {
+        let f = format!("{}::delete_data", Self::CLASS);
+        weak_string(&f, 1, "key", args.first().unwrap_or(&Value::Null))?;
+        Ok(Base::unlink(&self.cache))
+    }
+
+    fn store_at(&self, mut value: PhpArray, ttl: Option<i64>, now: i64) -> bool {
+        let ttl = ttl.unwrap_or(3600);
+        let expiration = now
+            .checked_add(ttl)
+            .map_or_else(|| Value::Float(now as f64 + ttl as f64), Value::Int);
+        value.insert(key(b"__cache_expiration_time"), expiration);
+        Base::save(&self.cache, &Value::Array(value))
+    }
+
+    pub fn to_value(&self) -> Value {
+        Value::Object {
+            class: Self::CLASS.to_owned(),
+            properties: kv(&[("cache", self.cache.to_value())]),
+        }
+    }
+
+    pub fn from_value(v: &Value) -> Option<Self> {
+        let Value::Object { class, properties } = v else {
+            return None;
+        };
+        if class != Self::CLASS {
+            return None;
+        }
+        let cache = CacheFile::from_value(get(properties, "cache")?)?;
+        Some(Self { cache })
+    }
+}
+
+impl DataCache for BaseDataCache {
+    fn get_data(&self, _key: &[u8], default: Value) -> Result<Value, Thrown> {
         let Value::Array(mut data) = Base::load(&self.cache) else {
             return Ok(default);
         };
@@ -564,41 +613,12 @@ impl BaseDataCache {
         Ok(Value::Array(data))
     }
 
-    pub fn set_data(&self, args: &[Value]) -> Result<bool, Thrown> {
-        let f = format!("{}::set_data", Self::CLASS);
-        let null = Value::Null;
-        let _key = weak_string(&f, 1, "key", args.first().unwrap_or(&null))?;
-        let mut value = req_array(&f, 2, "value", args.get(1).unwrap_or(&null))?;
-        let ttl = opt_weak_int(&f, 3, "ttl", args.get(2).unwrap_or(&null))?.unwrap_or(3600);
-        value.insert(
-            key(b"__cache_expiration_time"),
-            Value::Int(now_epoch() + ttl),
-        );
-        Ok(Base::save(&self.cache, &Value::Array(value)))
+    fn set_data(&mut self, _key: &[u8], value: PhpArray, ttl: Option<i64>) -> Result<bool, Thrown> {
+        Ok(self.store_at(value, ttl, now_epoch()))
     }
 
-    pub fn delete_data(&self, args: &[Value]) -> Result<bool, Thrown> {
-        let f = format!("{}::delete_data", Self::CLASS);
-        let _key = weak_string(&f, 1, "key", args.first().unwrap_or(&Value::Null))?;
+    fn delete_data(&mut self, _key: &[u8]) -> Result<bool, Thrown> {
         Ok(Base::unlink(&self.cache))
-    }
-
-    pub fn to_value(&self) -> Value {
-        Value::Object {
-            class: Self::CLASS.to_owned(),
-            properties: kv(&[("cache", self.cache.to_value())]),
-        }
-    }
-
-    pub fn from_value(v: &Value) -> Option<Self> {
-        let Value::Object { class, properties } = v else {
-            return None;
-        };
-        if class != Self::CLASS {
-            return None;
-        }
-        let cache = CacheFile::from_value(get(properties, "cache")?)?;
-        Some(Self { cache })
     }
 }
 
@@ -664,36 +684,24 @@ impl Psr16Cache {
 
     pub fn get_data(&self, args: &[Value]) -> Result<Value, Thrown> {
         let f = format!("{}::get_data", Self::CLASS);
-        let null = Value::Null;
-        let k = weak_string(&f, 1, "key", args.first().unwrap_or(&null))?;
+        let cache_key = weak_string(&f, 1, "key", args.first().unwrap_or(&Value::Null))?;
         let default = args.get(1).cloned().unwrap_or(Value::Null);
-        let data = self
-            .cache
-            .store
-            .get(&key(&k))
-            .cloned()
-            .unwrap_or_else(|| default.clone());
-        if !matches!(data, Value::Array(_)) || php_value_strict_eq(&data, &default) {
-            return Ok(default);
-        }
-        Ok(data)
+        DataCache::get_data(self, &cache_key, default)
     }
 
     pub fn set_data(&mut self, args: &[Value]) -> Result<bool, Thrown> {
         let f = format!("{}::set_data", Self::CLASS);
         let null = Value::Null;
-        let k = weak_string(&f, 1, "key", args.first().unwrap_or(&null))?;
+        let cache_key = weak_string(&f, 1, "key", args.first().unwrap_or(&null))?;
         let value = req_array(&f, 2, "value", args.get(1).unwrap_or(&null))?;
-        let _ttl = opt_weak_int(&f, 3, "ttl", args.get(2).unwrap_or(&null))?;
-        self.cache.store.insert(key(&k), Value::Array(value));
-        Ok(true)
+        let ttl = opt_weak_int(&f, 3, "ttl", args.get(2).unwrap_or(&null))?;
+        DataCache::set_data(self, &cache_key, value, ttl)
     }
 
     pub fn delete_data(&mut self, args: &[Value]) -> Result<bool, Thrown> {
         let f = format!("{}::delete_data", Self::CLASS);
-        let k = weak_string(&f, 1, "key", args.first().unwrap_or(&Value::Null))?;
-        self.cache.store.remove(&key(&k));
-        Ok(true)
+        let cache_key = weak_string(&f, 1, "key", args.first().unwrap_or(&Value::Null))?;
+        DataCache::delete_data(self, &cache_key)
     }
 
     pub fn to_value(&self) -> Value {
@@ -712,5 +720,35 @@ impl Psr16Cache {
         }
         let cache = DummyPsr16::from_value(get(properties, "cache")?)?;
         Some(Self { cache })
+    }
+}
+
+impl DataCache for Psr16Cache {
+    fn get_data(&self, cache_key: &[u8], default: Value) -> Result<Value, Thrown> {
+        let data = self
+            .cache
+            .store
+            .get(&key(cache_key))
+            .cloned()
+            .unwrap_or_else(|| default.clone());
+        if !matches!(data, Value::Array(_)) || php_value_strict_eq(&data, &default) {
+            return Ok(default);
+        }
+        Ok(data)
+    }
+
+    fn set_data(
+        &mut self,
+        cache_key: &[u8],
+        value: PhpArray,
+        _ttl: Option<i64>,
+    ) -> Result<bool, Thrown> {
+        self.cache.store.insert(key(cache_key), Value::Array(value));
+        Ok(true)
+    }
+
+    fn delete_data(&mut self, cache_key: &[u8]) -> Result<bool, Thrown> {
+        self.cache.store.remove(&key(cache_key));
+        Ok(true)
     }
 }
