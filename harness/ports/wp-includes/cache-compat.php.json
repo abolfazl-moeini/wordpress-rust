@@ -1,0 +1,74 @@
+{
+  "function:wp-includes/cache-compat.php:wp_cache_add_multiple": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_add_multiple",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_delete_multiple": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_delete_multiple",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_flush_group": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_flush_group",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_flush_runtime": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_flush_runtime",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_get_multiple": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_get_multiple",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_get_multiple_salted": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_get_multiple_salted",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_get_salted": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_get_salted",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_set_multiple": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_set_multiple",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_set_multiple_salted": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_set_multiple_salted",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_set_salted": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_set_salted",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_supports": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_supports",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  },
+  "function:wp-includes/cache-compat.php:wp_cache_switch_to_blog": {
+    "rust": "wp-includes/wprs-cache/src/cache_compat.rs::wp_cache_switch_to_blog",
+    "cases": [
+      "theme:tags-core-classes-batch10"
+    ]
+  }
+}

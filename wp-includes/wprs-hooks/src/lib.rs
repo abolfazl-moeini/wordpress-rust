@@ -19,6 +19,7 @@ pub mod class_wp_speculation_rules;
 pub mod class_wp_text_diff_renderer_table;
 pub mod class_wp_url_pattern_prefixer;
 pub mod class_wp_view_config_data;
+pub mod connectors;
 pub mod core_misc_hooks;
 pub mod functions_php;
 pub mod load_php;

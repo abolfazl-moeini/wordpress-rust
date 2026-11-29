@@ -11,6 +11,7 @@ pub mod class_wp_simplepie_sanitize_kses;
 pub mod clickable;
 #[path = "feed.rs"]
 pub mod content;
+pub mod feed_tags_compat;
 pub mod formats;
 pub mod links;
 pub mod media;

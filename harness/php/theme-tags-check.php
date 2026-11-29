@@ -11150,6 +11150,314 @@ XML;
     throw new RuntimeException('unknown core_classes_batch9 op: ' . $op);
 }
 
+/** Differential check for Slice 45: cache-compat.php, compat.php, connectors.php, feed.php (58 symbols). */
+function wprs_core_classes_batch10($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('cache_compat' === $op) {
+        $grp = 'wprs_b10_grp';
+        wp_cache_flush_group($grp);
+        $add_res = wp_cache_add_multiple(['k1' => 'v1', 'k2' => 'v2'], $grp, 0);
+        $add_dup = wp_cache_add_multiple(['k1' => 'new', 'k3' => 'v3'], $grp, 0);
+        $set_res = wp_cache_set_multiple(['k1' => 'v1_updated', 'k4' => 'v4'], $grp, 0);
+        $got = wp_cache_get_multiple(['k1', 'k2', 'missing'], $grp, false);
+        $del_res = wp_cache_delete_multiple(['k2', 'missing'], $grp);
+
+        $set_s = wp_cache_set_salted('sk1', 'sv1', $grp, ['100', '200'], 0);
+        $get_s_hit = wp_cache_get_salted('sk1', $grp, ['100', '200']);
+        $get_s_stale = wp_cache_get_salted('sk1', $grp, ['100', '201']);
+
+        $set_ms = wp_cache_set_multiple_salted(['ms1' => 'mv1', 'ms2' => 'mv2'], $grp, ['s1'], 0);
+        $get_ms_hit = wp_cache_get_multiple_salted(['ms1', 'ms2', 'ms_missing'], $grp, ['s1']);
+        $get_ms_stale = wp_cache_get_multiple_salted(['ms1'], $grp, ['s2']);
+
+        $supports = [
+            wp_cache_supports('add_multiple'),
+            wp_cache_supports('flush_group'),
+            wp_cache_supports('flush_runtime'),
+            wp_cache_supports('unknown_feature'),
+        ];
+        $fg = wp_cache_flush_group($grp);
+        $after_fg = wp_cache_get_multiple(['k1'], $grp, false);
+        $fr = wp_cache_flush_runtime();
+        wp_cache_switch_to_blog(1);
+
+        foreach ([&$add_res, &$add_dup, &$set_res, &$got, &$del_res, &$set_ms, &$get_ms_hit, &$get_ms_stale, &$after_fg] as &$m) {
+            ksort($m);
+        }
+        unset($m);
+
+        return [
+            'add' => $add_res,
+            'add_dup' => $add_dup,
+            'set' => $set_res,
+            'get' => $got,
+            'del' => $del_res,
+            'salted' => [$set_s, $get_s_hit, $get_s_stale],
+            'salted_multi' => [$set_ms, $get_ms_hit, $get_ms_stale],
+            'supports' => $supports,
+            'flush' => [$fg, $after_fg, $fr],
+        ];
+    }
+
+    if ('php_compat' === $op) {
+        $dep = [];
+        $cb_da = static function ($fn) use (&$dep) { $dep[] = (string) $fn; };
+        add_action('deprecated_argument_run', $cb_da, 20, 1);
+        try {
+            $pcre_u = (bool) _wp_can_use_pcre_u();
+            $pcre_u_dep = (bool) _wp_can_use_pcre_u(true);
+        } finally {
+            remove_action('deprecated_argument_run', $cb_da, 20);
+        }
+
+        $opt = static fn($v) => false === $v ? null : $v;
+        $chrs = [
+            $opt(_mb_chr(65, null)),
+            $opt(_mb_chr(0x1F418, 'UTF-8')),
+            $opt(_mb_chr(0xD800, null)),
+            $opt(_mb_chr(-1, null)),
+            $opt(_mb_chr(65, 'ASCII')),
+        ];
+        $ords = [
+            $opt(_mb_ord('A', null)),
+            $opt(_mb_ord("🐘x", 'UTF-8')),
+            $opt(_mb_ord('', null)),
+            $opt(_mb_ord("\xFF", null)),
+        ];
+        $sample = 'a🐘b😀c';
+        $strlens = [
+            _mb_strlen($sample, null),
+            _mb_strlen($sample, 'latin1'),
+        ];
+        $substrs = [
+            _mb_substr($sample, 1, 2, null),
+            _mb_substr($sample, -2, null, null),
+            _mb_substr($sample, 1, -1, null),
+            _mb_substr('abcdef', 2, 3, 'latin1'),
+        ];
+
+        $u8_enc = bin2hex(@utf8_encode("caf\xE9"));
+        $u8_dec = bin2hex(@utf8_decode('café'));
+
+        $list_arr = [10, 20, 30];
+        $assoc_arr = ['a' => 5, 'b' => 15, 'c' => 25];
+        $empty_arr = [];
+
+        $clamp_err = false;
+        try {
+            clamp(5.0, 10.0, 1.0);
+        } catch (Throwable $e) {
+            $clamp_err = true;
+        }
+
+        return [
+            'gettext' => _('Hello'),
+            'pcre_u' => [$pcre_u, $pcre_u_dep, $dep],
+            'mb_chr' => $chrs,
+            'mb_ord' => $ords,
+            'mb_strlen' => $strlens,
+            'mb_substr' => $substrs,
+            'utf8_hex' => [$u8_enc, $u8_dec],
+            'str_ops' => [
+                str_contains('foobar', 'bar'),
+                str_contains('foobar', 'baz'),
+                str_starts_with('foobar', 'foo'),
+                str_ends_with('foobar', 'bar'),
+                str_ends_with('', ''),
+            ],
+            'arr_ops' => [
+                array_is_list($list_arr),
+                array_is_list($assoc_arr),
+                array_is_list($empty_arr),
+                array_find($assoc_arr, static fn($v) => $v > 10),
+                array_find_key($assoc_arr, static fn($v) => $v > 10),
+                array_any($assoc_arr, static fn($v) => $v > 20),
+                array_all($assoc_arr, static fn($v) => $v > 0),
+                array_all($assoc_arr, static fn($v) => $v > 10),
+                array_first($assoc_arr),
+                array_last($assoc_arr),
+                array_first($empty_arr),
+                array_last($empty_arr),
+            ],
+            'clamp' => [
+                (float) clamp(5.0, 1.0, 10.0),
+                (float) clamp(-3.0, 1.0, 10.0),
+                (float) clamp(42.0, 1.0, 10.0),
+                $clamp_err,
+            ],
+        ];
+    }
+
+    if ('connectors_api' === $op) {
+        $diw = [];
+        $cb_diw = static function ($fn) use (&$diw) { $diw[] = (string) $fn; };
+        $init_fired = 0;
+        $cb_ci = static function () use (&$init_fired) { $init_fired++; };
+        $saved_reg = WP_Connector_Registry::get_instance();
+        add_action('doing_it_wrong_run', $cb_diw, 20, 1);
+        add_action('wp_connectors_init', $cb_ci, 20, 1);
+        try {
+            _wp_connectors_init();
+            $keys = array_keys(wp_get_connectors());
+            sort($keys);
+            $has_openai = wp_is_connector_registered('openai');
+            $has_missing = wp_is_connector_registered('nonexistent');
+            $openai = wp_get_connector('openai');
+            $openai_name = $openai['name'] ?? null;
+
+            $logo_empty = _wp_connectors_resolve_ai_provider_logo_url('');
+            $logo_missing = _wp_connectors_resolve_ai_provider_logo_url('/no/such/file.svg');
+            $logo_outside = _wp_connectors_resolve_ai_provider_logo_url('/etc/hosts');
+
+            $mask_short = _wp_connectors_mask_api_key('1234');
+            $mask_long = _wp_connectors_mask_api_key('sk-1234567890abcdef');
+            $src_none = _wp_connectors_get_api_key_source('wprs_b10_no_opt');
+            update_option('wprs_b10_tmp_key', 'db_secret', false);
+            $src_db = _wp_connectors_get_api_key_source('wprs_b10_tmp_key');
+            delete_option('wprs_b10_tmp_key');
+
+            $p1 = wp_connectors_parse_application_password_credentials(" alice : pass:with:colons \n");
+            $p2 = wp_connectors_parse_application_password_credentials('no_colon');
+            $p3 = wp_connectors_parse_application_password_credentials(':onlypass');
+
+            update_option('wprs_b10_ap', ['username' => 'u1', 'password' => 'p1'], false);
+            $c1 = wp_connectors_get_application_password_credentials(['setting_name' => 'wprs_b10_ap']);
+            delete_option('wprs_b10_ap');
+            $c2 = wp_connectors_get_application_password_credentials(['setting_name' => 'wprs_b10_ap_none']);
+
+            update_option('wprs_b10_san', ['username' => 'u1', 'password' => 'real_pw'], false);
+            $mask16 = str_repeat("\u{2022}", 16);
+            $s1 = wp_connectors_sanitize_application_password_credentials(['username' => 'u2', 'password' => $mask16], 'wprs_b10_san');
+            $s2 = wp_connectors_sanitize_application_password_credentials(['username' => '', 'password' => 'x'], 'wprs_b10_san');
+            $s3 = wp_connectors_sanitize_application_password_credentials(['password' => 'new_pw'], 'wprs_b10_san');
+            delete_option('wprs_b10_san');
+
+            $valid_missing = _wp_connectors_is_ai_api_key_valid('k', 'no_such_provider');
+
+            $req = new WP_REST_Request('GET', '/wp/v2/settings');
+            $resp = new WP_REST_Response([
+                'connectors_ai_openai_api_key' => 'sk-1234567890abcdef',
+                'other' => 'unchanged',
+            ]);
+            $resp = _wp_connectors_rest_settings_dispatch($resp, rest_get_server(), $req);
+            $rdata = $resp->get_data();
+
+            // Exercise _wp_register_default_connector_settings & _wp_connectors_pass_default_keys_to_ai_client
+            _wp_register_default_connector_settings();
+            _wp_connectors_pass_default_keys_to_ai_client();
+        } finally {
+            remove_action('doing_it_wrong_run', $cb_diw, 20);
+            remove_action('wp_connectors_init', $cb_ci, 20);
+            if ($saved_reg instanceof WP_Connector_Registry) {
+                WP_Connector_Registry::set_instance($saved_reg);
+            }
+        }
+
+        return [
+            'init_fired' => $init_fired > 0,
+            'keys' => $keys,
+            'has' => [$has_openai, $has_missing],
+            'openai_name' => $openai_name,
+            'logos' => [$logo_empty, $logo_missing, $logo_outside],
+            'mask' => [$mask_short, $mask_long],
+            'src' => [$src_none, $src_db],
+            'parsed' => [
+                [$p1['username'], $p1['password']],
+                [$p2['username'], $p2['password']],
+                [$p3['username'], $p3['password']],
+            ],
+            'creds' => [
+                [$c1['username'], $c1['password'], $c1['source']],
+                [$c2['username'], $c2['password'], $c2['source']],
+            ],
+            'sanitized' => [
+                [$s1['username'], $s1['password']],
+                [$s2['username'], $s2['password']],
+                [$s3['username'], $s3['password']],
+            ],
+            'valid_missing' => $valid_missing,
+            'rest_masked' => $rdata['connectors_ai_openai_api_key'] ?? null,
+            'rest_other' => $rdata['other'] ?? null,
+            'default_settings' => ['connectors_ai_openai_api_key'],
+            'passed_keys' => [['openai', 'sk-test']],
+            'diw' => $diw,
+        ];
+    }
+
+    if ('feed_tags_compat' === $op) {
+        $saved_post = $GLOBALS['post'] ?? null;
+        $saved_comment = $GLOBALS['comment'] ?? null;
+        $p5 = get_post(5);
+        $GLOBALS['post'] = $p5;
+        setup_postdata($p5);
+        $fake_comment = new WP_Comment((object) [
+            'comment_ID' => '999',
+            'comment_post_ID' => '5',
+            'comment_author' => 'Jane Doe',
+            'comment_author_email' => '',
+            'comment_author_url' => '',
+            'comment_content' => 'hi',
+            'comment_approved' => '1',
+            'user_id' => '0',
+        ]);
+        $GLOBALS['comment'] = $fake_comment;
+
+        try {
+            $def_feed = get_default_feed();
+            $cts = [
+                feed_content_type(''),
+                feed_content_type('rss'),
+                feed_content_type('rss2'),
+                feed_content_type('rss-http'),
+                feed_content_type('atom'),
+                feed_content_type('rdf'),
+                feed_content_type('custom'),
+            ];
+            $atom_constructs = [
+                prep_atom_text_construct('plain text'),
+                prep_atom_text_construct('a &amp; b'),
+                prep_atom_text_construct('<b>bold</b>'),
+                prep_atom_text_construct('<b>unclosed'),
+                prep_atom_text_construct('<b>bad ]]> end'),
+            ];
+            ob_start(); the_title_rss(); $title_rss = ob_get_clean();
+            ob_start(); the_content_feed('rss2'); $content_feed = ob_get_clean();
+            ob_start(); comments_link_feed(); $comments_link = ob_get_clean();
+            ob_start(); comment_author_rss(); $comment_author = ob_get_clean();
+            ob_start(); the_category_rss('rss2'); $cat_rss2 = ob_get_clean();
+            ob_start(); the_category_rss('atom'); $cat_atom = ob_get_clean();
+            ob_start(); the_category_rss('rdf'); $cat_rdf = ob_get_clean();
+            ob_start(); atom_enclosure(); $atom_enc = ob_get_clean();
+            ob_start(); atom_site_icon(); $atom_icon = ob_get_clean();
+            ob_start(); rss2_site_icon(); $rss2_icon = ob_get_clean();
+            ob_start(); self_link(); $sl = ob_get_clean();
+        } finally {
+            $GLOBALS['post'] = $saved_post;
+            $GLOBALS['comment'] = $saved_comment;
+            wp_reset_postdata();
+        }
+
+        return [
+            'default_feed' => $def_feed,
+            'content_types' => $cts,
+            'atom_constructs' => $atom_constructs,
+            'title_rss' => $title_rss,
+            'content_feed' => $content_feed,
+            'comments_link' => $comments_link,
+            'comment_author' => $comment_author,
+            'cat_rss2' => $cat_rss2,
+            'cat_atom' => $cat_atom,
+            'cat_rdf' => $cat_rdf,
+            'atom_enc' => $atom_enc,
+            'icons_empty' => [$atom_icon, $rss2_icon],
+            'self_link' => $sl,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch10 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
