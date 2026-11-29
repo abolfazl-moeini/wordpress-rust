@@ -16721,6 +16721,76 @@ endforeach;
             $val = ['l10n_ok' => $ok];
             break;
         }
+        case 'l10n_classes_api': {
+            $loc = new WP_Locale();
+            $loc_ok = $loc->get_weekday(0) === 'Sunday'
+                && $loc->get_weekday_initial('Monday') === 'M'
+                && $loc->get_weekday_abbrev('Friday') === 'Fri'
+                && $loc->get_month(1) === 'January'
+                && $loc->get_month(13) === ''
+                && $loc->get_month_abbrev('January') === 'Jan'
+                && $loc->get_month_genitive(12) === 'December'
+                && $loc->get_meridiem('pm') === 'pm'
+                && !$loc->is_rtl()
+                && $loc->get_list_item_separator() === ', '
+                && $loc->get_word_count_type() === 'words';
+
+            $sw = new WP_Locale_Switcher();
+            $sw_ok = !$sw->is_switched()
+                && $sw->get_switched_locale() === false
+                && $sw->get_switched_user_id() === false
+                && $sw->filter_locale('en_US') === 'en_US'
+                && $sw->restore_previous_locale() === false
+                && $sw->restore_current_locale() === false;
+
+            $reg = new WP_Textdomain_Registry();
+            $reg->set('demo', 'fr_FR', '/tmp/lang/demo');
+            $reg->set_custom_path('custom_dom', '/tmp/custom/');
+            $reg_ok = $reg->get('demo', 'fr_FR') === '/tmp/lang/demo/'
+                && $reg->has('demo')
+                && $reg->get('custom_dom', 'de_DE') === '/tmp/custom/';
+
+            $tmp_dir = sys_get_temp_dir() . '/wprs_l10n_php_' . getmypid();
+            @mkdir($tmp_dir, 0777, true);
+            $php_path = $tmp_dir . '/test.l10n.php';
+            $mo_path = $tmp_dir . '/test.mo';
+            file_put_contents($php_path, "<?php\nreturn ['language'=>'fr_FR','plural-forms'=>'nplurals=2; plural=(n != 1);','messages'=>['Hello'=>'Bonjour','1 item'=>\"1 element\\0%d elements\",\"ctx\\4Post\"=>'Article']];\n");
+            $mo_bytes = WP_Translation_File::transform($php_path, 'mo');
+            file_put_contents($mo_path, $mo_bytes);
+
+            $ctrl = new WP_Translation_Controller();
+            $ctrl->set_locale('fr_FR');
+            $loaded_mo = $ctrl->load_file($mo_path, 'demo', 'fr_FR');
+            $loaded_php = $ctrl->load_file($php_path, 'demo_php', 'fr_FR');
+            $wpt = new WP_Translations($ctrl, 'demo');
+            $tf_ok = $loaded_mo
+                && $loaded_php
+                && $ctrl->is_textdomain_loaded('demo', 'fr_FR')
+                && $ctrl->has_translation('Hello', 'demo', 'fr_FR')
+                && $ctrl->translate('Hello', '', 'demo', 'fr_FR') === 'Bonjour'
+                && $ctrl->translate('Post', 'ctx', 'demo', 'fr_FR') === 'Article'
+                && $ctrl->translate_plural(['1 item', '%d items'], 1, '', 'demo', 'fr_FR') === '1 element'
+                && $ctrl->translate_plural(['1 item', '%d items'], 3, '', 'demo', 'fr_FR') === '%d elements'
+                && ($ctrl->get_headers('demo')['Language'] ?? '') === 'fr_FR'
+                && $ctrl->translate('Hello', '', 'demo_php', 'fr_FR') === 'Bonjour'
+                && $wpt->translate('Hello') === 'Bonjour'
+                && $wpt->translate_plural('1 item', '%d items', 2) === '%d elements'
+                && count($wpt->entries) === 3
+                && ($wpt->headers['Language'] ?? '') === 'fr_FR'
+                && $ctrl->unload_file($mo_path, 'demo', 'fr_FR')
+                && $ctrl->unload_textdomain('demo_php', 'fr_FR');
+            @unlink($mo_path);
+            @unlink($php_path);
+            @rmdir($tmp_dir);
+
+            $val = [
+                'loc_ok' => $loc_ok,
+                'sw_ok' => $sw_ok,
+                'reg_ok' => $reg_ok,
+                'tf_ok' => $tf_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

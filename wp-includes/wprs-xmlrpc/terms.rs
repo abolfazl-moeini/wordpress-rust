@@ -14,7 +14,7 @@ use wprs_auth::capabilities::current_user_can;
 use wprs_feeds::permalinks::{get_category_feed_link, get_tag_feed_link, get_term_link};
 use wprs_formatting::deep::wp_unslash;
 use wprs_formatting::escaping::esc_html;
-use wprs_hooks::{HookContext, do_action};
+use wprs_hooks::{apply_filters, do_action};
 use wprs_model::meta::{self, MetaType};
 use wprs_model::registry::taxonomy as core_taxonomy;
 use wprs_model::taxonomy_api::TaxonomyRegistry;
@@ -221,9 +221,6 @@ pub fn set_term_custom_fields(
 
 /// `wp_xmlrpc_server::_prepare_term( $term )`.
 pub fn prepare_term(ctx: &mut Ctx, term: &Value) -> Result<Value, String> {
-    if ctx.hooks().has("xmlrpc_prepare_term", None, None).to_bool() {
-        return Err("xmlrpc_prepare_term callbacks".into());
-    }
     let mut map = match term {
         Value::Array(a) => a.clone(),
         Value::Object { properties, .. } => properties.clone(),
@@ -243,7 +240,12 @@ pub fn prepare_term(ctx: &mut Ctx, term: &Value) -> Result<Value, String> {
     let custom_fields = get_term_custom_fields(ctx, term_id)?;
     map.insert(key("custom_fields"), custom_fields);
 
-    Ok(Value::Array(map))
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_term",
+        Value::Array(map),
+        std::slice::from_ref(term),
+    ))
 }
 
 /// `wp_xmlrpc_server::wp_getTerm( $args )`.

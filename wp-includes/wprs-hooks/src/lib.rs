@@ -3,7 +3,34 @@
 //! Callback tables can be frozen at boot. Counts, active iterations, stack and
 //! registrations made by callbacks are always local to one request.
 
+pub mod blocks_recovery_hooks;
+pub mod class_json;
+pub mod class_wp_atom_server;
+pub mod class_wp_compat;
+pub mod class_wp_connector_registry;
+pub mod class_wp_error;
+pub mod class_wp_exception;
+pub mod class_wp_fatal_error_handler;
+pub mod class_wp_filter_sentinel;
+pub mod class_wp_hook_compat;
+pub mod class_wp_object_cache_compat;
+pub mod class_wp_plugin_dependencies;
+pub mod class_wp_speculation_rules;
+pub mod class_wp_text_diff_renderer_table;
+pub mod class_wp_url_pattern_prefixer;
+pub mod class_wp_view_config_data;
+pub mod connectors;
+pub mod core_apis_compat;
+pub mod core_misc_hooks;
+pub mod core_runtime_compat;
+pub mod deprecated_part1;
+pub mod deprecated_part2;
+pub mod deprecated_part3;
+pub mod functions_php;
+pub mod load_compat;
+pub mod load_php;
 mod state_map;
+pub mod text_diff;
 
 pub use state_map::StateMap;
 

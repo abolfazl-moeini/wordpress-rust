@@ -1,9 +1,10 @@
 {
   "class:wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php:WP_AI_Client_Event_Dispatcher": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
-      "taxonomy-api:core-final-remaining-classes-hooks"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch5"
+    ]
   },
   "hook:wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php:dynamic: \"wp_ai_client_{$event_name}\", $event ); return $event; } /** * Converts an event object class name to a WordPress action hook name portion. * * @since 7.0.0 * * @param object $event The event object. * @return string The hook name portion derived from the event class name. */ private function get_hook_name_portion_for_event( object $event ): string { $class_name = get_class( $event ); $pos = strrpos( $class_name, '\\\\' ); $short_name = false !== $pos ? substr( $class_name, $pos + 1 ) : $class_name; // Convert PascalCase to snake_case. $snake_case = strtolower( (string) preg_replace( '/([a-z])([A-Z])/'": {
     "cases": [
@@ -12,15 +13,17 @@
     "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php:WP_AI_Client_Event_Dispatcher::dispatch": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
-      "taxonomy-api:core-final-remaining-classes-hooks"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch5"
+    ]
   },
   "method:wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php:WP_AI_Client_Event_Dispatcher::get_hook_name_portion_for_event": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
-      "taxonomy-api:core-final-remaining-classes-hooks"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch5"
+    ]
   }
 }

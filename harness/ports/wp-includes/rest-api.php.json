@@ -551,10 +551,11 @@
     ]
   },
   "hook:wp-includes/rest-api.php:rest_api_init": {
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api.php:rest_avatar_sizes": {
     "rust": "wprs_model::rest_schema / wprs_rest::request",
@@ -563,16 +564,18 @@
     ]
   },
   "hook:wp-includes/rest-api.php:rest_post_dispatch": {
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api.php:rest_queried_resource_route": {
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api.php:rest_route_for_post": {
     "rust": "wprs_model::rest_schema / wprs_rest::request",
@@ -620,15 +623,17 @@
     ]
   },
   "hook:wp-includes/rest-api.php:wp_rest_search_handlers": {
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api.php:wp_rest_server_class": {
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   }
 }

@@ -849,3 +849,84 @@ pub(crate) fn wp_get_ready_cron_jobs(ctx: &mut Ctx) -> Result<Value, Fail> {
     }
     Ok(Value::Array(results))
 }
+
+/// wp-includes/cron.php::spawn_cron( $gmt_time ).
+pub(crate) fn spawn_cron(ctx: &mut Ctx, mut gmt_time: f64) -> Result<bool, Fail> {
+    if gmt_time == 0.0 {
+        gmt_time = now(ctx) as f64;
+    }
+    let mut lock =
+        match wprs_options::transients::get(ctx, "doing_cron").map_err(|e| e.to_string())? {
+            Value::Float(f) => f,
+            Value::Int(i) => i as f64,
+            Value::String(s) => String::from_utf8_lossy(&s)
+                .trim()
+                .parse::<f64>()
+                .unwrap_or(0.0),
+            _ => 0.0,
+        };
+    if lock > gmt_time + 10.0 * MINUTE_IN_SECONDS as f64 {
+        lock = 0.0;
+    }
+    if lock + MINUTE_IN_SECONDS as f64 > gmt_time {
+        return Ok(false);
+    }
+    let crons = wp_get_ready_cron_jobs(ctx)?;
+    let Value::Array(cron_arr) = crons else {
+        return Ok(false);
+    };
+    let Some((first_key, _)) = cron_arr.iter().next() else {
+        return Ok(false);
+    };
+    if key_number(first_key) > gmt_time {
+        return Ok(false);
+    }
+    let doing_wp_cron = format!("{gmt_time:.22}");
+    let _ = wprs_options::transients::set(ctx, "doing_cron", text(&doing_wp_cron), &Value::Int(0))
+        .map_err(|e| e.to_string())?;
+    let site_url = match wprs_options::get(ctx, "siteurl", None).map_err(|e| e.to_string())? {
+        Value::String(s) => String::from_utf8_lossy(&s).trim_end_matches('/').to_owned(),
+        _ => String::new(),
+    };
+    let cron_url = format!("{site_url}/wp-cron.php?doing_wp_cron={doing_wp_cron}");
+    let sslverify = wprs_hooks::apply_filters(
+        ctx,
+        "https_local_ssl_verify",
+        Value::Bool(false),
+        &[text(&cron_url)],
+    );
+    let mut args = PhpArray::new();
+    args.insert(key("timeout"), Value::Float(0.01));
+    args.insert(key("blocking"), Value::Bool(false));
+    args.insert(key("sslverify"), sslverify);
+    let mut req = PhpArray::new();
+    req.insert(key("url"), text(&cron_url));
+    req.insert(key("key"), text(&doing_wp_cron));
+    req.insert(key("args"), Value::Array(args));
+    let cron_request = wprs_hooks::apply_filters(
+        ctx,
+        "cron_request",
+        Value::Array(req),
+        &[text(&doing_wp_cron)],
+    );
+    let (req_url, req_args) = match &cron_request {
+        Value::Array(arr) => (
+            arr.get(&key("url")).cloned().unwrap_or_else(|| text("")),
+            arr.get(&key("args"))
+                .cloned()
+                .unwrap_or_else(|| Value::Array(PhpArray::new())),
+        ),
+        _ => (text(""), Value::Array(PhpArray::new())),
+    };
+    let pre = wprs_hooks::apply_filters(
+        ctx,
+        "pre_http_request",
+        Value::Bool(false),
+        &[req_args, req_url],
+    );
+    if pre != Value::Bool(false) {
+        let is_err = matches!(&pre, Value::Object { class, .. } if class == "WP_Error");
+        return Ok(!is_err);
+    }
+    Ok(true)
+}

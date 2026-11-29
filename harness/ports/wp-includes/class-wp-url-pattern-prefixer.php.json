@@ -17,6 +17,18 @@
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
   },
+  "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::__construct": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_url_pattern_prefixer.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::escape_pattern_string": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_url_pattern_prefixer.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
   "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::get_default_contexts": {
     "cases": [
       "http:home"

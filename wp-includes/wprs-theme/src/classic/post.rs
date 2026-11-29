@@ -679,23 +679,83 @@ pub fn action<C: ThemeContext>(ctx: &mut C, hook: &str, args: &[Value]) -> Resul
     take_hook_error(ctx)
 }
 
-/// the_posts_pagination( $args ) with the `mid_size`, `prev_text`,
-/// `next_text` and `before_page_number` arguments.
-pub fn the_posts_pagination<C: ThemeContext>(
+/// get_the_posts_pagination( $args ) (`wp-includes/link-template.php`).
+pub fn get_the_posts_pagination<C: ThemeContext>(
     ctx: &mut C,
-    mid_size: i64,
-    prev_text: &[u8],
-    next_text: &[u8],
-    before_page_number: &[u8],
-) -> Result<(), ThemeError> {
+    mut args: PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
     let main = super::conditional::main_query(ctx)?;
     if main.max_num_pages <= 1 {
-        return Ok(());
+        return Ok(Vec::new());
     }
-    crate::comments::require_unhooked(
+    let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+    let has_nonempty = |a: &PhpArray, name: &str| a.get(&k(name)).is_some_and(Value::to_bool);
+    if has_nonempty(&args, "screen_reader_text")
+        && !has_nonempty(&args, "aria_label")
+        && let Some(v) = args.get(&k("screen_reader_text")).cloned()
+    {
+        args.insert(k("aria_label"), v);
+    }
+    let mut defaults = PhpArray::new();
+    defaults.insert(k("mid_size"), Value::Int(1));
+    defaults.insert(k("prev_text"), Value::String(b"Previous".to_vec()));
+    defaults.insert(k("next_text"), Value::String(b"Next".to_vec()));
+    defaults.insert(
+        k("screen_reader_text"),
+        Value::String(b"Posts pagination".to_vec()),
+    );
+    defaults.insert(k("aria_label"), Value::String(b"Posts pagination".to_vec()));
+    defaults.insert(k("class"), Value::String(b"pagination".to_vec()));
+    for (dk, dv) in defaults.iter() {
+        if args.get(dk).is_none() {
+            args.insert(dk.clone(), dv.clone());
+        }
+    }
+    let filtered = apply_filters(
         ctx,
-        &["the_posts_pagination_args", "navigation_markup_template"],
-    )?;
+        "the_posts_pagination_args",
+        Value::Array(args.clone()),
+        &[],
+    );
+    take_hook_error(ctx)?;
+    let args = match filtered {
+        Value::Array(arr) => arr,
+        _ => args,
+    };
+    let mid_size = args.get(&k("mid_size")).map_or(1, Value::to_int);
+    let prev_text = args
+        .get(&k("prev_text"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"Previous".to_vec());
+    let next_text = args
+        .get(&k("next_text"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"Next".to_vec());
+    let before_page_number = args
+        .get(&k("before_page_number"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let after_page_number = args
+        .get(&k("after_page_number"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let add_fragment = args
+        .get(&k("add_fragment"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let class_name = args
+        .get(&k("class"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"pagination".to_vec());
+    let screen_reader_text = args
+        .get(&k("screen_reader_text"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"Posts pagination".to_vec());
+    let aria_label = args
+        .get(&k("aria_label"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"Posts pagination".to_vec());
+
     let paged = main
         .vars
         .get(&Key::from_bytes(b"paged".to_vec()))
@@ -711,25 +771,56 @@ pub fn the_posts_pagination<C: ThemeContext>(
         Some(mid_size),
         Vec::new(),
         &crate::query_loop::Paginate {
-            prev_next: Some((prev_text, next_text)),
-            before_page_number,
-            after_page_number: b"",
-            add_fragment: b"",
+            prev_next: Some((&prev_text, &next_text)),
+            before_page_number: &before_page_number,
+            after_page_number: &after_page_number,
+            add_fragment: &add_fragment,
         },
     )?;
     let Some(links) = links.filter(|l| !l.is_empty()) else {
-        return Ok(());
+        return Ok(Vec::new());
     };
-    // _navigation_markup( $links, 'pagination', 'Posts pagination', 'Posts pagination' ).
-    echo(
+    let class_esc = wprs_feeds::content::esc_attr(ctx, &class_name)?;
+    let aria_esc = wprs_feeds::content::esc_attr(ctx, &aria_label)?;
+    let sr_esc = crate::comments::esc_html(ctx, &screen_reader_text)?;
+    let default_tpl = b"\n\t<nav class=\"navigation %1$s\" aria-label=\"%4$s\">\n\t\t<h2 class=\"screen-reader-text\">%2$s</h2>\n\t\t<div class=\"nav-links\">%3$s</div>\n\t</nav>";
+    let tpl = apply_filters(
         ctx,
-        [
-            b"\n\t<nav class=\"navigation pagination\" aria-label=\"Posts pagination\">\n\t\t<h2 class=\"screen-reader-text\">Posts pagination</h2>\n\t\t<div class=\"nav-links\">".as_slice(),
-            &links,
-            b"</div>\n\t</nav>",
-        ]
-        .concat(),
+        "navigation_markup_template",
+        Value::String(default_tpl.to_vec()),
+        &[Value::String(class_name)],
+    )
+    .to_string_bytes();
+    take_hook_error(ctx)?;
+    let mut out = String::from_utf8_lossy(&tpl).into_owned();
+    out = out
+        .replace("%1$s", &String::from_utf8_lossy(&class_esc))
+        .replace("%2$s", &String::from_utf8_lossy(&sr_esc))
+        .replace("%3$s", &String::from_utf8_lossy(&links))
+        .replace("%4$s", &String::from_utf8_lossy(&aria_esc));
+    Ok(out.into_bytes())
+}
+
+/// the_posts_pagination( $args ) with the `mid_size`, `prev_text`,
+/// `next_text` and `before_page_number` arguments.
+pub fn the_posts_pagination<C: ThemeContext>(
+    ctx: &mut C,
+    mid_size: i64,
+    prev_text: &[u8],
+    next_text: &[u8],
+    before_page_number: &[u8],
+) -> Result<(), ThemeError> {
+    let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+    let mut args = PhpArray::new();
+    args.insert(k("mid_size"), Value::Int(mid_size));
+    args.insert(k("prev_text"), Value::String(prev_text.to_vec()));
+    args.insert(k("next_text"), Value::String(next_text.to_vec()));
+    args.insert(
+        k("before_page_number"),
+        Value::String(before_page_number.to_vec()),
     );
+    let nav = get_the_posts_pagination(ctx, args)?;
+    echo(ctx, nav);
     Ok(())
 }
 

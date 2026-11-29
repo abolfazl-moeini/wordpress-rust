@@ -135,6 +135,19 @@ pub fn get_the_generator<C: ThemeContext>(
     string(filtered, "get_the_generator").map(Some)
 }
 
+/// wp_generator(): echoes the filtered generator tag using `wp_generator_type`.
+pub fn wp_generator<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let kind = apply_filters(
+        ctx,
+        "wp_generator_type",
+        Value::String(b"xhtml".to_vec()),
+        &[],
+    );
+    take_hook_error(ctx)?;
+    let kind = String::from_utf8_lossy(&string(kind, "wp_generator_type")?).into_owned();
+    the_generator(ctx, &kind)
+}
+
 /// the_generator( $type ): echoes the filtered generator and a newline.
 pub fn the_generator<C: ThemeContext>(ctx: &mut C, kind: &str) -> Result<(), ThemeError> {
     let generator = get_the_generator(ctx, kind)?;

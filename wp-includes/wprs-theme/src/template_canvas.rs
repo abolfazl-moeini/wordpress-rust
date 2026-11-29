@@ -298,7 +298,7 @@ pub(crate) fn is_front_page<C: ThemeContext>(
 }
 
 /// wp_get_document_title.
-pub(crate) fn document_title<C: ThemeContext>(
+pub fn document_title<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
@@ -376,15 +376,25 @@ pub(crate) fn document_title<C: ThemeContext>(
     } else {
         Vec::new()
     };
-    let mut parts: Vec<Vec<u8>> = vec![title];
+    let mut parts = PhpArray::new();
+    parts.insert(Key::from_bytes(b"title".to_vec()), Value::String(title));
     let page = paged(main, "paged").max(paged(main, "page"));
     if page >= 2 && !f.is_404 {
-        parts.push(format!("Page {page}").into_bytes());
+        parts.insert(
+            Key::from_bytes(b"page".to_vec()),
+            Value::String(format!("Page {page}").into_bytes()),
+        );
     }
     if front {
-        parts.push(bloginfo_display(ctx, "description", "blogdescription")?);
+        parts.insert(
+            Key::from_bytes(b"tagline".to_vec()),
+            Value::String(bloginfo_display(ctx, "description", "blogdescription")?),
+        );
     } else {
-        parts.push(bloginfo_display(ctx, "name", "blogname")?);
+        parts.insert(
+            Key::from_bytes(b"site".to_vec()),
+            Value::String(bloginfo_display(ctx, "name", "blogname")?),
+        );
     }
     let sep = string(apply_filters(
         ctx,
@@ -392,12 +402,19 @@ pub(crate) fn document_title<C: ThemeContext>(
         Value::String(b"-".to_vec()),
         &[],
     ))?;
-    require_unhooked(ctx, "document_title_parts")?;
-    let joined = parts
-        .into_iter()
-        .filter(|p| !p.is_empty() && p != b"0")
-        .collect::<Vec<_>>()
-        .join([b" ".as_slice(), &sep, b" "].concat().as_slice());
+    let filtered_parts = match apply_filters(ctx, "document_title_parts", Value::Array(parts), &[])
+    {
+        Value::Array(arr) => arr,
+        _ => return unsupported("non-array document_title_parts"),
+    };
+    let mut non_empty: Vec<Vec<u8>> = Vec::new();
+    for (_, val) in filtered_parts.iter() {
+        let s = val.to_string_bytes();
+        if !s.is_empty() && s != b"0" {
+            non_empty.push(s);
+        }
+    }
+    let joined = non_empty.join([b" ".as_slice(), &sep, b" "].concat().as_slice());
     string(apply_filters(
         ctx,
         "document_title",
@@ -851,22 +868,55 @@ pub(crate) fn script_module_data<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>
     Ok(foot)
 }
 
+fn json_str_hex_tag(bytes: &[u8]) -> String {
+    let s = String::from_utf8_lossy(bytes);
+    serde_json::to_string(&*s)
+        .unwrap_or_else(|_| "\"\"".to_owned())
+        .replace('<', "\\u003C")
+        .replace('>', "\\u003E")
+}
+
 /// _print_emoji_detection_script.
 pub fn emoji_detection_script<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     let mut out = Vec::new();
-    for hook in [
+    let base_url = string(apply_filters(
+        ctx,
         "emoji_url",
+        Value::String(b"https://s.w.org/images/core/emoji/17.0.2/72x72/".to_vec()),
+        &[],
+    ))?;
+    let ext = string(apply_filters(
+        ctx,
         "emoji_ext",
+        Value::String(b".png".to_vec()),
+        &[],
+    ))?;
+    let svg_url = string(apply_filters(
+        ctx,
         "emoji_svg_url",
+        Value::String(b"https://s.w.org/images/core/emoji/17.0.2/svg/".to_vec()),
+        &[],
+    ))?;
+    let svg_ext = string(apply_filters(
+        ctx,
         "emoji_svg_ext",
+        Value::String(b".svg".to_vec()),
+        &[],
+    ))?;
+    let concat_default = site_url(ctx, "wp-includes/js/wp-emoji-release.min.js?ver=7.1.4")?;
+    let concat = string(apply_filters(
+        ctx,
         "script_loader_src",
-    ] {
-        require_unhooked(ctx, hook)?;
-    }
-    let concat = site_url(ctx, "wp-includes/js/wp-emoji-release.min.js?ver=7.1.4")?;
+        Value::String(concat_default),
+        &[Value::String(b"concatemoji".to_vec())],
+    ))?;
     let settings = format!(
-        "{{\"baseUrl\":\"https://s.w.org/images/core/emoji/17.0.2/72x72/\",\"ext\":\".png\",\"svgUrl\":\"https://s.w.org/images/core/emoji/17.0.2/svg/\",\"svgExt\":\".svg\",\"source\":{{\"concatemoji\":\"{}\"}}}}",
-        String::from_utf8_lossy(&concat)
+        "{{\"baseUrl\":{},\"ext\":{},\"svgUrl\":{},\"svgExt\":{},\"source\":{{\"concatemoji\":{}}}}}",
+        json_str_hex_tag(&base_url),
+        json_str_hex_tag(&ext),
+        json_str_hex_tag(&svg_url),
+        json_str_hex_tag(&svg_ext),
+        json_str_hex_tag(&concat),
     );
     out.extend(
         format!(
@@ -1213,7 +1263,6 @@ pub(crate) fn body_class<C: ThemeContext>(
     main: &WpQuery,
     queried: &Option<QueriedObject>,
 ) -> Result<Vec<u8>, ThemeError> {
-    require_unhooked(ctx, "body_class")?;
     Ok(body_classes(ctx, main, queried)?.join(&b' '))
 }
 
@@ -1479,27 +1528,25 @@ pub(crate) fn body_classes<C: ThemeContext>(
     for class in classes {
         escaped.push(esc_attr(ctx, &class)?);
     }
-    if classic.is_some() {
-        let mut list = wprs_php::PhpArray::new();
-        for (i, class) in escaped.into_iter().enumerate() {
-            list.insert(Key::Int(i as i64), Value::String(class));
-        }
-        let filtered = apply_filters(
-            ctx,
-            "body_class",
-            Value::Array(list),
-            &[Value::Array(wprs_php::PhpArray::new())],
-        );
-        crate::classic::take_hook_error(ctx)?;
-        let Value::Array(filtered) = filtered else {
-            return unsupported("non-array body_class filter results");
-        };
-        escaped = Vec::new();
-        for (_, class) in filtered.iter() {
-            match class {
-                Value::String(s) => escaped.push(s.clone()),
-                _ => return unsupported("non-string body classes"),
-            }
+    let mut list = wprs_php::PhpArray::new();
+    for (i, class) in escaped.into_iter().enumerate() {
+        list.insert(Key::Int(i as i64), Value::String(class));
+    }
+    let filtered = apply_filters(
+        ctx,
+        "body_class",
+        Value::Array(list),
+        &[Value::Array(wprs_php::PhpArray::new())],
+    );
+    crate::classic::take_hook_error(ctx)?;
+    let Value::Array(filtered) = filtered else {
+        return unsupported("non-array body_class filter results");
+    };
+    escaped = Vec::new();
+    for (_, class) in filtered.iter() {
+        match class {
+            Value::String(s) => escaped.push(s.clone()),
+            _ => return unsupported("non-string body classes"),
         }
     }
     let mut unique: Vec<Vec<u8>> = Vec::new();

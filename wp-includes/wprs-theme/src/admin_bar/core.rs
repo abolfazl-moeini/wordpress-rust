@@ -19,12 +19,98 @@ pub(crate) fn option<C: ThemeContext>(ctx: &mut C, name: &str) -> Result<String,
         _ => String::new(),
     })
 }
+/// Per-request admin-bar state (`global $show_admin_bar`).
+#[derive(Debug, Default)]
+struct AdminBarState {
+    show_override: Option<bool>,
+}
+
+/// `wp-includes/admin-bar.php::show_admin_bar( $show )`.
+pub fn set_show_admin_bar<C: ThemeContext>(ctx: &mut C, show: bool) {
+    ctx.theme_state()
+        .features
+        .get_mut::<AdminBarState>()
+        .show_override = Some(show);
+}
+
+/// Clears the per-request `$show_admin_bar` override (`unset( $GLOBALS['show_admin_bar'] )`).
+pub fn reset_show_admin_bar<C: ThemeContext>(ctx: &mut C) {
+    ctx.theme_state()
+        .features
+        .get_mut::<AdminBarState>()
+        .show_override = None;
+}
+
+/// `wp-includes/admin-bar.php::_get_admin_bar_pref( $context = 'front', $user = 0 )`.
+pub fn get_admin_bar_pref<C: ThemeContext>(
+    ctx: &mut C,
+    context: &str,
+    user_id: u64,
+) -> Result<bool, ThemeError> {
+    let id = if user_id == 0 {
+        ctx.current_user_id()
+    } else {
+        user_id
+    };
+    if id == 0 {
+        return Ok(true);
+    }
+    let p = ctx.table_prefix();
+    let key = format!("show_admin_bar_{context}").replace('\'', "''");
+    let pref = ctx.query_column(&format!(
+        "SELECT meta_value FROM {p}usermeta WHERE user_id = {id} AND meta_key = '{key}' ORDER BY umeta_id LIMIT 1"
+    ))?;
+    Ok(pref.first().is_none_or(|v| v == b"true"))
+}
+
+/// `wp-includes/admin-bar.php::_wp_admin_bar_init()`: resolves the admin bar
+/// class via `wp_admin_bar_class` when `is_admin_bar_showing()` is true.
+pub fn admin_bar_init<C: ThemeContext>(ctx: &mut C) -> Result<Option<String>, ThemeError> {
+    if !showing(ctx)? {
+        return Ok(None);
+    }
+    let class_name = apply_filters(
+        ctx,
+        "wp_admin_bar_class",
+        Value::String(b"WP_Admin_Bar".to_vec()),
+        &[],
+    );
+    Ok(Some(
+        String::from_utf8_lossy(&class_name.to_string_bytes()).into_owned(),
+    ))
+}
+
+/// `wp-includes/admin-bar.php::wp_admin_bar_render()` action sequence:
+/// dispatches `admin_bar_menu`, `wp_before_admin_bar_render`, and
+/// `wp_after_admin_bar_render` in WordPress order when showing.
+pub fn dispatch_render_hooks<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
+    if !showing(ctx)? {
+        return Ok(false);
+    }
+    wprs_hooks::do_action(
+        ctx,
+        "admin_bar_menu",
+        &[Value::String(b"WP_Admin_Bar".to_vec())],
+    );
+    wprs_hooks::do_action(ctx, "wp_before_admin_bar_render", &[]);
+    wprs_hooks::do_action(ctx, "wp_after_admin_bar_render", &[]);
+    Ok(true)
+}
+
+/// `wp-includes/admin-bar.php`: `wp_admin_bar_show_site_icons` filter check.
+pub fn show_site_icons<C: ThemeContext>(ctx: &mut C) -> bool {
+    apply_filters(ctx, "wp_admin_bar_show_site_icons", Value::Bool(true), &[]) == Value::Bool(true)
+}
+
 /// wp_admin_bar_site_menu()'s site icon branch: the `<img>` prepended to the
 /// title and the `has-site-icon` class, when has_site_icon() holds.
 fn site_icon_title<C: ThemeContext>(
     ctx: &mut C,
     title: &str,
 ) -> Result<(String, &'static str), ThemeError> {
+    if !show_site_icons(ctx) {
+        return Ok((title.to_string(), ""));
+    }
     // has_site_icon() is filterable; its callbacks are not ported.
     if ctx.hooks().has("has_site_icon", None, None).to_bool() {
         return unsupported("has_site_icon callbacks");
@@ -103,19 +189,28 @@ pub fn showing<C: ThemeContext>(ctx: &mut C) -> Result<bool, ThemeError> {
     if crate::customize_preview::hides_admin_bar(ctx) {
         return Ok(false);
     }
-    let id = ctx.current_user_id();
-    if id == 0 {
-        return Ok(false);
-    }
-    let p = ctx.table_prefix();
-    let pref = ctx.query_column(&format!("SELECT meta_value FROM {p}usermeta WHERE user_id = {id} AND meta_key = 'show_admin_bar_front' ORDER BY umeta_id LIMIT 1"))?;
-    Ok(apply_filters(
-        ctx,
-        "show_admin_bar",
-        Value::Bool(pref.first().is_none_or(|v| v == b"true")),
-        &[],
-    )
-    .to_bool())
+    let base = match ctx
+        .theme_state()
+        .features
+        .get_mut::<AdminBarState>()
+        .show_override
+    {
+        Some(v) => v,
+        None => {
+            let id = ctx.current_user_id();
+            if id == 0 {
+                false
+            } else {
+                get_admin_bar_pref(ctx, "front", id)?
+            }
+        }
+    };
+    let result = apply_filters(ctx, "show_admin_bar", Value::Bool(base), &[]).to_bool();
+    ctx.theme_state()
+        .features
+        .get_mut::<AdminBarState>()
+        .show_override = Some(result);
+    Ok(result)
 }
 pub(crate) fn logout_url<C: ThemeContext>(
     ctx: &mut C,

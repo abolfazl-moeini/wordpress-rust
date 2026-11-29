@@ -11,6 +11,7 @@ pub mod adjacent_posts;
 pub mod admin_bar;
 #[path = "admin_bar/api.rs"]
 pub mod admin_bar_api;
+pub mod admin_bar_menus;
 #[path = "blocks/archives.rs"]
 pub mod archives;
 mod assets;
@@ -18,6 +19,7 @@ pub mod attachment;
 pub mod author_template;
 #[path = "block_supports/settings.rs"]
 pub mod block_settings;
+pub mod block_template_utils_compat;
 #[path = "block_template_utils/templates.rs"]
 pub mod block_templates;
 #[path = "block_supports/block_visibility.rs"]
@@ -34,6 +36,10 @@ mod canonical;
 pub mod canvas;
 #[path = "blocks/categories.rs"]
 mod categories;
+pub mod class_wp_admin_bar;
+pub mod class_wp_classic_to_block_menu_converter;
+pub mod class_wp_font_face_resolver;
+pub mod class_wp_navigation_fallback;
 pub mod classic;
 #[path = "feed_rss2_comments.rs"]
 pub mod comment_feed;
@@ -51,6 +57,7 @@ pub mod elements;
 #[path = "blocks/post_excerpt.rs"]
 mod excerpt;
 pub mod files;
+pub mod fonts_api;
 #[path = "blocks/footnotes.rs"]
 mod footnotes;
 #[path = "blocks/gallery.rs"]
@@ -72,7 +79,7 @@ pub mod lightbox;
 #[path = "link_template/echo.rs"]
 pub mod link_echo;
 #[path = "blocks/loginout.rs"]
-mod loginout;
+pub mod loginout;
 #[path = "media/filters.rs"]
 pub mod media_filters;
 #[path = "blocks/media_text.rs"]
@@ -348,6 +355,7 @@ pub fn template_redirect<C: ThemeContext>(
     ctx: &mut C,
     main: &mut WpQuery,
 ) -> Result<Option<Response>, ThemeError> {
+    wprs_hooks::do_action(ctx, "template_redirect", &[]);
     // WP_Query::get_posts: update_post_caches() primes the main query's terms.
     wprs_feeds::terms::prime_post_terms(ctx, &main.posts)?;
     let Some(mut response) = redirect::redirect_canonical(ctx, main)? else {
@@ -362,6 +370,37 @@ pub fn template_redirect<C: ThemeContext>(
         response.headers.push(header);
     }
     Ok(Some(response))
+}
+
+/// `wp-includes/template-loader.php`: `exit_on_http_head` check for HEAD requests.
+pub fn exit_on_http_head<C: wprs_hooks::HookContext>(ctx: &mut C, method: &str) -> bool {
+    method == "HEAD"
+        && wprs_hooks::apply_filters(ctx, "exit_on_http_head", Value::Bool(true), &[]).to_bool()
+}
+
+/// `wp-includes/template-loader.php`: `template_include` filter and
+/// `wp_before_include_template` action for a resolved template path.
+pub fn resolve_template_include<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    template: &[u8],
+) -> Option<Vec<u8>> {
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "template_include",
+        Value::String(template.to_vec()),
+        &[],
+    );
+    match filtered {
+        Value::String(path) if !path.is_empty() => {
+            wprs_hooks::do_action(
+                ctx,
+                "wp_before_include_template",
+                &[Value::String(path.clone())],
+            );
+            Some(path)
+        }
+        _ => None,
+    }
 }
 
 /// template-loader.php for the theme document, after template_redirect.
@@ -537,7 +576,7 @@ fn trackback_response<C: ThemeContext>(
 
 /// WP::send_headers and the priority-11 template_redirect Link headers for a
 /// theme document.
-pub(crate) fn document_headers<C: ThemeContext>(
+pub fn document_headers<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
 ) -> Result<Vec<(String, String)>, ThemeError> {

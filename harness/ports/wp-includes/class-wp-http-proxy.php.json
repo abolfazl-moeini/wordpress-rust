@@ -8,10 +8,11 @@
     ]
   },
   "hook:wp-includes/class-wp-http-proxy.php:pre_http_send_through_proxy": {
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
-      "taxonomy-api:final-single-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+      "taxonomy-api:final-single-remaining-hooks",
+      "theme:tags-core-misc-hooks"
+    ]
   },
   "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::authentication": {
     "rust": "wprs-http-client::WpHttpProxy::authentication",

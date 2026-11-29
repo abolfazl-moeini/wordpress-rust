@@ -20,6 +20,8 @@ mod block_patterns;
 mod block_renderer;
 #[path = "endpoints/wp_rest_block_types_controller.rs"]
 mod block_types;
+pub mod class_wp_abilities_registry;
+pub mod class_wp_ability_compat;
 #[path = "comment/delete.rs"]
 mod comment_deletes;
 pub use comment_deletes::{
@@ -42,6 +44,7 @@ pub mod post_meta;
 #[path = "wp_rest_request/core.rs"]
 pub mod request;
 pub mod response;
+pub mod rest_hooks;
 #[path = "rest_api/helpers.rs"]
 pub mod rest_misc;
 #[path = "revision/api.rs"]

@@ -20,9 +20,10 @@
     ]
   },
   "hook:wp-includes/blocks/latest-comments.php:widget_comments_args": {
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
-      "taxonomy-api:final-single-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+      "taxonomy-api:final-single-remaining-hooks",
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
   }
 }

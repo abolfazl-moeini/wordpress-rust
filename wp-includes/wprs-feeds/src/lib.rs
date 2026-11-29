@@ -4,10 +4,14 @@
 //! feed-rss2.php and post-template.php content/excerpt/title paths. Only the
 //! anonymous, plain-permalink single-site paths are ported; unported
 //! branches raise [`FeedError::Unsupported`].
+pub mod atomlib;
 pub mod canonical;
+pub mod class_wp_feed_cache;
+pub mod class_wp_simplepie_sanitize_kses;
 pub mod clickable;
 #[path = "feed.rs"]
 pub mod content;
+pub mod feed_tags_compat;
 pub mod formats;
 pub mod links;
 pub mod media;
@@ -15,6 +19,7 @@ pub mod permalinks;
 pub mod robots;
 #[path = "feed_rss2.rs"]
 pub mod rss2;
+pub mod rss_magpie;
 pub mod sitemaps;
 pub mod terms;
 

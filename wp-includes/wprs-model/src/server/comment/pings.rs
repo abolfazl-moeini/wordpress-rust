@@ -567,3 +567,553 @@ pub(crate) fn scenario_weblog_ping(
     }
     result
 }
+
+/// `pingback( $content, $post )`: discovers pingback endpoints for eligible links in a post,
+/// sends `pingback.ping` via `WP_HTTP_IXR_Client`, calls `add_ping()` on success or fault 48,
+/// and returns an associative array of `url => bool`.
+pub(crate) fn pingback(ctx: &mut Ctx, content: &[u8], post_id: i64) -> Result<PhpArray> {
+    use wprs_http_client::ixr_client::WpHttpIxrClient;
+
+    let Some(post) = wprs_query::cache::get_post(ctx, post_id).map_err(errstr)? else {
+        return Ok(PhpArray::new());
+    };
+    let field = |name: &str| wprs_feeds::content::field(&post, name);
+    let id = row_int(&post, "ID");
+
+    let split = |bytes: &[u8]| -> Vec<Vec<u8>> {
+        bytes
+            .split(|b| matches!(b, b' ' | b'\t' | b'\n' | 0x0b | 0x0c | b'\r'))
+            .filter(|part| !part.is_empty())
+            .map(<[u8]>::to_vec)
+            .collect()
+    };
+    let as_array = |parts: Vec<Vec<u8>>| {
+        let mut array = PhpArray::new();
+        for (i, part) in parts.into_iter().enumerate() {
+            array.insert(Key::Int(i as i64), Value::String(part));
+        }
+        Value::Array(array)
+    };
+    let trimmed = wprs_php::functions::trim_default(&field("pinged")).to_vec();
+    let pung_val = wprs_hooks::apply_filters(ctx, "get_pung", as_array(split(&trimmed)), &[]);
+    let pung: Vec<Vec<u8>> = match &pung_val {
+        Value::Array(a) => a.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+        _ => Vec::new(),
+    };
+
+    let content_bytes = if content.is_empty() || content == b"0" {
+        field("post_content")
+    } else {
+        content.to_vec()
+    };
+
+    let post_links_temp = wprs_formatting::query_arg::wp_extract_urls(&content_bytes);
+    let mut post_links: Vec<Vec<u8>> = Vec::new();
+    for link_test in post_links_temp {
+        if pung.contains(&link_test) {
+            continue;
+        }
+        let target_id = wprs_rest::oembed::url_to_postid(ctx, &link_test).unwrap_or(0);
+        if target_id == id {
+            continue;
+        }
+        if wprs_rest::query_api::is_local_attachment(ctx, &link_test).unwrap_or(false) {
+            continue;
+        }
+        if let Value::Array(parts) = wprs_formatting::url_parse::php_parse_url(&link_test) {
+            let has_query = parts.get(&Key::from_bytes(b"query".to_vec())).is_some();
+            let has_nonroot_path = match parts.get(&Key::from_bytes(b"path".to_vec())) {
+                Some(Value::String(p)) => p != b"/" && !p.is_empty(),
+                _ => false,
+            };
+            if has_query || has_nonroot_path {
+                post_links.push(link_test);
+            }
+        }
+    }
+
+    // array_unique( $post_links ) preserving first occurrence order.
+    let mut unique_links: Vec<Vec<u8>> = Vec::new();
+    for link in post_links {
+        if !unique_links.contains(&link) {
+            unique_links.push(link);
+        }
+    }
+
+    wprs_hooks::do_action(
+        ctx,
+        "pre_ping",
+        &[as_array(unique_links.clone()), pung_val, Value::Int(id)],
+    );
+
+    let mut ping_status = PhpArray::new();
+    for pagelinkedto_bytes in unique_links {
+        let pagelinkedto = String::from_utf8_lossy(&pagelinkedto_bytes).into_owned();
+        if let Some(pingback_server_url) = discover_pingback_server_uri(ctx, &pagelinkedto)? {
+            let pagelinkedfrom = wprs_feeds::content::get_permalink(ctx, &post).map_err(errstr)?;
+            let mut client = WpHttpIxrClient::new(
+                &pingback_server_url,
+                Value::Bool(false),
+                Value::Bool(false),
+                Value::Int(15),
+            );
+            client.timeout = Value::Int(3);
+            let base_ua = client.useragent.clone();
+            let concat_ua = format!(
+                "{base_ua} -- WordPress/{}",
+                wprs_feeds::FeedContext::version(ctx)
+            );
+            let filtered_ua = wprs_hooks::apply_filters(
+                ctx,
+                "pingback_useragent",
+                Value::String(concat_ua.into_bytes()),
+                &[
+                    Value::String(base_ua.into_bytes()),
+                    Value::String(pingback_server_url.as_bytes().to_vec()),
+                    Value::String(pagelinkedto_bytes.clone()),
+                    Value::String(pagelinkedfrom.clone()),
+                ],
+            );
+            client.useragent = String::from_utf8_lossy(&filtered_ua.to_string_bytes()).into_owned();
+            client.debug = false;
+
+            let status = client.query(
+                ctx,
+                &[
+                    Value::String(b"pingback.ping".to_vec()),
+                    Value::String(pagelinkedfrom),
+                    Value::String(pagelinkedto_bytes.clone()),
+                ],
+            );
+            if status || client.get_error_code() == Value::Int(48) {
+                wprs_rest::post_api_writes::add_ping(
+                    ctx,
+                    id,
+                    &Value::String(pagelinkedto_bytes.clone()),
+                )
+                .map_err(errstr)?;
+            }
+            ping_status.insert(Key::from_bytes(pagelinkedto_bytes), Value::Bool(status));
+        }
+    }
+    Ok(ping_status)
+}
+
+fn json_to_value(v: &serde_json::Value) -> Value {
+    match v {
+        serde_json::Value::Null => Value::Null,
+        serde_json::Value::Bool(b) => Value::Bool(*b),
+        serde_json::Value::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else {
+                Value::Float(n.as_f64().unwrap_or(0.0))
+            }
+        }
+        serde_json::Value::String(s) => Value::String(s.as_bytes().to_vec()),
+        serde_json::Value::Array(items) => {
+            let mut a = PhpArray::new();
+            for (i, item) in items.iter().enumerate() {
+                a.insert(Key::Int(i as i64), json_to_value(item));
+            }
+            Value::Array(a)
+        }
+        serde_json::Value::Object(map) => {
+            if map.get("__ixr_date").is_some() {
+                let ts = map.get("ts").map(json_to_value).unwrap_or(Value::Int(0));
+                return wprs_http_client::ixr_classes::new_date(&ts).unwrap_or(Value::Null);
+            }
+            let mut a = PhpArray::new();
+            for (k, val) in map {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), json_to_value(val));
+            }
+            Value::Array(a)
+        }
+    }
+}
+
+fn value_to_json(v: &Value) -> serde_json::Value {
+    match v {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(b) => serde_json::Value::Bool(*b),
+        Value::Int(i) => serde_json::json!(*i),
+        Value::Float(f) => serde_json::json!(*f),
+        Value::String(b) => serde_json::Value::String(String::from_utf8_lossy(b).into_owned()),
+        Value::Array(a) => {
+            let is_seq = a
+                .iter()
+                .enumerate()
+                .all(|(i, (k, _))| matches!(k, Key::Int(n) if *n == i as i64));
+            if is_seq {
+                serde_json::Value::Array(a.iter().map(|(_, val)| value_to_json(val)).collect())
+            } else {
+                let mut map = serde_json::Map::new();
+                for (k, val) in a.iter() {
+                    let key_str = match k {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                    };
+                    map.insert(key_str, value_to_json(val));
+                }
+                serde_json::Value::Object(map)
+            }
+        }
+        Value::Object { class, properties } => {
+            let mut map = serde_json::Map::new();
+            map.insert(
+                "__class".to_owned(),
+                serde_json::Value::String(class.clone()),
+            );
+            for (k, val) in properties.iter() {
+                let key_str = match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                };
+                map.insert(key_str, value_to_json(val));
+            }
+            serde_json::Value::Object(map)
+        }
+    }
+}
+
+/// The oracle's `wprs_pingback( $scenario )`.
+pub(crate) fn scenario_pingback(
+    ctx: &mut Ctx,
+    args: &[serde_json::Value],
+) -> Result<serde_json::Value> {
+    use std::sync::{Arc, Mutex};
+    let sc = args.first().unwrap_or(&serde_json::Value::Null);
+    let id = ping_reset(ctx, sc)?;
+    let post = if sc["missing"].as_bool() == Some(true) {
+        99_999_999
+    } else {
+        id
+    };
+    let ua_suffix = sc["ua_suffix"].as_str().map(str::to_owned);
+    if let Some(suffix) = ua_suffix.clone() {
+        ctx.hooks.add(
+            "pingback_useragent",
+            "wprs_pb_ua_test",
+            10,
+            wprs_hooks::Callback {
+                function: Arc::new(move |_, hook_args| {
+                    let mut ua = hook_args
+                        .first()
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default();
+                    ua.extend_from_slice(suffix.as_bytes());
+                    Value::String(ua)
+                }),
+                accepted_args: 5,
+            },
+        );
+    }
+    let pre_ping_count = Arc::new(Mutex::new(0i64));
+    let count_ref = Arc::clone(&pre_ping_count);
+    ctx.hooks.add(
+        "pre_ping",
+        "wprs_pre_ping_test",
+        10,
+        wprs_hooks::Callback {
+            function: Arc::new(move |_, _| {
+                if let Ok(mut c) = count_ref.lock() {
+                    *c += 1;
+                }
+                Value::Null
+            }),
+            accepted_args: 3,
+        },
+    );
+
+    let content = sc["content"].as_str().unwrap_or("");
+    let res = pingback(ctx, content.as_bytes(), post);
+
+    if ua_suffix.is_some() {
+        ctx.hooks
+            .remove("pingback_useragent", "wprs_pb_ua_test", 10);
+    }
+    ctx.hooks.remove("pre_ping", "wprs_pre_ping_test", 10);
+
+    let status = res?;
+    let pre_ping_fired = *pre_ping_count.lock().unwrap_or_else(|e| e.into_inner());
+    Ok(serde_json::json!({
+        "ret": value_to_json(&Value::Array(status)),
+        "state": ping_state(ctx, id)?,
+        "pre_ping_fired": pre_ping_fired,
+    }))
+}
+
+/// The oracle's `wprs_ixr_client( $scenario )`: exercises `IXR_Client`,
+/// `IXR_ClientMulticall`, and `WP_HTTP_IXR_Client` (incl. `wp_http_ixr_client_headers`).
+pub(crate) fn scenario_ixr_client(
+    ctx: &mut Ctx,
+    args: &[serde_json::Value],
+) -> Result<serde_json::Value> {
+    use std::sync::Arc;
+    use wprs_http_client::ixr_client::{IxrClient, IxrClientMulticall, WpHttpIxrClient};
+
+    let sc = args.first().unwrap_or(&serde_json::Value::Null);
+    let kind = sc["kind"].as_str().unwrap_or("http");
+    let server = sc["server"].as_str().unwrap_or("");
+    let path = sc
+        .get("path")
+        .map(json_to_value)
+        .unwrap_or(Value::Bool(false));
+    let default_port = if kind == "http" {
+        Value::Bool(false)
+    } else {
+        Value::Int(80)
+    };
+    let port = sc.get("port").map(json_to_value).unwrap_or(default_port);
+    let timeout = sc
+        .get("timeout")
+        .map(json_to_value)
+        .unwrap_or(Value::Int(15));
+    let use_php4 = sc["php4"].as_bool() == Some(true);
+    let debug = sc["debug"].as_bool() == Some(true);
+    let custom_hdr = sc["header"].as_str().map(str::to_owned);
+    let filter_hdr = sc["filter_header"].as_str().map(str::to_owned);
+
+    if let Some(fh) = filter_hdr.clone() {
+        ctx.hooks.add(
+            "wp_http_ixr_client_headers",
+            "wprs_ixr_hdr_test",
+            10,
+            wprs_hooks::Callback {
+                function: Arc::new(move |_, hook_args| {
+                    let mut map = match hook_args.first() {
+                        Some(Value::Array(a)) => a.clone(),
+                        _ => PhpArray::new(),
+                    };
+                    map.insert(
+                        Key::from_bytes(b"X-Ixr-Custom".to_vec()),
+                        Value::String(fh.as_bytes().to_vec()),
+                    );
+                    Value::Array(map)
+                }),
+                accepted_args: 1,
+            },
+        );
+    }
+
+    let query_args: Option<Vec<Value>> = sc
+        .get("query")
+        .and_then(|v| v.as_array())
+        .map(|arr| arr.iter().map(json_to_value).collect());
+
+    let out = match kind {
+        "client" => {
+            let mut client = IxrClient::new(server, path.clone(), port.clone(), timeout.clone());
+            if use_php4 {
+                client.IXR_Client(server, path, port, timeout);
+            }
+            if let Some(hv) = custom_hdr {
+                client.headers.insert(
+                    Key::from_bytes(b"X-Ixr-Custom".to_vec()),
+                    Value::String(hv.into_bytes()),
+                );
+            }
+            client.debug = debug;
+            let q = query_args.as_deref().map(|a| client.query(a));
+            let err_msg = if client.is_error() {
+                Some(
+                    String::from_utf8_lossy(&client.get_error_message().to_string_bytes())
+                        .into_owned(),
+                )
+            } else {
+                None
+            };
+            serde_json::json!({
+                "server": client.server,
+                "port": value_to_json(&client.port),
+                "path": client.path,
+                "useragent": client.useragent,
+                "timeout": value_to_json(&client.timeout),
+                "query": q,
+                "is_error": client.is_error(),
+                "error_code": if client.is_error() { value_to_json(&client.get_error_code()) } else { serde_json::Value::Null },
+                "error_msg": err_msg,
+                "response": if q == Some(true) { value_to_json(&client.get_response()) } else { serde_json::Value::Null },
+                "debug_out": String::from_utf8_lossy(&client.debug_output),
+            })
+        }
+        "multicall" => {
+            let mut client = IxrClientMulticall::new(server, path.clone(), port.clone());
+            if use_php4 {
+                client.IXR_ClientMulticall(server, path, port);
+            }
+            if let Some(calls) = sc.get("calls").and_then(|v| v.as_array()) {
+                for call in calls {
+                    if let Some(cargs) = call.as_array() {
+                        let vals: Vec<Value> = cargs.iter().map(json_to_value).collect();
+                        client.add_call(&vals);
+                    }
+                }
+            }
+            if let Some(hv) = custom_hdr {
+                client.base.headers.insert(
+                    Key::from_bytes(b"X-Ixr-Custom".to_vec()),
+                    Value::String(hv.into_bytes()),
+                );
+            }
+            let do_query = sc["run_query"].as_bool() == Some(true);
+            let q = if do_query { Some(client.query()) } else { None };
+            serde_json::json!({
+                "server": client.base.server,
+                "port": value_to_json(&client.base.port),
+                "path": client.base.path,
+                "useragent": client.base.useragent,
+                "calls": client.calls.iter().map(value_to_json).collect::<Vec<_>>(),
+                "query": q,
+                "is_error": client.base.is_error(),
+                "error_code": if client.base.is_error() { value_to_json(&client.base.get_error_code()) } else { serde_json::Value::Null },
+                "error_msg": if client.base.is_error() {
+                    Some(String::from_utf8_lossy(&client.base.get_error_message().to_string_bytes()).into_owned())
+                } else {
+                    None
+                },
+                "response": if q == Some(true) { value_to_json(&client.base.get_response()) } else { serde_json::Value::Null },
+            })
+        }
+        _ => {
+            let mut client = WpHttpIxrClient::new(server, path, port, timeout);
+            if let Some(hv) = custom_hdr {
+                client.headers.insert(
+                    Key::from_bytes(b"X-Ixr-Custom".to_vec()),
+                    Value::String(hv.into_bytes()),
+                );
+            }
+            client.debug = debug;
+            let q = query_args.as_deref().map(|a| client.query(ctx, a));
+            let err_msg = if client.is_error() {
+                let raw = String::from_utf8_lossy(&client.get_error_message().to_string_bytes())
+                    .into_owned();
+                if sc["normalize_transport"].as_bool() == Some(true)
+                    && raw.starts_with("transport error: http_request_failed ")
+                {
+                    Some("transport error: http_request_failed <detail>".to_owned())
+                } else {
+                    Some(raw)
+                }
+            } else {
+                None
+            };
+            serde_json::json!({
+                "scheme": client.scheme,
+                "server": client.server,
+                "port": value_to_json(&client.port),
+                "path": client.path,
+                "useragent": client.useragent,
+                "timeout": value_to_json(&client.timeout),
+                "query": q,
+                "is_error": client.is_error(),
+                "error_code": if client.is_error() { value_to_json(&client.get_error_code()) } else { serde_json::Value::Null },
+                "error_msg": err_msg,
+                "response": if q == Some(true) { value_to_json(&client.get_response()) } else { serde_json::Value::Null },
+                "debug_out": String::from_utf8_lossy(&client.debug_output),
+            })
+        }
+    };
+
+    if filter_hdr.is_some() {
+        ctx.hooks
+            .remove("wp_http_ixr_client_headers", "wprs_ixr_hdr_test", 10);
+    }
+
+    Ok(out)
+}
+
+/// The oracle's `wprs_ixr_introspection( $scenario )`: exercises `IXR_IntrospectionServer`.
+pub(crate) fn scenario_ixr_introspection(
+    _ctx: &mut Ctx,
+    args: &[serde_json::Value],
+) -> Result<serde_json::Value> {
+    use wprs_http_client::ixr_client::IxrIntrospectionServer;
+
+    let sc = args.first().unwrap_or(&serde_json::Value::Null);
+    let mut server = IxrIntrospectionServer::new();
+    if sc["php4"].as_bool() == Some(true) {
+        server.IXR_IntrospectionServer();
+    }
+    if let Some(adds) = sc.get("add").and_then(|v| v.as_array()) {
+        for item in adds {
+            let method = item["method"].as_str().unwrap_or("");
+            let cb = item["callback"].as_str().unwrap_or("");
+            let help = item["help"].as_str().unwrap_or("");
+            let sig_strings: Vec<String> = item["sig"]
+                .as_array()
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|x| x.as_str().map(str::to_owned))
+                        .collect()
+                })
+                .unwrap_or_default();
+            let sig_refs: Vec<&str> = sig_strings.iter().map(String::as_str).collect();
+            server.add_callback(
+                method,
+                Value::String(cb.as_bytes().to_vec()),
+                &sig_refs,
+                help,
+            );
+        }
+    }
+    let op = sc["op"].as_str().unwrap_or("info");
+    let now_ts = 1_700_000_000i64;
+    match op {
+        "info" => Ok(serde_json::json!({
+            "callbacks": value_to_json(&Value::Array(server.callbacks.clone())),
+            "capabilities": value_to_json(&server.get_capabilities()),
+            "signatures": value_to_json(&Value::Array(server.signatures.clone())),
+            "help": value_to_json(&Value::Array(server.help.clone())),
+            "listMethods": value_to_json(&server.list_methods()),
+        })),
+        "methodHelp" => {
+            let m = sc["method"].as_str().unwrap_or("");
+            Ok(value_to_json(&server.method_help(m)))
+        }
+        "methodSignature" => {
+            let m = sc["method"].as_str().unwrap_or("");
+            let val = match server.method_signature(m, now_ts) {
+                Value::Array(items) => {
+                    let mut next = PhpArray::new();
+                    for (k, item) in items.iter() {
+                        if matches!(item, Value::Object { class, .. } if class == "IXR_Date") {
+                            next.insert(k.clone(), Value::String(b"<IXR_Date>".to_vec()));
+                        } else {
+                            next.insert(k.clone(), item.clone());
+                        }
+                    }
+                    Value::Array(next)
+                }
+                other => other,
+            };
+            Ok(value_to_json(&val))
+        }
+        "call" => {
+            let m = sc["method"].as_str().unwrap_or("");
+            server.message_method_name = sc["msg_method"].as_str().unwrap_or(m).to_owned();
+            let call_args = sc
+                .get("args")
+                .map(json_to_value)
+                .unwrap_or(Value::Array(PhpArray::new()));
+            let res = server.call(m, call_args, now_ts, |cb, passed| {
+                let name = String::from_utf8_lossy(&cb.to_string_bytes()).into_owned();
+                match name.as_str() {
+                    "wprs_ixr_cb_add" => {
+                        if let Value::Array(a) = passed {
+                            let x = a.get(&Key::Int(0)).map(Value::to_int).unwrap_or(0);
+                            let y = a.get(&Key::Int(1)).map(Value::to_int).unwrap_or(0);
+                            Some(Value::Int(x + y))
+                        } else {
+                            Some(Value::Int(0))
+                        }
+                    }
+                    "wprs_ixr_cb_echo" => Some(passed),
+                    _ => None,
+                }
+            });
+            Ok(value_to_json(&res))
+        }
+        other => Err(format!("unknown introspection op: {other}")),
+    }
+}

@@ -30,10 +30,11 @@
     ]
   },
   "hook:wp-includes/block-bindings.php:block_bindings_supported_attributes": {
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
-      "taxonomy-api:misc-two-one-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+      "taxonomy-api:misc-two-one-remaining-hooks",
+      "theme:tags-core-misc-hooks"
+    ]
   },
   "hook:wp-includes/block-bindings.php:dynamic: \"block_bindings_supported_attributes_{$block_type}\", $supported_block_attributes ); return $supported_block_attributes; }": {
     "cases": [

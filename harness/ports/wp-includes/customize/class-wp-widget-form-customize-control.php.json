@@ -1,26 +1,30 @@
 {
   "class:wp-includes/customize/class-wp-widget-form-customize-control.php:WP_Widget_Form_Customize_Control": {
+    "rust": "wp_admin::screens::customize_controls_api::WpWidgetFormCustomizeControl",
     "cases": [
-      "taxonomy-api:customize-controls-api"
-    ],
-    "rust": "wp_admin::screens::customize_controls_api::WpWidgetFormCustomizeControl"
+      "taxonomy-api:customize-controls-api",
+      "theme:tags-customize"
+    ]
   },
   "method:wp-includes/customize/class-wp-widget-form-customize-control.php:WP_Widget_Form_Customize_Control::active_callback": {
+    "rust": "wp_admin::screens::customize_controls_api::WpWidgetFormCustomizeControl::active_callback",
     "cases": [
-      "taxonomy-api:customize-controls-api"
-    ],
-    "rust": "wp_admin::screens::customize_controls_api::WpWidgetFormCustomizeControl::active_callback"
+      "taxonomy-api:customize-controls-api",
+      "theme:tags-customize"
+    ]
   },
   "method:wp-includes/customize/class-wp-widget-form-customize-control.php:WP_Widget_Form_Customize_Control::render_content": {
+    "rust": "wp_admin::screens::customize_controls_api::WpWidgetFormCustomizeControl::render_content",
     "cases": [
-      "taxonomy-api:customize-controls-api"
-    ],
-    "rust": "wp_admin::screens::customize_controls_api::WpWidgetFormCustomizeControl::render_content"
+      "taxonomy-api:customize-controls-api",
+      "theme:tags-customize"
+    ]
   },
   "method:wp-includes/customize/class-wp-widget-form-customize-control.php:WP_Widget_Form_Customize_Control::to_json": {
+    "rust": "wp_admin::screens::customize_controls_api::WpWidgetFormCustomizeControl::to_json",
     "cases": [
-      "taxonomy-api:customize-controls-api"
-    ],
-    "rust": "wp_admin::screens::customize_controls_api::WpWidgetFormCustomizeControl::to_json"
+      "taxonomy-api:customize-controls-api",
+      "theme:tags-customize"
+    ]
   }
 }

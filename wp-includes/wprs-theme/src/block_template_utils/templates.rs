@@ -172,17 +172,206 @@ pub const TEMPLATE_PART_AREAS: &[(&str, &str, &str, &str, &str)] = &[
     ),
 ];
 
+/// `block-template-utils.php::get_default_block_template_types()`.
+pub fn get_default_block_template_types<C: QueryContext>(ctx: &mut C) -> wprs_php::PhpArray {
+    use wprs_php::{Key, PhpArray};
+    let mut map = PhpArray::new();
+    for (slug, title, description) in default_template_types() {
+        let mut entry = PhpArray::new();
+        entry.insert(
+            Key::from_bytes(b"title".to_vec()),
+            Value::String(title.into_bytes()),
+        );
+        entry.insert(
+            Key::from_bytes(b"description".to_vec()),
+            Value::String(description.into_bytes()),
+        );
+        map.insert(Key::from_bytes(slug.into_bytes()), Value::Array(entry));
+    }
+    match apply_filters(
+        ctx,
+        "default_template_types",
+        Value::Array(map.clone()),
+        &[],
+    ) {
+        Value::Array(a) => a,
+        _ => map,
+    }
+}
+
+/// `block-template-utils.php::get_template_hierarchy( $slug, $is_custom = false, $template_prefix = '' )`.
+pub fn get_template_hierarchy<C: QueryContext>(
+    ctx: &mut C,
+    slug: &str,
+    is_custom: bool,
+    template_prefix: &str,
+) -> Vec<String> {
+    use wprs_php::{Key, PhpArray};
+    let apply_hier = |ctx: &mut C, hook: &str, items: Vec<String>| -> Vec<String> {
+        let mut arr = PhpArray::new();
+        for (i, s) in items.iter().enumerate() {
+            arr.insert(Key::Int(i as i64), Value::String(s.as_bytes().to_vec()));
+        }
+        match apply_filters(ctx, hook, Value::Array(arr), &[]) {
+            Value::Array(a) => a
+                .iter()
+                .map(|(_, v)| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .collect(),
+            _ => items,
+        }
+    };
+    if slug == "index" {
+        return apply_hier(ctx, "index_template_hierarchy", vec!["index".into()]);
+    }
+    if is_custom {
+        return apply_hier(
+            ctx,
+            "page_template_hierarchy",
+            vec!["page".into(), "singular".into(), "index".into()],
+        );
+    }
+    if slug == "front-page" {
+        return apply_hier(
+            ctx,
+            "frontpage_template_hierarchy",
+            vec!["front-page".into(), "home".into(), "index".into()],
+        );
+    }
+    let mut hierarchy = vec![slug.to_string()];
+    let template_type = if !template_prefix.is_empty() {
+        template_prefix.to_string()
+    } else {
+        slug.split('-').next().unwrap_or(slug).to_string()
+    };
+    if slug != template_type {
+        hierarchy.push(template_type.clone());
+    }
+    if matches!(template_type.as_str(), "single" | "page" | "attachment") {
+        hierarchy.push("singular".into());
+    } else if matches!(
+        template_type.as_str(),
+        "author" | "category" | "date" | "tag" | "taxonomy"
+    ) {
+        hierarchy.push("archive".into());
+    }
+    hierarchy.push("index".into());
+    const VALID: &[&str] = &[
+        "404",
+        "archive",
+        "attachment",
+        "author",
+        "category",
+        "date",
+        "embed",
+        "frontpage",
+        "home",
+        "index",
+        "page",
+        "paged",
+        "privacypolicy",
+        "search",
+        "single",
+        "singular",
+        "tag",
+        "taxonomy",
+    ];
+    if VALID.contains(&template_type.as_str()) {
+        apply_hier(
+            ctx,
+            &format!("{template_type}_template_hierarchy"),
+            hierarchy,
+        )
+    } else {
+        hierarchy
+    }
+}
+
+fn template_to_value(t: &BlockTemplate) -> Value {
+    use wprs_php::{Key, PhpArray};
+    let mut props = PhpArray::new();
+    props.insert(
+        Key::from_bytes(b"id".to_vec()),
+        Value::String(t.id.as_bytes().to_vec()),
+    );
+    props.insert(
+        Key::from_bytes(b"theme".to_vec()),
+        Value::String(t.theme.as_bytes().to_vec()),
+    );
+    props.insert(
+        Key::from_bytes(b"slug".to_vec()),
+        Value::String(t.slug.as_bytes().to_vec()),
+    );
+    props.insert(
+        Key::from_bytes(b"type".to_vec()),
+        Value::String(t.kind.as_bytes().to_vec()),
+    );
+    props.insert(
+        Key::from_bytes(b"title".to_vec()),
+        Value::String(t.title.as_bytes().to_vec()),
+    );
+    props.insert(
+        Key::from_bytes(b"content".to_vec()),
+        Value::String(t.content.as_bytes().to_vec()),
+    );
+    props.insert(
+        Key::from_bytes(b"source".to_vec()),
+        Value::String(t.source.as_bytes().to_vec()),
+    );
+    Value::Object {
+        class: "WP_Block_Template".into(),
+        properties: props,
+    }
+}
+
+fn apply_template_value_patch(mut base: BlockTemplate, val: &Value) -> BlockTemplate {
+    if let Value::Object { properties, .. } = val {
+        let get = |k: &[u8]| {
+            properties
+                .get(&wprs_php::Key::from_bytes(k.to_vec()))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        };
+        if let Some(t) = get(b"title") {
+            base.title = t;
+        }
+        if let Some(c) = get(b"content") {
+            base.content = c;
+        }
+    }
+    base
+}
+
+fn query_to_value(query: &TemplateQuery) -> Value {
+    use wprs_php::{Key, PhpArray};
+    let mut a = PhpArray::new();
+    if !query.slug_in.is_empty() {
+        let mut s = PhpArray::new();
+        for (i, slug) in query.slug_in.iter().enumerate() {
+            s.insert(Key::Int(i as i64), Value::String(slug.as_bytes().to_vec()));
+        }
+        a.insert(Key::from_bytes(b"slug__in".to_vec()), Value::Array(s));
+    }
+    if let Some(id) = query.wp_id {
+        a.insert(Key::from_bytes(b"wp_id".to_vec()), Value::Int(id));
+    }
+    if let Some(ref area) = query.area {
+        a.insert(
+            Key::from_bytes(b"area".to_vec()),
+            Value::String(area.as_bytes().to_vec()),
+        );
+    }
+    if let Some(ref pt) = query.post_type {
+        a.insert(
+            Key::from_bytes(b"post_type".to_vec()),
+            Value::String(pt.as_bytes().to_vec()),
+        );
+    }
+    Value::Array(a)
+}
+
 /// Filters the block templates and areas read here.
 pub fn require_unfiltered<C: QueryContext>(ctx: &mut C) -> Result<(), ThemeError> {
     for hook in [
         "default_wp_template_part_areas",
-        "default_template_types",
-        "pre_get_block_templates",
-        "get_block_templates",
-        "pre_get_block_template",
-        "get_block_template",
-        "pre_get_block_file_template",
-        "get_block_file_template",
         "hooked_block_types",
         "theme_file_path",
         "stylesheet_directory",
@@ -490,6 +679,22 @@ pub fn get_block_templates<C: crate::ThemeContext>(
         return unsupported("block templates of another post type");
     }
     require_unfiltered(ctx)?;
+    let query_val = query_to_value(query);
+    let kind_val = Value::String(kind.as_bytes().to_vec());
+    let pre = apply_filters(
+        ctx,
+        "pre_get_block_templates",
+        Value::Null,
+        &[query_val.clone(), kind_val.clone()],
+    );
+    if !matches!(pre, Value::Null) {
+        if let Value::Array(arr) = pre
+            && arr.iter().next().is_none()
+        {
+            return Ok(Vec::new());
+        }
+        return unsupported("pre_get_block_templates non-empty override");
+    }
     let (stylesheet, theme) = crate::bundled::current(ctx)?;
     let p = ctx.table_prefix();
     let mut clauses = vec![
@@ -579,6 +784,27 @@ pub fn get_block_templates<C: crate::ThemeContext>(
             }
         }
     }
+    let mut list_arr = wprs_php::PhpArray::new();
+    for (i, t) in result.iter().enumerate() {
+        list_arr.insert(wprs_php::Key::Int(i as i64), template_to_value(t));
+    }
+    let filtered = apply_filters(
+        ctx,
+        "get_block_templates",
+        Value::Array(list_arr),
+        &[query_val, kind_val],
+    );
+    if let Value::Array(arr) = filtered {
+        let mut out = Vec::new();
+        for (i, (_, v)) in arr.iter().enumerate() {
+            if let Some(orig) = result.get(i) {
+                out.push(apply_template_value_patch(orig.clone(), v));
+            }
+        }
+        if arr.iter().count() <= result.len() {
+            return Ok(out);
+        }
+    }
     Ok(result)
 }
 
@@ -589,18 +815,32 @@ pub fn get_block_file_template<C: crate::ThemeContext>(
     kind: &str,
 ) -> Result<Option<BlockTemplate>, ThemeError> {
     require_unfiltered(ctx)?;
-    let Some((theme_name, slug)) = id.split_once("//") else {
-        return Ok(None);
-    };
-    let (_, Some(theme)) = crate::bundled::current(ctx)? else {
-        return Ok(None);
-    };
-    if theme.stylesheet == theme_name
+    let id_val = Value::String(id.as_bytes().to_vec());
+    let kind_val = Value::String(kind.as_bytes().to_vec());
+    let pre = apply_filters(
+        ctx,
+        "pre_get_block_file_template",
+        Value::Null,
+        &[id_val.clone(), kind_val.clone()],
+    );
+    if !matches!(pre, Value::Null) {
+        return unsupported("pre_get_block_file_template object override");
+    }
+    let mut found = None;
+    if let Some((theme_name, slug)) = id.split_once("//")
+        && let (_, Some(theme)) = crate::bundled::current(ctx)?
+        && theme.stylesheet == theme_name
         && let Some(entry) = template_file(theme, kind, slug)?
     {
-        return from_file(theme, &entry, kind).map(Some);
+        found = Some(from_file(theme, &entry, kind)?);
     }
-    Ok(None)
+    let initial = found.as_ref().map_or(Value::Null, template_to_value);
+    let filtered = apply_filters(ctx, "get_block_file_template", initial, &[id_val, kind_val]);
+    Ok(match (found, filtered) {
+        (_, Value::Null) => None,
+        (Some(orig), v) => Some(apply_template_value_patch(orig, &v)),
+        (None, _) => None,
+    })
 }
 
 /// get_block_template( $id, $template_type ): stored posts of any editing
@@ -611,18 +851,21 @@ pub fn get_block_template<C: crate::ThemeContext>(
     kind: &str,
 ) -> Result<Option<BlockTemplate>, ThemeError> {
     require_unfiltered(ctx)?;
+    let id_val = Value::String(id.as_bytes().to_vec());
+    let kind_val = Value::String(kind.as_bytes().to_vec());
     if !matches!(
         apply_filters(
             ctx,
             "pre_get_block_template",
             Value::Null,
-            &[Value::String(id.into()), Value::String(kind.into())]
+            &[id_val.clone(), kind_val.clone()]
         ),
         Value::Null
     ) {
         return unsupported("pre_get_block_template object override");
     }
     let Some((theme_name, slug)) = id.split_once("//") else {
+        let _ = apply_filters(ctx, "get_block_template", Value::Null, &[id_val, kind_val]);
         return Ok(None);
     };
     let p = ctx.table_prefix();
@@ -632,12 +875,20 @@ pub fn get_block_template<C: crate::ThemeContext>(
         literal(slug),
         literal(kind)
     ))?;
-    if let Some(row) = rows.first()
+    let found = if let Some(row) = rows.first()
         && let Some(template) = from_post(ctx, row)?
     {
-        return Ok(Some(template));
-    }
-    get_block_file_template(ctx, id, kind)
+        Some(template)
+    } else {
+        get_block_file_template(ctx, id, kind)?
+    };
+    let initial = found.as_ref().map_or(Value::Null, template_to_value);
+    let filtered = apply_filters(ctx, "get_block_template", initial, &[id_val, kind_val]);
+    Ok(match (found, filtered) {
+        (_, Value::Null) => None,
+        (Some(orig), v) => Some(apply_template_value_patch(orig, &v)),
+        (None, _) => None,
+    })
 }
 
 /// blocks/template-part.php::build_template_part_block_variations(): the

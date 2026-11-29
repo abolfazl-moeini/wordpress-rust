@@ -2,7 +2,20 @@
   "function:xmlrpc.php:logIO": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::log_io",
     "cases": [
-      "taxonomy-api:final-small-files-functions"
+      "taxonomy-api:final-small-files-functions",
+      "theme:tags-pings"
+    ]
+  },
+  "hook:xmlrpc.php:wp_xmlrpc_server_class": {
+    "rust": "wp-includes/wprs-xmlrpc/mod.rs::serve",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "hook:xmlrpc.php:xmlrpc_rsd_apis": {
+    "rust": "wp-includes/wprs-xmlrpc/mod.rs::rsd",
+    "cases": [
+      "theme:tags-pings"
     ]
   }
 }

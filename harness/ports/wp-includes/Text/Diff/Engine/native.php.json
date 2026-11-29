@@ -6,11 +6,35 @@
       "admin:core-writes"
     ]
   },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_compareseq": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineNative::compareseq",
+    "cases": [
+      "theme:tags-core-classes-batch8"
+    ]
+  },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_diag": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineNative::diag",
+    "cases": [
+      "theme:tags-core-classes-batch8"
+    ]
+  },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_lcsPos": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineNative::lcs_pos",
+    "cases": [
+      "theme:tags-core-classes-batch8"
+    ]
+  },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_shiftBoundaries": {
     "rust": "src/admin/text_diff.rs::shift_boundaries",
     "cases": [
       "admin:core",
       "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::diff": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineNative::diff",
+    "cases": [
+      "theme:tags-core-classes-batch8"
     ]
   }
 }
