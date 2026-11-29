@@ -13,6 +13,30 @@
     ],
     "rust": "src/admin/templates/customize_templates.html (tmpl-customize-control-date_time-content)"
   },
+  "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::format_gmt_offset": {
+    "cases": [
+      "taxonomy-api:customize-controls-api"
+    ],
+    "rust": "wp_admin::screens::customize_controls_api::WpCustomizeDateTimeControl::format_gmt_offset"
+  },
+  "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::get_month_choices": {
+    "cases": [
+      "taxonomy-api:customize-controls-api"
+    ],
+    "rust": "wp_admin::screens::customize_controls_api::WpCustomizeDateTimeControl::get_month_choices"
+  },
+  "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::get_timezone_info": {
+    "cases": [
+      "taxonomy-api:customize-controls-api"
+    ],
+    "rust": "wp_admin::screens::customize_controls_api::WpCustomizeDateTimeControl::get_timezone_info"
+  },
+  "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::json": {
+    "cases": [
+      "taxonomy-api:customize-controls-api"
+    ],
+    "rust": "wp_admin::screens::customize_controls_api::WpCustomizeDateTimeControl::json"
+  },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::render_content": {
     "cases": [
       "admin:core",

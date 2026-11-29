@@ -11569,6 +11569,105 @@ endforeach;
             ];
             break;
         }
+        case 'customize_controls_api_ops': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-widgets.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-section.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-date-time-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-widget-form-customize-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-widget-area-customize-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-sidebar-section.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-sidebar-block-editor-control.php';
+
+            $manager = new WP_Customize_Manager();
+            $manager->widgets = new WP_Customize_Widgets($manager);
+
+            // 1. WP_Customize_Date_Time_Control
+            $dt = new WP_Customize_Date_Time_Control($manager, 'dt_ctrl', [
+                'min_year' => 2000,
+                'max_year' => 2050,
+                'allow_past_date' => false,
+                'include_time' => true,
+                'twelve_hour_format' => false,
+                'settings' => [],
+            ]);
+            $dt_json = $dt->json();
+            $dt_months = $dt->get_month_choices();
+            $dt_offsets = [
+                $dt->format_gmt_offset(0),
+                $dt->format_gmt_offset(5.5),
+                $dt->format_gmt_offset(-4.75),
+                $dt->format_gmt_offset(9.25),
+            ];
+            $dt_tz = $dt->get_timezone_info();
+
+            // 2. WP_Widget_Area_Customize_Control
+            $wa = new WP_Widget_Area_Customize_Control($manager, 'sidebars_widgets[sidebar-1]', [
+                'sidebar_id' => 'sidebar-1',
+                'settings' => [],
+            ]);
+            $wa->to_json();
+            ob_start();
+            $wa->render_content();
+            $wa_html = ob_get_clean();
+
+            // 3. WP_Customize_Sidebar_Section
+            $ss = new WP_Customize_Sidebar_Section($manager, 'sidebar-widgets-sidebar-1', [
+                'sidebar_id' => 'sidebar-1',
+            ]);
+            $ss_json = $ss->json();
+            $ss_active = $ss->active_callback();
+
+            // 4. WP_Widget_Form_Customize_Control
+            $wf = new WP_Widget_Form_Customize_Control($manager, 'widget_search[2]', [
+                'widget_id' => 'search-2',
+                'widget_id_base' => 'search',
+                'sidebar_id' => 'sidebar-1',
+                'width' => 250,
+                'height' => 200,
+                'is_wide' => false,
+                'settings' => [],
+            ]);
+            ob_start();
+            $wf->render_content();
+            $wf_html = ob_get_clean();
+            $wf_active = $wf->active_callback();
+
+            // 5. WP_Sidebar_Block_Editor_Control
+            $sbe = new WP_Sidebar_Block_Editor_Control($manager, 'sidebars_widgets[sidebar-1]', [
+                'settings' => [],
+            ]);
+            ob_start();
+            $sbe->render_content();
+            $sbe_html = ob_get_clean();
+
+            $val = [
+                'dt_type' => $dt_json['type'],
+                'dt_min_year' => $dt_json['minYear'],
+                'dt_max_year' => $dt_json['maxYear'],
+                'dt_allow_past' => $dt_json['allowPastDate'],
+                'dt_12h' => $dt_json['twelveHourFormat'],
+                'dt_inc_time' => $dt_json['includeTime'],
+                'dt_month_1' => $dt_months['month_choices'][1],
+                'dt_month_12' => $dt_months['month_choices'][12],
+                'dt_offsets' => $dt_offsets,
+                'dt_tz_has_desc' => isset($dt_tz['description']) && str_contains($dt_tz['description'], 'Coordinated Universal Time'),
+                'wa_type' => $wa->json['type'],
+                'wa_sidebar_id' => $wa->json['sidebar_id'],
+                'wa_has_btns' => str_contains($wa_html, 'add-new-widget') && str_contains($wa_html, 'reorder-widgets-desc-sidebars_widgets-sidebar-1'),
+                'ss_type' => $ss_json['type'],
+                'ss_sidebar_id' => $ss_json['sidebarId'],
+                'ss_active' => $ss_active,
+                'wf_type' => $wf->type,
+                'wf_html' => $wf_html,
+                'wf_active' => $wf_active,
+                'sbe_type' => $sbe->type,
+                'sbe_html' => $sbe_html,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

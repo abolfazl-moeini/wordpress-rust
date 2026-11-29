@@ -22982,6 +22982,170 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "customize_controls_api_ops" => {
+            use crate::admin::customize_controls_api::{
+                WpCustomizeDateTimeControl, WpCustomizeSidebarSection, WpSidebarBlockEditorControl,
+                WpWidgetAreaCustomizeControl, WpWidgetFormCustomizeControl,
+            };
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut dt = WpCustomizeDateTimeControl::new("dt_ctrl");
+            dt.min_year = 2000;
+            dt.max_year = 2050;
+            dt.allow_past_date = false;
+            dt.include_time = true;
+            dt.twelve_hour_format = false;
+            let dt_json = dt.json();
+            let dt_months = dt.get_month_choices();
+            let mut dt_offsets = PhpArray::new();
+            dt_offsets.insert(
+                Key::Int(0),
+                txt(&WpCustomizeDateTimeControl::format_gmt_offset(0.0)),
+            );
+            dt_offsets.insert(
+                Key::Int(1),
+                txt(&WpCustomizeDateTimeControl::format_gmt_offset(5.5)),
+            );
+            dt_offsets.insert(
+                Key::Int(2),
+                txt(&WpCustomizeDateTimeControl::format_gmt_offset(-4.75)),
+            );
+            dt_offsets.insert(
+                Key::Int(3),
+                txt(&WpCustomizeDateTimeControl::format_gmt_offset(9.25)),
+            );
+            let dt_tz = dt.get_timezone_info(ctx);
+            let dt_tz_has_desc = dt_tz.get_bytes(b"description").is_some_and(|v| {
+                String::from_utf8_lossy(&v.to_string_bytes()).contains("Coordinated Universal Time")
+            });
+
+            let (dt_month_1, dt_month_12) = match dt_months.get_bytes(b"month_choices") {
+                Some(Value::Array(m)) => (
+                    m.get(&Key::Int(1)).cloned().unwrap_or(Value::Null),
+                    m.get(&Key::Int(12)).cloned().unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null),
+            };
+
+            let mut wa =
+                WpWidgetAreaCustomizeControl::new("sidebars_widgets[sidebar-1]", "sidebar-1");
+            wa.to_json();
+            let wa_html = wa.render_content();
+
+            let ss = WpCustomizeSidebarSection::new("sidebar-widgets-sidebar-1", "sidebar-1");
+            let ss_json = ss.json();
+            let ss_active = ss.active_callback(|_| false);
+
+            let mut wf = WpWidgetFormCustomizeControl::new(
+                "widget_search[2]",
+                "search-2",
+                "search",
+                "sidebar-1",
+            );
+            wf.to_json("", "");
+            let wf_html = wf.render_content();
+            let wf_active = wf.active_callback(|_| false);
+
+            let sbe = WpSidebarBlockEditorControl::new("sidebars_widgets[sidebar-1]");
+            let sbe_html = sbe.render_content();
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "dt_type",
+                dt_json.get_bytes(b"type").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_min_year",
+                dt_json
+                    .get_bytes(b"minYear")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_max_year",
+                dt_json
+                    .get_bytes(b"maxYear")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_allow_past",
+                dt_json
+                    .get_bytes(b"allowPastDate")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_12h",
+                dt_json
+                    .get_bytes(b"twelveHourFormat")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_inc_time",
+                dt_json
+                    .get_bytes(b"includeTime")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "dt_month_1", dt_month_1);
+            put(&mut out, "dt_month_12", dt_month_12);
+            put(&mut out, "dt_offsets", Value::Array(dt_offsets));
+            put(&mut out, "dt_tz_has_desc", Value::Bool(dt_tz_has_desc));
+            put(
+                &mut out,
+                "wa_type",
+                wa.json.get_bytes(b"type").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "wa_sidebar_id",
+                wa.json
+                    .get_bytes(b"sidebar_id")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "wa_has_btns",
+                Value::Bool(
+                    wa_html.contains("add-new-widget")
+                        && wa_html.contains("reorder-widgets-desc-sidebars_widgets-sidebar-1"),
+                ),
+            );
+            put(
+                &mut out,
+                "ss_type",
+                ss_json.get_bytes(b"type").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "ss_sidebar_id",
+                ss_json
+                    .get_bytes(b"sidebarId")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "ss_active", Value::Bool(ss_active));
+            put(&mut out, "wf_type", txt(&wf.control_type));
+            put(&mut out, "wf_html", txt(wf_html));
+            put(&mut out, "wf_active", Value::Bool(wf_active));
+            put(&mut out, "sbe_type", txt(&sbe.control_type));
+            put(&mut out, "sbe_html", txt(sbe_html));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
