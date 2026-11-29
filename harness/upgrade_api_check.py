@@ -798,6 +798,157 @@ def upgrader_subclasses_payload(probe_root, abspath):
     return {'abspath': abspath, 'setup': setup, 'calls': calls, 'teardown': []}
 
 
+def historical_payload():
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}hist_options LIKE {prefix}options',
+        'INSERT INTO {prefix}hist_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}hist_options RENAME TO {prefix}options',
+        'CREATE TEMPORARY TABLE {prefix}hist_postmeta LIKE {prefix}postmeta',
+        'INSERT INTO {prefix}hist_postmeta SELECT * FROM {prefix}postmeta',
+        'ALTER TABLE {prefix}hist_postmeta RENAME TO {prefix}postmeta',
+        'CREATE TEMPORARY TABLE {prefix}hist_users LIKE {prefix}users',
+        'INSERT INTO {prefix}hist_users SELECT * FROM {prefix}users',
+        'ALTER TABLE {prefix}hist_users RENAME TO {prefix}users',
+        'CREATE TEMPORARY TABLE {prefix}hist_usermeta LIKE {prefix}usermeta',
+        'INSERT INTO {prefix}hist_usermeta SELECT * FROM {prefix}usermeta',
+        'ALTER TABLE {prefix}hist_usermeta RENAME TO {prefix}usermeta',
+        'CREATE TEMPORARY TABLE {prefix}hist_comments LIKE {prefix}comments',
+        'INSERT INTO {prefix}hist_comments SELECT * FROM {prefix}comments',
+        'ALTER TABLE {prefix}hist_comments RENAME TO {prefix}comments',
+        'CREATE TEMPORARY TABLE {prefix}hist_commentmeta LIKE {prefix}commentmeta',
+        'INSERT INTO {prefix}hist_commentmeta SELECT * FROM {prefix}commentmeta',
+        'ALTER TABLE {prefix}hist_commentmeta RENAME TO {prefix}commentmeta',
+        'CREATE TEMPORARY TABLE {prefix}hist_links LIKE {prefix}links',
+        'ALTER TABLE {prefix}hist_links RENAME TO {prefix}links',
+        'CREATE TEMPORARY TABLE {prefix}hist_terms LIKE {prefix}terms',
+        'INSERT INTO {prefix}hist_terms SELECT * FROM {prefix}terms',
+        'ALTER TABLE {prefix}hist_terms RENAME TO {prefix}terms',
+        'CREATE TEMPORARY TABLE {prefix}hist_tt LIKE {prefix}term_taxonomy',
+        'INSERT INTO {prefix}hist_tt SELECT * FROM {prefix}term_taxonomy',
+        'ALTER TABLE {prefix}hist_tt RENAME TO {prefix}term_taxonomy',
+        'CREATE TEMPORARY TABLE {prefix}hist_tr LIKE {prefix}term_relationships',
+        'INSERT INTO {prefix}hist_tr SELECT * FROM {prefix}term_relationships',
+        'ALTER TABLE {prefix}hist_tr RENAME TO {prefix}term_relationships',
+        'DROP TABLE IF EXISTS {prefix}categories',
+        'DROP TABLE IF EXISTS {prefix}link2cat',
+        'DROP TABLE IF EXISTS {prefix}post2cat',
+    ]
+    teardown = [
+        'DROP TABLE IF EXISTS {prefix}categories',
+        'DROP TABLE IF EXISTS {prefix}link2cat',
+        'DROP TABLE IF EXISTS {prefix}post2cat',
+    ]
+    calls = [
+        # populate_roles_160 .. populate_roles_300 incrementally from empty roles
+        {'fn': 'update_option', 'args': ['{prefix}user_roles', {}]},
+        {'fn': 'hist_populate_roles', 'args': ['160']},
+        {'fn': 'hist_populate_roles', 'args': ['210']},
+        {'fn': 'hist_populate_roles', 'args': ['230']},
+        {'fn': 'hist_populate_roles', 'args': ['250']},
+        {'fn': 'hist_populate_roles', 'args': ['260']},
+        {'fn': 'hist_populate_roles', 'args': ['270']},
+        {'fn': 'hist_populate_roles', 'args': ['280']},
+        {'fn': 'hist_populate_roles', 'args': ['300']},
+        # upgrade_230_options_table: add legacy col on temp options table then drop it
+        {'fn': 'sql', 'args': ['ALTER TABLE {prefix}options ADD COLUMN option_type VARCHAR(20) NOT NULL DEFAULT ""']},
+        {'fn': 'hist_upgrade', 'args': ['230_options_table', 5000]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM information_schema.columns WHERE table_schema = DATABASE() AND table_name = '{prefix}options' AND column_name = 'option_type'"]},
+        # upgrade_230_old_tables
+        {'fn': 'sql', 'args': ['CREATE TABLE {prefix}categories (id INT)']},
+        {'fn': 'sql', 'args': ['CREATE TABLE {prefix}link2cat (id INT)']},
+        {'fn': 'sql', 'args': ['CREATE TABLE {prefix}post2cat (id INT)']},
+        {'fn': 'hist_upgrade', 'args': ['230_old_tables', 5000]},
+        {'fn': 'sql_scalar', 'args': ["SHOW TABLES LIKE '{prefix}categories'"]},
+        {'fn': 'sql_scalar', 'args': ["SHOW TABLES LIKE '{prefix}link2cat'"]},
+        {'fn': 'sql_scalar', 'args': ["SHOW TABLES LIKE '{prefix}post2cat'"]},
+        # upgrade_old_slugs
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES (1, 'old_slug', 'legacy-slug')"]},
+        {'fn': 'hist_upgrade', 'args': ['old_slugs', 5000]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}postmeta WHERE meta_key = 'old_slug'"]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}postmeta WHERE meta_key = '_wp_old_slug' AND meta_value = 'legacy-slug'"]},
+        # upgrade_250 / 260 / 270 / 280 role upgrades
+        {'fn': 'update_option', 'args': ['{prefix}user_roles', {'administrator': {'name': 'Administrator', 'capabilities': {'read': True}}}]},
+        {'fn': 'hist_upgrade', 'args': ['250', 6000]},
+        {'fn': 'hist_upgrade', 'args': ['260', 7000]},
+        {'fn': 'hist_upgrade', 'args': ['270', 8950]},
+        {'fn': 'hist_upgrade', 'args': ['280', 10000]},
+        {'fn': 'get_option', 'args': ['{prefix}user_roles']},
+        # upgrade_252
+        {'fn': 'sql', 'args': ["UPDATE {prefix}users SET user_activation_key = 'secret123' WHERE ID = 1"]},
+        {'fn': 'hist_upgrade', 'args': ['252', 7000]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}users WHERE user_activation_key != ''"]},
+        # upgrade_290
+        {'fn': 'update_option', 'args': ['thread_comments_depth', 1]},
+        {'fn': 'update_option', 'args': ['thread_comments', 1]},
+        {'fn': 'hist_upgrade', 'args': ['290', 11000]},
+        {'fn': 'get_option', 'args': ['thread_comments_depth']},
+        {'fn': 'get_option', 'args': ['thread_comments']},
+        # upgrade_300
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (1, '{prefix}meta-box-hidden_post', 'x'), (1, 'categories_per_page', '10'), (1, 'keep_this_meta', 'y')"]},
+        {'fn': 'hist_upgrade', 'args': ['300', 14000]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}usermeta WHERE meta_key = '{prefix}meta-box-hidden_post'"]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}usermeta WHERE meta_key = 'categories_per_page'"]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}usermeta WHERE meta_key = 'keep_this_meta'"]},
+        {'fn': 'get_option', 'args': ['{prefix}user_roles']},
+        # upgrade_330
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (1, 'show_admin_bar_admin', 'true'), (1, 'plugins_last_view', 'all')"]},
+        {'fn': 'hist_upgrade', 'args': ['330', 18000]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}usermeta WHERE meta_key IN ('show_admin_bar_admin', 'plugins_last_view')"]},
+        # upgrade_340
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (1, 'themes_last_view', 'all')"]},
+        {'fn': 'update_option', 'args': ['uninstall_plugins', {'foo/foo.php': 'foo_cb'}]},
+        {'fn': 'sql', 'args': ["UPDATE {prefix}options SET autoload = 'yes' WHERE option_name = 'uninstall_plugins'"]},
+        {'fn': 'hist_upgrade', 'args': ['340', 20000]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}usermeta WHERE meta_key = 'themes_last_view'"]},
+        {'fn': 'sql_scalar', 'args': ["SELECT autoload FROM {prefix}options WHERE option_name = 'uninstall_plugins'"]},
+        # upgrade_350
+        {'fn': 'update_option', 'args': ['link_manager_enabled', 0]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}links (link_url, link_name) VALUES ('https://example.org', 'Example')"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}terms (name, slug, term_group) VALUES ('Standard', 'post-format-standard', 0)"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}term_taxonomy (term_id, taxonomy, description) SELECT term_id, 'post_format', '' FROM {prefix}terms WHERE slug = 'post-format-standard'"]},
+        {'fn': 'hist_upgrade', 'args': ['350', 21000]},
+        {'fn': 'get_option', 'args': ['link_manager_enabled']},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}term_taxonomy WHERE taxonomy = 'post_format'"]},
+        # upgrade_370 & upgrade_372 & upgrade_450 (cron hook clearing)
+        {'fn': 'update_option', 'args': ['cron', {'3000000000': {'wp_auto_updates_maybe_update': {'40cd750bba9870f18aada2478b24840a': {'schedule': False, 'args': []}}, 'wp_maybe_auto_update': {'40cd750bba9870f18aada2478b24840a': {'schedule': False, 'args': []}}}, 'version': 2}]},
+        {'fn': 'hist_upgrade', 'args': ['370', 25000]},
+        {'fn': 'cron_has_hook', 'args': ['wp_auto_updates_maybe_update']},
+        {'fn': 'cron_has_hook', 'args': ['wp_maybe_auto_update']},
+        {'fn': 'hist_upgrade', 'args': ['372', 26000]},
+        {'fn': 'cron_has_hook', 'args': ['wp_maybe_auto_update']},
+        {'fn': 'update_option', 'args': ['cron', {'3000000000': {'wp_maybe_auto_update': {'40cd750bba9870f18aada2478b24840a': {'schedule': False, 'args': []}}}, 'version': 2}]},
+        {'fn': 'hist_upgrade', 'args': ['450', 36000]},
+        {'fn': 'cron_has_hook', 'args': ['wp_maybe_auto_update']},
+        # upgrade_380
+        {'fn': 'update_option', 'args': ['active_plugins', ['mp6/mp6.php', 'other/other.php']]},
+        {'fn': 'hist_upgrade', 'args': ['380', 26000]},
+        {'fn': 'get_option', 'args': ['active_plugins']},
+        # upgrade_400
+        {'fn': 'sql', 'args': ["DELETE FROM {prefix}options WHERE option_name = 'WPLANG'"]},
+        {'fn': 'hist_upgrade', 'args': ['400', 29000]},
+        {'fn': 'get_option', 'args': ['WPLANG']},
+        # upgrade_430_fix_comments & upgrade_430
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}comments (comment_post_ID, comment_author, comment_date, comment_date_gmt, comment_content, comment_approved) VALUES (1, 'a', '2016-01-01 00:00:00', '2016-01-01 00:00:00', CONCAT(REPEAT('x', 65525), '<>'), '1')"]},
+        {'fn': 'hist_upgrade', 'args': ['430_fix_comments', 32000]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}comments WHERE LENGTH(comment_content) >= 65525"]},
+        {'fn': 'update_option', 'args': ['cron', {'version': 2}]},
+        {'fn': 'hist_upgrade', 'args': ['430', 32800]},
+        {'fn': 'get_option', 'args': ['finished_splitting_shared_terms']},
+        {'fn': 'cron_has_hook', 'args': ['wp_split_shared_term_batch']},
+        # upgrade_440
+        {'fn': 'update_option', 'args': ['{prefix}user_roles', {'administrator': {'name': 'Administrator', 'capabilities': {'read': True, 'add_users': True}}, 'editor': {'name': 'Editor', 'capabilities': {'read': True}}}]},
+        {'fn': 'hist_upgrade', 'args': ['440', 34000]},
+        {'fn': 'get_option', 'args': ['{prefix}user_roles']},
+        # upgrade_460
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES (1, '_post_restored_from', '123')"]},
+        {'fn': 'hist_seed_uninstall_obj', 'args': []},
+        {'fn': 'hist_upgrade', 'args': ['460', 37000]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}postmeta WHERE meta_key = '_post_restored_from'"]},
+        {'fn': 'get_option', 'args': ['uninstall_plugins']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -807,4 +958,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:auto-updater', native, root, local, binary, config, selected, auto_updater_payload(str(local / 'wordpress') + '/')))
     out.extend(run_suite('upgrade-api:upgrader', native, root, local, binary, config, selected, upgrader_payload(str(root / 'harness/php/upgrade-api-check.php'))))
     out.extend(run_suite('upgrade-api:upgrader-subclasses', native, root, local, binary, config, selected, upgrader_subclasses_payload(local / 'upg_pkg_probe', str(local / 'wordpress') + '/')))
+    out.extend(run_suite('upgrade-api:historical', native, root, local, binary, config, selected, historical_payload()))
     return out

@@ -150,7 +150,8 @@ try {
                 $val = __get_option('active_plugins');
                 break;
             case 'update_option':
-                update_option($cargs[0] ?? '', $cargs[1] ?? null);
+                $opt = str_replace('{prefix}', $prefix, (string) ($cargs[0] ?? ''));
+                update_option($opt, $cargs[1] ?? null);
                 $val = true;
                 break;
             case 'get_alloptions_110_keys':
@@ -245,7 +246,8 @@ try {
                 $val = $wpdb->get_var($sql);
                 break;
             case 'get_option':
-                $val = get_option($cargs[0] ?? '', $cargs[1] ?? false);
+                $opt = str_replace('{prefix}', $prefix, (string) ($cargs[0] ?? ''));
+                $val = get_option($opt, $cargs[1] ?? false);
                 break;
             case 'get_option_autoload':
                 $opt = $cargs[0] ?? '';
@@ -1142,6 +1144,63 @@ try {
                 $res = $u->upgrade(false);
                 ob_end_clean();
                 $val = $res;
+                break;
+            case 'hist_populate_roles':
+                $ver = (string) ($cargs[0] ?? '160');
+                wp_roles()->for_site();
+                switch ($ver) {
+                    case '160': populate_roles_160(); break;
+                    case '210': populate_roles_210(); break;
+                    case '230': populate_roles_230(); break;
+                    case '250': populate_roles_250(); break;
+                    case '260': populate_roles_260(); break;
+                    case '270': populate_roles_270(); break;
+                    case '280': populate_roles_280(); break;
+                    case '300': populate_roles_300(); break;
+                }
+                $val = get_option($prefix . 'user_roles');
+                break;
+            case 'hist_upgrade':
+                $ver = (string) ($cargs[0] ?? '');
+                $cur_db = (int) ($cargs[1] ?? 0);
+                $GLOBALS['wp_current_db_version'] = $cur_db;
+                wp_roles()->for_site();
+                switch ($ver) {
+                    case '230_options_table': upgrade_230_options_table(); break;
+                    case '230_old_tables': upgrade_230_old_tables(); break;
+                    case 'old_slugs': upgrade_old_slugs(); break;
+                    case '250': upgrade_250(); break;
+                    case '252': upgrade_252(); break;
+                    case '260': upgrade_260(); break;
+                    case '270': upgrade_270(); break;
+                    case '280': upgrade_280(); break;
+                    case '290': upgrade_290(); break;
+                    case '300': upgrade_300(); break;
+                    case '330': upgrade_330(); break;
+                    case '340': upgrade_340(); break;
+                    case '350': upgrade_350(); break;
+                    case '370': upgrade_370(); break;
+                    case '372': upgrade_372(); break;
+                    case '380': upgrade_380(); break;
+                    case '400': upgrade_400(); break;
+                    case '430_fix_comments': upgrade_430_fix_comments(); break;
+                    case '430': upgrade_430(); break;
+                    case '440': upgrade_440(); break;
+                    case '450': upgrade_450(); break;
+                    case '460': upgrade_460(); break;
+                }
+                $val = true;
+                break;
+            case 'hist_seed_uninstall_obj':
+                update_option('uninstall_plugins', [
+                    'good/good.php' => 'good_uninstall_fn',
+                    'bad/bad.php' => [new stdClass(), 'uninstall'],
+                ]);
+                $val = true;
+                break;
+            case 'sql_scalar':
+                $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $val = $wpdb->get_var($sql);
                 break;
             case 'set_site_transient':
                 $tname = (string) ($cargs[0] ?? '');

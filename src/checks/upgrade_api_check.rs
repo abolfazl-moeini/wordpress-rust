@@ -9,6 +9,7 @@ use std::{
 };
 use wprs_admin::update as upd;
 use wprs_admin::upgrade_helpers as upg;
+use wprs_admin::upgrade_historical as hist;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
 use wprs_admin::wp_upgrader::{
     CoreUpgrader, LanguagePackUpgrader, PluginUpgrader, ThemeUpgrader, WpUpgrader,
@@ -262,9 +263,13 @@ fn run(
                 upg::__get_option(&mut ctx, "active_plugins")?
             }
             "update_option" => {
-                let opt = args.first().and_then(Json::as_str).unwrap_or_default();
+                let opt = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
                 let v = args.get(1).map(value_from_json).unwrap_or(Value::Null);
-                wprs_options::update(&mut ctx, opt, v, &Value::Null)?;
+                wprs_options::update(&mut ctx, &opt, v, &Value::Null)?;
                 Value::Bool(true)
             }
             "get_alloptions_110_keys" => {
@@ -464,9 +469,13 @@ fn run(
                     .unwrap_or(Value::Null)
             }
             "get_option" => {
-                let opt = args.first().and_then(Json::as_str).unwrap_or_default();
+                let opt = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
                 let default = args.get(1).map(value_from_json);
-                wprs_options::get(&mut ctx, opt, default)?
+                wprs_options::get(&mut ctx, &opt, default)?
             }
             "get_option_autoload" => {
                 let opt = args.first().and_then(Json::as_str).unwrap_or_default();
@@ -2045,6 +2054,89 @@ fn run(
             "lp_upgrade_empty" => {
                 let mut u = LanguagePackUpgrader::new();
                 u.upgrade(&mut ctx, None)?
+            }
+            "hist_populate_roles" => {
+                let ver = args.first().and_then(Json::as_str).unwrap_or("160");
+                match ver {
+                    "160" => hist::populate_roles_160(&mut ctx)?,
+                    "210" => hist::populate_roles_210(&mut ctx)?,
+                    "230" => hist::populate_roles_230(&mut ctx)?,
+                    "250" => hist::populate_roles_250(&mut ctx)?,
+                    "260" => hist::populate_roles_260(&mut ctx)?,
+                    "270" => hist::populate_roles_270(&mut ctx)?,
+                    "280" => hist::populate_roles_280(&mut ctx)?,
+                    "300" => hist::populate_roles_300(&mut ctx)?,
+                    other => return Err(format!("unknown populate_roles version: {other}").into()),
+                }
+                let opt = format!("{prefix}user_roles");
+                wprs_options::get(&mut ctx, &opt, None)?
+            }
+            "hist_upgrade" => {
+                let ver = args.first().and_then(Json::as_str).unwrap_or_default();
+                let cur_db = args.get(1).and_then(Json::as_i64).unwrap_or(0);
+                match ver {
+                    "230_options_table" => hist::upgrade_230_options_table(&mut ctx)?,
+                    "230_old_tables" => hist::upgrade_230_old_tables(&mut ctx)?,
+                    "old_slugs" => hist::upgrade_old_slugs(&mut ctx)?,
+                    "250" => hist::upgrade_250(&mut ctx, cur_db)?,
+                    "252" => hist::upgrade_252(&mut ctx)?,
+                    "260" => hist::upgrade_260(&mut ctx, cur_db)?,
+                    "270" => hist::upgrade_270(&mut ctx, cur_db)?,
+                    "280" => hist::upgrade_280(&mut ctx, cur_db)?,
+                    "290" => hist::upgrade_290(&mut ctx, cur_db)?,
+                    "300" => hist::upgrade_300(&mut ctx, cur_db)?,
+                    "330" => hist::upgrade_330(&mut ctx, cur_db)?,
+                    "340" => hist::upgrade_340(&mut ctx, cur_db)?,
+                    "350" => hist::upgrade_350(&mut ctx, cur_db)?,
+                    "370" => hist::upgrade_370(&mut ctx, cur_db)?,
+                    "372" => hist::upgrade_372(&mut ctx, cur_db)?,
+                    "380" => hist::upgrade_380(&mut ctx, cur_db)?,
+                    "400" => hist::upgrade_400(&mut ctx, cur_db)?,
+                    "430_fix_comments" => hist::upgrade_430_fix_comments(&mut ctx)?,
+                    "430" => hist::upgrade_430(&mut ctx, cur_db)?,
+                    "440" => hist::upgrade_440(&mut ctx, cur_db)?,
+                    "450" => hist::upgrade_450(&mut ctx, cur_db)?,
+                    "460" => hist::upgrade_460(&mut ctx, cur_db)?,
+                    other => return Err(format!("unknown hist_upgrade: {other}").into()),
+                }
+                Value::Bool(true)
+            }
+            "hist_seed_uninstall_obj" => {
+                let mut cb = PhpArray::new();
+                cb.insert(
+                    Key::Int(0),
+                    Value::Object {
+                        class: "stdClass".into(),
+                        properties: PhpArray::new(),
+                    },
+                );
+                cb.insert(Key::Int(1), Value::String(b"uninstall".to_vec()));
+                let mut map = PhpArray::new();
+                map.insert(
+                    Key::from_bytes(b"good/good.php".to_vec()),
+                    Value::String(b"good_uninstall_fn".to_vec()),
+                );
+                map.insert(Key::from_bytes(b"bad/bad.php".to_vec()), Value::Array(cb));
+                wprs_options::update(
+                    &mut ctx,
+                    "uninstall_plugins",
+                    Value::Array(map),
+                    &Value::Null,
+                )?;
+                Value::Bool(true)
+            }
+            "sql_scalar" => {
+                let raw = args.first().and_then(Json::as_str).unwrap_or_default();
+                let sql = raw.replace("{prefix}", &prefix);
+                let rows = database.query_rows(&mut ctx.connection, &sql)?;
+                match rows
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.clone())
+                {
+                    Some(bytes) => Value::String(bytes),
+                    None => Value::Null,
+                }
             }
             "set_site_transient" => {
                 let tname = args.first().and_then(Json::as_str).unwrap_or_default();
