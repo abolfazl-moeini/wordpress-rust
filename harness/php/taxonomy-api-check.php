@@ -11338,6 +11338,110 @@ endforeach;
             ];
             break;
         }
+        case 'customize_selective_refresh_ops': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-selective-refresh.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-partial.php';
+
+            $manager = new WP_Customize_Manager();
+            $sr = new WP_Customize_Selective_Refresh($manager);
+            $has_ctor_hook = has_action('customize_preview_init', [$sr, 'init_preview']) !== false;
+            remove_action('customize_preview_init', [$sr, 'init_preview']);
+
+            $sr->init_preview();
+            $has_init_hooks = has_action('template_redirect', [$sr, 'handle_render_partials_request']) !== false
+                && has_action('wp_enqueue_scripts', [$sr, 'enqueue_preview_scripts']) !== false;
+            remove_action('template_redirect', [$sr, 'handle_render_partials_request']);
+            remove_action('wp_enqueue_scripts', [$sr, 'enqueue_preview_scripts']);
+
+            $sr->enqueue_preview_scripts();
+            $has_footer_hook = has_action('wp_footer', [$sr, 'export_preview_data']) === 1000;
+            remove_action('wp_footer', [$sr, 'export_preview_data'], 1000);
+
+            $seen = [];
+            $cb_args = function ($args, $id) use (&$seen) {
+                $seen['customize_dynamic_partial_args'] = true;
+                if ($id === 'dyn_partial[foo]') {
+                    return ['selector' => '.dyn-foo', 'settings' => ['blogname']];
+                }
+                return $args;
+            };
+            $cb_cls = function ($cls, $id, $args) use (&$seen) {
+                $seen['customize_dynamic_partial_class'] = true;
+                return $cls;
+            };
+            $cb_render = function ($rendered, $partial, $ctx) use (&$seen) {
+                $seen['customize_partial_render'] = true;
+                return $rendered === false ? 'filtered-base' : $rendered . '|base';
+            };
+            $cb_render_id = function ($rendered, $partial, $ctx) use (&$seen) {
+                $seen['customize_partial_render_id'] = true;
+                return $rendered . '|specific';
+            };
+            add_filter('customize_dynamic_partial_args', $cb_args, 10, 2);
+            add_filter('customize_dynamic_partial_class', $cb_cls, 10, 3);
+            add_filter('customize_partial_render', $cb_render, 10, 3);
+            add_filter('customize_partial_render_blogname_partial', $cb_render_id, 10, 3);
+
+            $p1 = $sr->add_partial('blogname_partial', [
+                'selector' => '.site-title',
+                'settings' => ['blogname'],
+                'container_inclusive' => true,
+                'fallback_refresh' => false,
+                'capability' => 'edit_theme_options',
+            ]);
+            $p1_id_data = $p1->id_data();
+            $p1_json = $p1->json();
+            $p1_default_cb = $p1->render_callback($p1, []);
+            $p1_rendered = $p1->render([]);
+
+            $dyn_added = $sr->add_dynamic_partials(['blogname_partial', 'dyn_partial[foo]', 'unmatched_partial']);
+            $dyn_ids = array_map(static fn($p) => $p->id, $dyn_added);
+            $dyn_p = $sr->get_partial('dyn_partial[foo]');
+            $dyn_id_data = $dyn_p ? $dyn_p->id_data() : null;
+
+            $all_ids_before = array_keys($sr->partials());
+            $sr->remove_partial('dyn_partial[foo]');
+            $all_ids_after = array_keys($sr->partials());
+            $removed_is_null = $sr->get_partial('dyn_partial[foo]') === null;
+
+            // check_capabilities
+            wp_set_current_user(1);
+            $manager->add_setting('blogname', ['type' => 'option', 'capability' => 'edit_theme_options']);
+            $cap_ok = $p1->check_capabilities();
+            $p_missing = $sr->add_partial('missing_setting_partial', ['settings' => ['no_such_setting']]);
+            $cap_missing = $p_missing->check_capabilities();
+
+            // handle_error
+            $err_ret = $sr->handle_error(E_USER_NOTICE, 'Test err', 'test.php', 42);
+
+            remove_filter('customize_dynamic_partial_args', $cb_args, 10);
+            remove_filter('customize_dynamic_partial_class', $cb_cls, 10);
+            remove_filter('customize_partial_render', $cb_render, 10);
+            remove_filter('customize_partial_render_blogname_partial', $cb_render_id, 10);
+            ksort($seen);
+
+            $val = [
+                'has_ctor_hook' => $has_ctor_hook,
+                'has_init_hooks' => $has_init_hooks,
+                'has_footer_hook' => $has_footer_hook,
+                'p1_id_data' => $p1_id_data,
+                'p1_json' => $p1_json,
+                'p1_default_cb' => $p1_default_cb,
+                'p1_rendered' => $p1_rendered,
+                'dyn_ids' => $dyn_ids,
+                'dyn_id_data' => $dyn_id_data,
+                'all_ids_before' => $all_ids_before,
+                'all_ids_after' => $all_ids_after,
+                'removed_is_null' => $removed_is_null,
+                'cap_ok' => $cap_ok,
+                'cap_missing' => $cap_missing,
+                'err_ret' => $err_ret,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

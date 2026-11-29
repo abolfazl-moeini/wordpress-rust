@@ -3800,6 +3800,12 @@ def customize_nav_menus_api_calls():
     ]
 
 
+def customize_selective_refresh_calls():
+    return [
+        {'fn': 'customize_selective_refresh_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3876,6 +3882,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:theme-hooks-and-recovery-mode', native, root, local, binary, config, selected, theme_hooks_and_recovery_mode_calls())
         + run_suite('taxonomy-api:customize-nav-menu-settings', native, root, local, binary, config, selected, customize_nav_menu_settings_calls())
         + run_suite('taxonomy-api:customize-nav-menus-api', native, root, local, binary, config, selected, customize_nav_menus_api_calls())
+        + run_suite('taxonomy-api:customize-selective-refresh', native, root, local, binary, config, selected, customize_selective_refresh_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

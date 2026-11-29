@@ -26,6 +26,7 @@ pub(crate) mod customize;
 mod customize_ajax;
 pub(crate) mod customize_image;
 pub(crate) mod customize_nav_menus;
+pub(crate) mod customize_selective_refresh;
 pub(crate) mod dashboard;
 pub(crate) mod dashboard_screen_api;
 mod edit;

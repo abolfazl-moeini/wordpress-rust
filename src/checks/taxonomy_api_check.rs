@@ -22571,6 +22571,248 @@ fn dispatch(
             put(&mut out, "panel_cols_keys", Value::Array(panel_cols_keys));
             Value::Array(out)
         }
+        "customize_selective_refresh_ops" => {
+            use crate::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut sr = WpCustomizeSelectiveRefresh::new(ctx);
+            let has_ctor_hook = ctx.hooks.has(
+                "customize_preview_init",
+                Some("WP_Customize_Selective_Refresh::init_preview"),
+                None,
+            ) != Value::Bool(false);
+            ctx.hooks.remove(
+                "customize_preview_init",
+                "WP_Customize_Selective_Refresh::init_preview",
+                10,
+            );
+
+            sr.init_preview(ctx);
+            let has_init_hooks = ctx.hooks.has(
+                "template_redirect",
+                Some("WP_Customize_Selective_Refresh::handle_render_partials_request"),
+                None,
+            ) != Value::Bool(false)
+                && ctx.hooks.has(
+                    "wp_enqueue_scripts",
+                    Some("WP_Customize_Selective_Refresh::enqueue_preview_scripts"),
+                    None,
+                ) != Value::Bool(false);
+            ctx.hooks.remove(
+                "template_redirect",
+                "WP_Customize_Selective_Refresh::handle_render_partials_request",
+                10,
+            );
+            ctx.hooks.remove(
+                "wp_enqueue_scripts",
+                "WP_Customize_Selective_Refresh::enqueue_preview_scripts",
+                10,
+            );
+
+            sr.enqueue_preview_scripts(ctx);
+            let has_footer_hook = ctx.hooks.has(
+                "wp_footer",
+                Some("WP_Customize_Selective_Refresh::export_preview_data"),
+                None,
+            ) == Value::Int(1000);
+            ctx.hooks.remove(
+                "wp_footer",
+                "WP_Customize_Selective_Refresh::export_preview_data",
+                1000,
+            );
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            {
+                let s = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "customize_dynamic_partial_args",
+                    "test_sr_args",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_, args| {
+                            s.lock()
+                                .unwrap()
+                                .insert("customize_dynamic_partial_args".to_string(), true);
+                            let id = args
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            if id == "dyn_partial[foo]" {
+                                let mut a = PhpArray::new();
+                                a.insert(
+                                    Key::from_bytes(b"selector".to_vec()),
+                                    Value::String(b".dyn-foo".to_vec()),
+                                );
+                                let mut st = PhpArray::new();
+                                st.insert(Key::Int(0), Value::String(b"blogname".to_vec()));
+                                a.insert(Key::from_bytes(b"settings".to_vec()), Value::Array(st));
+                                return Value::Array(a);
+                            }
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+            }
+            {
+                let s = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "customize_dynamic_partial_class",
+                    "test_sr_cls",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock()
+                                .unwrap()
+                                .insert("customize_dynamic_partial_class".to_string(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+            }
+            {
+                let s = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "customize_partial_render",
+                    "test_sr_render",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock()
+                                .unwrap()
+                                .insert("customize_partial_render".to_string(), true);
+                            match args.first() {
+                                Some(Value::Bool(false)) => {
+                                    Value::String(b"filtered-base".to_vec())
+                                }
+                                Some(v) => {
+                                    let mut b = v.to_string_bytes();
+                                    b.extend_from_slice(b"|base");
+                                    Value::String(b)
+                                }
+                                None => Value::String(b"filtered-base".to_vec()),
+                            }
+                        }),
+                    },
+                );
+            }
+            {
+                let s = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "customize_partial_render_blogname_partial",
+                    "test_sr_render_id",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock()
+                                .unwrap()
+                                .insert("customize_partial_render_id".to_string(), true);
+                            let mut b =
+                                args.first().map(Value::to_string_bytes).unwrap_or_default();
+                            b.extend_from_slice(b"|specific");
+                            Value::String(b)
+                        }),
+                    },
+                );
+            }
+
+            let mut p1_args = PhpArray::new();
+            put(&mut p1_args, "selector", txt(".site-title"));
+            let mut p1_settings = PhpArray::new();
+            p1_settings.insert(Key::Int(0), txt("blogname"));
+            put(&mut p1_args, "settings", Value::Array(p1_settings));
+            put(&mut p1_args, "container_inclusive", Value::Bool(true));
+            put(&mut p1_args, "fallback_refresh", Value::Bool(false));
+            put(&mut p1_args, "capability", txt("edit_theme_options"));
+            let p1 = sr.add_partial(ctx, "blogname_partial", &p1_args);
+            let p1_id_data = p1.id_data();
+            let p1_json = p1.json();
+            let p1_default_cb = p1.render_callback(&Value::Array(PhpArray::new()));
+            let p1_rendered = p1.render(ctx, &Value::Array(PhpArray::new()));
+
+            let dyn_added = sr.add_dynamic_partials(
+                ctx,
+                &[
+                    "blogname_partial".to_string(),
+                    "dyn_partial[foo]".to_string(),
+                    "unmatched_partial".to_string(),
+                ],
+            );
+            let mut dyn_ids = PhpArray::new();
+            for (i, p) in dyn_added.iter().enumerate() {
+                dyn_ids.insert(Key::Int(i as i64), txt(&p.id));
+            }
+            let dyn_id_data = sr
+                .get_partial("dyn_partial[foo]")
+                .map_or(Value::Null, |p| Value::Array(p.id_data()));
+
+            let mut all_ids_before = PhpArray::new();
+            for (i, p) in sr.partials().iter().enumerate() {
+                all_ids_before.insert(Key::Int(i as i64), txt(&p.id));
+            }
+            sr.remove_partial("dyn_partial[foo]");
+            let mut all_ids_after = PhpArray::new();
+            for (i, p) in sr.partials().iter().enumerate() {
+                all_ids_after.insert(Key::Int(i as i64), txt(&p.id));
+            }
+            let removed_is_null = sr.get_partial("dyn_partial[foo]").is_none();
+
+            let cap_ok = p1.check_capabilities(|_| true, |sid| sid == "blogname");
+            let mut pm_args = PhpArray::new();
+            let mut pm_s = PhpArray::new();
+            pm_s.insert(Key::Int(0), txt("no_such_setting"));
+            put(&mut pm_args, "settings", Value::Array(pm_s));
+            let p_missing = sr.add_partial(ctx, "missing_setting_partial", &pm_args);
+            let cap_missing = p_missing.check_capabilities(|_| true, |sid| sid == "blogname");
+
+            let err_ret = sr.handle_error(1024, "Test err", Some("test.php"), Some(42));
+
+            ctx.hooks
+                .remove("customize_dynamic_partial_args", "test_sr_args", 10);
+            ctx.hooks
+                .remove("customize_dynamic_partial_class", "test_sr_cls", 10);
+            ctx.hooks
+                .remove("customize_partial_render", "test_sr_render", 10);
+            ctx.hooks.remove(
+                "customize_partial_render_blogname_partial",
+                "test_sr_render_id",
+                10,
+            );
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+
+            let mut out = PhpArray::new();
+            put(&mut out, "has_ctor_hook", Value::Bool(has_ctor_hook));
+            put(&mut out, "has_init_hooks", Value::Bool(has_init_hooks));
+            put(&mut out, "has_footer_hook", Value::Bool(has_footer_hook));
+            put(&mut out, "p1_id_data", Value::Array(p1_id_data));
+            put(&mut out, "p1_json", Value::Array(p1_json));
+            put(&mut out, "p1_default_cb", p1_default_cb);
+            put(&mut out, "p1_rendered", p1_rendered);
+            put(&mut out, "dyn_ids", Value::Array(dyn_ids));
+            put(&mut out, "dyn_id_data", dyn_id_data);
+            put(&mut out, "all_ids_before", Value::Array(all_ids_before));
+            put(&mut out, "all_ids_after", Value::Array(all_ids_after));
+            put(&mut out, "removed_is_null", Value::Bool(removed_is_null));
+            put(&mut out, "cap_ok", Value::Bool(cap_ok));
+            put(&mut out, "cap_missing", Value::Bool(cap_missing));
+            put(&mut out, "err_ret", Value::Bool(err_ret));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

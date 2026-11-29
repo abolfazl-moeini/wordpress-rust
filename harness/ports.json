@@ -33074,6 +33074,24 @@
     ],
     "rust": "src/front.rs (handle_customize_render_partials)"
   },
+  "hook:wp-includes/customize/class-wp-customize-partial.php:dynamic: \"customize_partial_render_{$partial->id}\", $rendered, $partial, $container_context ); return $rendered; } /** * Default callback used when invoking WP_Customize_Control::render(). * * Note that this method may echo the partial *or* return the partial as * a string or array, but not both. Output buffering is performed when this * is called. Subclasses can override this with their specific logic, or they * may provide an 'render_callback' argument to the constructor. * * This method may return an HTML string for straight DOM injection, or it * may return an array for supporting Partial JS subclasses to render by * applying to client-side templating. * * @since 4.5.0 * * @param WP_Customize_Partial $partial Partial. * @param array $context Context. * @return string|array|false */ public function render_callback( WP_Customize_Partial $partial, $context = array() ) { unset( $partial, $context ); return false; } /** * Retrieves the data to export to the client via JSON. * * @since 4.5.0 * * @return array Array of parameters passed to the JavaScript. */ public function json() { $exports = array( 'settings' => $this->settings, 'primarySetting' => $this->primary_setting, 'selector' => $this->selector, 'type' => $this->type, 'fallbackRefresh' => $this->fallback_refresh, 'containerInclusive' => $this->container_inclusive, ); return $exports; } /** * Checks if the user can refresh this partial. * * Returns false if the user cannot manipulate one of the associated settings, * or if one of the associated settings does not exist. * * @since 4.5.0 * * @return bool False if user can't edit one of the related settings, * or if one of the associated settings does not exist. */ final public function check_capabilities() { if ( ! empty( $this->capability": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render"
+  },
+  "hook:wp-includes/customize/class-wp-customize-selective-refresh.php:customize_dynamic_partial_args": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_dynamic_partials"
+  },
+  "hook:wp-includes/customize/class-wp-customize-selective-refresh.php:customize_dynamic_partial_class": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_dynamic_partials"
+  },
   "hook:wp-includes/customize/class-wp-customize-selective-refresh.php:customize_render_partials_after": {
     "cases": [
       "admin_customize_ajax_check"
@@ -58619,11 +58637,83 @@
     ],
     "rust": "src/admin/customize.rs::register_nav_menus (new_menu section)"
   },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::__construct": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::new"
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::check_capabilities": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::check_capabilities"
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::id_data": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::id_data"
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::json": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::json"
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::render": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render"
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::render_callback": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render_callback"
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::__construct": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::new"
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::add_dynamic_partials": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_dynamic_partials"
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::add_partial": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_partial"
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::enqueue_preview_scripts": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::enqueue_preview_scripts"
+  },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::export_preview_data": {
     "cases": [
       "admin:core-writes"
     ],
     "rust": "wp-includes/wprs-theme/src/customize_preview.rs (preview_settings_script)"
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::get_partial": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::get_partial"
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::handle_error": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::handle_error"
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::handle_render_partials_request": {
     "cases": [
@@ -58631,11 +58721,29 @@
     ],
     "rust": "src/front.rs (handle_render_partials_request)"
   },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::init_preview": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::init_preview"
+  },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::is_render_partials_request": {
     "cases": [
       "admin:core-writes"
     ],
     "rust": "src/front.rs (setup_customize_preview)"
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::partials": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::partials"
+  },
+  "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::remove_partial": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::remove_partial"
   },
   "method:wp-includes/customize/class-wp-customize-site-icon-control.php:WP_Customize_Site_Icon_Control::__construct": {
     "cases": [
