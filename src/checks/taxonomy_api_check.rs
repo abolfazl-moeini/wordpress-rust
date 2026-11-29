@@ -29322,6 +29322,151 @@ fn dispatch(
             put(&mut out, "fm_ok", Value::Bool(fm_ok));
             Value::Array(out)
         }
+        "rest_templates_styles_comments_users_api" => {
+            use crate::admin::rest_templates_styles_comments_users_api as rtscu;
+
+            // 1. WP_REST_Templates_Controller
+            let mut tc = rtscu::WpRestTemplatesController::new("wp_template");
+            let t_san = tc._sanitize_template_id("twentytwentyfive/single");
+            let t_c = tc
+                .create_item("twentytwentyfive", "custom-1", "Custom 1", "<p>Hi</p>")
+                .is_ok();
+            let t_u = tc
+                .update_item("twentytwentyfive//custom-1", Some("Custom 1B"), None)
+                .is_ok();
+            let t_g = tc.get_item("twentytwentyfive//custom-1").is_ok();
+            let t_list = tc.get_items(None).len();
+            let t_del = tc.delete_item("twentytwentyfive//custom-1", true).is_ok();
+            let tpl_ok = tc.register_routes().len() == 3
+                && t_san == "twentytwentyfive//single"
+                && t_c
+                && t_u
+                && t_g
+                && t_list == 1
+                && t_del
+                && tc.get_items_permissions_check(true, true).is_ok()
+                && tc.get_item_permissions_check(true, true).is_ok()
+                && tc.create_item_permissions_check(true, true).is_ok()
+                && tc.update_item_permissions_check(true, true).is_ok()
+                && tc.delete_item_permissions_check(true, true).is_ok()
+                && tc.get_available_actions(true).len() == 3
+                && tc
+                    .prepare_links("twentytwentyfive//single", "http://example.org/wp-json")
+                    .len()
+                    == 2
+                && tc.get_collection_params().len() == 4
+                && tc.get_item_schema().len() == 19;
+
+            // 2. WP_REST_Global_Styles_Controller
+            let mut gsc = rtscu::WpRestGlobalStylesController::default();
+            let g_san = gsc._sanitize_global_styles_callback("twentytwentyfive%201.0");
+            let g_post = gsc
+                .prepare_item_for_database(5, "{}", "{}", "body { color: red; }")
+                .unwrap();
+            let g_css_bad = gsc.validate_custom_css("p { </style> }").is_err()
+                && gsc.validate_custom_css("p { </sty").is_err();
+            gsc.posts.insert(5, g_post.clone());
+            let g_resp = gsc.prepare_item_for_response(&g_post);
+            let gs_ok = gsc.register_routes().len() == 3
+                && g_san == "twentytwentyfive 1.0"
+                && g_css_bad
+                && gsc
+                    .get_item_permissions_check(5, "edit", true, true)
+                    .is_ok()
+                && gsc.update_item_permissions_check(5, true).is_ok()
+                && g_resp.get("id").map(String::as_str) == Some("5")
+                && gsc.prepare_links(5, "http://example.org/wp-json").len() == 1
+                && gsc.get_available_actions(true, true).len() == 2
+                && gsc.get_collection_params().is_empty()
+                && gsc.get_item_schema().len() == 4
+                && gsc.get_theme_item_permissions_check(true, false).is_ok()
+                && gsc.get_theme_item("twentytwentyfive").is_ok()
+                && gsc.get_theme_items_permissions_check(false, true).is_ok()
+                && gsc
+                    .get_theme_items("twentytwentyfive")
+                    .map(|v| v.len())
+                    .unwrap_or(0)
+                    == 2;
+
+            // 3. WP_REST_Comments_Controller
+            let mut cc = rtscu::WpRestCommentsController::new();
+            let c_c = cc
+                .create_item(ctx, 1, "Bob", "bob@example.com", "Nice post!")
+                .is_ok();
+            let c_empty = cc
+                .create_item(ctx, 1, "Bob", "bob@example.com", "")
+                .is_err();
+            let c_g = cc.get_item(1).is_ok();
+            let c_email = cc.check_comment_author_email("a@b.com").is_ok()
+                && cc.check_comment_author_email("").is_ok()
+                && cc.check_comment_author_email("bad email").is_err();
+            let comments_ok = cc.register_routes().len() == 2
+                && c_c
+                && c_empty
+                && c_g
+                && c_email
+                && cc.get_item_permissions_check(1, true).is_ok()
+                && cc.create_item_permissions_check(1, true, false).is_ok()
+                && cc.delete_item_permissions_check(1, 1, true, true).is_ok()
+                && cc.prepare_status_response("1") == "approved"
+                && cc.prepare_status_response("0") == "hold"
+                && cc.prepare_links(1, "http://example.org/wp-json").len() == 2
+                && cc.get_item_schema().len() == 15
+                && cc.get_collection_params().len() == 20
+                && cc.check_post_type_supports_notes("post");
+
+            // 4. WP_REST_Users_Controller
+            let mut uc = rtscu::WpRestUsersController::new();
+            let u_re = uc.check_reassign("5") == Ok(Some(5))
+                && uc.check_reassign("false") == Ok(None)
+                && uc.check_reassign("nope").is_err();
+            let u_c = uc
+                .create_item(ctx, "alice_1", "alice@example.com", "s3cret!")
+                .ok();
+            let u_id: u64 = u_c
+                .as_ref()
+                .and_then(|m| m.get("id"))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let u_u = uc.update_item(u_id, Some("Alice One"), None).is_ok();
+            let u_pw_bad =
+                uc.check_user_password("").is_err() && uc.check_user_password("a\\b").is_err();
+            let u_role = uc.check_role_update(u_id, &["editor".to_string()]).is_ok()
+                && uc.check_role_update(1, &["editor".to_string()]).is_err();
+            let u_del_nf = uc.delete_item(u_id, false).is_err();
+            let u_del = uc.delete_item(u_id, true).is_ok();
+            uc.users.insert(
+                1,
+                rtscu::RestUserItem {
+                    id: 1,
+                    username: "admin".to_string(),
+                    ..Default::default()
+                },
+            );
+            let u_del_me = uc.delete_current_item(true).is_ok();
+            let users_ok = uc.register_routes().len() == 3
+                && u_re
+                && u_id > 0
+                && u_u
+                && u_pw_bad
+                && u_role
+                && u_del_nf
+                && u_del
+                && u_del_me
+                && uc.create_item_permissions_check(true, true).is_ok()
+                && uc.update_current_item_permissions_check(true).is_ok()
+                && uc.delete_current_item_permissions_check(true, true).is_ok()
+                && uc.prepare_links(1, "http://example.org/wp-json").len() == 2
+                && uc.get_item_schema().len() == 17
+                && uc.get_collection_params().len() == 14;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "tpl_ok", Value::Bool(tpl_ok));
+            put(&mut out, "gs_ok", Value::Bool(gs_ok));
+            put(&mut out, "comments_ok", Value::Bool(comments_ok));
+            put(&mut out, "users_ok", Value::Bool(users_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

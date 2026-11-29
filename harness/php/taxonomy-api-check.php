@@ -16324,6 +16324,42 @@ endforeach;
             ];
             break;
         }
+        case 'rest_templates_styles_comments_users_api': {
+            $tc = new WP_REST_Templates_Controller('wp_template');
+            $t_san = $tc->_sanitize_template_id('twentytwentyfive/single');
+            $t_schema = $tc->get_item_schema();
+
+            $gsc = new WP_REST_Global_Styles_Controller('wp_global_styles');
+            $g_san = $gsc->_sanitize_global_styles_callback('twentytwentyfive%201.0');
+            $g_schema = $gsc->get_item_schema();
+            $ref_css = new ReflectionMethod($gsc, 'validate_custom_css');
+            $ref_css->setAccessible(true);
+            $g_css_bad = is_wp_error($ref_css->invoke($gsc, 'p { </style> }'))
+                && is_wp_error($ref_css->invoke($gsc, 'p { </sty'));
+
+            $cc = new WP_REST_Comments_Controller();
+            $c_schema = $cc->get_item_schema();
+            $ref_st = new ReflectionMethod($cc, 'prepare_status_response');
+            $ref_st->setAccessible(true);
+            $c_st_ok = $ref_st->invoke($cc, '1') === 'approved' && $ref_st->invoke($cc, '0') === 'hold';
+
+            $uc = new WP_REST_Users_Controller();
+            $req = new WP_REST_Request('DELETE', '/wp/v2/users/1');
+            $u_re = $uc->check_reassign('5', $req, 'reassign') === '5'
+                && $uc->check_reassign('false', $req, 'reassign') === false
+                && is_wp_error($uc->check_reassign('nope', $req, 'reassign'));
+            $u_pw = is_wp_error($uc->check_user_password('', $req, 'password'))
+                && is_wp_error($uc->check_user_password('a\\b', $req, 'password'));
+            $u_schema = $uc->get_item_schema();
+
+            $val = [
+                'tpl_ok' => $t_san === 'twentytwentyfive//single' && isset($t_schema['properties']['is_custom']),
+                'gs_ok' => $g_san === 'twentytwentyfive 1.0' && $g_css_bad && isset($g_schema['properties']['styles']),
+                'comments_ok' => $c_st_ok && isset($c_schema['properties']['content']),
+                'users_ok' => $u_re && $u_pw && isset($u_schema['properties']['username']),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
