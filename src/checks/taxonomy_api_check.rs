@@ -25960,6 +25960,125 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "widgets_wp_plugins_remaining_hooks_ops" => {
+            use crate::admin::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "admin_footer",
+                "admin_head",
+                "admin_footer-options-connectors",
+                "admin_head-options-connectors",
+                "options-connectors_boot_dependencies",
+                "options-connectors_init",
+                "font-library_boot_dependencies",
+                "font-library_init",
+                "enable_post_by_email_configuration",
+                "phone_content",
+                "publish_phone",
+                "wp-mail.php",
+                "wp_mail_original_content",
+                "the_editor_content",
+                "widget_text",
+                "widget_text_content",
+                "widget_title",
+                "navigation_widgets_format",
+                "show_recent_comments_widget_style",
+                "widget_comments_args",
+                "widget_archives_args",
+                "widget_archives_dropdown_args",
+                "query_string",
+                "send_headers",
+                "wp",
+                "wp_headers",
+                "in_widget_form",
+                "widget_display_callback",
+                "widget_form_callback",
+                "widget_update_callback",
+                "wp_theme_json_data_blocks",
+                "wp_theme_json_data_default",
+                "wp_theme_json_data_theme",
+                "wp_theme_json_data_user",
+                "http_api_curl",
+                "https_local_ssl_verify",
+                "https_ssl_verify",
+                "use_curl_transport",
+                "delete_widget",
+                "sidebar_admin_page",
+                "sidebar_admin_setup",
+                "widgets_admin_page",
+                "all_plugins",
+                "activate_hello.php",
+                "handle_bulk_actions-plugins",
+                "pre_current_active_plugins",
+                "install_plugins_pre_custom",
+                "install_plugins_custom",
+                "install_plugins_pre_upload",
+                "install_plugins_upload",
+                "allowed_options",
+                "option_page_capability_general",
+                "whitelist_options",
+                "myblogs_allblogs_options",
+                "myblogs_blog_actions",
+                "myblogs_options",
+                "wp_signup_location",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("wwp_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_widgets_wp_plugins_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "nav_fmt",
+                res.get_bytes(b"nav_fmt").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "opt_cap",
+                res.get_bytes(b"opt_cap").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "use_curl",
+                res.get_bytes(b"use_curl").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

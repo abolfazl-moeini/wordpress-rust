@@ -3932,6 +3932,12 @@ def blocks_rest_revision_remaining_hooks_calls():
     ]
 
 
+def widgets_wp_plugins_remaining_hooks_calls():
+    return [
+        {'fn': 'widgets_wp_plugins_remaining_hooks_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4030,6 +4036,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:list-block-upgrader-remaining-hooks', native, root, local, binary, config, selected, list_block_upgrader_remaining_hooks_calls())
         + run_suite('taxonomy-api:feeds-adminbar-export-remaining-hooks', native, root, local, binary, config, selected, feeds_adminbar_export_remaining_hooks_calls())
         + run_suite('taxonomy-api:blocks-rest-revision-remaining-hooks', native, root, local, binary, config, selected, blocks_rest_revision_remaining_hooks_calls())
+        + run_suite('taxonomy-api:widgets-wp-plugins-remaining-hooks', native, root, local, binary, config, selected, widgets_wp_plugins_remaining_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
