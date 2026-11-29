@@ -3511,6 +3511,188 @@ try {
                     remove_filter('deprecated_function_trigger_error', $cb_dep_fn, 10);
                 }
                 break;
+            case 'meta_boxes_all':
+                require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
+                $events = [];
+                $cb_dep_h = static fn() => false;
+                add_filter('deprecated_hook_trigger_error', $cb_dep_h, 10, 1);
+
+                $cb_pcs = static function () use (&$events) { $events[] = 'post_comment_status_meta_box-options'; };
+                $cb_es = static fn($s) => $s . '-mb';
+                $cb_padp = static function ($args) use (&$events) { $events[] = 'page_attributes_dropdown_pages_args'; return $args; };
+                $cb_pamt = static function () use (&$events) { $events[] = 'page_attributes_meta_box_template'; };
+                $cb_dptt = static fn() => 'Custom Default Template';
+                $cb_pama = static function () use (&$events) { $events[] = 'page_attributes_misc_attributes'; };
+                $cb_psmin = static function () use (&$events) { $events[] = 'post_submitbox_minor_actions'; };
+                $cb_psmisc = static function () use (&$events) { $events[] = 'post_submitbox_misc_actions'; };
+                $cb_psstart = static function () use (&$events) { $events[] = 'post_submitbox_start'; };
+                $cb_slb = static function () use (&$events) { $events[] = 'submitlink_box'; };
+                $cb_dbx = static function () use (&$events) { $events[] = 'dbx_post_advanced'; };
+                $cb_amb = static function ($pt) use (&$events) { $events[] = 'add_meta_boxes:' . $pt; };
+                $cb_dmb = static function ($pt, $ctx_name) use (&$events) { $events[] = 'do_meta_boxes:' . $pt . ':' . $ctx_name; };
+
+                add_action('post_comment_status_meta_box-options', $cb_pcs, 10, 1);
+                add_filter('editable_slug', $cb_es, 10, 2);
+                add_filter('page_attributes_dropdown_pages_args', $cb_padp, 10, 2);
+                add_action('page_attributes_meta_box_template', $cb_pamt, 10, 2);
+                add_filter('default_page_template_title', $cb_dptt, 10, 2);
+                add_action('page_attributes_misc_attributes', $cb_pama, 10, 1);
+                add_action('post_submitbox_minor_actions', $cb_psmin, 10, 1);
+                add_action('post_submitbox_misc_actions', $cb_psmisc, 10, 1);
+                add_action('post_submitbox_start', $cb_psstart, 10, 1);
+                add_action('submitlink_box', $cb_slb, 10);
+                add_action('dbx_post_advanced', $cb_dbx, 10, 1);
+                add_action('add_meta_boxes', $cb_amb, 10, 2);
+                add_action('do_meta_boxes', $cb_dmb, 10, 3);
+
+                try {
+                    $post1 = get_post(1);
+                    $page2 = get_post(2);
+                    $prev_scr = $GLOBALS['current_screen'] ?? null;
+                    set_current_screen('post');
+
+                    // 1. post_comment_meta_box_thead
+                    $thead = post_comment_meta_box_thead(['cb' => 'CB', 'author' => 'Author', 'response' => 'Resp', 'comment' => 'Comment']);
+
+                    // 2. post_excerpt_meta_box
+                    ob_start();
+                    post_excerpt_meta_box($post1);
+                    $excerpt_html = ob_get_clean();
+
+                    // 3. post_trackback_meta_box
+                    $tb_post = clone $post1;
+                    $tb_post->to_ping = "https://a.example/\nhttps://b.example/";
+                    $tb_post->pinged = "https://p1.example/\nhttps://p2.example/";
+                    ob_start();
+                    post_trackback_meta_box($tb_post);
+                    $tb_html = ob_get_clean();
+
+                    // 4. post_comment_status_meta_box
+                    ob_start();
+                    post_comment_status_meta_box($post1);
+                    $cs_html = ob_get_clean();
+
+                    // 5. post_slug_meta_box
+                    ob_start();
+                    post_slug_meta_box($post1);
+                    $slug_html = ob_get_clean();
+
+                    // 6. post_format_meta_box
+                    $theme_pf = get_theme_support('post-formats');
+                    $theme_pf_list = is_array($theme_pf) && isset($theme_pf[0]) && is_array($theme_pf[0]) ? array_values($theme_pf[0]) : [];
+                    ob_start();
+                    post_format_meta_box($post1, []);
+                    $fmt_html = ob_get_clean();
+
+                    // 7. post_author_meta_box
+                    ob_start();
+                    post_author_meta_box($post1);
+                    $auth_html = ob_get_clean();
+                    $auth_has_label = str_contains($auth_html, 'for="post_author_override"') && str_contains($auth_html, "name='post_author_override'");
+
+                    // 8. post_revisions_meta_box
+                    ob_start();
+                    post_revisions_meta_box($post1);
+                    $rev_html = ob_get_clean();
+
+                    // 9. post_custom_meta_box
+                    $cb_pmk = static fn() => ['alpha'];
+                    add_filter('postmeta_form_keys', $cb_pmk, 10, 2);
+                    ob_start();
+                    post_custom_meta_box($post1);
+                    $custom_html = ob_get_clean();
+                    remove_filter('postmeta_form_keys', $cb_pmk, 10);
+
+                    // 10. post_comment_meta_box
+                    ob_start();
+                    post_comment_meta_box($post1);
+                    $comm_mb_html = ob_get_clean();
+                    $comm_mb_ok = str_contains($comm_mb_html, 'id="add_comment_nonce"')
+                        && str_contains($comm_mb_html, 'commentsBox.load(1)')
+                        && str_contains($comm_mb_html, 'id="trash-undo-holder"');
+
+                    // 11. page_attributes_meta_box
+                    set_current_screen('page');
+                    $cb_pt = static fn() => ['tpl-custom.php' => 'Custom Tpl'];
+                    add_filter('theme_page_templates', $cb_pt, 10, 4);
+                    ob_start();
+                    page_attributes_meta_box($page2);
+                    $pa_html = ob_get_clean();
+                    remove_filter('theme_page_templates', $cb_pt, 10);
+                    $pa_has_tpl = str_contains($pa_html, 'Custom Default Template')
+                        && str_contains($pa_html, "value='tpl-custom.php'")
+                        && str_contains($pa_html, 'id="menu_order"');
+
+                    // 12. post_submit_meta_box
+                    set_current_screen('post');
+                    $prev_post = $GLOBALS['post'] ?? null;
+                    $GLOBALS['post'] = $post1;
+                    ob_start();
+                    post_submit_meta_box($post1);
+                    $sub_html = ob_get_clean();
+                    $GLOBALS['post'] = $prev_post;
+                    $sub_ok = str_contains($sub_html, 'id="submitpost"')
+                        && str_contains($sub_html, 'Published')
+                        && str_contains($sub_html, 'value="Update"');
+
+                    // 13. link_submit_meta_box (for submitlink_box hook)
+                    ob_start();
+                    link_submit_meta_box((object) ['link_id' => 0, 'link_url' => '', 'link_visible' => 'Y', 'link_name' => '']);
+                    ob_end_clean();
+
+                    // 14. register_and_do_post_meta_boxes
+                    global $wp_meta_boxes;
+                    $prev_mb = $wp_meta_boxes ?? null;
+                    $wp_meta_boxes = [];
+                    register_and_do_post_meta_boxes($post1);
+                    $reg_ids = [];
+                    foreach (($wp_meta_boxes['post'] ?? []) as $ctx_boxes) {
+                        foreach ($ctx_boxes as $prio_boxes) {
+                            foreach ($prio_boxes as $bid => $bdef) {
+                                if ($bdef !== false) {
+                                    $reg_ids[] = $bid;
+                                }
+                            }
+                        }
+                    }
+                    sort($reg_ids);
+                    $wp_meta_boxes = $prev_mb;
+                    $GLOBALS['current_screen'] = $prev_scr;
+
+                    $val = [
+                        'thead' => $thead,
+                        'excerpt_html' => $excerpt_html,
+                        'tb_html' => $tb_html,
+                        'cs_html' => $cs_html,
+                        'slug_html' => $slug_html,
+                        'theme_pf_list' => $theme_pf_list,
+                        'fmt_html' => $fmt_html,
+                        'auth_has_label' => $auth_has_label,
+                        'rev_html' => $rev_html,
+                        'custom_html' => $custom_html,
+                        'comm_mb_ok' => $comm_mb_ok,
+                        'pa_has_tpl' => $pa_has_tpl,
+                        'sub_ok' => $sub_ok,
+                        'reg_ids' => $reg_ids,
+                        'events' => $events,
+                    ];
+                } finally {
+                    remove_filter('deprecated_hook_trigger_error', $cb_dep_h, 10);
+                    remove_action('post_comment_status_meta_box-options', $cb_pcs, 10);
+                    remove_filter('editable_slug', $cb_es, 10);
+                    remove_filter('page_attributes_dropdown_pages_args', $cb_padp, 10);
+                    remove_action('page_attributes_meta_box_template', $cb_pamt, 10);
+                    remove_filter('default_page_template_title', $cb_dptt, 10);
+                    remove_action('page_attributes_misc_attributes', $cb_pama, 10);
+                    remove_action('post_submitbox_minor_actions', $cb_psmin, 10);
+                    remove_action('post_submitbox_misc_actions', $cb_psmisc, 10);
+                    remove_action('post_submitbox_start', $cb_psstart, 10);
+                    remove_action('submitlink_box', $cb_slb, 10);
+                    remove_action('dbx_post_advanced', $cb_dbx, 10);
+                    remove_action('add_meta_boxes', $cb_amb, 10);
+                    remove_action('do_meta_boxes', $cb_dmb, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

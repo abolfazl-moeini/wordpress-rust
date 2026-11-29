@@ -10,6 +10,7 @@ use std::{
 use wprs_admin::admin_extras as adm_ex;
 use wprs_admin::community_credits as adm_cc;
 use wprs_admin::menu as adm_menu;
+use wprs_admin::meta_boxes as adm_mb;
 use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
@@ -7052,6 +7053,369 @@ fn run(
                 out.insert(k("avail_trans_keys"), Value::Array(avail_trans_keys));
                 out.insert(k("lang_form_html"), s_val(&lang_form_html));
                 out.insert(k("dl_denied"), dl_denied);
+                Value::Array(out)
+            }
+            "meta_boxes_all" => {
+                let s_val = |s: &str| Value::String(s.as_bytes().to_vec());
+                let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                let events = Arc::new(Mutex::new(Vec::<String>::new()));
+
+                let nonce_str = |c: &mut Ctx, action: &str| -> String {
+                    wprs_auth::cookie::wp_create_nonce(
+                        c,
+                        &Value::String(action.as_bytes().to_vec()),
+                        c.current_user,
+                        b"",
+                    )
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default()
+                };
+
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                let add_ev_action =
+                    |r: &mut Registry<Ctx>, hook: &'static str, label: &'static str| {
+                        let ev = events.clone();
+                        r.add(
+                            hook,
+                            &format!("t_{hook}"),
+                            10,
+                            Callback {
+                                accepted_args: 2,
+                                function: Arc::new(move |_c, _| {
+                                    ev.lock().unwrap().push(label.to_owned());
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    };
+                add_ev_action(
+                    &mut reg,
+                    "post_comment_status_meta_box-options",
+                    "post_comment_status_meta_box-options",
+                );
+                add_ev_action(
+                    &mut reg,
+                    "page_attributes_meta_box_template",
+                    "page_attributes_meta_box_template",
+                );
+                add_ev_action(
+                    &mut reg,
+                    "page_attributes_misc_attributes",
+                    "page_attributes_misc_attributes",
+                );
+                add_ev_action(
+                    &mut reg,
+                    "post_submitbox_minor_actions",
+                    "post_submitbox_minor_actions",
+                );
+                add_ev_action(
+                    &mut reg,
+                    "post_submitbox_misc_actions",
+                    "post_submitbox_misc_actions",
+                );
+                add_ev_action(&mut reg, "post_submitbox_start", "post_submitbox_start");
+                add_ev_action(&mut reg, "submitlink_box", "submitlink_box");
+                add_ev_action(&mut reg, "dbx_post_advanced", "dbx_post_advanced");
+                reg.add(
+                    "editable_slug",
+                    "t_es",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, fa| {
+                            let s = fa
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            Value::String(format!("{s}-mb").into_bytes())
+                        }),
+                    },
+                );
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "page_attributes_dropdown_pages_args",
+                        "t_padp",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, fa| {
+                                ev.lock()
+                                    .unwrap()
+                                    .push("page_attributes_dropdown_pages_args".to_owned());
+                                fa.first().cloned().unwrap_or(Value::Array(PhpArray::new()))
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "default_page_template_title",
+                    "t_dptt",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, _| {
+                            Value::String(b"Custom Default Template".to_vec())
+                        }),
+                    },
+                );
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "add_meta_boxes",
+                        "t_amb",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, fa| {
+                                let pt = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("add_meta_boxes:{pt}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "do_meta_boxes",
+                        "t_dmb",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_c, fa| {
+                                let pt = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let cn = fa
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("do_meta_boxes:{pt}:{cn}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "postmeta_form_keys",
+                    "t_pmk",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, _| {
+                            let mut a = PhpArray::new();
+                            a.insert(Key::Int(0), Value::String(b"alpha".to_vec()));
+                            Value::Array(a)
+                        }),
+                    },
+                );
+
+                // Query post 1
+                let posts_tbl = ctx.upgrade_table("posts")?;
+                let p1_rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT post_excerpt, comment_status, ping_status, post_name, post_status \
+                     FROM {posts_tbl} WHERE ID = 1 LIMIT 1"
+                ))?;
+                let col = |r: &upg::UpgradeRow, i: usize| -> String {
+                    r.get(i)
+                        .and_then(|(_, v)| v.as_deref())
+                        .map(|b| String::from_utf8_lossy(b).into_owned())
+                        .unwrap_or_default()
+                };
+                let p1_excerpt = p1_rows.first().map(|r| col(r, 0)).unwrap_or_default();
+                let p1_cs = p1_rows.first().map(|r| col(r, 1)).unwrap_or_default();
+                let p1_ps = p1_rows.first().map(|r| col(r, 2)).unwrap_or_default();
+                let p1_name = p1_rows.first().map(|r| col(r, 3)).unwrap_or_default();
+                let p1_status = p1_rows.first().map(|r| col(r, 4)).unwrap_or_default();
+
+                let mut post_props = PhpArray::new();
+                post_props.insert(k("ID"), Value::Int(1));
+                let post_val = Value::Object {
+                    class: "WP_Post".into(),
+                    properties: post_props,
+                };
+
+                let upd_nonce = nonce_str(&mut ctx, "add-meta");
+                let chg_nonce = nonce_str(&mut ctx, "change-meta");
+                let comm_nonce = nonce_str(&mut ctx, "get-comments");
+
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                // 1. thead
+                let mut th_in = PhpArray::new();
+                th_in.insert(k("cb"), s_val("CB"));
+                th_in.insert(k("author"), s_val("Author"));
+                th_in.insert(k("response"), s_val("Resp"));
+                th_in.insert(k("comment"), s_val("Comment"));
+                let thead = adm_mb::post_comment_meta_box_thead(th_in);
+
+                // 2-5
+                let excerpt_html = adm_mb::post_excerpt_meta_box(&p1_excerpt);
+                let tb_html = adm_mb::post_trackback_meta_box(
+                    "https://a.example/\nhttps://b.example/",
+                    "https://p1.example/\nhttps://p2.example/",
+                );
+                let cs_html =
+                    adm_mb::post_comment_status_meta_box(&mut ctx, &p1_cs, &p1_ps, &post_val);
+                let slug_html = adm_mb::post_slug_meta_box(&mut ctx, &p1_name, &post_val);
+
+                // 6. post_format_meta_box (TT5 supports aside, audio, chat, gallery, image, link, quote, status, video)
+                let tt5_formats = [
+                    "aside", "audio", "chat", "gallery", "image", "link", "quote", "status",
+                    "video",
+                ];
+                let fmt_html = adm_mb::post_format_meta_box(&tt5_formats, None);
+                let mut theme_pf_list = PhpArray::new();
+                for (i, f) in tt5_formats.iter().enumerate() {
+                    theme_pf_list.insert(Key::Int(i as i64), s_val(f));
+                }
+
+                // 7-8
+                let auth_html = adm_mb::post_author_meta_box(
+                    "<select name='post_author_override' id='post_author_override'></select>",
+                );
+                let auth_has_label = auth_html.contains("for=\"post_author_override\"")
+                    && auth_html.contains("name='post_author_override'");
+                let rev_html = adm_mb::post_revisions_meta_box("");
+
+                // 9. post_custom_meta_box
+                let custom_html = adm_mb::post_custom_meta_box(
+                    &mut ctx,
+                    &[],
+                    &upd_nonce,
+                    &chg_nonce,
+                    &post_val,
+                    true,
+                )?;
+
+                // 10. post_comment_meta_box
+                let comm_mb_html = adm_mb::post_comment_meta_box(
+                    1,
+                    &comm_nonce,
+                    1,
+                    "",
+                    false,
+                    "<div id=\"trash-undo-holder\"></div>",
+                );
+                let comm_mb_ok = comm_mb_html.contains("id=\"add_comment_nonce\"")
+                    && comm_mb_html.contains("commentsBox.load(1)")
+                    && comm_mb_html.contains("id=\"trash-undo-holder\"");
+
+                // 11. page_attributes_meta_box
+                let pa_html = adm_mb::page_attributes_meta_box(
+                    &mut ctx,
+                    &adm_mb::PageAttributesInput {
+                        post_id: 2,
+                        post_type: "page".into(),
+                        post_parent: 0,
+                        hierarchical: true,
+                        pages_dropdown_html: String::new(),
+                        page_templates: vec![("Custom Tpl".into(), "tpl-custom.php".into())],
+                        page_template: String::new(),
+                        is_posts_page: false,
+                        supports_page_attributes: true,
+                        menu_order: 0,
+                        has_help_tabs: false,
+                    },
+                    &post_val,
+                );
+                let pa_has_tpl = pa_html.contains("Custom Default Template")
+                    && pa_html.contains("value='tpl-custom.php'")
+                    && pa_html.contains("id=\"menu_order\"");
+
+                // 12. post_submit_meta_box
+                let sub_html = adm_mb::post_submit_meta_box(
+                    &mut ctx,
+                    &adm_mb::PostSubmitInput {
+                        post_id: 1,
+                        post_type: "post".into(),
+                        post_status: p1_status.clone(),
+                        post_password: String::new(),
+                        is_sticky: false,
+                        can_publish: true,
+                        can_edit_others: true,
+                        can_delete: true,
+                        viewable: true,
+                        preview_link: String::new(),
+                        delete_link: String::new(),
+                        stamp_html: String::new(),
+                        touch_time_html: String::new(),
+                    },
+                    &post_val,
+                );
+                let sub_ok = sub_html.contains("id=\"submitpost\"")
+                    && sub_html.contains("Published")
+                    && sub_html.contains("value=\"Update\"");
+
+                // 13. link_submit_meta_box hook
+                adm_mb::dispatch_submitlink_box(&mut ctx);
+
+                // 14. register_and_do_post_meta_boxes
+                let mut reg_ids_vec = adm_mb::register_and_do_post_meta_boxes(
+                    &mut ctx,
+                    &adm_mb::RegisterPostMetaBoxesInput {
+                        post_type: "post".into(),
+                        post_status: p1_status,
+                        has_revisions: false,
+                        supports_formats: true,
+                        taxonomies: vec![("category".into(), true), ("post_tag".into(), false)],
+                        supports_page_attributes: false,
+                        supports_thumbnail: true,
+                        supports_excerpt: true,
+                        supports_trackbacks: true,
+                        supports_custom_fields: true,
+                        supports_comments: true,
+                        comments_open: true,
+                        pings_open: true,
+                        comment_count: 1,
+                        is_public_or_private: true,
+                        can_publish: true,
+                        supports_author: true,
+                        can_edit_others: true,
+                    },
+                    &post_val,
+                );
+                reg_ids_vec.sort();
+                let mut reg_ids = PhpArray::new();
+                for (i, id) in reg_ids_vec.iter().enumerate() {
+                    reg_ids.insert(Key::Int(i as i64), s_val(id));
+                }
+
+                ctx.hooks = prev;
+
+                let mut ev_arr = PhpArray::new();
+                for (i, e) in events.lock().unwrap().iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), s_val(e));
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(k("thead"), Value::Array(thead));
+                out.insert(k("excerpt_html"), s_val(&excerpt_html));
+                out.insert(k("tb_html"), s_val(&tb_html));
+                out.insert(k("cs_html"), s_val(&cs_html));
+                out.insert(k("slug_html"), s_val(&slug_html));
+                out.insert(k("theme_pf_list"), Value::Array(theme_pf_list));
+                out.insert(k("fmt_html"), s_val(&fmt_html));
+                out.insert(k("auth_has_label"), Value::Bool(auth_has_label));
+                out.insert(k("rev_html"), s_val(&rev_html));
+                out.insert(k("custom_html"), s_val(&custom_html));
+                out.insert(k("comm_mb_ok"), Value::Bool(comm_mb_ok));
+                out.insert(k("pa_has_tpl"), Value::Bool(pa_has_tpl));
+                out.insert(k("sub_ok"), Value::Bool(sub_ok));
+                out.insert(k("reg_ids"), Value::Array(reg_ids));
+                out.insert(k("events"), Value::Array(ev_arr));
                 Value::Array(out)
             }
             "set_option" => {

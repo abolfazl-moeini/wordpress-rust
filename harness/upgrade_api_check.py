@@ -1343,6 +1343,14 @@ def community_credits_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def meta_boxes_payload():
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'meta_boxes_all', 'args': []},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1367,4 +1375,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:screen-health-hooks', native, root, local, binary, config, selected, screen_health_hooks_payload()))
     out.extend(run_suite('upgrade-api:admin-extras', native, root, local, binary, config, selected, admin_extras_payload()))
     out.extend(run_suite('upgrade-api:community-credits', native, root, local, binary, config, selected, community_credits_payload()))
+    out.extend(run_suite('upgrade-api:meta-boxes', native, root, local, binary, config, selected, meta_boxes_payload()))
     return out

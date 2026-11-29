@@ -8,6 +8,7 @@ pub mod class_ftp_transports;
 pub mod community_credits;
 pub mod install;
 pub mod menu;
+pub mod meta_boxes;
 pub mod misc;
 pub mod noop;
 pub mod plugin;
