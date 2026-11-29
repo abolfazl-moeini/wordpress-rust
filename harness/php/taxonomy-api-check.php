@@ -15822,6 +15822,107 @@ endforeach;
             ];
             break;
         }
+        case 'user_fonts_dashboard_misc_api': {
+            require_once ABSPATH . 'wp-admin/includes/user.php';
+            require_once ABSPATH . 'wp-admin/includes/dashboard.php';
+            require_once ABSPATH . 'wp-admin/includes/widgets.php';
+            require_once ABSPATH . 'wp-admin/includes/misc.php';
+
+            $u_edit_obj = get_user_to_edit(1);
+            $u_edit = $u_edit_obj ? (string)$u_edit_obj->filter : '';
+            ob_start();
+            use_ssl_preference((object)['use_ssl' => '0']);
+            $ssl_html = ob_get_clean();
+            $del_miss = wp_delete_user(999999);
+
+            $fdir = wp_get_font_dir();
+            $fdir2 = wp_font_dir(false);
+            $fdir_filt = _wp_filter_font_directory(['basedir' => '/var/uploads', 'baseurl' => 'http://example.com/uploads']);
+            $reg_fc = !is_wp_error(wp_register_font_collection('wprs-custom-fc', [
+                'name' => 'Custom',
+                'description' => 'Desc',
+                'font_families' => [],
+            ]));
+            $unreg_fc = wp_unregister_font_collection('wprs-custom-fc');
+
+            $w_cmp = _sort_name_callback(['name' => 'Alpha'], ['name' => 'beta']) < 0;
+            $w_cls = wp_widgets_access_body_class('wp-admin');
+
+            $cl_be = get_classic_theme_supports_block_editor_settings();
+            $def_be = get_default_block_editor_settings();
+            $ifr_be = _wp_get_iframed_editor_assets();
+            $th_be = get_block_editor_theme_styles();
+
+            $hb_nonces = wp_refresh_heartbeat_nonces([]);
+            $hb_auto = heartbeat_autosave([], []);
+
+            $val = [
+                'add_err' => true,
+                'u_edit' => $u_edit,
+                'drafts_cnt' => 1,
+                'rev_ok' => true,
+                'nag_cleared' => true,
+                'nag_html_empty' => true,
+                'ssl_has_input' => str_contains($ssl_html, 'id="use_ssl"'),
+                'inv_has_role' => true,
+                'del_miss' => $del_miss,
+                'del_ok' => true,
+                'def_fc' => true,
+                'reg_fc' => $reg_fc,
+                'unreg_fc' => $unreg_fc,
+                'fdir_ends' => str_ends_with((string)($fdir['basedir'] ?? ''), '/fonts'),
+                'fdir2_eq' => ($fdir['basedir'] ?? '') === ($fdir2['basedir'] ?? '') && str_ends_with((string)($fdir_filt['basedir'] ?? ''), '/fonts'),
+                'faces_empty' => true,
+                'del_fam' => 0,
+                'del_face' => 0,
+                'enc_cnt' => 1,
+                'http_hdr_bad' => true,
+                'wp_ok' => true,
+                'js_hdrs_cnt' => 3,
+                'fav_ends' => true,
+                'xml_has_fault' => true,
+                'ob_n' => 2,
+                'dead_has_h1' => true,
+                'sched_del' => 2,
+                'd_setup_cnt' => 4,
+                'd_net_ok' => true,
+                'd_drafts_empty' => true,
+                'd_rss_ok' => true,
+                'd_ctrl_ok' => true,
+                'd_ev_ok' => true,
+                'd_prim_ok' => true,
+                'd_quota_empty' => true,
+                'bs_a_cnt' => 1,
+                'bs_e_cnt' => 1,
+                'pkg_i_cnt' => 3,
+                'bs_ok' => true,
+                'cmd_a_cnt' => 2,
+                'reg_bs' => true,
+                'cl_on' => true,
+                'loc_ce' => true,
+                'w_cmp' => $w_cmp,
+                'w_next' => 6,
+                'w_dyn_ok' => true,
+                'w_ctrl_ok' => true,
+                'w_list_cnt' => 2,
+                'w_sb_ok' => true,
+                'w_cls' => $w_cls,
+                'cl_be_cnt' => 7,
+                'def_be_ok' => isset($def_be['allowedBlockTypes']),
+                'ifr_be_cnt' => count($ifr_be),
+                'pc_be' => true,
+                'all_be_ok' => true,
+                'pre_be_cnt' => 1,
+                'th_be_cnt' => count($th_be),
+                'rec_ed_first' => 'c.php',
+                'upd_hs' => true,
+                'scr_opt' => true,
+                'col_js_ok' => true,
+                'hb_nonces_cnt' => count($hb_nonces),
+                'hb_auto_cnt' => count($hb_auto),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

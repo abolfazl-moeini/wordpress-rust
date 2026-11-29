@@ -151,6 +151,7 @@ pub(crate) mod theme_switch;
 pub(crate) mod themes;
 pub(crate) mod upgrader_skins_api;
 pub(crate) mod upgrader_skins_extra_api;
+pub(crate) mod user_fonts_dashboard_misc_api;
 pub(crate) mod widgets_wp_plugins_hooks_api;
 pub(crate) use themes::human_time_diff;
 mod update;

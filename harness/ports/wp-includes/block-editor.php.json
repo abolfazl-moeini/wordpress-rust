@@ -1,4 +1,16 @@
 {
+  "function:wp-includes/block-editor.php:_wp_get_iframed_editor_assets": {
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::_wp_get_iframed_editor_assets",
+    "cases": [
+      "taxonomy-api:user-fonts-dashboard-misc"
+    ]
+  },
+  "function:wp-includes/block-editor.php:block_editor_rest_api_preload": {
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::block_editor_rest_api_preload",
+    "cases": [
+      "taxonomy-api:user-fonts-dashboard-misc"
+    ]
+  },
   "function:wp-includes/block-editor.php:get_allowed_block_types": {
     "rust": "src/block_states_editor.rs",
     "cases": [
@@ -11,10 +23,34 @@
       "suite:wp_normalize_state_preset_vars"
     ]
   },
+  "function:wp-includes/block-editor.php:get_block_editor_settings": {
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_block_editor_settings",
+    "cases": [
+      "taxonomy-api:user-fonts-dashboard-misc"
+    ]
+  },
+  "function:wp-includes/block-editor.php:get_block_editor_theme_styles": {
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_block_editor_theme_styles",
+    "cases": [
+      "taxonomy-api:user-fonts-dashboard-misc"
+    ]
+  },
+  "function:wp-includes/block-editor.php:get_classic_theme_supports_block_editor_settings": {
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_classic_theme_supports_block_editor_settings",
+    "cases": [
+      "taxonomy-api:user-fonts-dashboard-misc"
+    ]
+  },
   "function:wp-includes/block-editor.php:get_default_block_categories": {
     "rust": "src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
+    ]
+  },
+  "function:wp-includes/block-editor.php:get_default_block_editor_settings": {
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_default_block_editor_settings",
+    "cases": [
+      "taxonomy-api:user-fonts-dashboard-misc"
     ]
   },
   "function:wp-includes/block-editor.php:get_legacy_widget_block_editor_settings": {
@@ -27,6 +63,12 @@
     "rust": "src/block_states_editor.rs",
     "cases": [
       "suite:wp_normalize_state_preset_vars"
+    ]
+  },
+  "function:wp-includes/block-editor.php:wp_get_post_content_block_attributes": {
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_get_post_content_block_attributes",
+    "cases": [
+      "taxonomy-api:user-fonts-dashboard-misc"
     ]
   },
   "function:wp-includes/block-editor.php:wp_initialize_site_preview_hooks": {

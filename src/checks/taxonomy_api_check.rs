@@ -27607,6 +27607,267 @@ fn dispatch(
             put(&mut out, "has_ab_after", Value::Bool(has_ab_after));
             Value::Array(out)
         }
+        "user_fonts_dashboard_misc_api" => {
+            use crate::admin::user_fonts_dashboard_misc_api as uf;
+            use std::collections::{BTreeMap, BTreeSet};
+
+            // 1. user.php (9)
+            let mut users = BTreeMap::new();
+            let mut caps = BTreeSet::new();
+            caps.insert("read".to_string());
+            users.insert(
+                1,
+                uf::AdminUserRecord {
+                    id: 1,
+                    user_login: "admin".to_string(),
+                    user_email: "admin@example.com".to_string(),
+                    user_pass: "old".to_string(),
+                    use_ssl: false,
+                    filter: String::new(),
+                    caps,
+                    default_password_nag: true,
+                },
+            );
+            let add_err = uf::add_user("", "a@b.com", "pw").is_err();
+            let u_edit = uf::get_user_to_edit(&users, 1)
+                .map(|u| u.filter)
+                .unwrap_or_default();
+            let drafts = uf::get_users_drafts(ctx, &[(10, 1, "Draft 1".to_string())], 1);
+            let rev_ok = uf::wp_revoke_user(&mut users, 1);
+            let nag_cleared = if let Some(u) = users.get_mut(&1) {
+                u.user_pass = "new".to_string();
+                uf::default_password_nag_edit_user(u, "old")
+            } else {
+                false
+            };
+            let nag_html_empty = uf::default_password_nag("profile.php", true).is_empty();
+            let ssl_html = uf::use_ssl_preference(false);
+            let inv_email = uf::admin_created_user_email("Site", "http://example.com", "Editor");
+            let del_miss = uf::wp_delete_user(ctx, &mut users, 999, None);
+            let del_ok = uf::wp_delete_user(ctx, &mut users, 1, None);
+
+            // 2. fonts.php (9)
+            let mut flib = uf::FontLibrary::default();
+            let def_fc = uf::_wp_register_default_font_collections(&mut flib);
+            let reg_fc =
+                uf::wp_register_font_collection(&mut flib, "custom", "Custom", "Desc").is_ok();
+            let unreg_fc = uf::wp_unregister_font_collection(&mut flib, "custom");
+            let fdir = uf::wp_get_font_dir(ctx, "/var/uploads", "http://example.com/uploads");
+            let fdir2 = uf::wp_font_dir(ctx, "/var/uploads", "http://example.com/uploads", false);
+            let fdir_filt =
+                uf::_wp_filter_font_directory(ctx, "/var/uploads", "http://example.com/uploads");
+            let faces_css = uf::wp_print_font_faces_from_style_variations(&[]);
+            let del_fam = uf::_wp_after_delete_font_family("post", &[1, 2]);
+            let del_face = uf::_wp_before_delete_font_face("post", &["a.woff2".to_string()]);
+
+            // 3. functions.php (9)
+            let enc_urls = uf::do_enclose("Check http://example.com/a.mp3 now");
+            let http_hdr_bad = uf::wp_get_http_headers("not-a-url").is_none();
+            let wp_ok = uf::wp(ctx, "");
+            let js_hdrs = uf::cache_javascript_headers();
+            let fav_url = uf::do_favicon(ctx, None, "http://example.com/wp-includes/");
+            let xml_die = uf::_xmlrpc_wp_die_handler("Boom", 500);
+            let ob_n = uf::wp_ob_end_flush_all(2);
+            let dead_msg = uf::dead_db(false, "");
+            let sched_del = uf::wp_scheduled_delete(30, &[10, 35, 40]);
+
+            // 4. dashboard.php (8)
+            let d_setup = uf::wp_dashboard_setup(ctx, false);
+            let d_net = uf::wp_network_dashboard_right_now(2, 5);
+            let d_drafts = uf::wp_dashboard_recent_drafts(&[]);
+            let d_rss = uf::wp_dashboard_rss_output("primary", &["News"]);
+            let d_ctrl = uf::wp_dashboard_rss_control("primary");
+            let d_ev = uf::wp_dashboard_events_news();
+            let d_prim = uf::wp_dashboard_primary_output("primary", &["News"]);
+            let d_quota = uf::wp_dashboard_quota(false, 100, 10);
+
+            // 5. script-loader.php (8)
+            let bs_a = uf::enqueue_block_styles_assets(&["s1"]);
+            let bs_e = uf::enqueue_editor_block_styles_assets(&["s1"]);
+            let pkg_i = uf::wp_default_packages_inline_scripts();
+            let mut bs_map = BTreeMap::new();
+            let bs_ok = uf::wp_enqueue_block_style(&mut bs_map, "core/paragraph", "my-p");
+            let cmd_a = uf::wp_enqueue_command_palette_assets(true);
+            let reg_bs = uf::wp_enqueue_registered_block_scripts_and_styles(ctx);
+            let cl_on = uf::wp_load_classic_theme_block_styles_on_demand(false);
+            let loc_ce = uf::wp_localize_community_events("n1");
+
+            // 6. widgets.php (7)
+            let w_cmp = uf::_sort_name_callback("Alpha", "beta") == std::cmp::Ordering::Less;
+            let w_next = uf::next_widget_id_number(&["text-2", "text-5"], "text");
+            let w_dyn = uf::wp_list_widget_controls_dynamic_sidebar(1, "text-2", false);
+            let w_ctrl = uf::wp_widget_control("text-2", "Text");
+            let w_list = uf::wp_list_widgets(&[("b-1", "Beta"), ("a-1", "Alpha")]);
+            let w_sb = uf::wp_list_widget_controls("sidebar-1", "Main");
+            let w_cls = uf::wp_widgets_access_body_class("wp-admin");
+
+            // 7. block-editor.php (7)
+            let cl_be = uf::get_classic_theme_supports_block_editor_settings(false);
+            let def_be = uf::get_default_block_editor_settings(ctx, false);
+            let ifr_be = uf::_wp_get_iframed_editor_assets();
+            let pc_be = uf::wp_get_post_content_block_attributes(false).is_none();
+            let all_be = uf::get_block_editor_settings(ctx, &BTreeMap::new());
+            let pre_be = uf::block_editor_rest_api_preload(ctx, &["/wp/v2/types".to_string()]);
+            let th_be = uf::get_block_editor_theme_styles(
+                true,
+                &["assets/css/editor-style.css".to_string()],
+            );
+
+            // 8. misc.php (6)
+            let rec_ed =
+                uf::update_recently_edited(&["a.php".to_string(), "b.php".to_string()], "c.php");
+            let upd_hs = uf::update_home_siteurl("http://a", "http://b");
+            let scr_opt = uf::set_screen_options(Some("edit_post_per_page"), Some(20)).is_some();
+            let col_js = uf::wp_color_scheme_settings("fresh");
+            let hb_nonces = uf::wp_refresh_heartbeat_nonces(BTreeMap::new(), "r1", "h1");
+            let hb_auto = uf::heartbeat_autosave(BTreeMap::new(), false, false);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "add_err", Value::Bool(add_err));
+            put(&mut out, "u_edit", text(&u_edit));
+            put(&mut out, "drafts_cnt", Value::Int(drafts.len() as i64));
+            put(&mut out, "rev_ok", Value::Bool(rev_ok));
+            put(&mut out, "nag_cleared", Value::Bool(nag_cleared));
+            put(&mut out, "nag_html_empty", Value::Bool(nag_html_empty));
+            put(
+                &mut out,
+                "ssl_has_input",
+                Value::Bool(ssl_html.contains("id=\"use_ssl\"")),
+            );
+            put(
+                &mut out,
+                "inv_has_role",
+                Value::Bool(inv_email.contains("Editor")),
+            );
+            put(&mut out, "del_miss", Value::Bool(del_miss));
+            put(&mut out, "del_ok", Value::Bool(del_ok));
+            put(&mut out, "def_fc", Value::Bool(def_fc));
+            put(&mut out, "reg_fc", Value::Bool(reg_fc));
+            put(&mut out, "unreg_fc", Value::Bool(unreg_fc));
+            put(
+                &mut out,
+                "fdir_ends",
+                Value::Bool(fdir.get("basedir").is_some_and(|s| s.ends_with("/fonts"))),
+            );
+            put(
+                &mut out,
+                "fdir2_eq",
+                Value::Bool(fdir == fdir2 && fdir == fdir_filt),
+            );
+            put(&mut out, "faces_empty", Value::Bool(faces_css.is_empty()));
+            put(&mut out, "del_fam", Value::Int(del_fam as i64));
+            put(&mut out, "del_face", Value::Int(del_face as i64));
+            put(&mut out, "enc_cnt", Value::Int(enc_urls.len() as i64));
+            put(&mut out, "http_hdr_bad", Value::Bool(http_hdr_bad));
+            put(&mut out, "wp_ok", Value::Bool(wp_ok));
+            put(&mut out, "js_hdrs_cnt", Value::Int(js_hdrs.len() as i64));
+            put(
+                &mut out,
+                "fav_ends",
+                Value::Bool(fav_url.ends_with("w-logo-gray-white-bg.png")),
+            );
+            put(
+                &mut out,
+                "xml_has_fault",
+                Value::Bool(xml_die.contains("faultCode")),
+            );
+            put(&mut out, "ob_n", Value::Int(ob_n as i64));
+            put(
+                &mut out,
+                "dead_has_h1",
+                Value::Bool(dead_msg.contains("Error establishing a database connection")),
+            );
+            put(&mut out, "sched_del", Value::Int(sched_del as i64));
+            put(&mut out, "d_setup_cnt", Value::Int(d_setup.len() as i64));
+            put(&mut out, "d_net_ok", Value::Bool(d_net.contains("2 sites")));
+            put(&mut out, "d_drafts_empty", Value::Bool(d_drafts.is_empty()));
+            put(
+                &mut out,
+                "d_rss_ok",
+                Value::Bool(d_rss.contains("rss-widget")),
+            );
+            put(
+                &mut out,
+                "d_ctrl_ok",
+                Value::Bool(d_ctrl.contains("widget-rss")),
+            );
+            put(
+                &mut out,
+                "d_ev_ok",
+                Value::Bool(d_ev.contains("wordpress-news")),
+            );
+            put(
+                &mut out,
+                "d_prim_ok",
+                Value::Bool(d_prim.contains("rss-widget")),
+            );
+            put(&mut out, "d_quota_empty", Value::Bool(d_quota.is_empty()));
+            put(&mut out, "bs_a_cnt", Value::Int(bs_a.len() as i64));
+            put(&mut out, "bs_e_cnt", Value::Int(bs_e.len() as i64));
+            put(&mut out, "pkg_i_cnt", Value::Int(pkg_i.len() as i64));
+            put(&mut out, "bs_ok", Value::Bool(bs_ok));
+            put(&mut out, "cmd_a_cnt", Value::Int(cmd_a.len() as i64));
+            put(&mut out, "reg_bs", Value::Bool(reg_bs));
+            put(&mut out, "cl_on", Value::Bool(cl_on));
+            put(
+                &mut out,
+                "loc_ce",
+                Value::Bool(loc_ce.contains_key("nonce")),
+            );
+            put(&mut out, "w_cmp", Value::Bool(w_cmp));
+            put(&mut out, "w_next", Value::Int(w_next as i64));
+            put(
+                &mut out,
+                "w_dyn_ok",
+                Value::Bool(w_dyn.contains("widget-1_text-2")),
+            );
+            put(
+                &mut out,
+                "w_ctrl_ok",
+                Value::Bool(w_ctrl.contains("widget-top")),
+            );
+            put(&mut out, "w_list_cnt", Value::Int(w_list.len() as i64));
+            put(
+                &mut out,
+                "w_sb_ok",
+                Value::Bool(w_sb.contains("widgets-sortables")),
+            );
+            put(&mut out, "w_cls", text(&w_cls));
+            put(&mut out, "cl_be_cnt", Value::Int(cl_be.len() as i64));
+            put(
+                &mut out,
+                "def_be_ok",
+                Value::Bool(def_be.contains_key("allowedBlockTypes")),
+            );
+            put(&mut out, "ifr_be_cnt", Value::Int(ifr_be.len() as i64));
+            put(&mut out, "pc_be", Value::Bool(pc_be));
+            put(
+                &mut out,
+                "all_be_ok",
+                Value::Bool(all_be.contains_key("allowedBlockTypes")),
+            );
+            put(&mut out, "pre_be_cnt", Value::Int(pre_be.len() as i64));
+            put(&mut out, "th_be_cnt", Value::Int(th_be.len() as i64));
+            put(
+                &mut out,
+                "rec_ed_first",
+                text(rec_ed.first().map(String::as_str).unwrap_or("")),
+            );
+            put(&mut out, "upd_hs", Value::Bool(upd_hs));
+            put(&mut out, "scr_opt", Value::Bool(scr_opt));
+            put(
+                &mut out,
+                "col_js_ok",
+                Value::Bool(col_js.contains("_wpColorScheme")),
+            );
+            put(
+                &mut out,
+                "hb_nonces_cnt",
+                Value::Int(hb_nonces.len() as i64),
+            );
+            put(&mut out, "hb_auto_cnt", Value::Int(hb_auto.len() as i64));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
