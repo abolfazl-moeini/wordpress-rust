@@ -31406,6 +31406,139 @@ fn dispatch(
             put(&mut out, "l10n_ok", Value::Bool(ok));
             Value::Array(out)
         }
+        "l10n_classes_api" => {
+            use crate::admin::l10n_classes_api as lc;
+
+            // 1. WP_Locale
+            let loc = lc::WpLocale::new();
+            let loc_ok = loc.get_weekday(0) == "Sunday"
+                && loc.get_weekday_initial("Monday") == "M"
+                && loc.get_weekday_abbrev("Friday") == "Fri"
+                && loc.get_month(1) == "January"
+                && loc.get_month(13).is_empty()
+                && loc.get_month_abbrev("January") == "Jan"
+                && loc.get_month_genitive(12) == "December"
+                && loc.get_meridiem("pm") == "pm"
+                && !loc.is_rtl()
+                && loc._strings_for_pot().len() == 3
+                && loc.get_list_item_separator() == ", "
+                && loc.get_word_count_type() == "words"
+                && loc.register_globals().len() == 5;
+
+            // 2. WP_Locale_Switcher
+            let mut sw = lc::WpLocaleSwitcher::new("en_US", vec!["en_US".into(), "fr_FR".into()]);
+            sw.init();
+            let sw_ok1 = sw.switch_to_locale(ctx, "fr_FR", Some(1));
+            let sw_same = !sw.switch_to_locale(ctx, "fr_FR", None);
+            let sw_bad = !sw.switch_to_locale(ctx, "xx_XX", None);
+            let sw_is = sw.is_switched();
+            let sw_loc = sw.get_switched_locale() == Some("fr_FR");
+            let sw_uid = sw.get_switched_user_id() == Some(1);
+            let sw_filt = sw.filter_locale("en_US") == "fr_FR";
+            let sw_rest = sw.restore_previous_locale(ctx).as_deref() == Some("en_US");
+            let sw_user = sw.switch_to_user_locale(ctx, 2, "fr_FR");
+            let sw_curr = sw.restore_current_locale(ctx).as_deref() == Some("en_US");
+            let sw_ok = sw.initialized
+                && sw_ok1
+                && sw_same
+                && sw_bad
+                && sw_is
+                && sw_loc
+                && sw_uid
+                && sw_filt
+                && sw_rest
+                && sw_user
+                && sw_curr
+                && !sw.is_switched();
+
+            // 3. WP_Textdomain_Registry
+            let mut reg = lc::WpTextdomainRegistry::new("/tmp/nonexistent-lang");
+            reg.init();
+            reg.set("demo", "fr_FR", Some("/tmp/lang/demo"));
+            let reg_get = reg.get(ctx, "demo", "fr_FR").as_deref() == Some("/tmp/lang/demo/");
+            let reg_has = reg.has("demo");
+            reg.set_custom_path("custom_dom", "/tmp/custom/");
+            let reg_paths = reg.get_paths_for_domain("custom_dom").len() == 3;
+            let reg_custom = reg.get(ctx, "custom_dom", "de_DE").as_deref() == Some("/tmp/custom/");
+            reg.invalidate_mo_files_cache("translation", &["plugin", "theme", "core"]);
+            let reg_ok = reg.initialized && reg_get && reg_has && reg_paths && reg_custom;
+
+            // 4. WP_Translation_File + MO + PHP + Controller + WP_Translations
+            let tmp_dir = std::env::temp_dir().join(format!("wprs_l10n_rs_{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&tmp_dir);
+            let mo_path = tmp_dir.join("test.mo");
+            let php_path = tmp_dir.join("test.l10n.php");
+
+            let mut src_mo = lc::WpTranslationFile::new("", lc::TranslationFileType::Mo);
+            src_mo
+                .headers
+                .insert("plural-forms".into(), "nplurals=2; plural=(n != 1);".into());
+            src_mo.headers.insert("language".into(), "fr_FR".into());
+            src_mo.entries.insert("Hello".into(), "Bonjour".into());
+            src_mo
+                .entries
+                .insert("1 item".into(), "1 element\0%d elements".into());
+            src_mo
+                .entries
+                .insert("ctx\x04Post".into(), "Article".into());
+            let mo_bytes = src_mo.export();
+            let _ = std::fs::write(&mo_path, &mo_bytes);
+
+            let php_bytes = lc::WpTranslationFile::transform(mo_path.to_str().unwrap_or(""), "php")
+                .unwrap_or_default();
+            let _ = std::fs::write(&php_path, &php_bytes);
+
+            let mut ctrl = lc::WpTranslationController::get_instance();
+            ctrl.set_locale("fr_FR");
+            let ctrl_loc_ok = ctrl.get_locale() == "fr_FR";
+            let loaded_mo = ctrl.load_file(mo_path.to_str().unwrap_or(""), "demo", Some("fr_FR"));
+            let loaded_php =
+                ctrl.load_file(php_path.to_str().unwrap_or(""), "demo_php", Some("fr_FR"));
+            let is_loaded = ctrl.is_textdomain_loaded("demo", Some("fr_FR"));
+            let has_tr = ctrl.has_translation("Hello", "demo", Some("fr_FR"));
+            let tr_s = ctrl.translate("Hello", "", "demo", Some("fr_FR"));
+            let tr_ctx = ctrl.translate("Post", "ctx", "demo", Some("fr_FR"));
+            let tr_p1 = ctrl.translate_plural("1 item", "%d items", 1, "", "demo", Some("fr_FR"));
+            let tr_p2 = ctrl.translate_plural("1 item", "%d items", 3, "", "demo", Some("fr_FR"));
+            let hdrs = ctrl.get_headers("demo");
+            let php_tr = ctrl.translate("Hello", "", "demo_php", Some("fr_FR"));
+
+            let wpt = lc::WpTranslations::new("demo");
+            let wpt_tr = wpt.translate(&mut ctrl, Some("Hello"), "");
+            let wpt_pl = wpt.translate_plural(&mut ctrl, Some("1 item"), Some("%d items"), 2, "");
+            let wpt_entries = wpt.get_entries_prop(&mut ctrl);
+            let wpt_headers = wpt.get_headers_prop(&mut ctrl);
+
+            let unloaded_f =
+                ctrl.unload_file(mo_path.to_str().unwrap_or(""), "demo", Some("fr_FR"));
+            let unloaded_d = ctrl.unload_textdomain("demo_php", Some("fr_FR"));
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+
+            let tf_ok = ctrl_loc_ok
+                && loaded_mo
+                && loaded_php
+                && is_loaded
+                && has_tr
+                && tr_s.as_deref() == Some("Bonjour")
+                && tr_ctx.as_deref() == Some("Article")
+                && tr_p1.as_deref() == Some("1 element")
+                && tr_p2.as_deref() == Some("%d elements")
+                && hdrs.get("Language").map(String::as_str) == Some("fr_FR")
+                && php_tr.as_deref() == Some("Bonjour")
+                && wpt_tr.as_deref() == Some("Bonjour")
+                && wpt_pl.as_deref() == Some("%d elements")
+                && wpt_entries.len() == 3
+                && wpt_headers.get("Language").map(String::as_str) == Some("fr_FR")
+                && unloaded_f
+                && unloaded_d;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "loc_ok", Value::Bool(loc_ok));
+            put(&mut out, "sw_ok", Value::Bool(sw_ok));
+            put(&mut out, "reg_ok", Value::Bool(reg_ok));
+            put(&mut out, "tf_ok", Value::Bool(tf_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
