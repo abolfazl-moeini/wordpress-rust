@@ -16,5 +16,41 @@
     "cases": [
       "schema:single-site"
     ]
+  },
+  "hook:wp-admin/includes/schema.php:after_populate_network": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks"
+  },
+  "hook:wp-admin/includes/schema.php:after_upgrade_to_multisite": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks"
+  },
+  "hook:wp-admin/includes/schema.php:before_populate_network": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks"
+  },
+  "hook:wp-admin/includes/schema.php:populate_network_meta": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks"
+  },
+  "hook:wp-admin/includes/schema.php:populate_options": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks"
+  },
+  "hook:wp-admin/includes/schema.php:populate_site_meta": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks"
   }
 }

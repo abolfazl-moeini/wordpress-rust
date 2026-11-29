@@ -1,0 +1,38 @@
+{
+  "hook:wp-admin/includes/class-wp-users-list-table.php:get_role_list": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-users-list-table.php:manage_users_custom_column": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-users-list-table.php:manage_users_extra_tablenav": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-users-list-table.php:restrict_manage_users": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-users-list-table.php:user_row_actions": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-users-list-table.php:users_list_table_query_args": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks"
+  }
+}

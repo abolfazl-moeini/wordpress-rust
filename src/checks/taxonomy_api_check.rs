@@ -25705,6 +25705,147 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "feeds_adminbar_export_remaining_hooks_ops" => {
+            use crate::admin::feeds_adminbar_export_hooks_api::{
+                wp_admin_bar_remaining_hooks, wp_admin_misc_remaining_hooks,
+                wp_comment_query_remaining_hooks, wp_export_remaining_hooks,
+                wp_feeds_extra_remaining_hooks, wp_schema_remaining_hooks,
+                wp_users_list_table_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // feeds (18 across 3 files)
+                "rss2_head",
+                "rss2_item",
+                "rss2_ns",
+                "rss_tag_pre",
+                "rss_update_frequency",
+                "rss_update_period",
+                "rdf_header",
+                "rdf_item",
+                "rdf_ns",
+                "atom_comments_ns",
+                "atom_ns",
+                "comment_atom_entry",
+                "comments_atom_head",
+                "the_title_rss",
+                // comment-query (6)
+                "comments_clauses",
+                "comments_pre_query",
+                "found_comments_query",
+                "parse_comment_query",
+                "pre_get_comments",
+                "the_comments",
+                // admin-bar (6)
+                "admin_bar_menu",
+                "show_admin_bar",
+                "wp_admin_bar_class",
+                "wp_admin_bar_show_site_icons",
+                "wp_after_admin_bar_render",
+                "wp_before_admin_bar_render",
+                // schema (6)
+                "after_populate_network",
+                "after_upgrade_to_multisite",
+                "before_populate_network",
+                "populate_network_meta",
+                "populate_options",
+                "populate_site_meta",
+                // misc (6)
+                "admin_viewport_meta",
+                "documentation_ignore_functions",
+                "set_screen_option_per_page",
+                "set-screen-option",
+                "wp_admin_canonical_url",
+                "wp_is_php_version_acceptable",
+                // export (6)
+                "the_content_export",
+                "the_excerpt_export",
+                "the_title_export",
+                "wxr_export_skip_commentmeta",
+                "wxr_export_skip_postmeta",
+                "wxr_export_skip_termmeta",
+                // users-list-table (6)
+                "get_role_list",
+                "manage_users_custom_column",
+                "manage_users_extra_tablenav",
+                "restrict_manage_users",
+                "user_row_actions",
+                "users_list_table_query_args",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("fae_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 6,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let fe = wp_feeds_extra_remaining_hooks(ctx);
+            let cq = wp_comment_query_remaining_hooks(ctx);
+            let ab = wp_admin_bar_remaining_hooks(ctx);
+            let sc = wp_schema_remaining_hooks(ctx);
+            let mc = wp_admin_misc_remaining_hooks(ctx);
+            let ex = wp_export_remaining_hooks(ctx);
+            let ul = wp_users_list_table_remaining_hooks(ctx);
+            let _ = (sc, ul);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "freq",
+                fe.get_bytes(b"freq").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "found_q",
+                cq.get_bytes(b"found_q").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "bar_cls",
+                ab.get_bytes(b"bar_cls").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "php_ok",
+                mc.get_bytes(b"php_ok").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "skip_pm",
+                ex.get_bytes(b"skip_pm").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

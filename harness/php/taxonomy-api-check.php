@@ -14221,6 +14221,152 @@ endforeach;
             ];
             break;
         }
+        case 'feeds_adminbar_export_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'rss2_head',
+                'rss2_item',
+                'rss2_ns',
+                'rss_tag_pre',
+                'rss_update_frequency',
+                'rss_update_period',
+                'rdf_header',
+                'rdf_item',
+                'rdf_ns',
+                'atom_comments_ns',
+                'atom_ns',
+                'comment_atom_entry',
+                'comments_atom_head',
+                'the_title_rss',
+                'comments_clauses',
+                'comments_pre_query',
+                'found_comments_query',
+                'parse_comment_query',
+                'pre_get_comments',
+                'the_comments',
+                'admin_bar_menu',
+                'show_admin_bar',
+                'wp_admin_bar_class',
+                'wp_admin_bar_show_site_icons',
+                'wp_after_admin_bar_render',
+                'wp_before_admin_bar_render',
+                'after_populate_network',
+                'after_upgrade_to_multisite',
+                'before_populate_network',
+                'populate_network_meta',
+                'populate_options',
+                'populate_site_meta',
+                'admin_viewport_meta',
+                'documentation_ignore_functions',
+                'set_screen_option_per_page',
+                'set-screen-option',
+                'wp_admin_canonical_url',
+                'wp_is_php_version_acceptable',
+                'the_content_export',
+                'the_excerpt_export',
+                'the_title_export',
+                'wxr_export_skip_commentmeta',
+                'wxr_export_skip_postmeta',
+                'wxr_export_skip_termmeta',
+                'get_role_list',
+                'manage_users_custom_column',
+                'manage_users_extra_tablenav',
+                'restrict_manage_users',
+                'user_row_actions',
+                'users_list_table_query_args',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 6);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+            do_action('rss_tag_pre', 'rss2');
+            do_action('rss2_ns');
+            apply_filters('rss_update_period', 'hourly');
+            $freq = apply_filters('rss_update_frequency', '1');
+            do_action('rss2_head');
+            do_action('rss2_item');
+            do_action('rdf_ns');
+            do_action('rdf_header');
+            do_action('rdf_item');
+            do_action('atom_ns');
+            do_action('atom_comments_ns');
+            do_action('comments_atom_head');
+            apply_filters('the_title_rss', 'Comment');
+            do_action('comment_atom_entry', 1, 1);
+
+            $cq = new WP_Comment_Query();
+            do_action_ref_array('parse_comment_query', [&$cq]);
+            do_action_ref_array('pre_get_comments', [&$cq]);
+            apply_filters_ref_array('comments_pre_query', [null, &$cq]);
+            apply_filters_ref_array('comments_clauses', [[], &$cq]);
+            $found_q = apply_filters('found_comments_query', 'SELECT FOUND_ROWS()', $cq);
+            apply_filters_ref_array('the_comments', [[], &$cq]);
+
+            $ab = new WP_Admin_Bar();
+            $bar_cls = apply_filters('wp_admin_bar_class', 'WP_Admin_Bar');
+            apply_filters('show_admin_bar', true);
+            apply_filters('wp_admin_bar_show_site_icons', true);
+            do_action_ref_array('admin_bar_menu', [&$ab]);
+            do_action('wp_before_admin_bar_render');
+            do_action('wp_after_admin_bar_render');
+
+            do_action('populate_options');
+            do_action('before_populate_network', 1, 'example.com', 'a@example.com', 'Test', '/', false);
+            do_action('after_upgrade_to_multisite', 1, 'example.com', 'a@example.com', 'Test', '/', false);
+            do_action('after_populate_network', 1, 'example.com', 'a@example.com', 'Test', '/', false);
+            apply_filters('populate_network_meta', [], 1);
+            apply_filters('populate_site_meta', [], 1);
+
+            apply_filters('admin_viewport_meta', 'width=device-width,initial-scale=1.0');
+            apply_filters('documentation_ignore_functions', []);
+            $so = apply_filters('set-screen-option', false, 'per_page', 20);
+            apply_filters('set_screen_option_per_page', $so, 'per_page', 20);
+            apply_filters('wp_admin_canonical_url', 'http://example.com/wp-admin/');
+            $php_ok = apply_filters('wp_is_php_version_acceptable', true, '8.2');
+
+            $meta = (object) ['meta_key' => 'k'];
+            apply_filters('the_title_export', 'Hello');
+            apply_filters('the_content_export', 'Body');
+            apply_filters('the_excerpt_export', 'Exc');
+            $skip_pm = apply_filters('wxr_export_skip_postmeta', false, 'k', $meta);
+            apply_filters('wxr_export_skip_commentmeta', false, 'k', $meta);
+            apply_filters('wxr_export_skip_termmeta', false, 'k', $meta);
+
+            $user = (object) ['ID' => 1];
+            apply_filters('users_list_table_query_args', []);
+            do_action('restrict_manage_users', 'top');
+            do_action('manage_users_extra_tablenav', 'top');
+            apply_filters('user_row_actions', [], $user);
+            apply_filters('manage_users_custom_column', '', 'custom', 1);
+            apply_filters('get_role_list', [], $user);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'freq' => $freq,
+                'found_q' => $found_q,
+                'bar_cls' => $bar_cls,
+                'php_ok' => $php_ok,
+                'skip_pm' => $skip_pm,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

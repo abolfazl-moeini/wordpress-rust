@@ -184,6 +184,24 @@
       "golden:wp_make_theme_file_tree:0000"
     ]
   },
+  "hook:wp-admin/includes/misc.php:admin_viewport_meta": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks"
+  },
+  "hook:wp-admin/includes/misc.php:documentation_ignore_functions": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks"
+  },
+  "hook:wp-admin/includes/misc.php:dynamic: \"set_screen_option_{$option}\", $screen_option, $option, $value ); if ( false === $value ) { return; } break; } update_user_meta( $user->ID, $option, $value ); $url = remove_query_arg( array( 'pagenum', 'apage', 'paged' ), wp_get_referer() ); if ( isset( $_POST['mode'] ) ) { $url = add_query_arg( array( 'mode' => $_POST['mode']": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks"
+  },
   "hook:wp-admin/includes/misc.php:got_rewrite": {
     "rust": "src/admin/misc_rewrite.rs::got_mod_rewrite",
     "cases": [
@@ -213,5 +231,23 @@
     "cases": [
       "admin:settings-writes"
     ]
+  },
+  "hook:wp-admin/includes/misc.php:set-screen-option": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks"
+  },
+  "hook:wp-admin/includes/misc.php:wp_admin_canonical_url": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks"
+  },
+  "hook:wp-admin/includes/misc.php:wp_is_php_version_acceptable": {
+    "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks"
   }
 }

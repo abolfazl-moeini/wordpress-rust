@@ -45,6 +45,7 @@ mod editor;
 pub(crate) mod editor_hooks_api;
 mod export;
 pub(crate) mod feed_formatting_hooks_api;
+pub(crate) mod feeds_adminbar_export_hooks_api;
 #[path = "includes/file/helpers.rs"]
 pub(crate) mod file_helpers;
 #[path = "includes/file/operations.rs"]
