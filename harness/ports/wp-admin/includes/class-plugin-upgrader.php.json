@@ -5,6 +5,18 @@
       "upgrade-api:upgrader-subclasses"
     ]
   },
+  "hook:wp-admin/includes/class-plugin-upgrader.php:upgrader_overwrote_package": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::install",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "hook:wp-admin/includes/class-plugin-upgrader.php:upgrader_process_complete": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::bulk_upgrade",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
   "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::active_after": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::active_after",
     "cases": [
@@ -17,6 +29,12 @@
       "upgrade-api:upgrader-subclasses"
     ]
   },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::bulk_upgrade": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::bulk_upgrade",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
   "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::check_package": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::check_package",
     "cases": [
@@ -27,6 +45,18 @@
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::deactivate_plugin_before_upgrade",
     "cases": [
       "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::delete_old_plugin": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::delete_old_plugin",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::install": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::install",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
     ]
   },
   "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::install_strings": {

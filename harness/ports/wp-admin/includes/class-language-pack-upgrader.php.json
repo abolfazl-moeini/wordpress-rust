@@ -11,6 +11,12 @@
       "upgrade-api:upgrader-subclasses"
     ]
   },
+  "hook:wp-admin/includes/class-language-pack-upgrader.php:upgrader_process_complete": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::bulk_upgrade_local",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
   "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::async_upgrade": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::async_upgrade",
     "cases": [
@@ -27,6 +33,12 @@
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::check_package",
     "cases": [
       "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::clear_destination": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::clear_destination",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
     ]
   },
   "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::get_name_for_update": {

@@ -4,10 +4,12 @@
 //! Ported from pinned WordPress 7.1.4 (offline/local DB, lock, string,
 //! version-decision, and hook logic; remote downloads are not performed).
 
+use crate::admin_extras::md5_hex;
 use crate::update::WP_VERSION;
 use crate::upgrade_helpers::UpgradeDbContext;
-use std::path::Path;
-use wprs_hooks::apply_filters;
+use std::collections::BTreeMap;
+use std::path::{Component, Path, PathBuf};
+use wprs_hooks::{apply_filters, do_action};
 use wprs_model::ModelError;
 use wprs_php::{Key, PhpArray, Value};
 
@@ -71,10 +73,233 @@ fn php_basename(path: &str, suffix: &str) -> String {
     }
 }
 
-/// Port of `WP_Upgrader` (`wp-admin/includes/class-wp-upgrader.php`).
+/// Temporary backup descriptor (`WP_Upgrader::move_to_temp_backup_dir` / `restore_temp_backup` / `delete_temp_backup`).
 #[derive(Clone, Debug, Default)]
+pub struct TempBackup {
+    pub slug: String,
+    pub src: String,
+    pub dir: String,
+}
+
+/// Arguments for [`WpUpgrader::install_package`].
+#[derive(Clone, Debug)]
+pub struct InstallPackageArgs {
+    pub source: String,
+    pub destination: String,
+    pub clear_destination: bool,
+    pub clear_working: bool,
+    pub abort_if_destination_exists: bool,
+    pub hook_extra: PhpArray,
+    pub temp_backup: Option<TempBackup>,
+}
+
+impl Default for InstallPackageArgs {
+    fn default() -> Self {
+        Self {
+            source: String::new(),
+            destination: String::new(),
+            clear_destination: false,
+            clear_working: false,
+            abort_if_destination_exists: true,
+            hook_extra: PhpArray::new(),
+            temp_backup: None,
+        }
+    }
+}
+
+/// Options for [`WpUpgrader::run`].
+#[derive(Clone, Debug)]
+pub struct RunOptions {
+    pub package: String,
+    pub destination: String,
+    pub clear_destination: bool,
+    pub clear_working: bool,
+    pub abort_if_destination_exists: bool,
+    pub is_multi: bool,
+    pub hook_extra: PhpArray,
+    pub temp_backup: Option<TempBackup>,
+}
+
+impl Default for RunOptions {
+    fn default() -> Self {
+        Self {
+            package: String::new(),
+            destination: String::new(),
+            clear_destination: false,
+            clear_working: true,
+            abort_if_destination_exists: true,
+            is_multi: false,
+            hook_extra: PhpArray::new(),
+            temp_backup: None,
+        }
+    }
+}
+
+/// Core update offer passed to [`CoreUpgrader::upgrade`].
+#[derive(Clone, Debug, Default)]
+pub struct CoreOffer {
+    pub response: String,
+    pub version: String,
+    pub current: String,
+    pub partial_version: String,
+    pub new_bundled: String,
+    pub package_full: String,
+    pub package_no_content: String,
+    pub package_partial: String,
+    pub package_new_bundled: String,
+    pub package_rollback: String,
+}
+
+/// Options for [`CoreUpgrader::upgrade`].
+#[derive(Clone, Debug)]
+pub struct CoreUpgradeArgs {
+    pub pre_check_md5: bool,
+    pub attempt_rollback: bool,
+    pub do_rollback: bool,
+    pub allow_relaxed_file_ownership: bool,
+}
+
+impl Default for CoreUpgradeArgs {
+    fn default() -> Self {
+        Self {
+            pre_check_md5: true,
+            attempt_rollback: false,
+            do_rollback: false,
+            allow_relaxed_file_ownership: false,
+        }
+    }
+}
+
+/// Language pack update offer for [`LanguagePackUpgrader::bulk_upgrade_local`].
+#[derive(Clone, Debug, Default)]
+pub struct LangUpdateOffer {
+    pub kind: String,
+    pub slug: String,
+    pub language: String,
+    pub version: String,
+    pub package: String,
+}
+
+fn trailingslashit_str(s: &str) -> String {
+    format!("{}/", s.trim_end_matches(['/', '\\']))
+}
+
+fn sanitize_zip_rel_path(name: &str) -> Option<PathBuf> {
+    let mut out = PathBuf::new();
+    for comp in Path::new(name).components() {
+        match comp {
+            Component::Normal(p) => out.push(p),
+            Component::CurDir => {}
+            _ => return None,
+        }
+    }
+    if out.as_os_str().is_empty() {
+        None
+    } else {
+        Some(out)
+    }
+}
+
+/// Pure-Rust extractor for standard stored (method 0) PKZIP archives used by offline upgrader tests.
+pub fn extract_stored_zip(zip_path: &Path, dest_dir: &Path) -> Result<(), String> {
+    let data = std::fs::read(zip_path).map_err(|e| format!("read zip failed: {e}"))?;
+    if data.len() < 4 || &data[0..4] != b"PK\x03\x04" {
+        return Err("incompatible_archive".to_owned());
+    }
+    std::fs::create_dir_all(dest_dir).map_err(|e| format!("mkdir failed: {e}"))?;
+    let mut pos = 0_usize;
+    let mut extracted = 0_usize;
+    while pos + 30 <= data.len() && &data[pos..pos + 4] == b"PK\x03\x04" {
+        let method = u16::from_le_bytes([data[pos + 8], data[pos + 9]]);
+        let comp_size = u32::from_le_bytes([
+            data[pos + 18],
+            data[pos + 19],
+            data[pos + 20],
+            data[pos + 21],
+        ]) as usize;
+        let name_len = u16::from_le_bytes([data[pos + 26], data[pos + 27]]) as usize;
+        let extra_len = u16::from_le_bytes([data[pos + 28], data[pos + 29]]) as usize;
+        let name_start = pos + 30;
+        let data_start = name_start + name_len + extra_len;
+        let data_end = data_start + comp_size;
+        if data_end > data.len() {
+            return Err("incompatible_archive".to_owned());
+        }
+        let name = std::str::from_utf8(&data[name_start..name_start + name_len])
+            .map_err(|_| "incompatible_archive".to_owned())?;
+        if method != 0 {
+            return Err("incompatible_archive".to_owned());
+        }
+        if name.ends_with('/') {
+            if let Some(rel) = sanitize_zip_rel_path(name.trim_end_matches('/')) {
+                std::fs::create_dir_all(dest_dir.join(rel))
+                    .map_err(|e| format!("mkdir failed: {e}"))?;
+            }
+        } else if let Some(rel) = sanitize_zip_rel_path(name) {
+            let full = dest_dir.join(rel);
+            if let Some(parent) = full.parent() {
+                std::fs::create_dir_all(parent).map_err(|e| format!("mkdir failed: {e}"))?;
+            }
+            std::fs::write(&full, &data[data_start..data_end])
+                .map_err(|e| format!("write failed: {e}"))?;
+            extracted += 1;
+        }
+        pos = data_end;
+    }
+    if extracted == 0 {
+        return Err("incompatible_archive".to_owned());
+    }
+    Ok(())
+}
+
+fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(dst)?;
+    for entry in std::fs::read_dir(src)? {
+        let entry = entry?;
+        let ty = entry.file_type()?;
+        let to = dst.join(entry.file_name());
+        if ty.is_dir() {
+            copy_dir_recursive(&entry.path(), &to)?;
+        } else {
+            std::fs::copy(entry.path(), to)?;
+        }
+    }
+    Ok(())
+}
+
+fn move_dir_local(src: &Path, dst: &Path) -> std::io::Result<()> {
+    if dst.exists() {
+        let _ = std::fs::remove_dir_all(dst);
+    }
+    if let Some(parent) = dst.parent() {
+        std::fs::create_dir_all(parent)?;
+    }
+    match std::fs::rename(src, dst) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            copy_dir_recursive(src, dst)?;
+            std::fs::remove_dir_all(src)?;
+            Ok(())
+        }
+    }
+}
+
+/// Port of `WP_Upgrader` (`wp-admin/includes/class-wp-upgrader.php`).
+#[derive(Clone, Debug)]
 pub struct WpUpgrader {
     pub strings: PhpArray,
+    pub abspath: String,
+    pub wp_content_dir: String,
+    pub wp_plugin_dir: String,
+    pub result: Value,
+    pub temp_backups: Vec<TempBackup>,
+    pub temp_restores: Vec<TempBackup>,
+}
+
+impl Default for WpUpgrader {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl WpUpgrader {
@@ -82,6 +307,12 @@ impl WpUpgrader {
     pub fn new() -> Self {
         Self {
             strings: PhpArray::new(),
+            abspath: String::new(),
+            wp_content_dir: String::new(),
+            wp_plugin_dir: String::new(),
+            result: Value::Null,
+            temp_backups: Vec::new(),
+            temp_restores: Vec::new(),
         }
     }
 
@@ -318,6 +549,574 @@ impl WpUpgrader {
         wprs_options::update(ctx, "cron", Value::Array(crons), &Value::Bool(true))?;
         Ok(())
     }
+
+    fn string_or(&self, k: &str) -> String {
+        self.strings
+            .get(&key(k))
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default()
+    }
+
+    /// `WP_Upgrader::fs_connect()`.
+    pub fn fs_connect(&self, directories: &[&str]) -> Value {
+        for &dir in directories {
+            if dir.is_empty() {
+                continue;
+            }
+            if dir == self.abspath {
+                if self.abspath.is_empty() || !Path::new(&self.abspath).is_dir() {
+                    return wp_error_val("fs_no_root_dir", &self.string_or("fs_no_root_dir"), None);
+                }
+            } else if dir == self.wp_content_dir {
+                if self.wp_content_dir.is_empty() || !Path::new(&self.wp_content_dir).is_dir() {
+                    return wp_error_val(
+                        "fs_no_content_dir",
+                        &self.string_or("fs_no_content_dir"),
+                        None,
+                    );
+                }
+            } else if dir == self.wp_plugin_dir {
+                if self.wp_plugin_dir.is_empty() || !Path::new(&self.wp_plugin_dir).is_dir() {
+                    return wp_error_val(
+                        "fs_no_plugins_dir",
+                        &self.string_or("fs_no_plugins_dir"),
+                        None,
+                    );
+                }
+            } else if !Path::new(dir).exists() {
+                let tpl = self.string_or("fs_no_folder");
+                let msg = tpl.replacen("%s", &php_basename(dir, ""), 1);
+                return wp_error_val("fs_no_folder", &msg, None);
+            }
+        }
+        Value::Bool(true)
+    }
+
+    /// `WP_Upgrader::unpack_package()`.
+    pub fn unpack_package(
+        &mut self,
+        package: &str,
+        delete_package: bool,
+    ) -> Result<Value, ModelError> {
+        if self.wp_content_dir.is_empty() || !Path::new(&self.wp_content_dir).is_dir() {
+            return Ok(wp_error_val(
+                "fs_no_content_dir",
+                &self.string_or("fs_no_content_dir"),
+                None,
+            ));
+        }
+        let upgrade_folder = PathBuf::from(&self.wp_content_dir).join("upgrade");
+        if upgrade_folder.is_dir()
+            && let Ok(entries) = std::fs::read_dir(&upgrade_folder)
+        {
+            for entry in entries.flatten() {
+                if entry.file_name() == "index.php" {
+                    continue;
+                }
+                let p = entry.path();
+                if p.is_dir() {
+                    let _ = std::fs::remove_dir_all(&p);
+                } else {
+                    let _ = std::fs::remove_file(&p);
+                }
+            }
+        }
+        let _ = std::fs::create_dir_all(&upgrade_folder);
+        let idx = upgrade_folder.join("index.php");
+        if !idx.exists() {
+            let _ = std::fs::write(&idx, "<?php\n// Silence is golden.\n");
+        }
+
+        let working_name = Self::get_working_dir_name(package)?;
+        let working_dir = upgrade_folder.join(&working_name);
+        if working_dir.is_dir() {
+            let _ = std::fs::remove_dir_all(&working_dir);
+        }
+
+        let res = extract_stored_zip(Path::new(package), &working_dir);
+        if delete_package {
+            let _ = std::fs::remove_file(package);
+        }
+        match res {
+            Ok(()) => Ok(str_val(&working_dir.to_string_lossy())),
+            Err(err_msg) => {
+                let _ = std::fs::remove_dir_all(&working_dir);
+                Ok(wp_error_val(
+                    "incompatible_archive",
+                    &self.string_or("incompatible_archive"),
+                    Some(&err_msg),
+                ))
+            }
+        }
+    }
+
+    /// `WP_Upgrader::clear_destination()`.
+    pub fn clear_destination(&self, remote_destination: &str) -> Value {
+        let p = Path::new(remote_destination);
+        if !p.exists() {
+            return Value::Bool(true);
+        }
+        let removed = if p.is_dir() {
+            std::fs::remove_dir_all(p)
+        } else {
+            std::fs::remove_file(p)
+        };
+        if removed.is_err() {
+            return wp_error_val(
+                "remove_old_failed",
+                &self.string_or("remove_old_failed"),
+                None,
+            );
+        }
+        Value::Bool(true)
+    }
+
+    /// `WP_Upgrader::install_package()`.
+    pub fn install_package<C: UpgradeDbContext>(
+        &mut self,
+        ctx: &mut C,
+        args: &InstallPackageArgs,
+    ) -> Result<Value, ModelError> {
+        if args.source.is_empty()
+            || args.source.trim() != args.source
+            || args.destination.is_empty()
+            || args.destination.trim() != args.destination
+        {
+            return Ok(wp_error_val(
+                "bad_request",
+                &self.string_or("bad_request"),
+                None,
+            ));
+        }
+
+        let res = apply_filters(
+            ctx,
+            "upgrader_pre_install",
+            Value::Bool(true),
+            &[Value::Array(args.hook_extra.clone())],
+        );
+        if is_error_val(&res) {
+            return Ok(res);
+        }
+
+        let remote_source = args.source.clone();
+        let local_destination = args.destination.clone();
+
+        let Ok(read_iter) = std::fs::read_dir(&remote_source) else {
+            return Ok(wp_error_val(
+                "source_read_failed",
+                &self.string_or("fs_error"),
+                Some(&self.string_or("dir_not_readable")),
+            ));
+        };
+        let mut source_files: Vec<String> = read_iter
+            .flatten()
+            .map(|e| e.file_name().to_string_lossy().into_owned())
+            .collect();
+        source_files.sort();
+
+        let mut source = if source_files.len() == 1
+            && Path::new(&remote_source).join(&source_files[0]).is_dir()
+        {
+            format!(
+                "{}{}/",
+                trailingslashit_str(&remote_source),
+                source_files[0]
+            )
+        } else if source_files.is_empty() {
+            return Ok(wp_error_val(
+                "incompatible_archive_empty",
+                &self.string_or("incompatible_archive"),
+                Some(&self.string_or("no_files")),
+            ));
+        } else {
+            trailingslashit_str(&remote_source)
+        };
+
+        let sel = apply_filters(
+            ctx,
+            "upgrader_source_selection",
+            str_val(&source),
+            &[
+                str_val(&remote_source),
+                Value::Null,
+                Value::Array(args.hook_extra.clone()),
+            ],
+        );
+        if is_error_val(&sel) {
+            return Ok(sel);
+        }
+        source = String::from_utf8_lossy(&sel.to_string_bytes()).into_owned();
+
+        if let Some(ref tb) = args.temp_backup {
+            let mv = self.move_to_temp_backup_dir(tb);
+            if is_error_val(&mv) {
+                return Ok(mv);
+            }
+            self.temp_backups.push(tb.clone());
+        }
+
+        if source != remote_source {
+            let Ok(iter2) = std::fs::read_dir(&source) else {
+                return Ok(wp_error_val(
+                    "new_source_read_failed",
+                    &self.string_or("fs_error"),
+                    Some(&self.string_or("dir_not_readable")),
+                ));
+            };
+            source_files = iter2
+                .flatten()
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .collect();
+            source_files.sort();
+        }
+
+        let protected = [
+            self.abspath.as_str(),
+            self.wp_content_dir.as_str(),
+            self.wp_plugin_dir.as_str(),
+        ];
+        let mut destination = local_destination.clone();
+        let mut remote_destination = local_destination.clone();
+        if protected
+            .iter()
+            .any(|p| !p.is_empty() && p.trim_end_matches('/') == destination.trim_end_matches('/'))
+        {
+            let base = php_basename(&source, "");
+            remote_destination = format!("{}{base}/", trailingslashit_str(&remote_destination));
+            destination = format!("{}{base}/", trailingslashit_str(&destination));
+        }
+
+        if args.clear_destination {
+            let removed = self.clear_destination(&remote_destination);
+            let removed = apply_filters(
+                ctx,
+                "upgrader_clear_destination",
+                removed,
+                &[
+                    str_val(&local_destination),
+                    str_val(&remote_destination),
+                    Value::Array(args.hook_extra.clone()),
+                ],
+            );
+            if is_error_val(&removed) {
+                return Ok(removed);
+            }
+        } else if args.abort_if_destination_exists && Path::new(&remote_destination).exists() {
+            let non_empty = std::fs::read_dir(&remote_destination)
+                .map(|mut it| it.next().is_some())
+                .unwrap_or(false);
+            if non_empty {
+                let _ = std::fs::remove_dir_all(&remote_source);
+                return Ok(wp_error_val(
+                    "folder_exists",
+                    &self.string_or("folder_exists"),
+                    Some(&remote_destination),
+                ));
+            }
+        }
+
+        let dest_empty_or_missing = !Path::new(&remote_destination).exists()
+            || std::fs::read_dir(&remote_destination)
+                .map(|mut it| it.next().is_none())
+                .unwrap_or(true);
+        let io_res = if args.clear_working && dest_empty_or_missing {
+            move_dir_local(Path::new(&source), Path::new(&remote_destination))
+        } else {
+            copy_dir_recursive(Path::new(&source), Path::new(&remote_destination))
+        };
+        if args.clear_working {
+            let _ = std::fs::remove_dir_all(&remote_source);
+        }
+        if io_res.is_err() {
+            return Ok(wp_error_val(
+                "copy_failed",
+                &self.string_or("fs_error"),
+                None,
+            ));
+        }
+
+        let trimmed_dest_name = destination
+            .strip_prefix(&local_destination)
+            .unwrap_or(&destination)
+            .trim_matches('/');
+        let destination_name = if trimmed_dest_name == "." {
+            String::new()
+        } else {
+            php_basename(trimmed_dest_name, "")
+        };
+
+        let mut files_arr = PhpArray::new();
+        for (i, f) in source_files.iter().enumerate() {
+            files_arr.insert(Key::Int(i as i64), str_val(f));
+        }
+        let mut res_arr = PhpArray::new();
+        res_arr.insert(key("source"), str_val(&source));
+        res_arr.insert(key("source_files"), Value::Array(files_arr));
+        res_arr.insert(key("destination"), str_val(&destination));
+        res_arr.insert(key("destination_name"), str_val(&destination_name));
+        res_arr.insert(key("local_destination"), str_val(&local_destination));
+        res_arr.insert(key("remote_destination"), str_val(&remote_destination));
+        res_arr.insert(
+            key("clear_destination"),
+            Value::Bool(args.clear_destination),
+        );
+        self.result = Value::Array(res_arr);
+
+        let post_res = apply_filters(
+            ctx,
+            "upgrader_post_install",
+            Value::Bool(true),
+            &[Value::Array(args.hook_extra.clone()), self.result.clone()],
+        );
+        if is_error_val(&post_res) {
+            self.result = post_res.clone();
+            return Ok(post_res);
+        }
+        Ok(self.result.clone())
+    }
+
+    /// `WP_Upgrader::run()`.
+    pub fn run<C: UpgradeDbContext>(
+        &mut self,
+        ctx: &mut C,
+        options: &RunOptions,
+    ) -> Result<Value, ModelError> {
+        let mut opts_arr = PhpArray::new();
+        opts_arr.insert(key("package"), str_val(&options.package));
+        opts_arr.insert(key("destination"), str_val(&options.destination));
+        opts_arr.insert(
+            key("clear_destination"),
+            Value::Bool(options.clear_destination),
+        );
+        opts_arr.insert(key("clear_working"), Value::Bool(options.clear_working));
+        opts_arr.insert(
+            key("abort_if_destination_exists"),
+            Value::Bool(options.abort_if_destination_exists),
+        );
+        opts_arr.insert(key("is_multi"), Value::Bool(options.is_multi));
+        opts_arr.insert(key("hook_extra"), Value::Array(options.hook_extra.clone()));
+        let filtered_opts =
+            apply_filters(ctx, "upgrader_package_options", Value::Array(opts_arr), &[]);
+
+        let (pkg, dest, clear_dest, clear_work, abort_exists, is_multi, hook_extra) =
+            if let Value::Array(ref a) = filtered_opts {
+                (
+                    a.get(&key("package"))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_else(|| options.package.clone()),
+                    a.get(&key("destination"))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_else(|| options.destination.clone()),
+                    a.get(&key("clear_destination"))
+                        .map(Value::to_bool)
+                        .unwrap_or(options.clear_destination),
+                    a.get(&key("clear_working"))
+                        .map(Value::to_bool)
+                        .unwrap_or(options.clear_working),
+                    a.get(&key("abort_if_destination_exists"))
+                        .map(Value::to_bool)
+                        .unwrap_or(options.abort_if_destination_exists),
+                    a.get(&key("is_multi"))
+                        .map(Value::to_bool)
+                        .unwrap_or(options.is_multi),
+                    match a.get(&key("hook_extra")) {
+                        Some(Value::Array(h)) => h.clone(),
+                        _ => options.hook_extra.clone(),
+                    },
+                )
+            } else {
+                (
+                    options.package.clone(),
+                    options.destination.clone(),
+                    options.clear_destination,
+                    options.clear_working,
+                    options.abort_if_destination_exists,
+                    options.is_multi,
+                    options.hook_extra.clone(),
+                )
+            };
+
+        let fs_res = self.fs_connect(&[self.wp_content_dir.as_str(), dest.as_str()]);
+        if matches!(fs_res, Value::Bool(false)) || is_error_val(&fs_res) {
+            return Ok(fs_res);
+        }
+
+        let download = self.download_package(ctx, &pkg, &hook_extra)?;
+        if is_error_val(&download) {
+            return Ok(download);
+        }
+        let dl_path = String::from_utf8_lossy(&download.to_string_bytes()).into_owned();
+        let delete_package = dl_path != pkg;
+
+        let working = self.unpack_package(&dl_path, delete_package)?;
+        if is_error_val(&working) {
+            return Ok(working);
+        }
+        let working_dir = String::from_utf8_lossy(&working.to_string_bytes()).into_owned();
+
+        let install_res = self.install_package(
+            ctx,
+            &InstallPackageArgs {
+                source: working_dir,
+                destination: dest,
+                clear_destination: clear_dest,
+                clear_working: clear_work,
+                abort_if_destination_exists: abort_exists,
+                hook_extra: hook_extra.clone(),
+                temp_backup: options.temp_backup.clone(),
+            },
+        )?;
+
+        let result = apply_filters(
+            ctx,
+            "upgrader_install_package_result",
+            install_res,
+            &[Value::Array(hook_extra.clone())],
+        );
+        self.result = result.clone();
+
+        if is_error_val(&result)
+            && let Some(ref tb) = options.temp_backup
+        {
+            self.temp_restores.push(tb.clone());
+        }
+
+        if !is_multi {
+            do_action(
+                ctx,
+                "upgrader_process_complete",
+                &[Value::Null, Value::Array(hook_extra)],
+            );
+        }
+        Ok(result)
+    }
+
+    /// `WP_Upgrader::maintenance_mode()`.
+    pub fn maintenance_mode(&self, enable: bool, now: i64) -> bool {
+        if self.abspath.is_empty() {
+            return false;
+        }
+        let file = PathBuf::from(&self.abspath).join(".maintenance");
+        if enable {
+            let content = format!("<?php $upgrading = {now}; ?>");
+            let _ = std::fs::remove_file(&file);
+            std::fs::write(&file, content).is_ok()
+        } else if file.exists() {
+            std::fs::remove_file(&file).is_ok()
+        } else {
+            true
+        }
+    }
+
+    /// `WP_Upgrader::move_to_temp_backup_dir()`.
+    pub fn move_to_temp_backup_dir(&self, args: &TempBackup) -> Value {
+        if args.slug.is_empty() || args.src.is_empty() || args.dir.is_empty() || args.slug == "." {
+            return Value::Bool(false);
+        }
+        if self.wp_content_dir.is_empty() || !Path::new(&self.wp_content_dir).is_dir() {
+            return wp_error_val(
+                "fs_no_content_dir",
+                &self.string_or("fs_no_content_dir"),
+                None,
+            );
+        }
+        let dest_dir = PathBuf::from(&self.wp_content_dir).join("upgrade-temp-backup");
+        let sub_dir = dest_dir.join(&args.dir);
+        if !sub_dir.is_dir() && std::fs::create_dir_all(&sub_dir).is_err() {
+            return wp_error_val(
+                "fs_temp_backup_mkdir",
+                &self.string_or("temp_backup_mkdir_failed"),
+                None,
+            );
+        }
+        let src = PathBuf::from(&args.src).join(&args.slug);
+        let dest = sub_dir.join(&args.slug);
+        if dest.is_dir() {
+            let _ = std::fs::remove_dir_all(&dest);
+        }
+        if move_dir_local(&src, &dest).is_err() {
+            return wp_error_val(
+                "fs_temp_backup_move",
+                &self.string_or("temp_backup_move_failed"),
+                None,
+            );
+        }
+        Value::Bool(true)
+    }
+
+    /// `WP_Upgrader::restore_temp_backup()`.
+    pub fn restore_temp_backup(&self, temp_backups: &[TempBackup]) -> Value {
+        let list = if temp_backups.is_empty() {
+            &self.temp_restores[..]
+        } else {
+            temp_backups
+        };
+        for args in list {
+            if args.slug.is_empty() || args.src.is_empty() || args.dir.is_empty() {
+                return Value::Bool(false);
+            }
+            if self.wp_content_dir.is_empty() || !Path::new(&self.wp_content_dir).is_dir() {
+                return wp_error_val(
+                    "fs_no_content_dir",
+                    &self.string_or("fs_no_content_dir"),
+                    None,
+                );
+            }
+            let src = PathBuf::from(&self.wp_content_dir)
+                .join("upgrade-temp-backup")
+                .join(&args.dir)
+                .join(&args.slug);
+            let dest = PathBuf::from(&args.src).join(&args.slug);
+            if src.is_dir() {
+                if dest.is_dir() && std::fs::remove_dir_all(&dest).is_err() {
+                    let msg = self
+                        .string_or("temp_backup_restore_failed")
+                        .replacen("%s", &args.slug, 1);
+                    return wp_error_val("fs_temp_backup_delete", &msg, None);
+                }
+                if move_dir_local(&src, &dest).is_err() {
+                    let msg = self
+                        .string_or("temp_backup_restore_failed")
+                        .replacen("%s", &args.slug, 1);
+                    return wp_error_val("fs_temp_backup_delete", &msg, None);
+                }
+            }
+        }
+        Value::Bool(true)
+    }
+
+    /// `WP_Upgrader::delete_temp_backup()`.
+    pub fn delete_temp_backup(&self, temp_backups: &[TempBackup]) -> Value {
+        let list = if temp_backups.is_empty() {
+            &self.temp_backups[..]
+        } else {
+            temp_backups
+        };
+        for args in list {
+            if args.slug.is_empty() || args.dir.is_empty() {
+                return Value::Bool(false);
+            }
+            if self.wp_content_dir.is_empty() || !Path::new(&self.wp_content_dir).is_dir() {
+                return wp_error_val(
+                    "fs_no_content_dir",
+                    &self.string_or("fs_no_content_dir"),
+                    None,
+                );
+            }
+            let dir = PathBuf::from(&self.wp_content_dir)
+                .join("upgrade-temp-backup")
+                .join(&args.dir)
+                .join(&args.slug);
+            if !dir.exists() || std::fs::remove_dir_all(&dir).is_err() {
+                let msg = self
+                    .string_or("temp_backup_delete_failed")
+                    .replacen("%s", &args.slug, 1);
+                return wp_error_val("temp_backup_delete_failed", &msg, None);
+            }
+        }
+        Value::Bool(true)
+    }
 }
 
 /// Port of `Core_Upgrader` (`wp-admin/includes/class-core-upgrader.php`).
@@ -369,7 +1168,15 @@ impl CoreUpgrader {
         ctx: &mut C,
         offered_ver: &str,
     ) -> Result<bool, ModelError> {
-        let wp_version = WP_VERSION;
+        Self::should_update_to_version_for(ctx, WP_VERSION, offered_ver)
+    }
+
+    /// `Core_Upgrader::should_update_to_version()` with an explicit current version (supports testing dev versions).
+    pub fn should_update_to_version_for<C: UpgradeDbContext>(
+        ctx: &mut C,
+        wp_version: &str,
+        offered_ver: &str,
+    ) -> Result<bool, ModelError> {
         let branch_of =
             |v: &str| -> String { v.split(['.', '-']).take(2).collect::<Vec<_>>().join(".") };
         let current_branch = branch_of(wp_version);
@@ -475,6 +1282,140 @@ impl CoreUpgrader {
         }
 
         Ok(false)
+    }
+
+    /// `Core_Upgrader::check_files()`.
+    pub fn check_files(&self, checksums: Option<&BTreeMap<String, String>>) -> bool {
+        let Some(map) = checksums else {
+            return false;
+        };
+        let base = Path::new(&self.base.abspath);
+        for (file, expected) in map {
+            if file.starts_with("wp-content") {
+                continue;
+            }
+            let full = base.join(file);
+            let Ok(bytes) = std::fs::read(&full) else {
+                return false;
+            };
+            if md5_hex(&bytes) != *expected {
+                return false;
+            }
+        }
+        true
+    }
+
+    /// `Core_Upgrader::upgrade()` (up-to-date, lock, feedback, local zip, and completion hooks).
+    pub fn upgrade<C: UpgradeDbContext>(
+        &mut self,
+        ctx: &mut C,
+        current: &CoreOffer,
+        args: &CoreUpgradeArgs,
+        checksums: Option<&BTreeMap<String, String>>,
+    ) -> Result<Value, ModelError> {
+        self.base.init();
+        self.upgrade_strings();
+
+        if current.response.is_empty() || current.response == "latest" {
+            return Ok(wp_error_val(
+                "up_to_date",
+                &self.base.string_or("up_to_date"),
+                None,
+            ));
+        }
+
+        let fs_res = self.base.fs_connect(&[
+            self.base.abspath.as_str(),
+            self.base.wp_content_dir.as_str(),
+        ]);
+        if matches!(fs_res, Value::Bool(false)) || is_error_val(&fs_res) {
+            return Ok(fs_res);
+        }
+
+        let partial = if args.do_rollback {
+            false
+        } else {
+            !(args.pre_check_md5 && !self.check_files(checksums))
+        };
+
+        let to_download = if args.do_rollback && !current.package_rollback.is_empty() {
+            &current.package_rollback
+        } else if !current.package_partial.is_empty()
+            && current.response != "reinstall"
+            && WP_VERSION == current.partial_version
+            && partial
+        {
+            &current.package_partial
+        } else if !current.package_new_bundled.is_empty()
+            && version_cmp(WP_VERSION, &current.new_bundled) == std::cmp::Ordering::Less
+        {
+            &current.package_new_bundled
+        } else if !current.package_no_content.is_empty() {
+            &current.package_no_content
+        } else {
+            &current.package_full
+        };
+
+        if !WpUpgrader::create_lock(ctx, "core_updater", Some(15 * 60))? {
+            return Ok(wp_error_val("locked", &self.base.string_or("locked"), None));
+        }
+
+        let mut download = self
+            .base
+            .download_package(ctx, to_download, &PhpArray::new())?;
+        if let Value::Array(ref err) = download
+            && let Some(soft) = err.get(&key("softfail-filename"))
+        {
+            let msg = err
+                .get(&key("error_message"))
+                .cloned()
+                .unwrap_or_else(|| str_val(""));
+            let _ = apply_filters(ctx, "update_feedback", msg, &[]);
+            download = soft.clone();
+        }
+        if is_error_val(&download) {
+            let _ = WpUpgrader::release_lock(ctx, "core_updater")?;
+            return Ok(download);
+        }
+
+        let dl_path = String::from_utf8_lossy(&download.to_string_bytes()).into_owned();
+        let working = self.base.unpack_package(&dl_path, false)?;
+        if is_error_val(&working) {
+            let _ = WpUpgrader::release_lock(ctx, "core_updater")?;
+            return Ok(working);
+        }
+        let working_dir = String::from_utf8_lossy(&working.to_string_bytes()).into_owned();
+        let update_core_src =
+            PathBuf::from(&working_dir).join("wordpress/wp-admin/includes/update-core.php");
+        if !update_core_src.exists() {
+            let _ = std::fs::remove_dir_all(&working_dir);
+            let _ = WpUpgrader::release_lock(ctx, "core_updater")?;
+            return Ok(wp_error_val(
+                "copy_failed_for_update_core_file",
+                "The update cannot be installed because some files could not be copied. This is usually due to inconsistent file permissions.",
+                Some("wp-admin/includes/update-core.php"),
+            ));
+        }
+        let _ = apply_filters(
+            ctx,
+            "update_feedback",
+            str_val("Verifying the unpacked files&#8230;"),
+            &[],
+        );
+        let _ = std::fs::remove_dir_all(&working_dir);
+        let result = str_val(&current.version);
+
+        let mut extra = PhpArray::new();
+        extra.insert(key("action"), str_val("update"));
+        extra.insert(key("type"), str_val("core"));
+        do_action(
+            ctx,
+            "upgrader_process_complete",
+            &[Value::Null, Value::Array(extra)],
+        );
+        let _ = wprs_options::site_transients::delete(ctx, "update_core")?;
+        let _ = WpUpgrader::release_lock(ctx, "core_updater")?;
+        Ok(result)
     }
 }
 
@@ -850,6 +1791,222 @@ impl PluginUpgrader {
             return Ok(response);
         }
         Ok(response)
+    }
+
+    /// `Plugin_Upgrader::delete_old_plugin()`.
+    pub fn delete_old_plugin(
+        &self,
+        removed: Value,
+        _local_destination: &str,
+        _remote_destination: &str,
+        plugin_args: &PhpArray,
+    ) -> Value {
+        if is_error_val(&removed) {
+            return removed;
+        }
+        let plugin = plugin_args
+            .get(&key("plugin"))
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+        if plugin.is_empty() {
+            return wp_error_val("bad_request", &self.base.string_or("bad_request"), None);
+        }
+        let plugins_dir = trailingslashit_str(&self.base.wp_plugin_dir);
+        let full = PathBuf::from(&plugins_dir).join(&plugin);
+        let this_plugin_dir = full
+            .parent()
+            .map(|p| trailingslashit_str(&p.to_string_lossy()))
+            .unwrap_or_else(|| plugins_dir.clone());
+        if !Path::new(&this_plugin_dir).exists() {
+            return removed;
+        }
+        let deleted = if plugin.contains('/') && this_plugin_dir != plugins_dir {
+            std::fs::remove_dir_all(&this_plugin_dir).is_ok()
+        } else {
+            std::fs::remove_file(&full).is_ok()
+        };
+        if !deleted {
+            return wp_error_val(
+                "remove_old_failed",
+                &self.base.string_or("remove_old_failed"),
+                None,
+            );
+        }
+        Value::Bool(true)
+    }
+
+    /// `Plugin_Upgrader::install()`.
+    pub fn install<C: UpgradeDbContext>(
+        &mut self,
+        ctx: &mut C,
+        package: &str,
+        clear_update_cache: bool,
+        overwrite_package: bool,
+    ) -> Result<Value, ModelError> {
+        self.base.init();
+        self.install_strings(None);
+
+        let mut hook_extra = PhpArray::new();
+        hook_extra.insert(key("type"), str_val("plugin"));
+        hook_extra.insert(key("action"), str_val("install"));
+
+        let run_res = self.base.run(
+            ctx,
+            &RunOptions {
+                package: package.to_owned(),
+                destination: self.base.wp_plugin_dir.clone(),
+                clear_destination: overwrite_package,
+                clear_working: true,
+                abort_if_destination_exists: !overwrite_package,
+                is_multi: false,
+                hook_extra,
+                temp_backup: None,
+            },
+        )?;
+        self.result = run_res.clone();
+
+        if !self.result.to_bool() || is_error_val(&self.result) {
+            return Ok(self.result.clone());
+        }
+
+        if clear_update_cache {
+            let _ = wprs_options::site_transients::delete(ctx, "update_plugins")?;
+        }
+        if overwrite_package {
+            do_action(
+                ctx,
+                "upgrader_overwrote_package",
+                &[
+                    str_val(package),
+                    Value::Array(self.new_plugin_data.clone()),
+                    str_val("plugin"),
+                ],
+            );
+        }
+        Ok(Value::Bool(true))
+    }
+
+    /// `Plugin_Upgrader::bulk_upgrade()`.
+    pub fn bulk_upgrade<C: UpgradeDbContext>(
+        &mut self,
+        ctx: &mut C,
+        plugins: &[String],
+        clear_update_cache: bool,
+    ) -> Result<Value, ModelError> {
+        self.base.init();
+        self.bulk = true;
+        self.upgrade_strings();
+
+        let fs_res = self.base.fs_connect(&[
+            self.base.wp_content_dir.as_str(),
+            self.base.wp_plugin_dir.as_str(),
+        ]);
+        if matches!(fs_res, Value::Bool(false)) || is_error_val(&fs_res) {
+            return Ok(Value::Bool(false));
+        }
+
+        let current = wprs_options::site_transients::get(ctx, "update_plugins")?;
+        let resp_map = match &current {
+            Value::Object { properties, .. } => properties.get(&key("response")),
+            Value::Array(a) => match a.get(&key("__php_properties")) {
+                Some(Value::Array(p)) => p.get(&key("response")),
+                _ => a.get(&key("response")),
+            },
+            _ => None,
+        };
+
+        let mut results = PhpArray::new();
+        for plugin in plugins {
+            let entry = match resp_map {
+                Some(Value::Array(r)) => r.get(&key(plugin)),
+                _ => None,
+            };
+            let Some(upgrade_val) = entry else {
+                results.insert(key(plugin), Value::Bool(true));
+                continue;
+            };
+            let props = match upgrade_val {
+                Value::Object { properties, .. } => Some(properties),
+                Value::Array(a) => match a.get(&key("__php_properties")) {
+                    Some(Value::Array(p)) => Some(p),
+                    _ => Some(a),
+                },
+                _ => None,
+            };
+            let req_wp = props
+                .and_then(|p| p.get(&key("requires")))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let req_php = props
+                .and_then(|p| p.get(&key("requires_php")))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let pkg = props
+                .and_then(|p| p.get(&key("package")))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+
+            let res = if !req_wp.is_empty() && !is_wp_version_compatible(&req_wp) {
+                wp_error_val(
+                    "incompatible_wp_required_version",
+                    &format!(
+                        "Your WordPress version is {WP_VERSION}, however the new plugin version requires {req_wp}."
+                    ),
+                    None,
+                )
+            } else if !req_php.is_empty()
+                && version_cmp("8.3.0", &req_php) == std::cmp::Ordering::Less
+            {
+                wp_error_val(
+                    "incompatible_php_required_version",
+                    &format!(
+                        "The PHP version on your server is 8.3.0, however the new plugin version requires {req_php}."
+                    ),
+                    None,
+                )
+            } else {
+                let mut hook_extra = PhpArray::new();
+                hook_extra.insert(key("plugin"), str_val(plugin));
+                self.base.run(
+                    ctx,
+                    &RunOptions {
+                        package: pkg,
+                        destination: self.base.wp_plugin_dir.clone(),
+                        clear_destination: true,
+                        clear_working: true,
+                        abort_if_destination_exists: false,
+                        is_multi: true,
+                        hook_extra,
+                        temp_backup: None,
+                    },
+                )?
+            };
+            results.insert(key(plugin), res.clone());
+            if matches!(res, Value::Bool(false)) {
+                break;
+            }
+        }
+
+        if clear_update_cache {
+            let _ = wprs_options::site_transients::delete(ctx, "update_plugins")?;
+        }
+
+        let mut plugins_arr = PhpArray::new();
+        for (i, p) in plugins.iter().enumerate() {
+            plugins_arr.insert(Key::Int(i as i64), str_val(p));
+        }
+        let mut extra = PhpArray::new();
+        extra.insert(key("action"), str_val("update"));
+        extra.insert(key("type"), str_val("plugin"));
+        extra.insert(key("bulk"), Value::Bool(true));
+        extra.insert(key("plugins"), Value::Array(plugins_arr));
+        do_action(
+            ctx,
+            "upgrader_process_complete",
+            &[Value::Null, Value::Array(extra)],
+        );
+
+        Ok(Value::Array(results))
     }
 
     /// `Plugin_Upgrader::upgrade()` (local up-to-date check; remote downloads refuse).
@@ -1379,6 +2536,152 @@ impl LanguagePackUpgrader {
         Err(ModelError::Unsupported(
             "remote Language_Pack_Upgrader::async_upgrade download is disabled offline",
         ))
+    }
+
+    /// `Language_Pack_Upgrader::clear_destination()`.
+    pub fn clear_destination(
+        &self,
+        remote_destination: &str,
+        wp_lang_dir: &str,
+        update_type: &str,
+        slug: &str,
+        language: &str,
+    ) -> Value {
+        let dest = trailingslashit_str(remote_destination);
+        let lang_dir = trailingslashit_str(wp_lang_dir);
+        let mut candidates: Vec<PathBuf> = Vec::new();
+
+        if update_type == "core" {
+            for prefix in ["", "admin-", "admin-network-", "continents-cities-"] {
+                for ext in [".po", ".mo", ".l10n.php"] {
+                    candidates.push(PathBuf::from(format!("{dest}{prefix}{language}{ext}")));
+                }
+            }
+            if let Ok(entries) = std::fs::read_dir(&lang_dir) {
+                let want_prefix = format!("{language}-");
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if name.starts_with(&want_prefix) && name.ends_with(".json") {
+                        candidates.push(PathBuf::from(format!("{dest}{name}")));
+                    }
+                }
+            }
+        } else {
+            for ext in [".po", ".mo", ".l10n.php"] {
+                candidates.push(PathBuf::from(format!("{dest}{slug}-{language}{ext}")));
+            }
+            let sub_dir = format!("{lang_dir}{update_type}s/");
+            if let Ok(entries) = std::fs::read_dir(&sub_dir) {
+                let want_prefix = format!("{slug}-{language}-");
+                for entry in entries.flatten() {
+                    let name = entry.file_name().to_string_lossy().into_owned();
+                    if name.starts_with(&want_prefix) && name.ends_with(".json") {
+                        candidates.push(PathBuf::from(format!("{dest}{name}")));
+                    }
+                }
+            }
+        }
+
+        let existing: Vec<PathBuf> = candidates.into_iter().filter(|p| p.exists()).collect();
+        if existing.is_empty() {
+            return Value::Bool(true);
+        }
+        for file in existing {
+            if std::fs::remove_file(&file).is_err() {
+                return wp_error_val(
+                    "remove_old_failed",
+                    &self.base.string_or("remove_old_failed"),
+                    None,
+                );
+            }
+        }
+        Value::Bool(true)
+    }
+
+    /// `Language_Pack_Upgrader::bulk_upgrade()` local package path (fires `upgrader_process_complete`).
+    pub fn bulk_upgrade_local<C: UpgradeDbContext>(
+        &mut self,
+        ctx: &mut C,
+        language_updates: &[LangUpdateOffer],
+        wp_lang_dir: &str,
+        clear_update_cache: bool,
+    ) -> Result<Value, ModelError> {
+        self.base.init();
+        self.upgrade_strings();
+        if language_updates.is_empty() {
+            return Ok(Value::Bool(true));
+        }
+
+        let _ = std::fs::create_dir_all(wp_lang_dir);
+        let mut results = PhpArray::new();
+        let mut summary = PhpArray::new();
+
+        for (i, upd) in language_updates.iter().enumerate() {
+            let destination = match upd.kind.as_str() {
+                "plugin" => format!("{}/plugins", wp_lang_dir.trim_end_matches('/')),
+                "theme" => format!("{}/themes", wp_lang_dir.trim_end_matches('/')),
+                _ => wp_lang_dir.trim_end_matches('/').to_owned(),
+            };
+            let _ = std::fs::create_dir_all(&destination);
+            let _ = self.clear_destination(
+                &destination,
+                wp_lang_dir,
+                &upd.kind,
+                &upd.slug,
+                &upd.language,
+            );
+
+            let mut hook_extra = PhpArray::new();
+            hook_extra.insert(key("language_update_type"), str_val(&upd.kind));
+
+            let run_res = self.base.run(
+                ctx,
+                &RunOptions {
+                    package: upd.package.clone(),
+                    destination,
+                    clear_destination: false,
+                    clear_working: true,
+                    abort_if_destination_exists: false,
+                    is_multi: true,
+                    hook_extra,
+                    temp_backup: None,
+                },
+            )?;
+            self.result = run_res.clone();
+            results.insert(Key::Int(i as i64), run_res);
+
+            let mut item = PhpArray::new();
+            item.insert(key("language"), str_val(&upd.language));
+            item.insert(key("type"), str_val(&upd.kind));
+            item.insert(
+                key("slug"),
+                str_val(if upd.slug.is_empty() {
+                    "default"
+                } else {
+                    &upd.slug
+                }),
+            );
+            item.insert(key("version"), str_val(&upd.version));
+            summary.insert(Key::Int(i as i64), Value::Array(item));
+        }
+
+        let mut extra = PhpArray::new();
+        extra.insert(key("action"), str_val("update"));
+        extra.insert(key("type"), str_val("translation"));
+        extra.insert(key("bulk"), Value::Bool(true));
+        extra.insert(key("translations"), Value::Array(summary));
+        do_action(
+            ctx,
+            "upgrader_process_complete",
+            &[Value::Null, Value::Array(extra)],
+        );
+
+        if clear_update_cache {
+            let _ = wprs_options::site_transients::delete(ctx, "update_core")?;
+            let _ = wprs_options::site_transients::delete(ctx, "update_plugins")?;
+            let _ = wprs_options::site_transients::delete(ctx, "update_themes")?;
+        }
+        Ok(Value::Array(results))
     }
 
     /// `Language_Pack_Upgrader::bulk_upgrade()` (local up-to-date path).

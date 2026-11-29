@@ -1,0 +1,128 @@
+{
+  "class:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:install_plugins_nonmenu_tabs": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::prepare_items",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:install_plugins_table_header": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::display_tablenav",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:install_plugins_tabs": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::prepare_items",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:plugin_install_action_links": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::display_rows",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:plugin_install_description": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::display_rows",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::ajax_user_can": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::ajax_user_can",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::display": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::display",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::display_rows": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::display_rows",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::display_tablenav": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::display_tablenav",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_columns": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::get_columns",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_dependencies_notice": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::get_dependencies_notice",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_installed_plugin_slugs": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::get_installed_plugin_slugs",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_installed_plugins": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::get_installed_plugins",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_more_details_link": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::get_more_details_link",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_table_classes": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::get_table_classes",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_views": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::get_views",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::no_items": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::no_items",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::order_callback": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::order_callback",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::prepare_items": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::prepare_items",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::views": {
+    "rust": "wp-admin/wprs-admin/src/plugin_install_list_table.rs::WpPluginInstallListTable::views",
+    "cases": [
+      "upgrade-api:plugin-install-and-upgrader"
+    ]
+  }
+}

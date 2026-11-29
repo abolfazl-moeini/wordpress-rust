@@ -1410,6 +1410,34 @@ def comments_users_list_tables_payload():
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def plugin_install_and_upgrader_payload(abspath, scratch_dir):
+    import shutil
+    import zipfile
+    scratch = scratch_dir
+    if scratch.exists():
+        shutil.rmtree(scratch)
+    scratch.mkdir(parents=True, exist_ok=True)
+    # Build stored (ZIP_STORED) plugin & language-pack & core test zips locally.
+    plug_zip = scratch / 'wprs-probe-plug.zip'
+    with zipfile.ZipFile(plug_zip, 'w', compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr(
+            'wprs-probe-plug/wprs-probe-plug.php',
+            '<?php\n/*\nPlugin Name: WPRS Probe Plug\nVersion: 1.0.0\n*/\n',
+        )
+    lang_zip = scratch / 'wprs-lp-de_DE.zip'
+    with zipfile.ZipFile(lang_zip, 'w', compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr('wprs-lp-de_DE.po', 'msgid ""\nmsgstr ""\n')
+        zf.writestr('wprs-lp-de_DE.mo', 'MO_BYTES')
+    core_zip = scratch / 'wprs-core-empty.zip'
+    with zipfile.ZipFile(core_zip, 'w', compression=zipfile.ZIP_STORED) as zf:
+        zf.writestr('wordpress/readme.txt', 'hello')
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'plugin_install_and_upgrader_all', 'args': [abspath, str(scratch)]},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1439,4 +1467,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:post-admin', native, root, local, binary, config, selected, post_admin_payload()))
     out.extend(run_suite('upgrade-api:plugins-list-table', native, root, local, binary, config, selected, plugins_list_table_payload()))
     out.extend(run_suite('upgrade-api:comments-users-list-tables', native, root, local, binary, config, selected, comments_users_list_tables_payload()))
+    out.extend(run_suite('upgrade-api:plugin-install-and-upgrader', native, root, local, binary, config, selected, plugin_install_and_upgrader_payload(str(local / 'wordpress'), local / 'upg_rt_probe')))
     return out

@@ -9482,6 +9482,756 @@ fn run(
                 out.insert(k("events"), str_arr(&uniq_events));
                 Value::Array(out)
             }
+            "plugin_install_and_upgrader_all" => {
+                use wprs_admin::plugin_install_list_table::{
+                    PluginInstallTableConfig, WpPluginInstallListTable,
+                };
+                use wprs_admin::wp_automatic_updater::{UpdateResultEntry, WpAutomaticUpdater};
+                use wprs_admin::wp_upgrader::{
+                    CoreOffer, CoreUpgradeArgs, CoreUpgrader, LangUpdateOffer,
+                    LanguagePackUpgrader, PluginUpgrader, RunOptions, TempBackup, WpUpgrader,
+                };
+                use wprs_hooks::{Callback, Registry};
+
+                let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+                let str_arr = |items: &[String]| {
+                    let mut a = PhpArray::new();
+                    for (i, s) in items.iter().enumerate() {
+                        a.insert(Key::Int(i as i64), sv(s));
+                    }
+                    Value::Array(a)
+                };
+
+                let abspath = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .trim_end_matches('/')
+                    .to_owned();
+                let scratch = args
+                    .get(1)
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .trim_end_matches('/')
+                    .to_owned();
+                let wp_content_dir = format!("{abspath}/wp-content");
+                let wp_plugin_dir = format!("{wp_content_dir}/plugins");
+                let wp_lang_dir = format!("{wp_content_dir}/languages");
+                let plug_zip = format!("{scratch}/wprs-probe-plug.zip");
+                let lang_zip = format!("{scratch}/wprs-lp-de_DE.zip");
+                let core_zip = format!("{scratch}/wprs-core-empty.zip");
+
+                let events = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+
+                for hk in [
+                    "install_plugins_tabs",
+                    "install_plugins_nonmenu_tabs",
+                    "install_plugins_table_header",
+                    "upgrader_package_options",
+                    "upgrader_pre_install",
+                    "upgrader_source_selection",
+                    "upgrader_clear_destination",
+                    "upgrader_post_install",
+                    "upgrader_install_package_result",
+                    "update_feedback",
+                    "automatic_updates_complete",
+                ] {
+                    let ev = events.clone();
+                    let label = hk.to_owned();
+                    reg.add(
+                        hk,
+                        &format!("piu_{hk}"),
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(move |_c, fa| {
+                                ev.lock().unwrap().push(label.clone());
+                                fa.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "plugin_install_description",
+                        "piu_desc",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, fa| {
+                                ev.lock().unwrap().push("plugin_install_description".into());
+                                let s = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s}<!--desc-filtered-->").into_bytes())
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "plugin_install_action_links",
+                        "piu_links",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, fa| {
+                                ev.lock()
+                                    .unwrap()
+                                    .push("plugin_install_action_links".into());
+                                let mut a = match fa.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                let idx = a.iter().count() as i64;
+                                a.insert(
+                                    Key::Int(idx),
+                                    Value::String(b"<!--link-filtered-->".to_vec()),
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "plugins_api",
+                    "piu_api",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_c, fa| {
+                            let action = fa
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            if action == "plugin_information" {
+                                let slug = match fa.get(2) {
+                                    Some(Value::Object { properties, .. }) => properties
+                                        .get(&Key::from_bytes(b"slug".to_vec()))
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default(),
+                                    _ => String::new(),
+                                };
+                                if slug == "dep-slug" {
+                                    let mut p = PhpArray::new();
+                                    p.insert(
+                                        Key::from_bytes(b"name".to_vec()),
+                                        Value::String(b"Dep Plugin".to_vec()),
+                                    );
+                                    p.insert(
+                                        Key::from_bytes(b"slug".to_vec()),
+                                        Value::String(b"dep-slug".to_vec()),
+                                    );
+                                    p.insert(
+                                        Key::from_bytes(b"version".to_vec()),
+                                        Value::String(b"1.0".to_vec()),
+                                    );
+                                    return Value::Object {
+                                        class: "stdClass".into(),
+                                        properties: p,
+                                    };
+                                }
+                            }
+                            if action == "query_plugins" {
+                                let mk_plug =
+                                    |name: &str,
+                                     slug: &str,
+                                     installs: i64,
+                                     ratings: i64,
+                                     deps: bool| {
+                                        let mut p = PhpArray::new();
+                                        p.insert(
+                                            Key::from_bytes(b"name".to_vec()),
+                                            Value::String(name.as_bytes().to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"slug".to_vec()),
+                                            Value::String(slug.as_bytes().to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"version".to_vec()),
+                                            Value::String(b"1.0".to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"author".to_vec()),
+                                            Value::String(b"Author".to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"short_description".to_vec()),
+                                            Value::String(b"Plugin desc.".to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"requires".to_vec()),
+                                            Value::String(b"6.0".to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"requires_php".to_vec()),
+                                            Value::String(b"7.4".to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"tested".to_vec()),
+                                            Value::String(b"9.9".to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"rating".to_vec()),
+                                            Value::Int(100),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"num_ratings".to_vec()),
+                                            Value::Int(ratings),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"active_installs".to_vec()),
+                                            Value::Int(installs),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"last_updated".to_vec()),
+                                            Value::String(b"2026-01-01 00:00:00".to_vec()),
+                                        );
+                                        let mut icons = PhpArray::new();
+                                        icons.insert(
+                                            Key::from_bytes(b"default".to_vec()),
+                                            Value::String(b"http://example.test/icon.png".to_vec()),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"icons".to_vec()),
+                                            Value::Array(icons),
+                                        );
+                                        p.insert(
+                                            Key::from_bytes(b"group".to_vec()),
+                                            Value::String(b"grp1".to_vec()),
+                                        );
+                                        if deps {
+                                            let mut d = PhpArray::new();
+                                            d.insert(
+                                                Key::Int(0),
+                                                Value::String(b"dep-slug".to_vec()),
+                                            );
+                                            p.insert(
+                                                Key::from_bytes(b"requires_plugins".to_vec()),
+                                                Value::Array(d),
+                                            );
+                                        }
+                                        Value::Array(p)
+                                    };
+                                let mut plugins = PhpArray::new();
+                                plugins.insert(
+                                    Key::Int(0),
+                                    mk_plug("Beta Plug", "beta-plug", 0, 5, false),
+                                );
+                                plugins.insert(
+                                    Key::Int(1),
+                                    mk_plug("Alpha Plug", "alpha-plug", 2_500_000, 42, true),
+                                );
+                                let mut groups = PhpArray::new();
+                                groups.insert(
+                                    Key::from_bytes(b"grp1".to_vec()),
+                                    Value::String(b"Tools".to_vec()),
+                                );
+                                let mut info = PhpArray::new();
+                                info.insert(Key::from_bytes(b"results".to_vec()), Value::Int(2));
+                                info.insert(
+                                    Key::from_bytes(b"groups".to_vec()),
+                                    Value::Array(groups),
+                                );
+                                let mut obj = PhpArray::new();
+                                obj.insert(Key::from_bytes(b"info".to_vec()), Value::Array(info));
+                                obj.insert(
+                                    Key::from_bytes(b"plugins".to_vec()),
+                                    Value::Array(plugins),
+                                );
+                                return Value::Object {
+                                    class: "stdClass".into(),
+                                    properties: obj,
+                                };
+                            }
+                            fa.first().cloned().unwrap_or(Value::Bool(false))
+                        }),
+                    },
+                );
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "upgrader_process_complete",
+                        "piu_done",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, fa| {
+                                let t = match fa.get(1) {
+                                    Some(Value::Array(a)) => a
+                                        .get(&Key::from_bytes(b"type".to_vec()))
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default(),
+                                    _ => String::new(),
+                                };
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("upgrader_process_complete:{t}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "upgrader_overwrote_package",
+                        "piu_over",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_c, fa| {
+                                let t = fa
+                                    .get(2)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("upgrader_overwrote_package:{t}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "https_local_ssl_verify",
+                        "piu_ssl",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, _| {
+                                ev.lock().unwrap().push("https_local_ssl_verify".into());
+                                Value::Bool(true)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "automatic_updates_send_debug_email",
+                        "piu_audbg",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c, _| {
+                                ev.lock()
+                                    .unwrap()
+                                    .push("automatic_updates_send_debug_email".into());
+                                Value::Bool(false)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "pre_auto_update",
+                        "piu_aupre",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_c, fa| {
+                                let t = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("pre_auto_update:{t}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "auto_update_translation",
+                    "piu_autr",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, _| Value::Bool(true)),
+                    },
+                );
+                reg.add(
+                    "automatic_updates_is_vcs_checkout",
+                    "piu_novcs",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, _| Value::Bool(false)),
+                    },
+                );
+                {
+                    let cz = core_zip.clone();
+                    reg.add(
+                        "upgrader_pre_download",
+                        "piu_softfail",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(move |_c, fa| {
+                                let pkg = fa
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                if pkg == cz {
+                                    let mut err = PhpArray::new();
+                                    err.insert(
+                                        Key::from_bytes(b"error_code".to_vec()),
+                                        Value::String(b"sig_soft".to_vec()),
+                                    );
+                                    err.insert(
+                                        Key::from_bytes(b"error_message".to_vec()),
+                                        Value::String(b"softfail msg".to_vec()),
+                                    );
+                                    err.insert(
+                                        Key::from_bytes(b"softfail-filename".to_vec()),
+                                        Value::String(cz.as_bytes().to_vec()),
+                                    );
+                                    return Value::Array(err);
+                                }
+                                fa.first().cloned().unwrap_or(Value::Bool(false))
+                            }),
+                        },
+                    );
+                }
+
+                let prev_hooks =
+                    std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                // 1. WP_Plugin_Install_List_Table
+                let mut nu = PhpArray::new();
+                let mut nu_item = PhpArray::new();
+                nu_item.insert(k("slug"), sv("installed-a"));
+                nu_item.insert(k("plugin"), sv("installed-a/a.php"));
+                nu.insert(k("installed-a/a.php"), Value::Array(nu_item));
+                let mut rp = PhpArray::new();
+                let mut rp_item = PhpArray::new();
+                rp_item.insert(k("slug"), sv("upgrade-b"));
+                rp_item.insert(k("plugin"), sv("upgrade-b/b.php"));
+                rp.insert(k("upgrade-b/b.php"), Value::Array(rp_item));
+                let mut up_trans = PhpArray::new();
+                up_trans.insert(k("no_update"), Value::Array(nu));
+                up_trans.insert(k("response"), Value::Array(rp));
+                wprs_options::site_transients::set(
+                    &mut ctx,
+                    "update_plugins",
+                    Value::Object {
+                        class: "stdClass".into(),
+                        properties: up_trans,
+                    },
+                    &Value::Int(3600),
+                )?;
+
+                let mut pitbl = WpPluginInstallListTable::new(PluginInstallTableConfig {
+                    tab: "popular".into(),
+                    wp_plugin_dir: wp_plugin_dir.clone(),
+                    ..Default::default()
+                });
+                pitbl.orderby = Some("active_installs".into());
+                pitbl.order = "DESC".into();
+                let pi_ajax = pitbl.ajax_user_can(&mut ctx);
+                let pi_installed_slugs = pitbl.get_installed_plugin_slugs(&mut ctx)?;
+                let pi_classes = pitbl.get_table_classes();
+                let pi_cols_empty = pitbl.get_columns().is_empty();
+                pitbl.prepare_items(&mut ctx)?;
+                let pi_views_keys: Vec<String> = pitbl
+                    .get_views(&mut ctx)?
+                    .into_iter()
+                    .map(|(vk, _)| vk)
+                    .collect();
+                let pi_views_html = pitbl.views(&mut ctx)?;
+                let pi_views_ok = pi_views_html.contains("wp-filter")
+                    && pi_views_html.contains("filter-links")
+                    && pi_views_html.contains("search-plugins");
+                let pi_disp_html = pitbl.display(&mut ctx)?;
+                let pi_disp_ok = pi_disp_html.contains("plugin-card-alpha-plug")
+                    && pi_disp_html.contains("plugin-dependencies")
+                    && pi_disp_html.contains("more-details-link")
+                    && pi_disp_html.contains("2+ Million Active Installations")
+                    && pi_disp_html.contains("Less Than 10 Active Installations")
+                    && pi_disp_html.contains("<!--desc-filtered-->")
+                    && pi_disp_html.contains("<!--link-filtered-->");
+                let pi_order_first = pitbl
+                    .items
+                    .first()
+                    .and_then(|it| it.get(&k("slug")))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                let pi_no_items_ok = pitbl.no_items().contains("No plugins found.");
+
+                // 2. WP_Upgrader
+                let mut upg = WpUpgrader::new();
+                upg.abspath = abspath.clone();
+                upg.wp_content_dir = wp_content_dir.clone();
+                upg.wp_plugin_dir = wp_plugin_dir.clone();
+                upg.init();
+
+                let up_dest = format!("{scratch}/dest_rs");
+                let _ = std::fs::remove_dir_all(&up_dest);
+                let _ = std::fs::create_dir_all(&up_dest);
+                let _ = std::fs::write(format!("{up_dest}/stale.txt"), "old");
+                let up_fs_ok = upg.fs_connect(&[&wp_content_dir, &up_dest]) == Value::Bool(true);
+
+                upg.maintenance_mode(true, 1_700_000_000);
+                let up_maint_on = std::path::Path::new(&format!("{abspath}/.maintenance")).exists();
+                upg.maintenance_mode(false, 1_700_000_000);
+                let up_maint_off =
+                    !std::path::Path::new(&format!("{abspath}/.maintenance")).exists();
+
+                let tb_src = format!("{scratch}/tb_src_rs");
+                let _ = std::fs::remove_dir_all(&tb_src);
+                let _ = std::fs::create_dir_all(format!("{tb_src}/wprs-tb-probe"));
+                let _ = std::fs::write(format!("{tb_src}/wprs-tb-probe/p.php"), "<?php");
+                let tb = TempBackup {
+                    slug: "wprs-tb-probe".into(),
+                    src: tb_src.clone(),
+                    dir: "plugins".into(),
+                };
+                let tb_dest_path =
+                    format!("{wp_content_dir}/upgrade-temp-backup/plugins/wprs-tb-probe");
+                let up_tb_move_ok = upg.move_to_temp_backup_dir(&tb) == Value::Bool(true)
+                    && std::path::Path::new(&tb_dest_path).is_dir();
+                let up_tb_restore_ok = upg.restore_temp_backup(std::slice::from_ref(&tb))
+                    == Value::Bool(true)
+                    && std::path::Path::new(&format!("{tb_src}/wprs-tb-probe")).is_dir();
+                let _ = upg.move_to_temp_backup_dir(&tb);
+                let up_tb_delete_ok = upg.delete_temp_backup(std::slice::from_ref(&tb))
+                    == Value::Bool(true)
+                    && !std::path::Path::new(&tb_dest_path).is_dir();
+
+                let mut gen_extra = PhpArray::new();
+                gen_extra.insert(k("type"), sv("generic"));
+                gen_extra.insert(k("action"), sv("install"));
+                let run_res = upg.run(
+                    &mut ctx,
+                    &RunOptions {
+                        package: plug_zip.clone(),
+                        destination: up_dest.clone(),
+                        clear_destination: true,
+                        clear_working: true,
+                        abort_if_destination_exists: true,
+                        is_multi: false,
+                        hook_extra: gen_extra,
+                        temp_backup: None,
+                    },
+                )?;
+                let up_run_ok = matches!(run_res, Value::Array(_))
+                    && std::path::Path::new(&format!("{up_dest}/wprs-probe-plug.php")).exists();
+
+                // 3. Plugin_Upgrader
+                let mut pu = PluginUpgrader::new();
+                pu.base.abspath = abspath.clone();
+                pu.base.wp_content_dir = wp_content_dir.clone();
+                pu.base.wp_plugin_dir = wp_plugin_dir.clone();
+                pu.base.init();
+                pu.upgrade_strings();
+                let old_plug_dir = format!("{wp_plugin_dir}/wprs-old-plug");
+                let _ = std::fs::create_dir_all(&old_plug_dir);
+                let _ = std::fs::write(format!("{old_plug_dir}/wprs-old-plug.php"), "<?php");
+                let mut del_args = PhpArray::new();
+                del_args.insert(k("plugin"), sv("wprs-old-plug/wprs-old-plug.php"));
+                let del_res = pu.delete_old_plugin(
+                    Value::Bool(true),
+                    &wp_plugin_dir,
+                    &wp_plugin_dir,
+                    &del_args,
+                );
+                let pl_del_old_ok =
+                    del_res == Value::Bool(true) && !std::path::Path::new(&old_plug_dir).is_dir();
+
+                let inst_res = pu.install(&mut ctx, &plug_zip, true, true)?;
+                let installed_plug_dir = format!("{wp_plugin_dir}/wprs-probe-plug");
+                let pl_install_ok = inst_res == Value::Bool(true)
+                    && std::path::Path::new(&format!("{installed_plug_dir}/wprs-probe-plug.php"))
+                        .exists();
+                let _ = std::fs::remove_dir_all(&installed_plug_dir);
+
+                let _ = wprs_options::site_transients::delete(&mut ctx, "update_plugins")?;
+                let bulk_res =
+                    pu.bulk_upgrade(&mut ctx, &["wprs-up-to-date/p.php".into()], false)?;
+                let pl_bulk_ok = matches!(&bulk_res, Value::Array(a) if a.get(&k("wprs-up-to-date/p.php")) == Some(&Value::Bool(true)));
+
+                // 4. Core_Upgrader
+                let mut cu = CoreUpgrader::new();
+                cu.base.abspath = abspath.clone();
+                cu.base.wp_content_dir = wp_content_dir.clone();
+                cu.base.wp_plugin_dir = wp_plugin_dir.clone();
+                let readme_bytes =
+                    std::fs::read(format!("{abspath}/readme.html")).unwrap_or_default();
+                let readme_md5 = wprs_admin::admin_extras::md5_hex(&readme_bytes);
+                let mut good_cs = std::collections::BTreeMap::new();
+                good_cs.insert("readme.html".into(), readme_md5);
+                let mut bad_cs = std::collections::BTreeMap::new();
+                bad_cs.insert(
+                    "readme.html".into(),
+                    "00000000000000000000000000000000".into(),
+                );
+                let core_check_ok = cu.check_files(Some(&good_cs));
+                let core_check_bad = cu.check_files(Some(&bad_cs));
+
+                let err_code_of = |v: &Value| -> String {
+                    match v {
+                        Value::Array(a) => a
+                            .get(&k("error_code"))
+                            .map(|x| String::from_utf8_lossy(&x.to_string_bytes()).into_owned())
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    }
+                };
+                let latest_offer = CoreOffer {
+                    response: "latest".into(),
+                    ..Default::default()
+                };
+                let core_up_to_date = err_code_of(&cu.upgrade(
+                    &mut ctx,
+                    &latest_offer,
+                    &CoreUpgradeArgs::default(),
+                    None,
+                )?);
+
+                WpUpgrader::create_lock(&mut ctx, "core_updater", Some(60))?;
+                let cu_offer = CoreOffer {
+                    response: "upgrade".into(),
+                    version: "9.9.9".into(),
+                    current: "9.9.9".into(),
+                    package_full: core_zip.clone(),
+                    ..Default::default()
+                };
+                let core_locked = err_code_of(&cu.upgrade(
+                    &mut ctx,
+                    &cu_offer,
+                    &CoreUpgradeArgs {
+                        pre_check_md5: false,
+                        ..Default::default()
+                    },
+                    None,
+                )?);
+                WpUpgrader::release_lock(&mut ctx, "core_updater")?;
+
+                let core_copy_err = err_code_of(&cu.upgrade(
+                    &mut ctx,
+                    &cu_offer,
+                    &CoreUpgradeArgs {
+                        pre_check_md5: false,
+                        ..Default::default()
+                    },
+                    None,
+                )?);
+
+                // 5. Language_Pack_Upgrader
+                let mut lp = LanguagePackUpgrader::new();
+                lp.base.abspath = abspath.clone();
+                lp.base.wp_content_dir = wp_content_dir.clone();
+                lp.base.wp_plugin_dir = wp_plugin_dir.clone();
+                lp.base.init();
+                lp.upgrade_strings();
+                let lp_clr_dir = format!("{scratch}/lp_clr_rs");
+                let _ = std::fs::create_dir_all(&lp_clr_dir);
+                let _ = std::fs::write(format!("{lp_clr_dir}/wprs-lp-de_DE.po"), "po");
+                let _ = std::fs::write(format!("{lp_clr_dir}/wprs-lp-de_DE.mo"), "mo");
+                let lp_clr_res =
+                    lp.clear_destination(&lp_clr_dir, &wp_lang_dir, "plugin", "wprs-lp", "de_DE");
+                let lp_clear_ok = lp_clr_res == Value::Bool(true)
+                    && !std::path::Path::new(&format!("{lp_clr_dir}/wprs-lp-de_DE.po")).exists();
+
+                let lp_offer = LangUpdateOffer {
+                    kind: "plugin".into(),
+                    slug: "wprs-lp".into(),
+                    language: "de_DE".into(),
+                    version: "1.0".into(),
+                    package: lang_zip.clone(),
+                };
+                let lp_bulk = lp.bulk_upgrade_local(&mut ctx, &[lp_offer], &wp_lang_dir, false)?;
+                let lp_po_dest = format!("{wp_lang_dir}/plugins/wprs-lp-de_DE.po");
+                let lp_mo_dest = format!("{wp_lang_dir}/plugins/wprs-lp-de_DE.mo");
+                let lp_bulk_ok = matches!(lp_bulk, Value::Array(_))
+                    && std::path::Path::new(&lp_po_dest).exists();
+                let _ = std::fs::remove_file(&lp_po_dest);
+                let _ = std::fs::remove_file(&lp_mo_dest);
+
+                // 6. WP_Automatic_Updater remaining hooks
+                let mut au = WpAutomaticUpdater::new(&abspath);
+                let au_ssl_verify = au.check_local_ssl_verify(&mut ctx, "http://example.test/");
+                au.update_results_translation.push(UpdateResultEntry {
+                    name: "T".into(),
+                    messages: Vec::new(),
+                    item: Value::Array(PhpArray::new()),
+                    result_ok: true,
+                    error: None,
+                });
+                let au_run_ok = au.run(&mut ctx)?;
+                let mut tr_item = PhpArray::new();
+                tr_item.insert(k("autoupdate"), Value::Bool(true));
+                tr_item.insert(k("language"), sv("de_DE"));
+                tr_item.insert(k("type"), sv("core"));
+                let _ = au.update(&mut ctx, "translation", &Value::Array(tr_item));
+                let _ = wprs_options::site_transients::delete(&mut ctx, "update_plugins")?;
+                let _ = std::fs::remove_file(format!("{abspath}/.maintenance"));
+
+                ctx.hooks = prev_hooks;
+
+                let mut uniq_events: Vec<String> = Vec::new();
+                for e in events.lock().unwrap().iter() {
+                    if !uniq_events.contains(e) {
+                        uniq_events.push(e.clone());
+                    }
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(k("pi_ajax"), Value::Bool(pi_ajax));
+                out.insert(k("pi_installed_slugs"), str_arr(&pi_installed_slugs));
+                out.insert(k("pi_classes"), str_arr(&pi_classes));
+                out.insert(k("pi_cols_empty"), Value::Bool(pi_cols_empty));
+                out.insert(k("pi_views_keys"), str_arr(&pi_views_keys));
+                out.insert(k("pi_views_ok"), Value::Bool(pi_views_ok));
+                out.insert(k("pi_disp_ok"), Value::Bool(pi_disp_ok));
+                out.insert(k("pi_order_first"), sv(&pi_order_first));
+                out.insert(k("pi_no_items_ok"), Value::Bool(pi_no_items_ok));
+                out.insert(k("up_fs_ok"), Value::Bool(up_fs_ok));
+                out.insert(k("up_maint_on"), Value::Bool(up_maint_on));
+                out.insert(k("up_maint_off"), Value::Bool(up_maint_off));
+                out.insert(k("up_tb_move_ok"), Value::Bool(up_tb_move_ok));
+                out.insert(k("up_tb_restore_ok"), Value::Bool(up_tb_restore_ok));
+                out.insert(k("up_tb_delete_ok"), Value::Bool(up_tb_delete_ok));
+                out.insert(k("up_run_ok"), Value::Bool(up_run_ok));
+                out.insert(k("pl_del_old_ok"), Value::Bool(pl_del_old_ok));
+                out.insert(k("pl_install_ok"), Value::Bool(pl_install_ok));
+                out.insert(k("pl_bulk_ok"), Value::Bool(pl_bulk_ok));
+                out.insert(k("core_check_ok"), Value::Bool(core_check_ok));
+                out.insert(k("core_check_bad"), Value::Bool(core_check_bad));
+                out.insert(k("core_up_to_date"), sv(&core_up_to_date));
+                out.insert(k("core_locked"), sv(&core_locked));
+                out.insert(k("core_copy_err"), sv(&core_copy_err));
+                out.insert(k("lp_clear_ok"), Value::Bool(lp_clear_ok));
+                out.insert(k("lp_bulk_ok"), Value::Bool(lp_bulk_ok));
+                out.insert(k("au_ssl_verify"), Value::Bool(au_ssl_verify));
+                out.insert(k("au_run_ok"), Value::Bool(au_run_ok));
+                out.insert(k("events"), str_arr(&uniq_events));
+                Value::Array(out)
+            }
             "set_option" => {
                 let oname = args.first().and_then(Json::as_str).unwrap_or_default();
                 let oval = args.get(1).map(value_from_json).unwrap_or(Value::Null);

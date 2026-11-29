@@ -250,6 +250,17 @@ impl WpAutomaticUpdater {
         maintenance.exists()
     }
 
+    /// `WP_Automatic_Updater::has_fatal_error()` loopback SSL verify filter (`https_local_ssl_verify`).
+    pub fn check_local_ssl_verify<C: UpgradeDbContext>(&self, ctx: &mut C, url: &str) -> bool {
+        apply_filters(
+            ctx,
+            "https_local_ssl_verify",
+            Value::Bool(false),
+            &[Value::String(url.as_bytes().to_vec())],
+        )
+        .to_bool()
+    }
+
     /// `WP_Automatic_Updater::should_update()`.
     pub fn should_update<C: UpgradeDbContext + MailContext>(
         &self,
@@ -369,7 +380,7 @@ impl WpAutomaticUpdater {
         ))
     }
 
-    /// `WP_Automatic_Updater::run()` (disabled & lock bailout paths).
+    /// `WP_Automatic_Updater::run()` (disabled, lock, debug email, and completion hooks).
     pub fn run<C: UpgradeDbContext + MailContext>(
         &mut self,
         ctx: &mut C,
@@ -380,6 +391,37 @@ impl WpAutomaticUpdater {
         if !crate::wp_upgrader::WpUpgrader::create_lock(ctx, "auto_updater", None)? {
             return Ok(false);
         }
+
+        let has_results = !self.update_results_core.is_empty()
+            || !self.update_results_plugin.is_empty()
+            || !self.update_results_theme.is_empty()
+            || !self.update_results_translation.is_empty();
+        if has_results {
+            let development_version = WP_VERSION.contains('-');
+            if apply_filters(
+                ctx,
+                "automatic_updates_send_debug_email",
+                Value::Bool(development_version),
+                &[],
+            )
+            .to_bool()
+            {
+                self.send_debug_email(ctx)?;
+            }
+            if let Some(core_res) = self.update_results_core.first() {
+                self.after_core_update(ctx, &core_res.item, core_res.error.as_ref())?;
+            } else if !self.update_results_plugin.is_empty()
+                || !self.update_results_theme.is_empty()
+            {
+                self.after_plugin_theme_update(ctx)?;
+            }
+            wprs_hooks::do_action(
+                ctx,
+                "automatic_updates_complete",
+                &[Value::Array(PhpArray::new())],
+            );
+        }
+
         let _ = crate::wp_upgrader::WpUpgrader::release_lock(ctx, "auto_updater")?;
         Ok(true)
     }

@@ -4663,6 +4663,440 @@ try {
                     remove_filter('manage_users_columns', $cb_ucols, 10);
                 }
                 break;
+            case 'plugin_install_and_upgrader_all':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-plugin-install-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+                require_once ABSPATH . 'wp-admin/includes/file.php';
+                $abs_arg = rtrim((string) ($cargs[0] ?? ABSPATH), '/');
+                $scratch = rtrim((string) ($cargs[1] ?? ''), '/');
+                $plug_zip = $scratch . '/wprs-probe-plug.zip';
+                $lang_zip = $scratch . '/wprs-lp-de_DE.zip';
+                $core_zip = $scratch . '/wprs-core-empty.zip';
+
+                $events = [];
+                $prev_scr = $GLOBALS['current_screen'] ?? null;
+                $prev_req = $_REQUEST;
+                $prev_tabs = $GLOBALS['tabs'] ?? null;
+                $prev_tab = $GLOBALS['tab'] ?? null;
+                $prev_upd_trans = get_site_transient('update_plugins');
+
+                $cb_pi_tabs = static function ($t) use (&$events) { $events[] = 'install_plugins_tabs'; return $t; };
+                $cb_pi_nonmenu = static function ($t) use (&$events) { $events[] = 'install_plugins_nonmenu_tabs'; return $t; };
+                $cb_pi_hdr = static function () use (&$events) { $events[] = 'install_plugins_table_header'; };
+                $cb_pi_desc = static function ($d) use (&$events) { $events[] = 'plugin_install_description'; return $d . '<!--desc-filtered-->'; };
+                $cb_pi_links = static function ($l) use (&$events) { $events[] = 'plugin_install_action_links'; $l[] = '<!--link-filtered-->'; return $l; };
+                $cb_pi_api = static function ($res, $action, $args) {
+                    if ($action === 'plugin_information' && isset($args->slug) && $args->slug === 'dep-slug') {
+                        return (object) ['name' => 'Dep Plugin', 'slug' => 'dep-slug', 'version' => '1.0'];
+                    }
+                    if ($action === 'query_plugins') {
+                        $p1 = [
+                            'name' => 'Beta Plug',
+                            'slug' => 'beta-plug',
+                            'version' => '1.0',
+                            'author' => 'Alice',
+                            'short_description' => '<b>Small</b> plugin.',
+                            'requires' => '6.0',
+                            'requires_php' => '7.4',
+                            'tested' => '9.9',
+                            'rating' => 80,
+                            'num_ratings' => 5,
+                            'active_installs' => 0,
+                            'last_updated' => '2026-01-01 00:00:00',
+                            'icons' => ['default' => 'http://example.test/icon.png'],
+                            'group' => 'grp1',
+                        ];
+                        $p2 = [
+                            'name' => 'Alpha Plug',
+                            'slug' => 'alpha-plug',
+                            'version' => '2.0',
+                            'author' => 'Bob',
+                            'short_description' => 'Popular plugin.',
+                            'requires' => '6.0',
+                            'requires_php' => '7.4',
+                            'tested' => '9.9',
+                            'rating' => 100,
+                            'num_ratings' => 42,
+                            'active_installs' => 2500000,
+                            'last_updated' => '2026-01-01 00:00:00',
+                            'icons' => ['svg' => 'http://example.test/icon.svg'],
+                            'requires_plugins' => ['dep-slug'],
+                            'group' => 'grp1',
+                        ];
+                        return (object) [
+                            'info' => ['results' => 2, 'groups' => ['grp1' => 'Tools']],
+                            'plugins' => [(object) $p1, (object) $p2],
+                        ];
+                    }
+                    return $res;
+                };
+
+                $cb_up_opts = static function ($o) use (&$events) { $events[] = 'upgrader_package_options'; return $o; };
+                $cb_up_pre = static function ($r) use (&$events) { $events[] = 'upgrader_pre_install'; return $r; };
+                $cb_up_src = static function ($s) use (&$events) { $events[] = 'upgrader_source_selection'; return $s; };
+                $cb_up_clr = static function ($r) use (&$events) { $events[] = 'upgrader_clear_destination'; return $r; };
+                $cb_up_post = static function ($r) use (&$events) { $events[] = 'upgrader_post_install'; return $r; };
+                $cb_up_res = static function ($r) use (&$events) { $events[] = 'upgrader_install_package_result'; return $r; };
+                $cb_up_done = static function ($u, $extra) use (&$events) {
+                    $t = is_array($extra) ? ($extra['type'] ?? '') : '';
+                    $events[] = 'upgrader_process_complete:' . $t;
+                };
+                $cb_up_over = static function ($pkg, $data, $type) use (&$events) {
+                    $events[] = 'upgrader_overwrote_package:' . $type;
+                };
+                $cb_fb = static function ($msg) use (&$events) {
+                    $events[] = 'update_feedback';
+                    return $msg;
+                };
+                $cb_ssl = static function ($verify, $url) use (&$events) {
+                    $events[] = 'https_local_ssl_verify';
+                    return true;
+                };
+                $cb_au_dbg = static function ($send) use (&$events) {
+                    $events[] = 'automatic_updates_send_debug_email';
+                    return false;
+                };
+                $cb_au_done = static function ($res) use (&$events) {
+                    $events[] = 'automatic_updates_complete';
+                };
+                $cb_au_pre = static function ($type) use (&$events) {
+                    $events[] = 'pre_auto_update:' . $type;
+                    throw new RuntimeException('WPRS_STOP_AU');
+                };
+                $cb_pre_mail = static function () { return true; };
+
+                $readme_path = ABSPATH . 'readme.html';
+                $readme_md5 = file_exists($readme_path) ? md5_file($readme_path) : md5('');
+                $checksum_mode = 'ok';
+                $cb_http = static function ($pre, $parsed, $url) use (&$checksum_mode, $readme_md5) {
+                    if (str_contains($url, 'checksums')) {
+                        $want = $checksum_mode === 'ok' ? $readme_md5 : '00000000000000000000000000000000';
+                        return [
+                            'headers' => [],
+                            'body' => json_encode(['checksums' => ['readme.html' => $want]]),
+                            'response' => ['code' => 200, 'message' => 'OK'],
+                            'cookies' => [],
+                            'filename' => null,
+                        ];
+                    }
+                    if (str_contains($url, 'wp_scrape_key=')) {
+                        parse_str((string) parse_url($url, PHP_URL_QUERY), $q);
+                        $k = $q['wp_scrape_key'] ?? '';
+                        $body = "###### wp_scraping_result_start:{$k} ######\ntrue\n###### wp_scraping_result_end:{$k} ######";
+                        return [
+                            'headers' => [],
+                            'body' => $body,
+                            'response' => ['code' => 200, 'message' => 'OK'],
+                            'cookies' => [],
+                            'filename' => null,
+                        ];
+                    }
+                    return new WP_Error('wprs_offline', 'offline');
+                };
+
+                add_filter('install_plugins_tabs', $cb_pi_tabs, 10, 1);
+                add_filter('install_plugins_nonmenu_tabs', $cb_pi_nonmenu, 10, 1);
+                add_action('install_plugins_table_header', $cb_pi_hdr, 10, 0);
+                add_filter('plugin_install_description', $cb_pi_desc, 10, 2);
+                add_filter('plugin_install_action_links', $cb_pi_links, 10, 2);
+                add_filter('plugins_api', $cb_pi_api, 10, 3);
+                add_filter('pre_http_request', $cb_http, 10, 3);
+                add_filter('pre_wp_mail', $cb_pre_mail, 10, 2);
+
+                $cleanup_dirs = [];
+                $cleanup_files = [];
+                try {
+                    // 1. WP_Plugin_Install_List_Table
+                    set_current_screen('plugin-install');
+                    $_REQUEST = ['tab' => 'popular'];
+                    set_site_transient('update_plugins', (object) [
+                        'no_update' => ['installed-a/a.php' => (object) ['slug' => 'installed-a', 'plugin' => 'installed-a/a.php']],
+                        'response' => ['upgrade-b/b.php' => (object) ['slug' => 'upgrade-b', 'plugin' => 'upgrade-b/b.php']],
+                    ], 3600);
+                    $pitbl = new class(['screen' => get_current_screen(), 'singular' => 'plugin', 'plural' => 'plugins']) extends WP_Plugin_Install_List_Table {
+                        public function pub_slugs() { return $this->get_installed_plugin_slugs(); }
+                        public function pub_views() { return array_keys($this->get_views()); }
+                        public function pub_classes() { return $this->get_table_classes(); }
+                    };
+                    $pitbl->orderby = 'active_installs';
+                    $pitbl->order = 'DESC';
+                    $pi_ajax = $pitbl->ajax_user_can();
+                    $pi_installed_slugs = $pitbl->pub_slugs();
+                    $pi_classes = $pitbl->pub_classes();
+                    $pi_cols_empty = empty($pitbl->get_columns());
+                    $pitbl->prepare_items();
+                    $pi_views_keys = $pitbl->pub_views();
+                    ob_start();
+                    $pitbl->views();
+                    $pi_views_html = ob_get_clean();
+                    $pi_views_ok = str_contains($pi_views_html, 'wp-filter')
+                        && str_contains($pi_views_html, 'filter-links')
+                        && str_contains($pi_views_html, 'search-plugins');
+                    ob_start();
+                    $pitbl->display();
+                    $pi_disp_html = ob_get_clean();
+                    $pi_disp_ok = str_contains($pi_disp_html, 'plugin-card-alpha-plug')
+                        && str_contains($pi_disp_html, 'plugin-dependencies')
+                        && str_contains($pi_disp_html, 'more-details-link')
+                        && str_contains($pi_disp_html, '2+ Million Active Installations')
+                        && str_contains($pi_disp_html, 'Less Than 10 Active Installations')
+                        && str_contains($pi_disp_html, '<!--desc-filtered-->')
+                        && str_contains($pi_disp_html, '<!--link-filtered-->');
+                    $first_item = reset($pitbl->items);
+                    $pi_order_first = is_array($first_item) ? ($first_item['slug'] ?? '') : ($first_item->slug ?? '');
+                    ob_start();
+                    $pitbl->no_items();
+                    $pi_no_items_html = ob_get_clean();
+                    $pi_no_items_ok = str_contains($pi_no_items_html, 'No plugins found.');
+
+                    // 2. WP_Upgrader
+                    WP_Filesystem();
+                    add_filter('upgrader_package_options', $cb_up_opts, 10, 1);
+                    add_filter('upgrader_pre_install', $cb_up_pre, 10, 2);
+                    add_filter('upgrader_source_selection', $cb_up_src, 10, 4);
+                    add_filter('upgrader_clear_destination', $cb_up_clr, 10, 4);
+                    add_filter('upgrader_post_install', $cb_up_post, 10, 3);
+                    add_filter('upgrader_install_package_result', $cb_up_res, 10, 2);
+                    add_action('upgrader_process_complete', $cb_up_done, 10, 2);
+                    add_action('upgrader_overwrote_package', $cb_up_over, 10, 3);
+                    add_filter('update_feedback', $cb_fb, 10, 1);
+
+                    $skin = new Automatic_Upgrader_Skin();
+                    $upg = new WP_Upgrader($skin);
+                    $upg->init();
+                    $up_dest = $scratch . '/dest';
+                    mkdir($up_dest, 0777, true);
+                    file_put_contents($up_dest . '/stale.txt', 'old');
+                    $up_fs_ok = ($upg->fs_connect([WP_CONTENT_DIR, $up_dest]) === true);
+
+                    $upg->maintenance_mode(true);
+                    $up_maint_on = file_exists(ABSPATH . '.maintenance');
+                    $upg->maintenance_mode(false);
+                    $up_maint_off = !file_exists(ABSPATH . '.maintenance');
+
+                    $tb_src = $scratch . '/tb_src';
+                    mkdir($tb_src . '/wprs-tb-probe', 0777, true);
+                    file_put_contents($tb_src . '/wprs-tb-probe/p.php', '<?php');
+                    $tb_args = ['slug' => 'wprs-tb-probe', 'src' => $tb_src, 'dir' => 'plugins'];
+                    $tb_move = $upg->move_to_temp_backup_dir($tb_args);
+                    $up_tb_move_ok = ($tb_move === true) && is_dir(WP_CONTENT_DIR . '/upgrade-temp-backup/plugins/wprs-tb-probe');
+                    $tb_rest = $upg->restore_temp_backup([$tb_args]);
+                    $up_tb_restore_ok = ($tb_rest === true) && is_dir($tb_src . '/wprs-tb-probe');
+                    $upg->move_to_temp_backup_dir($tb_args);
+                    $tb_del = $upg->delete_temp_backup([$tb_args]);
+                    $up_tb_delete_ok = ($tb_del === true) && !is_dir(WP_CONTENT_DIR . '/upgrade-temp-backup/plugins/wprs-tb-probe');
+
+                    $run_res = $upg->run([
+                        'package' => $plug_zip,
+                        'destination' => $up_dest,
+                        'clear_destination' => true,
+                        'clear_working' => true,
+                        'hook_extra' => ['type' => 'generic', 'action' => 'install'],
+                    ]);
+                    $up_run_ok = is_array($run_res) && file_exists($up_dest . '/wprs-probe-plug.php');
+
+                    // 3. Plugin_Upgrader
+                    $pu = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+                    $pu->init();
+                    $pu->upgrade_strings();
+                    $old_plug_dir = WP_PLUGIN_DIR . '/wprs-old-plug';
+                    mkdir($old_plug_dir, 0777, true);
+                    file_put_contents($old_plug_dir . '/wprs-old-plug.php', '<?php');
+                    $cleanup_dirs[] = $old_plug_dir;
+                    $del_res = $pu->delete_old_plugin(true, WP_PLUGIN_DIR, WP_PLUGIN_DIR, ['plugin' => 'wprs-old-plug/wprs-old-plug.php']);
+                    $pl_del_old_ok = ($del_res === true) && !is_dir($old_plug_dir);
+
+                    $cleanup_dirs[] = WP_PLUGIN_DIR . '/wprs-probe-plug';
+                    $inst_res = $pu->install($plug_zip, ['clear_update_cache' => true, 'overwrite_package' => true]);
+                    $pl_install_ok = ($inst_res === true) && file_exists(WP_PLUGIN_DIR . '/wprs-probe-plug/wprs-probe-plug.php');
+
+                    delete_site_transient('update_plugins');
+                    $bulk_res = $pu->bulk_upgrade(['wprs-up-to-date/p.php'], ['clear_update_cache' => false]);
+                    $pl_bulk_ok = is_array($bulk_res) && (($bulk_res['wprs-up-to-date/p.php'] ?? false) === true);
+
+                    // 4. Core_Upgrader
+                    $cu = new Core_Upgrader(new Automatic_Upgrader_Skin());
+                    $checksum_mode = 'ok';
+                    $core_check_ok = $cu->check_files();
+                    $checksum_mode = 'bad';
+                    $core_check_bad = $cu->check_files();
+
+                    $cu_latest = $cu->upgrade((object) ['response' => 'latest']);
+                    $core_up_to_date = is_wp_error($cu_latest) ? $cu_latest->get_error_code() : '';
+
+                    WP_Upgrader::create_lock('core_updater', 60);
+                    $core_zip_php = $scratch . '/wprs-core-empty-php.zip';
+                    copy($core_zip, $core_zip_php);
+                    $cu_offer = (object) [
+                        'response' => 'upgrade',
+                        'version' => '9.9.9',
+                        'current' => '9.9.9',
+                        'partial_version' => '',
+                        'new_bundled' => '',
+                        'packages' => (object) ['full' => $core_zip_php, 'no_content' => '', 'partial' => '', 'new_bundled' => '', 'rollback' => ''],
+                    ];
+                    $cu_lock_res = $cu->upgrade($cu_offer, ['pre_check_md5' => false]);
+                    $core_locked = is_wp_error($cu_lock_res) ? $cu_lock_res->get_error_code() : '';
+                    WP_Upgrader::release_lock('core_updater');
+
+                    $cb_softfail = static function ($reply, $pkg) use ($core_zip_php) {
+                        if ($pkg === $core_zip_php) {
+                            $err = new WP_Error('sig_soft', 'softfail msg');
+                            $err->add_data($core_zip_php, 'softfail-filename');
+                            return $err;
+                        }
+                        return $reply;
+                    };
+                    add_filter('upgrader_pre_download', $cb_softfail, 10, 2);
+                    $cu_copy_res = $cu->upgrade($cu_offer, ['pre_check_md5' => false]);
+                    remove_filter('upgrader_pre_download', $cb_softfail, 10);
+                    $core_copy_err = is_wp_error($cu_copy_res) ? $cu_copy_res->get_error_code() : '';
+
+                    // 5. Language_Pack_Upgrader
+                    $lp = new Language_Pack_Upgrader(new Automatic_Upgrader_Skin());
+                    $lp->init();
+                    $lp->upgrade_strings();
+                    $lp_clr_dir = $scratch . '/lp_clr';
+                    mkdir($lp_clr_dir, 0777, true);
+                    file_put_contents($lp_clr_dir . '/wprs-lp-de_DE.po', 'po');
+                    file_put_contents($lp_clr_dir . '/wprs-lp-de_DE.mo', 'mo');
+                    $lp->skin->language_update = (object) ['type' => 'plugin', 'slug' => 'wprs-lp', 'language' => 'de_DE'];
+                    $lp_clr_res = $lp->clear_destination($lp_clr_dir . '/');
+                    $lp_clear_ok = ($lp_clr_res === true) && !file_exists($lp_clr_dir . '/wprs-lp-de_DE.po');
+
+                    $lp_offer = (object) [
+                        'type' => 'plugin',
+                        'slug' => 'wprs-lp',
+                        'language' => 'de_DE',
+                        'version' => '1.0',
+                        'package' => $lang_zip,
+                    ];
+                    $cleanup_files[] = WP_LANG_DIR . '/plugins/wprs-lp-de_DE.po';
+                    $cleanup_files[] = WP_LANG_DIR . '/plugins/wprs-lp-de_DE.mo';
+                    $lp_bulk = $lp->bulk_upgrade([$lp_offer], ['clear_update_cache' => false]);
+                    $lp_bulk_ok = is_array($lp_bulk) && file_exists(WP_LANG_DIR . '/plugins/wprs-lp-de_DE.po');
+
+                    // 6. WP_Automatic_Updater remaining hooks
+                    add_filter('https_local_ssl_verify', $cb_ssl, 10, 2);
+                    add_filter('automatic_updates_send_debug_email', $cb_au_dbg, 10, 1);
+                    add_action('automatic_updates_complete', $cb_au_done, 10, 1);
+                    add_action('pre_auto_update', $cb_au_pre, 10, 3);
+                    add_filter('automatic_updater_disabled', '__return_false', 999);
+                    add_filter('file_mod_allowed', '__return_true', 999);
+                    $au = new class extends WP_Automatic_Updater {
+                        public function set_fake_results($r) { $this->update_results = $r; }
+                        public function pub_has_fatal() { return $this->has_fatal_error(); }
+                    };
+                    $au_ssl_verify = false;
+                    $cb_ssl_cap = static function ($v) use (&$au_ssl_verify) { $au_ssl_verify = (bool) $v; return $v; };
+                    add_filter('https_local_ssl_verify', $cb_ssl_cap, 20, 1);
+                    $upg->maintenance_mode(true);
+                    $au->pub_has_fatal();
+                    $upg->maintenance_mode(false);
+                    remove_filter('https_local_ssl_verify', $cb_ssl_cap, 20);
+
+                    $au->set_fake_results(['translation' => [(object) ['name' => 'T', 'item' => (object) [], 'result' => true, 'messages' => []]]]);
+                    $au->run();
+                    $au_run_ok = true;
+
+                    $cb_au_allow = static function () { return true; };
+                    $cb_au_novcs = static function () { return false; };
+                    add_filter('auto_update_translation', $cb_au_allow, 10, 2);
+                    add_filter('automatic_updates_is_vcs_checkout', $cb_au_novcs, 10, 2);
+                    try {
+                        $au->update('translation', (object) ['autoupdate' => true, 'language' => 'de_DE', 'type' => 'core']);
+                    } catch (RuntimeException $e) {
+                        if ($e->getMessage() !== 'WPRS_STOP_AU') {
+                            throw $e;
+                        }
+                    } finally {
+                        remove_filter('auto_update_translation', $cb_au_allow, 10);
+                        remove_filter('automatic_updates_is_vcs_checkout', $cb_au_novcs, 10);
+                        remove_filter('automatic_updater_disabled', '__return_false', 999);
+                        remove_filter('file_mod_allowed', '__return_true', 999);
+                    }
+
+                    $val = [
+                        'pi_ajax' => $pi_ajax,
+                        'pi_installed_slugs' => $pi_installed_slugs,
+                        'pi_classes' => $pi_classes,
+                        'pi_cols_empty' => $pi_cols_empty,
+                        'pi_views_keys' => $pi_views_keys,
+                        'pi_views_ok' => $pi_views_ok,
+                        'pi_disp_ok' => $pi_disp_ok,
+                        'pi_order_first' => $pi_order_first,
+                        'pi_no_items_ok' => $pi_no_items_ok,
+                        'up_fs_ok' => $up_fs_ok,
+                        'up_maint_on' => $up_maint_on,
+                        'up_maint_off' => $up_maint_off,
+                        'up_tb_move_ok' => $up_tb_move_ok,
+                        'up_tb_restore_ok' => $up_tb_restore_ok,
+                        'up_tb_delete_ok' => $up_tb_delete_ok,
+                        'up_run_ok' => $up_run_ok,
+                        'pl_del_old_ok' => $pl_del_old_ok,
+                        'pl_install_ok' => $pl_install_ok,
+                        'pl_bulk_ok' => $pl_bulk_ok,
+                        'core_check_ok' => $core_check_ok,
+                        'core_check_bad' => $core_check_bad,
+                        'core_up_to_date' => $core_up_to_date,
+                        'core_locked' => $core_locked,
+                        'core_copy_err' => $core_copy_err,
+                        'lp_clear_ok' => $lp_clear_ok,
+                        'lp_bulk_ok' => $lp_bulk_ok,
+                        'au_ssl_verify' => $au_ssl_verify,
+                        'au_run_ok' => $au_run_ok,
+                        'events' => array_values(array_unique($events)),
+                    ];
+                } finally {
+                    $GLOBALS['current_screen'] = $prev_scr;
+                    $_REQUEST = $prev_req;
+                    $GLOBALS['tabs'] = $prev_tabs;
+                    $GLOBALS['tab'] = $prev_tab;
+                    if ($prev_upd_trans === false) {
+                        delete_site_transient('update_plugins');
+                    } else {
+                        set_site_transient('update_plugins', $prev_upd_trans, 3600);
+                    }
+                    @unlink(ABSPATH . '.maintenance');
+                    WP_Upgrader::release_lock('core_updater');
+                    WP_Upgrader::release_lock('auto_updater');
+                    foreach ($cleanup_files as $f) {
+                        if (file_exists($f)) { @unlink($f); }
+                    }
+                    foreach ($cleanup_dirs as $d) {
+                        if (is_dir($d)) {
+                            $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($d, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+                            foreach ($it as $fi) {
+                                $fi->isDir() ? @rmdir($fi->getPathname()) : @unlink($fi->getPathname());
+                            }
+                            @rmdir($d);
+                        }
+                    }
+                    remove_filter('install_plugins_tabs', $cb_pi_tabs, 10);
+                    remove_filter('install_plugins_nonmenu_tabs', $cb_pi_nonmenu, 10);
+                    remove_action('install_plugins_table_header', $cb_pi_hdr, 10);
+                    remove_filter('plugin_install_description', $cb_pi_desc, 10);
+                    remove_filter('plugin_install_action_links', $cb_pi_links, 10);
+                    remove_filter('plugins_api', $cb_pi_api, 10);
+                    remove_filter('pre_http_request', $cb_http, 10);
+                    remove_filter('pre_wp_mail', $cb_pre_mail, 10);
+                    remove_filter('upgrader_package_options', $cb_up_opts, 10);
+                    remove_filter('upgrader_pre_install', $cb_up_pre, 10);
+                    remove_filter('upgrader_source_selection', $cb_up_src, 10);
+                    remove_filter('upgrader_clear_destination', $cb_up_clr, 10);
+                    remove_filter('upgrader_post_install', $cb_up_post, 10);
+                    remove_filter('upgrader_install_package_result', $cb_up_res, 10);
+                    remove_action('upgrader_process_complete', $cb_up_done, 10);
+                    remove_action('upgrader_overwrote_package', $cb_up_over, 10);
+                    remove_filter('update_feedback', $cb_fb, 10);
+                    remove_filter('https_local_ssl_verify', $cb_ssl, 10);
+                    remove_filter('automatic_updates_send_debug_email', $cb_au_dbg, 10);
+                    remove_action('automatic_updates_complete', $cb_au_done, 10);
+                    remove_action('pre_auto_update', $cb_au_pre, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;
