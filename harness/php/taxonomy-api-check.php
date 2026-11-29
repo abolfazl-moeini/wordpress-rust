@@ -16641,6 +16641,24 @@ endforeach;
             ];
             break;
         }
+        case 'ms_site_network_blogs_load_constants_api': {
+            require_once ABSPATH . WPINC . '/ms-site.php';
+            require_once ABSPATH . WPINC . '/ms-network.php';
+            require_once ABSPATH . WPINC . '/ms-blogs.php';
+            require_once ABSPATH . WPINC . '/ms-load.php';
+            require_once ABSPATH . WPINC . '/ms-default-constants.php';
+            $norm = wp_normalize_site_data(['domain' => 'example.org!', 'path' => 'sub']);
+            $val = [
+                'site_ok' => function_exists('wp_insert_site')
+                    && ($norm['domain'] ?? '') === 'example.org'
+                    && ($norm['path'] ?? '') === '/sub/',
+                'net_ok' => function_exists('get_network') && function_exists('get_networks'),
+                'blogs_ok' => function_exists('switch_to_blog') && !ms_is_switched(),
+                'load_ok' => function_exists('is_subdomain_install') && !is_subdomain_install(),
+                'consts_ok' => function_exists('ms_cookie_constants') && function_exists('ms_file_constants'),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

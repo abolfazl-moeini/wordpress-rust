@@ -30961,6 +30961,121 @@ fn dispatch(
             put(&mut out, "hooks_fired", Value::Int(hooks_fired as i64));
             Value::Array(out)
         }
+        "ms_site_network_blogs_load_constants_api" => {
+            use crate::admin::ms_site_network_blogs_load_constants_api as ms;
+            use std::collections::BTreeMap;
+
+            let mut store = ms::MsStore::new();
+            let id = store
+                .wp_insert_site(
+                    ctx,
+                    BTreeMap::from([
+                        ("domain".to_string(), "example.org!".to_string()),
+                        ("path".to_string(), "sub".to_string()),
+                    ]),
+                )
+                .unwrap();
+            let _ = store.wp_update_site(
+                ctx,
+                id,
+                BTreeMap::from([
+                    ("public".to_string(), "0".to_string()),
+                    ("archived".to_string(), "1".to_string()),
+                    ("mature".to_string(), "1".to_string()),
+                    ("spam".to_string(), "1".to_string()),
+                    ("deleted".to_string(), "1".to_string()),
+                ]),
+            );
+            let _ = store.wp_update_site(
+                ctx,
+                id,
+                BTreeMap::from([
+                    ("archived".to_string(), "0".to_string()),
+                    ("mature".to_string(), "0".to_string()),
+                    ("spam".to_string(), "0".to_string()),
+                    ("deleted".to_string(), "0".to_string()),
+                ]),
+            );
+            store.add_site_meta(id, "k", "v1");
+            store.update_site_meta(id, "k", "v2");
+            let meta_ok = store.get_site_meta(id, "k") == vec!["v2"]
+                && store.delete_site_meta(id, "k")
+                && !store.delete_site_meta_by_key("k");
+            store.update_site_cache(&store.get_sites());
+            store._prime_site_caches(&[1, id]);
+            let site_ok = store.get_site(ctx, id).is_some()
+                && store.wp_is_site_initialized(ctx, id)
+                && store.update_sitemeta_cache(&[id])
+                && store.wp_lazyload_site_meta(&[id])
+                && ms::MsStore::wp_check_site_meta_support_prefilter(Some(true)) == Some(true)
+                && meta_ok;
+
+            store.update_network_cache(&store.get_networks());
+            store._prime_network_caches(&[1]);
+            store.clean_network_cache(ctx, &[1]);
+            let net_ok = store.get_network(ctx, 1).is_some() && store.get_networks().len() == 1;
+
+            store.wpmu_update_blogs_date(ctx);
+            store.add_blog_option(id, "opt", "a");
+            store.update_blog_option(id, "opt", "b");
+            let opt_b = store.get_blog_option(id, "opt");
+            let opt_del = store.delete_blog_option(id, "opt");
+            store.switch_to_blog(ctx, id);
+            let switched = store.ms_is_switched();
+            let restored = store.restore_current_blog(ctx);
+            store.update_archived(id, 1);
+            let arch = store.is_archived(id);
+            store.update_blog_status(id, "archived", 0);
+            store.refresh_blog_details(ctx, id);
+            store.clean_site_details_cache(ctx, id);
+            let _ = store.update_blog_details(id, None);
+            let _ = store._update_blog_date_on_post_publish();
+            let _ = store._update_blog_date_on_post_delete();
+            let _ = store._update_posts_count_on_delete();
+            let _ = store._update_posts_count_on_transition_post_status();
+            let blogs_ok = store.get_blogaddress_by_id(id) == "http://example.org/sub/"
+                && store.get_blogaddress_by_name("sub") == "http://example.org/sub/"
+                && store.get_id_from_blogname("sub") == Some(id)
+                && store.get_blog_details(ctx, id).is_some()
+                && opt_b.as_deref() == Some("b")
+                && opt_del
+                && switched
+                && restored
+                && !store.ms_is_switched()
+                && arch
+                && store.get_blog_status(id, "archived") == Some(0)
+                && store.get_last_updated().len() == 2
+                && store.wp_count_sites().get("all") == Some(&2);
+
+            let load_ok = !store.is_subdomain_install()
+                && store.wp_get_active_network_plugins().is_empty()
+                && store.ms_site_check(ctx)
+                && store.get_network_by_path("example.org", "/").is_some()
+                && store.wp_get_network(1).is_some()
+                && store.ms_load_current_site_and_network(ctx, "example.org", "/")
+                && !store.ms_load_current_site_and_network(ctx, "missing.org", "/")
+                && store
+                    .get_current_site_name(ms::MsNetwork::default())
+                    .site_name
+                    == "WordPress Network"
+                && store.wpmu_current_site().is_some()
+                && store.ms_not_installed("a", "/").contains("a/");
+
+            let consts_ok = store.ms_upload_constants().0 == "wp-content/blogs.dir"
+                && store.ms_cookie_constants().0 == "/"
+                && store.ms_file_constants() == (false, false)
+                && !store.ms_subdomain_constants();
+
+            let del_ok = store.wp_delete_site(ctx, id).is_ok();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "site_ok", Value::Bool(site_ok && del_ok));
+            put(&mut out, "net_ok", Value::Bool(net_ok));
+            put(&mut out, "blogs_ok", Value::Bool(blogs_ok));
+            put(&mut out, "load_ok", Value::Bool(load_ok));
+            put(&mut out, "consts_ok", Value::Bool(consts_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
