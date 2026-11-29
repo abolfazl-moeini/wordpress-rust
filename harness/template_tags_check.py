@@ -498,6 +498,15 @@ def cases(native, root, local, binary, config, selected):
             {'path': '/?feed=comments-rss2', 'ops': comments_ops, 'the_post': False},
         ]
         out.append(_run(native, root, local, binary, config, 'theme:tags-feed-tpl-http-loader-hooks', posts_ops + comments_ops, False, items))
+    if selected is None or selected == 'theme:tags-comment-php-hooks':
+        ops = [
+            _op('wprs_comment_php_hooks', {'op': 'comment_check_cookie_count_hooks'}),
+            _op('wprs_comment_php_hooks', {'op': 'comment_allow_page_ping_anon_hooks'}),
+            _op('wprs_comment_php_hooks', {'op': 'comment_crud_lifecycle_hooks'}),
+            _op('wprs_comment_php_hooks', {'op': 'comment_submission_guard_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comment-php-hooks', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

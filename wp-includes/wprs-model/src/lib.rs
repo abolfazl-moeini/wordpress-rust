@@ -4,6 +4,7 @@
 //! documents its scope and unported branches fail explicitly.
 #[path = "comment.rs"]
 pub mod comment_api;
+pub mod comment_hooks;
 #[path = "wp_comment.rs"]
 pub mod comment_object;
 #[path = "wp_comment_query.rs"]
