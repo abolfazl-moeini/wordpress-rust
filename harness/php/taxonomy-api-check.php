@@ -16251,6 +16251,50 @@ endforeach;
             ];
             break;
         }
+        case 'list_tables_diff_atom_api': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-plugins-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-comments-list-table.php';
+            require_once ABSPATH . WPINC . '/wp-diff.php';
+            require_once ABSPATH . WPINC . '/atomlib.php';
+
+            $diff = new WP_Text_Diff_Renderer_Table(['show_split_view' => true]);
+            $d_add = $diff->_added(['hi <x>'], true);
+            $d_del = $diff->_deleted(['bye'], true);
+            $d_ctx = $diff->_context(['same'], true);
+            $d_dist = $diff->compute_string_distance('abc', 'abd');
+            $d_diff = $diff->difference(5, 2);
+            list($om, $fm, $orows, $frows) = $diff->interleave_changed_lines(['hello world'], ['hello rust']);
+            $diff_ok = $diff->_startBlock('hdr') === ''
+                && str_contains($d_add, 'diff-addedline')
+                && str_contains($d_add, 'hi &lt;x&gt;')
+                && str_contains($d_del, 'diff-deletedline')
+                && str_contains($d_ctx, 'diff-context')
+                && $d_diff === 3
+                && abs($d_dist - (2.0 / 3.0)) < 1e-6
+                && count($om) === 1
+                && count($fm) === 1
+                && $orows === [0]
+                && $frows === [0]
+                && $diff->_show_split_view === true
+                && isset($diff->_diff_threshold);
+
+            $ap = new AtomParser();
+            $ap_map_a = AtomParser::map_attrs('k', 'v');
+            $ap_map_x = AtomParser::map_xmlns(0, ['dc', 'http://purl.org/dc/elements/1.1/']);
+            $ap_esc = $ap->xml_escape('a&b<c>');
+            $atom_ok = $ap_map_a === 'k="v"'
+                && $ap_map_x === 'xmlns:dc="http://purl.org/dc/elements/1.1/"'
+                && $ap_esc === 'a&amp;b&lt;c&gt;';
+
+            $val = [
+                'plt_ok' => class_exists('WP_Plugins_List_Table'),
+                'clt_ok' => class_exists('WP_Comments_List_Table'),
+                'diff_ok' => $diff_ok,
+                'atom_ok' => $atom_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

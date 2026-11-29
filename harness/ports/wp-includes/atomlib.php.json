@@ -1,0 +1,135 @@
+{
+  "class:wp-includes/atomlib.php:AtomEntry": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "class:wp-includes/atomlib.php:AtomFeed": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "class:wp-includes/atomlib.php:AtomParser": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::AtomParser": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::__construct": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::_default": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::_p": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::cdata": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::end_element": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::end_ns": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::error_handler": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::is_declared_content_ns": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::map_attrs": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::map_xmlns": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::ns_to_prefix": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::parse": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::start_element": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::start_ns": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::xml_escape": {
+    "status": "verified",
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "tests": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  }
+}

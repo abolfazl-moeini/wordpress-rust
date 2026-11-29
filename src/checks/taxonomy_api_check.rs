@@ -28984,6 +28984,173 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "list_tables_diff_atom_api" => {
+            use crate::admin::list_tables_diff_atom_api as ltda;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Plugins_List_Table
+            let mut plt = ltda::WpPluginsListTable::new("all", true);
+            let plt_classes = plt.get_table_classes();
+            let plt_ajax = plt.ajax_user_can();
+            let mut all_p = BTreeMap::new();
+            let mut p1 = BTreeMap::new();
+            p1.insert("Name".to_string(), "Alpha Plugin".to_string());
+            p1.insert("Description".to_string(), "First plugin".to_string());
+            let mut p2 = BTreeMap::new();
+            p2.insert("Name".to_string(), "Beta Plugin".to_string());
+            p2.insert("Description".to_string(), "Second plugin".to_string());
+            all_p.insert("alpha/alpha.php".to_string(), p1.clone());
+            all_p.insert("beta/beta.php".to_string(), p2.clone());
+            plt.prepare_items(all_p);
+            plt.search = "alpha".to_string();
+            let plt_srch = plt._search_callback(&p1) && !plt._search_callback(&p2);
+            plt.orderby = "Name".to_string();
+            plt.order = "ASC".to_string();
+            let plt_ord = plt._order_callback(&p1, &p2) < 0;
+            plt.search.clear();
+            let plt_no = plt.no_items();
+            let plt_sb = plt.search_box("Search Installed Plugins", "plugin");
+            let plt_cols = plt.get_columns();
+            let plt_sort = plt.get_sortable_columns();
+            let plt_views = plt.get_views();
+            let plt_bulk = plt.get_bulk_actions();
+            let plt_bulk_html = plt.bulk_actions("top");
+            plt.status = "mustuse".to_string();
+            let plt_nav = plt.extra_tablenav("top");
+            plt.status = "all".to_string();
+            let plt_act = plt.current_action(true, None);
+            let plt_rows = plt.display_rows();
+            let plt_prim = plt.get_primary_column_name();
+            let plt_depts = plt.add_dependents_to_dependency_plugin_row(&["Dep One".to_string()]);
+            let plt_deps = plt.add_dependencies_to_dependent_plugin_row(
+                &[("core-slug".to_string(), "Core Plugin".to_string())],
+                true,
+                false,
+            );
+            let plt_vd = plt.get_view_details_link(
+                "Core",
+                "core",
+                "http://example.org/wp-admin/plugin-install.php",
+            );
+            let plt_ok = plt_classes == vec!["widefat", "plugins"]
+                && plt_ajax
+                && plt_srch
+                && plt_ord
+                && plt_no == "No plugins found."
+                && plt_sb.contains("plugin-search-input")
+                && plt_cols.len() == 4
+                && plt_sort.is_empty()
+                && plt_views.len() == 1
+                && plt_bulk.len() >= 4
+                && plt_bulk_html.contains("bulkactions")
+                && plt_nav.contains("mu-plugins")
+                && plt_act.as_deref() == Some("clear-recent-list")
+                && plt_rows.contains("Alpha Plugin")
+                && plt_prim == "name"
+                && plt_depts.contains("Required by:")
+                && plt_deps.contains("Requires:")
+                && plt_vd.contains("open-plugin-details-modal");
+
+            // 2. WP_Comments_List_Table
+            let mut clt = ltda::WpCommentsListTable::new(0, true, true);
+            let c_av = clt.floated_admin_avatar("Alice", "<img />");
+            let c_ajax = clt.ajax_user_can(true);
+            let row = ltda::WpCommentRow {
+                comment_id: 42,
+                comment_post_id: 7,
+                comment_author: "Alice".to_string(),
+                comment_author_email: "alice@example.com".to_string(),
+                comment_author_url: "https://www.example.org/".to_string(),
+                comment_author_ip: "127.0.0.1".to_string(),
+                comment_date: "2026/01/01 at 12:00 pm".to_string(),
+                comment_content: "Hello!".to_string(),
+                comment_approved: "1".to_string(),
+                comment_parent: 0,
+            };
+            clt.prepare_items(vec![row.clone()], Some("list"));
+            let c_pp = clt.get_per_page(ctx, 20);
+            let c_no = clt.no_items();
+            let c_views = clt.get_views(&BTreeMap::new());
+            let c_bulk = clt.get_bulk_actions(true);
+            let c_nav = clt.extra_tablenav("top");
+            let c_act = clt.current_action(true, None);
+            let c_cols = clt.get_columns();
+            let c_sort = clt.get_sortable_columns();
+            let c_prim = clt.get_default_primary_column_name();
+            let c_disp = clt.display();
+            let c_ra = clt.handle_row_actions(&row, "comment", "comment");
+            clt.column_default(ctx, &row, "custom_col");
+            let clt_ok = c_av == "<img /> Alice"
+                && c_ajax
+                && c_pp == 20
+                && c_no == "No comments found."
+                && c_views.len() == 6
+                && c_bulk.len() == 4
+                && c_nav.contains("filter-by-comment-type")
+                && c_act.as_deref() == Some("delete_all")
+                && c_cols.len() == 5
+                && c_sort.len() == 3
+                && c_prim == "comment"
+                && c_disp.contains("comment-42")
+                && c_ra.contains("editcomment");
+
+            // 3. WP_Text_Diff_Renderer_Table
+            let mut diff = ltda::WpTextDiffRendererTable::new(true);
+            let d_sb = diff._start_block("hdr");
+            diff._lines(&[], " ");
+            let d_add = diff._added(ctx, &["hi <x>"], true);
+            let d_del = diff._deleted(ctx, &["bye"], true);
+            let d_ctx = diff._context(ctx, &["same"], true);
+            let d_dist = diff.compute_string_distance("abc", "abd");
+            let d_diff = diff.difference(5, 2);
+            let (om, fm, orows, frows) =
+                diff.interleave_changed_lines(&["hello world"], &["hello rust"]);
+            let d_get = diff.magic_get("_show_split_view");
+            let d_isset = diff.magic_isset("_diff_threshold");
+            diff.magic_set("_show_split_view", Value::Bool(false));
+            let d_get2 = diff.magic_get("_show_split_view");
+            diff.magic_unset("_diff_threshold");
+            let d_isset2 = diff.magic_isset("_diff_threshold");
+            let diff_ok = d_sb.is_empty()
+                && d_add.contains("diff-addedline")
+                && d_add.contains("hi &lt;x&gt;")
+                && d_del.contains("diff-deletedline")
+                && d_ctx.contains("diff-context")
+                && d_diff == 3
+                && (d_dist - (2.0 / 3.0)).abs() < 1e-6
+                && om.len() == 1
+                && fm.len() == 1
+                && orows == vec![0]
+                && frows == vec![0]
+                && d_get == Some(Value::Bool(true))
+                && d_isset
+                && d_get2 == Some(Value::Bool(false))
+                && !d_isset2;
+
+            // 4. AtomLib
+            let mut ap = ltda::AtomParser::atom_parser();
+            let xml = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>My Feed</title><entry><id>tag:1</id><title>Post 1</title><link href=\"https://example.org/1\"/></entry></feed>";
+            let ap_parsed = ap.parse(xml);
+            let ap_map_a = ltda::AtomParser::map_attrs("k", "v");
+            let ap_map_x =
+                ltda::AtomParser::map_xmlns(0, ("dc", "http://purl.org/dc/elements/1.1/"));
+            let ap_esc = ap.xml_escape("a&b<c>");
+            ap.end_ns("dc");
+            let atom_ok = ap_parsed
+                && ap.feed.entries.len() == 1
+                && ap.feed.entries[0].fields.get("id").map(String::as_str) == Some("tag:1")
+                && ap.feed.entries[0].links.len() == 1
+                && ap_map_a == "k=\"v\""
+                && ap_map_x == "xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
+                && ap_esc == "a&amp;b&lt;c&gt;";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "plt_ok", Value::Bool(plt_ok));
+            put(&mut out, "clt_ok", Value::Bool(clt_ok));
+            put(&mut out, "diff_ok", Value::Bool(diff_ok));
+            put(&mut out, "atom_ok", Value::Bool(atom_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
