@@ -17270,6 +17270,63 @@ endforeach;
             ];
             break;
         }
+        case 'ai_client_core_api': {
+            // 1. WithDataCachingTrait + CachesDataInterface
+            $cacher = new class implements \WordPress\AiClient\Common\Contracts\CachesDataInterface {
+                use \WordPress\AiClient\Common\Traits\WithDataCachingTrait;
+                public int $calls = 0;
+                protected function getCachedKeys(): array { return ['items', 'meta']; }
+                protected function getBaseCacheKey(): string { return 'test_base'; }
+                public function runTest(): array {
+                    $v1 = $this->cached('items', function () { $this->calls++; return 'computed'; });
+                    $v2 = $this->cached('items', function () { $this->calls++; return 'again'; });
+                    $has_before = $this->hasCache('items');
+                    $got = $this->getCache('items', 'def');
+                    $this->setCache('meta', 'm1');
+                    $this->invalidateCaches();
+                    $has_after = $this->hasCache('items') || $this->hasCache('meta');
+                    return [$v1, $v2, $this->calls, $has_before, $got, $has_after];
+                }
+            };
+            [$cv1, $cv2, $ccalls, $chas_before, $cgot, $chas_after] = $cacher->runTest();
+            $cache_trait_ok = $cv1 === 'computed' && $cv2 === 'computed' && $ccalls === 1
+                && $chas_before === true && $cgot === 'computed' && $chas_after === false;
+
+            // 2. Contract interfaces exist
+            $contracts_ok = interface_exists(\WordPress\AiClient\Common\Contracts\AiClientExceptionInterface::class)
+                && interface_exists(\WordPress\AiClient\Common\Contracts\CachesDataInterface::class)
+                && interface_exists(\WordPress\AiClient\Common\Contracts\WithArrayTransformationInterface::class)
+                && interface_exists(\WordPress\AiClient\Common\Contracts\WithJsonSchemaInterface::class)
+                && interface_exists(\WordPress\AiClient\Operations\Contracts\OperationInterface::class)
+                && interface_exists(\WordPress\AiClient\Results\Contracts\ResultInterface::class);
+
+            // 3. PromptBuilder capability checks with empty ProviderRegistry
+            $reg = new \WordPress\AiClient\Providers\ProviderRegistry();
+            $pb = new \WordPress\AiClient\Builders\PromptBuilder($reg, 'Hello AI');
+            $pb_empty_support = [
+                'text' => $pb->isSupportedForTextGeneration(),
+                'image' => $pb->isSupportedForImageGeneration(),
+                'tts' => $pb->isSupportedForTextToSpeechConversion(),
+                'video' => $pb->isSupportedForVideoGeneration(),
+                'speech' => $pb->isSupportedForSpeechGeneration(),
+                'music' => $pb->isSupportedForMusicGeneration(),
+                'embed' => $pb->isSupportedForEmbeddingGeneration(),
+            ];
+            $no_model_err = false;
+            try {
+                $pb->generateText();
+            } catch (\WordPress\AiClient\Common\Exception\InvalidArgumentException $e) {
+                $no_model_err = str_contains($e->getMessage(), 'No models found');
+            }
+
+            $val = [
+                'cache_trait_ok' => $cache_trait_ok,
+                'contracts_ok' => $contracts_ok,
+                'pb_empty_support' => $pb_empty_support,
+                'no_model_err' => $no_model_err,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -1,0 +1,62 @@
+{
+  "class:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::buildCacheKey": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::cached": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::clearCache": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::getBaseCacheKey": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::getCache": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::getCachedKeys": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::hasCache": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::invalidateCaches": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Traits/WithDataCachingTrait.php:WordPress\\AiClient\\Common\\Traits\\WithDataCachingTrait::setCache": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  }
+}

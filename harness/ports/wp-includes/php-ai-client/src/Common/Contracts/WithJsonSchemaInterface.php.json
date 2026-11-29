@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Common/Contracts/WithJsonSchemaInterface.php:WordPress\\AiClient\\Common\\Contracts\\WithJsonSchemaInterface": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Contracts/WithJsonSchemaInterface.php:WordPress\\AiClient\\Common\\Contracts\\WithJsonSchemaInterface::getJsonSchema": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  }
+}

@@ -71,6 +71,30 @@
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::asOutputSpeechVoice"
     ]
   },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::bindModelRequestOptions": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::convertTextToSpeech": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::convertTextToSpeechResult": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::convertTextToSpeeches": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::createModelPreferenceKey": {
     "rust": "wprs_http_client::ai_client::prompt_builder::PromptBuilder",
     "cases": [
@@ -83,11 +107,125 @@
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::createProviderModelPreferenceKey"
     ]
   },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::dispatchEvent": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::executeModelGeneration": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateImage": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateImageResult": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateImages": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateMapFromCandidates": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateResult": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateSpeech": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateSpeechResult": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateSpeeches": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateText": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateTextResult": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateTexts": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateVideo": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateVideoResult": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::generateVideos": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::getCandidateModelsMap": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::getConfiguredModel": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::includeOutputModalities": {
     "rust": "wprs_http_client::ai_client::prompt_builder::PromptBuilder",
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::includeOutputModalities"
     ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::inferCapabilityFromModelInterfaces": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::inferCapabilityFromOutputModalities": {
     "rust": "wprs_http_client::ai_client::prompt_builder::PromptBuilder",
@@ -100,6 +238,54 @@
     "cases": [
       "suite:WordPress\\AiClient\\Builders\\PromptBuilder::isMessagesList"
     ]
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupported": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForEmbeddingGeneration": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForImageGeneration": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForMusicGeneration": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForSpeechGeneration": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForTextGeneration": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForTextToSpeechConversion": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::isSupportedForVideoGeneration": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
   },
   "method:wp-includes/php-ai-client/src/Builders/PromptBuilder.php:WordPress\\AiClient\\Builders\\PromptBuilder::normalizePreferenceIdentifier": {
     "rust": "wprs_http_client::ai_client::prompt_builder::PromptBuilder",

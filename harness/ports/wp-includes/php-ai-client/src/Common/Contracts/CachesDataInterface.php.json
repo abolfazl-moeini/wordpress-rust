@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Common/Contracts/CachesDataInterface.php:WordPress\\AiClient\\Common\\Contracts\\CachesDataInterface": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Common/Contracts/CachesDataInterface.php:WordPress\\AiClient\\Common\\Contracts\\CachesDataInterface::invalidateCaches": {
+    "cases": [
+      "taxonomy-api:ai-client-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs"
+  }
+}

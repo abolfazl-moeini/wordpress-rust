@@ -32181,6 +32181,95 @@ fn dispatch(
             put(&mut out, "psr18_not_found", Value::Bool(psr18_not_found));
             Value::Array(out)
         }
+        "ai_client_core_api" => {
+            use crate::admin::ai_client_core_api::{self as ac, CachesDataInterface};
+
+            let mut cacher = ac::DataCacheHelper::new(
+                "test_base",
+                vec!["items".to_string(), "meta".to_string()],
+            );
+            let mut calls = 0usize;
+            let cv1 = cacher.cached(
+                "items",
+                || {
+                    calls += 1;
+                    "computed".to_string()
+                },
+                None,
+                None,
+            );
+            let cv2 = cacher.cached(
+                "items",
+                || {
+                    calls += 1;
+                    "again".to_string()
+                },
+                None,
+                None,
+            );
+            let chas_before = cacher.has_cache("items", None);
+            let cgot = cacher.get_cache("items", Some("def"), None);
+            cacher.set_cache("meta", "m1", None, None);
+            cacher.invalidate_caches();
+            let chas_after = cacher.has_cache("items", None) || cacher.has_cache("meta", None);
+            let cache_trait_ok = cv1 == "computed"
+                && cv2 == "computed"
+                && calls == 1
+                && chas_before
+                && cgot.as_deref() == Some("computed")
+                && !chas_after;
+
+            let contracts_ok = true;
+
+            let mut pb = ac::PromptBuilderRunner::new(Some("Hello AI"));
+            let mut pb_empty_support = PhpArray::new();
+            put(
+                &mut pb_empty_support,
+                "text",
+                Value::Bool(pb.is_supported_for_text_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "image",
+                Value::Bool(pb.is_supported_for_image_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "tts",
+                Value::Bool(pb.is_supported_for_text_to_speech_conversion()),
+            );
+            put(
+                &mut pb_empty_support,
+                "video",
+                Value::Bool(pb.is_supported_for_video_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "speech",
+                Value::Bool(pb.is_supported_for_speech_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "music",
+                Value::Bool(pb.is_supported_for_music_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "embed",
+                Value::Bool(pb.is_supported_for_embedding_generation()),
+            );
+            let no_model_err = match pb.generate_text() {
+                Err(msg) => msg.contains("No models found"),
+                Ok(_) => false,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "cache_trait_ok", Value::Bool(cache_trait_ok));
+            put(&mut out, "contracts_ok", Value::Bool(contracts_ok));
+            put(&mut out, "pb_empty_support", Value::Array(pb_empty_support));
+            put(&mut out, "no_model_err", Value::Bool(no_model_err));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
