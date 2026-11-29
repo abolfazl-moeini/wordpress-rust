@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestFactoryInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestFactoryInterface::createServerRequest": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+    ]
+  }
+}

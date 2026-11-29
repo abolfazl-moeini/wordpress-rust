@@ -1,4 +1,5 @@
 //! Port of `wp-includes/php-ai-client/src` common enums, DTOs, and tool types.
+pub mod contracts;
 pub mod dto;
 pub mod enums;
 pub mod files;

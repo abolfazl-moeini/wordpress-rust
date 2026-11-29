@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface::getConfig": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface::metadata": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface::providerMetadata": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/Contracts/ModelInterface.php:WordPress\\AiClient\\Providers\\Models\\Contracts\\ModelInterface::setConfig": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  }
+}

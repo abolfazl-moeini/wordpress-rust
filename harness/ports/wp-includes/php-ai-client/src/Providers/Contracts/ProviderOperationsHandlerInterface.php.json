@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Contracts/ProviderOperationsHandlerInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderOperationsHandlerInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ProviderOperationsHandlerInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderOperationsHandlerInterface::getOperation": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  }
+}

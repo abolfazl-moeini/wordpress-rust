@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamFactoryInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamFactoryInterface::createStream": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamFactoryInterface::createStreamFromFile": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamFactoryInterface::createStreamFromResource": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+    ]
+  }
+}
