@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/abilities-api/class-wp-abilities-registry.php:wp_abilities_api_init": {
+    "rust": "wprs-hooks::core_misc_hooks::abilities_and_connectors_hooks (wp_abilities_api_init)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  },
+  "hook:wp-includes/abilities-api/class-wp-abilities-registry.php:wp_register_ability_args": {
+    "rust": "wprs-hooks::core_misc_hooks::abilities_and_connectors_hooks (wp_register_ability_args)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  }
+}

@@ -522,6 +522,14 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-widget-wp-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-misc-hooks':
+        ops = [
+            _op('wprs_core_misc_hooks', {'op': 'http_transport_and_cache_hooks'}),
+            _op('wprs_core_misc_hooks', {'op': 'theme_blocks_speculation_hooks'}),
+            _op('wprs_core_misc_hooks', {'op': 'core_runtime_misc_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-misc-hooks', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

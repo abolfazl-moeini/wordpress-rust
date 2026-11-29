@@ -1,0 +1,8 @@
+{
+  "hook:wp-includes/json-schema.php:wp_json_schema_allowed_keywords": {
+    "rust": "wprs-hooks::core_misc_hooks::wp_json_schema_allowed_keywords (wp_json_schema_allowed_keywords)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "hook:wp-includes/error-protection.php:wp_fatal_error_handler_enabled": {
+    "rust": "wprs-hooks::core_misc_hooks::fatal_error_handler_hooks (wp_fatal_error_handler_enabled)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  }
+}

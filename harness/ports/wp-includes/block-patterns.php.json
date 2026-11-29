@@ -28,5 +28,11 @@
     "cases": [
       "suite:WP_Block::__construct"
     ]
+  },
+  "hook:wp-includes/block-patterns.php:should_load_remote_block_patterns": {
+    "rust": "wprs-hooks::core_misc_hooks::block_subsystem_hooks (should_load_remote_block_patterns)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

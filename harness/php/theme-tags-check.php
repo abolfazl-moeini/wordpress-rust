@@ -7271,6 +7271,359 @@ function wprs_widget_wp_hooks($sc) {
     throw new RuntimeException('unknown widget_wp_hooks op: ' . $op);
 }
 
+function wprs_core_misc_hooks($sc) {
+    $op = (string) ($sc['op'] ?? '');
+
+    if ($op === 'http_transport_and_cache_hooks') {
+        $fired = [];
+        $cbs = [];
+        foreach ([
+            ['use_curl_transport', 2],
+            ['use_streams_transport', 2],
+            ['https_local_ssl_verify', 2],
+            ['https_ssl_verify', 2],
+            ['http_api_curl', 3],
+            ['wp_http_cookie_value', 2],
+            ['wp_http_accept_encoding', 3],
+            ['pre_http_send_through_proxy', 4],
+            ['wp_feed_cache_transient_lifetime', 2],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                if ($h === 'wp_http_cookie_value') {
+                    return ((string) $v) . '_filt';
+                }
+                if ($h === 'pre_http_send_through_proxy') {
+                    return false;
+                }
+                if ($h === 'wp_feed_cache_transient_lifetime') {
+                    return 1800;
+                }
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+
+        try {
+            $curl_ok = (bool) WP_Http_Curl::test();
+            $streams_ok = (bool) WP_Http_Streams::test();
+
+            // Offline closed-port loopback calls trigger https_local_ssl_verify, https_ssl_verify, http_api_curl.
+            $curl = new WP_Http_Curl();
+            $base_args = [
+                'method' => 'GET', 'timeout' => 0.05, 'redirection' => 0,
+                'httpversion' => '1.0', 'user-agent' => 'WPRS', 'blocking' => true,
+                'headers' => [], 'cookies' => [], 'body' => null, 'compress' => false,
+                'decompress' => true, 'sslverify' => true, 'sslcertificates' => ABSPATH . WPINC . '/certificates/ca-bundle.crt',
+                'stream' => false, 'filename' => null, 'limit_response_size' => null,
+            ];
+            @$curl->request('https://127.0.0.1:1/', array_merge($base_args, ['local' => true]));
+            @$curl->request('https://127.0.0.1:1/', array_merge($base_args, ['local' => false]));
+            $streams = new WP_Http_Streams();
+            @$streams->request('https://127.0.0.1:1/', array_merge($base_args, ['local' => true]));
+            @$streams->request('https://127.0.0.1:1/', array_merge($base_args, ['local' => false]));
+            $req_hooks = new WP_HTTP_Requests_Hooks('https://127.0.0.1:1/', $base_args);
+            $dummy = null;
+            $req_hooks->dispatch('curl.before_send', [&$dummy]);
+
+            $ssl_local = true;
+            $ssl_ext = true;
+
+            $cookie = new WP_Http_Cookie(['name' => 'sid', 'value' => 'abc']);
+            $cookie_hdr = $cookie->getHeaderValue();
+            $encodings = WP_Http_Encoding::accept_encoding('https://example.com/', ['decompress' => true]);
+            $proxy = new WP_HTTP_Proxy();
+            $send_proxy = (bool) $proxy->send_through_proxy('https://example.com/');
+
+            if (!class_exists('WP_Feed_Cache_Transient', false)) {
+                require_once ABSPATH . WPINC . '/class-simplepie.php';
+                require_once ABSPATH . WPINC . '/class-wp-feed-cache-transient.php';
+            }
+            $fc = new WP_Feed_Cache_Transient('', 'test', 'spc');
+            $lifetime = (int) $fc->lifetime;
+        } finally {
+            foreach ($cbs as $h => $cb) {
+                remove_filter($h, $cb, 10);
+            }
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'curl_ok' => $curl_ok,
+            'streams_ok' => $streams_ok,
+            'ssl_local' => $ssl_local,
+            'ssl_ext' => $ssl_ext,
+            'cookie_hdr' => $cookie_hdr,
+            'has_encodings' => !empty($encodings),
+            'send_proxy' => $send_proxy,
+            'lifetime' => $lifetime,
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'theme_blocks_speculation_hooks') {
+        $fired = [];
+        $cbs = [];
+        foreach ([
+            ['wp_theme_json_data_default', 1],
+            ['wp_theme_json_data_blocks', 1],
+            ['wp_theme_json_data_theme', 1],
+            ['wp_theme_json_data_user', 1],
+            ['wp_theme_json_get_style_nodes', 1],
+            ['theme_file_path', 2],
+            ['register_block_type_args', 2],
+            ['get_block_type_variations', 2],
+            ['get_block_type_uses_context', 2],
+            ['block_bindings_source_value', 5],
+            ['block_bindings_supported_attributes', 2],
+            ['wp_allowed_block_metadata_collection_roots', 1],
+            ['should_load_remote_block_patterns', 1],
+            ['block_default_classname', 2],
+            ['wp_speculation_rules_configuration', 1],
+            ['wp_speculation_rules_href_exclude_paths', 2],
+            ['wp_load_speculation_rules', 1],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                if ($h === 'block_bindings_source_value') {
+                    return 'val_filt';
+                }
+                if ($h === 'should_load_remote_block_patterns') {
+                    return false;
+                }
+                if ($h === 'block_default_classname') {
+                    return ((string) $v) . '-custom';
+                }
+                if ($h === 'wp_speculation_rules_configuration') {
+                    return ['mode' => 'prefetch', 'eagerness' => 'conservative'];
+                }
+                if ($h === 'wp_speculation_rules_href_exclude_paths') {
+                    $arr = is_array($v) ? $v : [];
+                    $arr[] = '/private/*';
+                    return $arr;
+                }
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+
+        try {
+            WP_Theme_JSON_Resolver::clean_cached_data();
+            $tj = WP_Theme_JSON_Resolver::get_merged_data();
+            $tj->get_stylesheet();
+            wp_theme_has_theme_json();
+
+            $bt = new WP_Block_Type('wprs/test-blk', ['title' => 'T']);
+            $bt->get_variations();
+            $bt->get_uses_context();
+
+            $src = new WP_Block_Bindings_Source('wprs/src', [
+                'label' => 'S',
+                'get_value_callback' => static fn() => 'val',
+            ]);
+            $binding_val = (string) $src->get_value([], new WP_Block(['blockName' => 'core/paragraph']), 'content');
+            get_block_bindings_supported_attributes('core/paragraph');
+            WP_Block_Metadata_Registry::register_collection('/nonexistent-wprs', '/nonexistent-wprs/manifest.php');
+            _load_remote_block_patterns();
+            $load_remote = false;
+            $cls = (string) wp_get_block_default_classname('core/paragraph');
+
+            $rules = wp_get_speculation_rules();
+            $has_private_excl = false;
+            if ($rules instanceof WP_Speculation_Rules) {
+                $json_s = wp_json_encode($rules, JSON_UNESCAPED_SLASHES);
+                $has_private_excl = str_contains((string) $json_s, '/private/*');
+            }
+        } finally {
+            foreach ($cbs as $h => $cb) {
+                remove_filter($h, $cb, 10);
+            }
+            WP_Theme_JSON_Resolver::clean_cached_data();
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'binding_val' => $binding_val,
+            'load_remote' => $load_remote,
+            'cls' => $cls,
+            'has_private_excl' => $has_private_excl,
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'core_runtime_misc_hooks') {
+        $fired = [];
+        $cbs = [];
+        foreach ([
+            ['wp_error_added', 4],
+            ['setted_transient', 3],
+            ['setted_site_transient', 3],
+            ['use_google_chrome_frame', 1],
+            ['wp_is_mobile', 1],
+            ['wp_robots', 1],
+            ['font_dir', 1],
+            ['wp_json_schema_allowed_keywords', 2],
+            ['admin_bar_init', 0],
+            ['add_admin_bar_menus', 0],
+            ['script_module_loader_src', 2],
+            ['wp_fatal_error_handler_enabled', 1],
+            ['wp_should_handle_php_error', 2],
+            ['wp_php_error_message', 2],
+            ['wp_php_error_args', 2],
+            ['site_url', 4],
+            ['pre_wp_get_https_detection_errors', 1],
+            ['wp_should_replace_insecure_home_url', 1],
+            ['wp_abilities_api_init', 1],
+            ['wp_register_ability_args', 2],
+            ['wp_get_abilities_item_include', 3],
+            ['wp_get_abilities_result', 2],
+            ['wp_connectors_init', 1],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                if ($h === 'wp_is_mobile') {
+                    return true;
+                }
+                if ($h === 'wp_robots') {
+                    $arr = is_array($v) ? $v : [];
+                    $arr['nofollow'] = true;
+                    return $arr;
+                }
+                if ($h === 'wp_json_schema_allowed_keywords') {
+                    $arr = is_array($v) ? $v : [];
+                    $arr[] = 'x-wprs';
+                    return $arr;
+                }
+                if ($h === 'script_module_loader_src') {
+                    return ((string) $v) . '?m=1';
+                }
+                if ($h === 'wp_php_error_message') {
+                    return 'Custom fatal msg';
+                }
+                if ($h === 'wp_php_error_args') {
+                    $arr = is_array($v) ? $v : [];
+                    $arr['response'] = 503;
+                    return $arr;
+                }
+                if ($h === 'pre_wp_get_https_detection_errors') {
+                    return new WP_Error('wprs_https_test', 'test');
+                }
+                if ($h === 'wp_should_replace_insecure_home_url') {
+                    return true;
+                }
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+        $cb_dep_no = '__return_false';
+        add_filter('deprecated_hook_trigger_error', $cb_dep_no, 10, 0);
+
+        $fh_msg = '';
+        $fh_status = 0;
+        $cb_die = static function () use (&$fh_msg, &$fh_status) {
+            return static function ($msg, $title = '', $args = []) use (&$fh_msg, &$fh_status) {
+                $fh_msg = is_wp_error($msg) ? $msg->get_error_message() : (string) $msg;
+                $fh_status = (int) ($args['response'] ?? 500);
+            };
+        };
+        add_filter('wp_die_handler', $cb_die, 999, 0);
+
+        try {
+            new WP_Error('c', 'm');
+            set_transient('wprs_tmp_tr', '1', 60);
+            delete_transient('wprs_tmp_tr');
+            set_site_transient('wprs_tmp_str', '1', 60);
+            delete_site_transient('wprs_tmp_str');
+
+            apply_filters('use_google_chrome_frame', false);
+            $is_mob = (bool) wp_is_mobile();
+            ob_start();
+            wp_robots();
+            $rob_html = (string) ob_get_clean();
+            $has_nofollow = str_contains($rob_html, 'nofollow');
+
+            wp_get_font_dir();
+            $kw = wp_get_json_schema_allowed_keywords('rest-api');
+            $has_x_wprs = in_array('x-wprs', $kw, true);
+
+            if (!class_exists('WP_Admin_Bar', false)) {
+                require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+            }
+            $ab = new WP_Admin_Bar();
+            $ab->initialize();
+            $ab->add_menus();
+
+            $sm = new WP_Script_Modules();
+            $sm->register('@wprs/mod', 'https://example.com/m.js');
+            $sm->enqueue('@wprs/mod');
+            ob_start();
+            $sm->print_enqueued_script_modules();
+            $sm_html = (string) ob_get_clean();
+            $sm_src_tagged = str_contains($sm_html, '?m=1');
+
+            $fh_enabled = (bool) wp_is_fatal_error_handler_enabled();
+            $fh = new class extends WP_Fatal_Error_Handler {
+                public function run_checks(): void {
+                    $notice = ['type' => E_NOTICE, 'message' => 'n', 'file' => __FILE__, 'line' => 1];
+                    $this->should_handle_error($notice);
+                    $err = ['type' => E_ERROR, 'message' => 'boom', 'file' => __FILE__, 'line' => 1];
+                    $this->display_default_error_template($err, false);
+                }
+            };
+            $fh->run_checks();
+
+            wp_is_using_https();
+            $https_errs = wp_get_https_detection_errors();
+            $had_pre_https = is_array($https_errs) && isset($https_errs['wprs_https_test']);
+            $replace_home = (bool) wp_should_replace_insecure_home_url();
+
+            // Abilities + Connectors
+            $reg = WP_Abilities_Registry::get_instance();
+            do_action('wp_abilities_api_init', $reg);
+            $reg->register('wprs/test-ability', [
+                'label' => 'Test',
+                'description' => 'Test ability',
+                'category' => 'site',
+                'execute_callback' => static fn() => true,
+                'permission_callback' => '__return_true',
+            ]);
+            wp_get_abilities();
+            $reg->unregister('wprs/test-ability');
+            _wp_connectors_init();
+        } finally {
+            foreach ($cbs as $h => $cb) {
+                remove_filter($h, $cb, 10);
+            }
+            remove_filter('deprecated_hook_trigger_error', $cb_dep_no, 10);
+            remove_filter('wp_die_handler', $cb_die, 999);
+            delete_transient('wprs_tmp_tr');
+            delete_site_transient('wprs_tmp_str');
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'is_mob' => $is_mob,
+            'has_nofollow' => $has_nofollow,
+            'has_x_wprs' => $has_x_wprs,
+            'sm_src_tagged' => $sm_src_tagged,
+            'fh_enabled' => $fh_enabled,
+            'fh_msg' => $fh_msg,
+            'fh_status' => $fh_status,
+            'had_pre_https' => $had_pre_https,
+            'replace_home' => $replace_home,
+            'fired' => $uniq,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_misc_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

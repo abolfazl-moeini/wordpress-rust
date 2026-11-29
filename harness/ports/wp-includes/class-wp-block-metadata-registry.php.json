@@ -5,6 +5,12 @@
       "suite:WP_Block_Metadata_Registry::register_collection"
     ]
   },
+  "hook:wp-includes/class-wp-block-metadata-registry.php:wp_allowed_block_metadata_collection_roots": {
+    "rust": "wprs-hooks::core_misc_hooks::block_subsystem_hooks (wp_allowed_block_metadata_collection_roots)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  },
   "method:wp-includes/class-wp-block-metadata-registry.php:WP_Block_Metadata_Registry::default_identifier_callback": {
     "rust": "wprs_blocks::block_objects::BlockMetadataRegistry::default_identifier_callback",
     "cases": [

@@ -28,5 +28,11 @@
     "cases": [
       "suite:WP_Block_Bindings_Registry::register"
     ]
+  },
+  "hook:wp-includes/block-bindings.php:block_bindings_supported_attributes": {
+    "rust": "wprs-hooks::core_misc_hooks::block_subsystem_hooks (block_bindings_supported_attributes)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

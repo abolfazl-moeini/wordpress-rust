@@ -115,6 +115,18 @@ impl WpHttpCookie {
         format!("{}={}", self.name, self.value)
     }
 
+    /// Format `name=value` applying `wp_http_cookie_value` (`WP_Http_Cookie::getHeaderValue`).
+    pub fn get_header_value_filtered<C: wprs_hooks::HookContext>(&self, ctx: &mut C) -> String {
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "wp_http_cookie_value",
+            wprs_php::Value::String(self.value.as_bytes().to_vec()),
+            &[wprs_php::Value::String(self.name.as_bytes().to_vec())],
+        );
+        let val = String::from_utf8_lossy(&filtered.to_string_bytes()).into_owned();
+        format!("{}={val}", self.name)
+    }
+
     /// Check whether this cookie should be sent to `url` (matches `WP_Http_Cookie::test`).
     pub fn test(&self, url: &str) -> bool {
         let Ok(parsed) = Url::parse(url) else {

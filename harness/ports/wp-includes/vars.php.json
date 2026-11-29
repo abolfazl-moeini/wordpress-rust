@@ -4,5 +4,17 @@
     "cases": [
       "theme-api:vars"
     ]
+  },
+  "hook:wp-includes/vars.php:use_google_chrome_frame": {
+    "rust": "wprs-hooks::core_misc_hooks::vars_php_hooks (use_google_chrome_frame)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  },
+  "hook:wp-includes/vars.php:wp_is_mobile": {
+    "rust": "wprs-hooks::core_misc_hooks::vars_php_hooks (wp_is_mobile)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

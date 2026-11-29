@@ -9,5 +9,11 @@
       "http:date",
       "http:page-two"
     ]
+  },
+  "hook:wp-includes/fonts.php:font_dir": {
+    "rust": "wprs-hooks::core_misc_hooks::font_dir_filter (font_dir)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

@@ -7,6 +7,12 @@
       "http_client:proxy-bypass-wildcard"
     ]
   },
+  "hook:wp-includes/class-wp-http-proxy.php:pre_http_send_through_proxy": {
+    "rust": "wprs-http-client::WpHttpProxy::send_through_proxy (pre_http_send_through_proxy)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  },
   "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::authentication": {
     "rust": "wprs-http-client::WpHttpProxy::authentication",
     "cases": [

@@ -16,6 +16,8 @@ mod block_hooks;
 mod comment_php_hooks;
 #[path = "comment_template_hooks.rs"]
 mod comment_template_hooks;
+#[path = "core_misc_hooks.rs"]
+mod core_misc_hooks;
 #[path = "cron_hooks.rs"]
 mod cron_hooks;
 #[path = "customize_api.rs"]
@@ -311,6 +313,9 @@ fn call(
         }
         "wprs_widget_wp_hooks" => {
             widget_wp_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_misc_hooks" => {
+            core_misc_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

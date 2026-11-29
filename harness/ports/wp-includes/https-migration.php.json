@@ -1,0 +1,8 @@
+{
+  "hook:wp-includes/https-migration.php:wp_should_replace_insecure_home_url": {
+    "rust": "wprs-hooks::core_misc_hooks::https_detection_migration_hooks (wp_should_replace_insecure_home_url)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  }
+}

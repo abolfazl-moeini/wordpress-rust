@@ -1,0 +1,8 @@
+{
+  "hook:wp-includes/class-wp-feed-cache-transient.php:wp_feed_cache_transient_lifetime": {
+    "rust": "wprs-http-client::http_hooks::wp_feed_cache_transient_lifetime (wp_feed_cache_transient_lifetime)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  }
+}

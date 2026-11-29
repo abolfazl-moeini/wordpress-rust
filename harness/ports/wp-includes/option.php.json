@@ -423,6 +423,18 @@
       "transients:live-ctx"
     ]
   },
+  "hook:wp-includes/option.php:setted_site_transient": {
+    "rust": "wprs-hooks::core_misc_hooks::setted_transient_actions (setted_site_transient)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  },
+  "hook:wp-includes/option.php:setted_transient": {
+    "rust": "wprs-hooks::core_misc_hooks::setted_transient_actions (setted_transient)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  },
   "hook:wp-includes/option.php:unregister_setting": {
     "rust": "wprs_options::settings::unregister_setting",
     "cases": [

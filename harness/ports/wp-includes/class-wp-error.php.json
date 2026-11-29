@@ -5,5 +5,11 @@
       "suite:auth",
       "http:rest-unknown"
     ]
+  },
+  "hook:wp-includes/class-wp-error.php:wp_error_added": {
+    "rust": "wprs-hooks::core_misc_hooks::wp_error_added_action (wp_error_added)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

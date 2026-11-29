@@ -3,6 +3,7 @@
 //! Callback tables can be frozen at boot. Counts, active iterations, stack and
 //! registrations made by callbacks are always local to one request.
 
+pub mod core_misc_hooks;
 pub mod functions_php;
 pub mod load_php;
 mod state_map;

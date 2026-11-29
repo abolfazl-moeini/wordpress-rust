@@ -10,5 +10,11 @@
     "cases": [
       "admin:settings"
     ]
+  },
+  "hook:wp-includes/connectors.php:wp_connectors_init": {
+    "rust": "wprs-hooks::core_misc_hooks::abilities_and_connectors_hooks (wp_connectors_init)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

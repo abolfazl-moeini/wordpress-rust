@@ -10,5 +10,11 @@
     "cases": [
       "theme:block-supports"
     ]
+  },
+  "hook:wp-includes/block-supports/generated-classname.php:block_default_classname": {
+    "rust": "wprs-hooks::core_misc_hooks::block_subsystem_hooks (block_default_classname)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

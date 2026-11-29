@@ -28,5 +28,17 @@
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
     ]
+  },
+  "hook:wp-includes/abilities-api.php:wp_get_abilities_item_include": {
+    "rust": "wprs-hooks::core_misc_hooks::abilities_and_connectors_hooks (wp_get_abilities_item_include)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  },
+  "hook:wp-includes/abilities-api.php:wp_get_abilities_result": {
+    "rust": "wprs-hooks::core_misc_hooks::abilities_and_connectors_hooks (wp_get_abilities_result)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

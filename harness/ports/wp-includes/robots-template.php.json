@@ -39,5 +39,11 @@
       "http:login-redirect-to",
       "http:login-unknown-action"
     ]
+  },
+  "hook:wp-includes/robots-template.php:wp_robots": {
+    "rust": "wprs-hooks::core_misc_hooks::wp_robots_filter (wp_robots)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
   }
 }

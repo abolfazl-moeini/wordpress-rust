@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/https-detection.php:pre_wp_get_https_detection_errors": {
+    "rust": "wprs-hooks::core_misc_hooks::https_detection_migration_hooks (pre_wp_get_https_detection_errors)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  },
+  "hook:wp-includes/https-detection.php:site_url": {
+    "rust": "wprs-hooks::core_misc_hooks::https_detection_migration_hooks (site_url)",
+    "cases": [
+      "theme:tags-core-misc-hooks"
+    ]
+  }
+}
