@@ -1,4 +1,10 @@
 {
+  "admin-entry:wp-admin/network/users.php:wp-admin/network/users.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/users.php single-site handler)"
+  },
   "hook:wp-admin/network/users.php:propagate_network_user_spam_to_blogs": {
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks"
