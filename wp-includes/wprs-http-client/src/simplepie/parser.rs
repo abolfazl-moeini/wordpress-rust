@@ -674,7 +674,7 @@ impl Parser {
             return false;
         }
         if !open_stack.is_empty() {
-            self.set_xml_error(xml, len, 5, b"Unclosed token");
+            self.set_xml_error(xml, len, 77, b"Tag not finished");
             return false;
         }
         let (line, col) = line_col(xml, len);

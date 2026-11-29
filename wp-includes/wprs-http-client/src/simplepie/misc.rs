@@ -1938,35 +1938,7 @@ pub fn xml_encoding(data: &[u8]) -> Vec<Vec<u8>> {
             // the length from byte 10.
             let limit = (offset + end.saturating_sub(prefix.len())).min(data.len());
             let declaration = data.get(offset..limit).unwrap_or_default();
-            let decoded = match encoding {
-                "UTF-32BE" | "UTF-32LE" => declaration
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .map(|&bytes| {
-                        let codepoint = if encoding == "UTF-32BE" {
-                            u32::from_be_bytes(bytes)
-                        } else {
-                            u32::from_le_bytes(bytes)
-                        };
-                        char::from_u32(codepoint).unwrap_or('?')
-                    })
-                    .collect::<String>()
-                    .into_bytes(),
-                "UTF-16BE" | "UTF-16LE" => {
-                    char::decode_utf16(declaration.as_chunks::<2>().0.iter().map(|&bytes| {
-                        if encoding == "UTF-16BE" {
-                            u16::from_be_bytes(bytes)
-                        } else {
-                            u16::from_le_bytes(bytes)
-                        }
-                    }))
-                    .map(|decoded| decoded.unwrap_or('?'))
-                    .collect::<String>()
-                    .into_bytes()
-                }
-                _ => declaration.to_vec(),
-            };
+            let decoded = transcode_to_utf8(declaration, encoding.as_bytes()).unwrap_or_default();
             let mut parser = super::xml_declaration::Parser::new(&decoded);
             if parser.parse() {
                 candidates.push(parser.encoding);
@@ -1977,4 +1949,85 @@ pub fn xml_encoding(data: &[u8]) -> Vec<Vec<u8>> {
     }
 
     vec![b"UTF-8".to_vec()]
+}
+
+/// The Unicode, ASCII and Windows-1252 paths used by raw feed parsing in
+/// `SimplePie\Misc::change_encoding()` (`wp-includes/SimplePie/src/Misc.php`).
+/// The feed initializer can try the next candidate when a legacy codec is unavailable.
+pub(super) fn transcode_to_utf8(data: &[u8], input: &[u8]) -> Option<Vec<u8>> {
+    let input = encoding(&Value::String(input.to_vec())).ok()?;
+    if input == b"windows-1252" {
+        return Some(windows_1252_to_utf8(data));
+    }
+    let converted = match input.as_slice() {
+        b"UTF-8" => {
+            let mut output = Vec::with_capacity(data.len());
+            for chunk in data.utf8_chunks() {
+                output.extend_from_slice(chunk.valid().as_bytes());
+                if !chunk.invalid().is_empty() {
+                    output.push(b'?');
+                }
+            }
+            output
+        }
+        b"US-ASCII" => data[..data
+            .iter()
+            .position(|&byte| byte >= 0x80)
+            .unwrap_or(data.len())]
+            .to_vec(),
+        b"UTF-16BE" | b"UTF-16LE" => utf16_to_utf8(data, input == b"UTF-16LE"),
+        b"UTF-16" => {
+            if let Some(data) = data.strip_prefix(b"\xff\xfe") {
+                utf16_to_utf8(data, true)
+            } else {
+                utf16_to_utf8(data.strip_prefix(b"\xfe\xff").unwrap_or(data), false)
+            }
+        }
+        b"UTF-32BE" | b"UTF-32LE" => utf32_to_utf8(data, input == b"UTF-32LE"),
+        b"UTF-32" => {
+            if let Some(data) = data.strip_prefix(b"\xff\xfe\0\0") {
+                utf32_to_utf8(data, true)
+            } else {
+                utf32_to_utf8(data.strip_prefix(b"\0\0\xfe\xff").unwrap_or(data), false)
+            }
+        }
+        _ => return None,
+    };
+    super::strings::truthy(&converted).then_some(converted)
+}
+
+fn utf16_to_utf8(data: &[u8], little_endian: bool) -> Vec<u8> {
+    let (units, trailing) = data.as_chunks::<2>();
+    let mut output: String = char::decode_utf16(units.iter().map(|&unit| {
+        if little_endian {
+            u16::from_le_bytes(unit)
+        } else {
+            u16::from_be_bytes(unit)
+        }
+    }))
+    .map(|decoded| decoded.unwrap_or('?'))
+    .collect();
+    if !trailing.is_empty() {
+        output.push('?');
+    }
+    output.into_bytes()
+}
+
+fn utf32_to_utf8(data: &[u8], little_endian: bool) -> Vec<u8> {
+    let (units, trailing) = data.as_chunks::<4>();
+    let mut output: String = units
+        .iter()
+        .map(|&unit| {
+            let codepoint = if little_endian {
+                u32::from_le_bytes(unit)
+            } else {
+                u32::from_be_bytes(unit)
+            };
+            char::from_u32(codepoint).unwrap_or('?')
+        })
+        .collect();
+    if !trailing.is_empty() {
+        output.push('?');
+    }
+    output.into_bytes()
 }

@@ -1,9 +1,13 @@
 //! Parsed feed state from `wp-includes/SimplePie/src/SimplePie.php`.
 
 use super::item::NAMESPACE_RDF;
+use super::misc::{transcode_to_utf8, xml_encoding};
+use super::parser::Parser;
 use super::source::{
     NAMESPACE_ATOM_03, NAMESPACE_ATOM_10, NAMESPACE_RSS_10, NAMESPACE_RSS_20, NAMESPACE_RSS_090,
 };
+use super::strings::truthy;
+use crate::requests::Thrown;
 use wprs_php::functions::trim_default;
 use wprs_php::{Key, PhpArray, Value};
 
@@ -28,6 +32,9 @@ const TYPE_ALL: i64 = 1023;
 #[derive(Debug, Default)]
 pub struct SimplePie {
     pub data: PhpArray,
+    raw_data: Option<Vec<u8>>,
+    input_encoding: Option<Vec<u8>>,
+    error: Option<Vec<u8>>,
 }
 
 fn array(value: &Value) -> Option<&PhpArray> {
@@ -67,7 +74,10 @@ const RSS_ELEMENTS: &[(i64, &[u8])] = &[
 
 impl SimplePie {
     pub fn from_parsed_data(data: PhpArray) -> Self {
-        Self { data }
+        Self {
+            data,
+            ..Self::default()
+        }
     }
 
     /// `SimplePie::get_type()` caches the result in the public feed data.
@@ -206,5 +216,107 @@ impl SimplePie {
             }
         }
         None
+    }
+}
+
+impl SimplePie {
+    /// `SimplePie::set_raw_data()`.
+    pub fn set_raw_data(&mut self, data: Vec<u8>) {
+        self.raw_data = Some(data);
+    }
+
+    /// `SimplePie::get_raw_data()`.
+    pub fn get_raw_data(&self) -> Option<&[u8]> {
+        self.raw_data.as_deref()
+    }
+
+    /// `SimplePie::set_input_encoding()`.
+    pub fn set_input_encoding(&mut self, encoding: &Value) {
+        self.input_encoding = encoding.to_bool().then(|| encoding.to_string_bytes());
+    }
+
+    /// `SimplePie::error()` for the single raw-data initialization path.
+    pub fn error(&self) -> Option<&[u8]> {
+        self.error.as_deref()
+    }
+
+    /// The raw-data path of `SimplePie::init()` without a configured feed URL.
+    /// Cache metadata uses the request's clock and the caller's build timestamp.
+    pub fn init_raw_data(&mut self, now: i64, build: i64) -> Result<bool, Thrown> {
+        let Some(raw) = self.raw_data.as_deref() else {
+            return Ok(false);
+        };
+        self.error = None;
+        self.data = PhpArray::new();
+        if !truthy(raw) {
+            self.error = Some(b"A feed could not be found at ``. Empty body.".to_vec());
+            return Ok(false);
+        }
+
+        let mut encodings = Vec::new();
+        if let Some(input_encoding) = &self.input_encoding {
+            encodings.push(input_encoding.to_ascii_uppercase());
+        }
+        encodings.extend(xml_encoding(raw));
+        encodings.extend([b"UTF-8".to_vec(), b"ISO-8859-1".to_vec()]);
+        let mut attempted = Vec::new();
+        let mut last_parser = None;
+        for encoding in encodings {
+            if attempted.contains(&encoding) {
+                continue;
+            }
+            let decoded = transcode_to_utf8(raw, &encoding);
+            attempted.push(encoding);
+            let Some(decoded) = decoded.filter(|data| truthy(data)) else {
+                continue;
+            };
+            let mut parser = Parser::new();
+            if !parser.parse(&[Value::String(decoded), Value::String(b"UTF-8".to_vec())])? {
+                last_parser = Some(parser);
+                continue;
+            }
+            self.data = parser.get_data();
+            if self.get_type() == TYPE_NONE {
+                self.error = Some(b"A feed could not be found at ``. This does not appear to be a valid RSS or Atom feed.".to_vec());
+                return Ok(false);
+            }
+            self.data
+                .insert(Key::from_bytes(b"build".to_vec()), Value::Int(build));
+            self.data.insert(
+                Key::from_bytes(b"cache_expiration_time".to_vec()),
+                Value::Int(now + 3600),
+            );
+            return Ok(true);
+        }
+
+        self.error = Some(match last_parser {
+            Some(parser) => {
+                let mut error =
+                    b" is invalid XML, likely due to invalid characters. XML error: ".to_vec();
+                error.extend(parser.get_error_string().to_string_bytes());
+                error.extend(b" at line ");
+                error.extend(
+                    parser
+                        .get_current_line()
+                        .numeric_value()
+                        .unwrap_or(Value::Int(0))
+                        .to_string_bytes(),
+                );
+                error.extend(b", column ");
+                error.extend(
+                    parser
+                        .get_current_column()
+                        .numeric_value()
+                        .unwrap_or(Value::Int(0))
+                        .to_string_bytes(),
+                );
+                error
+            }
+            None => {
+                b"The data could not be converted to UTF-8. Try installing/enabling the  extension."
+                    .to_vec()
+            }
+        });
+        Ok(false)
     }
 }

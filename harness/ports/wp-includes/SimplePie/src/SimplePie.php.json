@@ -25,5 +25,32 @@
     "cases": [
       "suite:SimplePie\\SimplePie::get_type"
     ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::init": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::init_raw_data"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::set_raw_data": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::set_raw_data",
+    "cases": [
+      "suite:SimplePie\\SimplePie::init"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_raw_data": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_raw_data",
+    "cases": [
+      "suite:SimplePie\\SimplePie::init"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::set_input_encoding": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::set_input_encoding",
+    "cases": [
+      "suite:SimplePie\\SimplePie::init"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::error": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::error",
+    "cases": [
+      "suite:SimplePie\\SimplePie::init"
+    ]
   }
 }
