@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/HttpTransporterFactory.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporterFactory": {
+    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime::create_transporter",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporterFactory.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporterFactory::createTransporter": {
+    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime::create_transporter",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  }
+}
