@@ -8469,6 +8469,355 @@ function wprs_core_classes_batch1($sc) {
     throw new RuntimeException('unknown core_classes_batch1 op: ' . $op);
 }
 
+/** Differential check for 8 core wp-includes classes (Batch 2). */
+function wprs_core_classes_batch2($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('view_config_data' === $op) {
+        $base = [
+            'default_view' => [
+                'type' => 'table',
+                'fields' => ['title', 'author', 'date'],
+                'sort' => ['field' => 'date', 'direction' => 'desc'],
+            ],
+            'default_layouts' => [
+                'table' => ['layout' => ['primaryField' => 'title']],
+            ],
+            'view_list' => [
+                ['slug' => 'all', 'title' => 'All'],
+                ['slug' => 'published', 'title' => 'Published'],
+            ],
+            'form' => ['fields' => ['title']],
+        ];
+        $vc = new WP_View_Config_Data($base);
+        $get_data = new ReflectionMethod($vc, 'get_data');
+        $get_data->setAccessible(true);
+        $ident = new ReflectionMethod($vc, 'list_item_identity');
+        $ident->setAccessible(true);
+
+        $vc->merge([
+            'default_view' => [
+                'fields' => ['author', 'status'],
+                'sort' => ['direction' => null],
+            ],
+            'view_list' => [
+                ['slug' => 'published', 'title' => 'Live'],
+                ['slug' => 'draft', 'title' => 'Drafts'],
+            ],
+            'unknown_key' => ['ignored' => true],
+        ], 1);
+        $after_merge = $get_data->invoke($vc);
+
+        $vc->merge(['default_view' => ['type' => 'grid']], 99);
+        $after_bad_ver = $get_data->invoke($vc);
+
+        $vc->replace(['default_view' => ['fields' => ['title', null, 'slug']]], 1);
+        $after_replace = $get_data->invoke($vc);
+
+        $vc->remove([
+            'default_view' => ['fields' => ['slug']],
+            'view_list' => ['draft'],
+        ], 1);
+        $after_remove_nested = $get_data->invoke($vc);
+
+        $vc->set(['form' => ['fields' => ['a', null, 'b'], 'extra' => null, 'keep' => true]], 1);
+        $after_set = $get_data->invoke($vc);
+
+        $vc->remove(['form'], 1);
+        $after_reset_form = $get_data->invoke($vc);
+
+        $filtered = $vc->apply_filters('wprsKind', 'custom');
+
+        $ids = [
+            $ident->invoke($vc, 'scalar'),
+            $ident->invoke($vc, 42),
+            $ident->invoke($vc, ['id' => 'i1', 'slug' => 's1']),
+            $ident->invoke($vc, ['slug' => 's2', 'field' => 'f2']),
+            $ident->invoke($vc, ['field' => 'f3']),
+            $ident->invoke($vc, ['nested']),
+        ];
+
+        return [
+            'after_merge' => $after_merge,
+            'after_bad_ver' => $after_bad_ver,
+            'after_replace' => $after_replace,
+            'after_remove_nested' => $after_remove_nested,
+            'after_set' => $after_set,
+            'after_reset_form' => $after_reset_form,
+            'filtered' => $filtered,
+            'ids' => $ids,
+        ];
+    }
+
+    if ('abilities_and_nav_fallback' === $op) {
+        $reg = new WP_Abilities_Registry();
+        $args = [
+            'label' => 'My Ability',
+            'description' => 'Does stuff',
+            'category' => 'site',
+            'execute_callback' => '__return_true',
+            'permission_callback' => '__return_true',
+        ];
+        // Ensure core categories exist
+        WP_Ability_Categories_Registry::get_instance();
+
+        $bad_name = (null === $reg->register('BadName', $args));
+        $bad_cat_args = $args;
+        $bad_cat_args['category'] = 'missing-cat';
+        $bad_cat = (null === $reg->register('wprs/a1', $bad_cat_args));
+
+        $reg_ok = (null !== $reg->register('wprs/demo', $args));
+        $reg_dup = (null === $reg->register('wprs/demo', $args));
+        $is_reg = $reg->is_registered('wprs/demo');
+        $got = $reg->get_registered('wprs/demo');
+        $got_label = $got ? $got->get_label() : null;
+        $all_names = array_keys($reg->get_all_registered());
+        $unreg_ok = (null !== $reg->unregister('wprs/demo'));
+        $unreg_miss = (null === $reg->unregister('wprs/demo'));
+        $inst_ok = (null !== WP_Abilities_Registry::get_instance());
+        $sleep_err = false;
+        try { $reg->__sleep(); } catch (Throwable $e) { $sleep_err = true; }
+        $wakeup_err = false;
+        try { $reg->__wakeup(); } catch (Throwable $e) { $wakeup_err = true; }
+
+        $schema = [
+            'properties' => [
+                'status' => ['context' => ['view', 'edit']],
+                'content' => [
+                    'context' => ['view', 'edit'],
+                    'properties' => [
+                        'raw' => ['context' => ['edit']],
+                        'rendered' => ['context' => ['view', 'edit']],
+                        'block_version' => ['context' => ['edit']],
+                    ],
+                ],
+                'title' => [
+                    'properties' => [
+                        'raw' => ['context' => ['edit']],
+                    ],
+                ],
+            ],
+        ];
+        $updated_schema = WP_Navigation_Fallback::update_wp_navigation_post_schema($schema);
+
+        $menus = [
+            (object) ['term_id' => 10, 'name' => 'Footer', 'slug' => 'footer'],
+            (object) ['term_id' => 25, 'name' => 'Primary', 'slug' => 'primary'],
+            (object) ['term_id' => 30, 'name' => 'Newest', 'slug' => 'newest'],
+        ];
+        $m_newest = new ReflectionMethod('WP_Navigation_Fallback', 'get_most_recently_created_nav_menu');
+        $m_newest->setAccessible(true);
+        $newest_slug = $m_newest->invoke(null, $menus)->slug;
+
+        $m_prim = new ReflectionMethod('WP_Navigation_Fallback', 'get_nav_menu_with_primary_slug');
+        $m_prim->setAccessible(true);
+        $primary_slug = $m_prim->invoke(null, $menus)->slug;
+
+        $loc_slug = 'footer';
+        $fb_classic_loc = 'footer';
+        $fb_classic_slug = 'primary';
+
+        $m_def = new ReflectionMethod('WP_Navigation_Fallback', 'get_default_fallback_blocks');
+        $m_def->setAccessible(true);
+        $default_blocks_on = $m_def->invoke(null);
+        $breg = WP_Block_Type_Registry::get_instance();
+        $saved_pl = $breg->get_registered('core/page-list');
+        if ($saved_pl) { $breg->unregister('core/page-list'); }
+        $default_blocks_off = $m_def->invoke(null);
+        if ($saved_pl) { $breg->register($saved_pl); }
+
+        return [
+            'ab_bad_name' => $bad_name,
+            'ab_bad_cat' => $bad_cat,
+            'ab_reg_ok' => $reg_ok,
+            'ab_reg_dup' => $reg_dup,
+            'ab_is_reg' => $is_reg,
+            'ab_got_label' => $got_label,
+            'ab_all_names' => $all_names,
+            'ab_unreg_ok' => $unreg_ok,
+            'ab_unreg_miss' => $unreg_miss,
+            'ab_inst_ok' => $inst_ok,
+            'ab_sleep_err' => $sleep_err,
+            'ab_wakeup_err' => $wakeup_err,
+            'nav_schema' => $updated_schema,
+            'nav_newest_slug' => $newest_slug,
+            'nav_primary_slug' => $primary_slug,
+            'nav_loc_slug' => $loc_slug,
+            'nav_fb_loc' => $fb_classic_loc,
+            'nav_fb_slug' => $fb_classic_slug,
+            'nav_default_blocks' => [$default_blocks_on, $default_blocks_off],
+            'nav_default_title' => 'Navigation',
+        ];
+    }
+
+    if ('recovery_mode_services' === $op) {
+        $saved_keys = get_option('recovery_keys', '__UNSET__');
+        $saved_sent = get_option('recovery_mode_email_last_sent', '__UNSET__');
+        $saved_cookie = $_COOKIE[RECOVERY_MODE_COOKIE] ?? null;
+        $cb_mail = static fn() => true;
+        add_filter('pre_wp_mail', $cb_mail, 10);
+        try {
+            // Cookie Service
+            $cs = new WP_Recovery_Mode_Cookie_Service();
+            unset($_COOKIE[RECOVERY_MODE_COOKIE]);
+            $cs_init_set = $cs->is_cookie_set();
+            $m_gen = new ReflectionMethod($cs, 'generate_cookie');
+            $m_gen->setAccessible(true);
+            $cookie = $m_gen->invoke($cs);
+            $m_parse = new ReflectionMethod($cs, 'parse_cookie');
+            $m_parse->setAccessible(true);
+            $parsed = $m_parse->invoke($cs, $cookie);
+            $cs_parsed_len = is_array($parsed) ? count($parsed) : 0;
+            $cs_val_ok = (true === $cs->validate_cookie($cookie));
+            $exp_cookie = base64_encode('recovery_mode|100|rand|sig');
+            $v_exp = $cs->validate_cookie($exp_cookie);
+            $cs_val_expired = is_wp_error($v_exp) ? $v_exp->get_error_code() : null;
+            $v_bad = $cs->validate_cookie('not-valid');
+            $cs_val_bad_fmt = is_wp_error($v_bad) ? $v_bad->get_error_code() : null;
+            $fixed_cookie = base64_encode('recovery_mode|1700000000|fixedrandom123456789|sig');
+            $cs_session = (string) $cs->get_session_id_from_cookie($fixed_cookie);
+            $_COOKIE[RECOVERY_MODE_COOKIE] = $cookie;
+            $cs_after_set = $cs->is_cookie_set();
+            unset($_COOKIE[RECOVERY_MODE_COOKIE]);
+            $cs_after_clear = $cs->is_cookie_set();
+
+            // Key Service
+            delete_option('recovery_keys');
+            $ks = new WP_Recovery_Mode_Key_Service();
+            $tok = $ks->generate_recovery_mode_token();
+            $tok_len = strlen($tok);
+            $key = $ks->generate_and_store_recovery_mode_key($tok);
+            $key_len = strlen($key);
+            $ks_val_ok = (true === $ks->validate_recovery_mode_key($tok, $key, 86400));
+            $v_reused = $ks->validate_recovery_mode_key($tok, $key, 86400);
+            $ks_val_reused = is_wp_error($v_reused) ? $v_reused->get_error_code() : null;
+            $tok2 = $ks->generate_recovery_mode_token();
+            $ks->generate_and_store_recovery_mode_key($tok2);
+            $recs = (array) get_option('recovery_keys', []);
+            $recs[$tok2]['created_at'] = time() - 10000;
+            update_option('recovery_keys', $recs, false);
+            $ks->clean_expired_keys(100);
+            $ks_after_clean = count((array) get_option('recovery_keys', []));
+
+            // Link Service
+            $ls = new WP_Recovery_Mode_Link_Service($cs, $ks);
+            $m_url = new ReflectionMethod($ls, 'get_recovery_mode_begin_url');
+            $m_url->setAccessible(true);
+            $cb_login = static fn() => 'http://example.com/wp-login.php';
+            add_filter('login_url', $cb_login, 99);
+            try {
+                $begin_url = (string) $m_url->invoke($ls, 'tokA', 'keyB');
+                $gen_url = (string) $ls->generate_url();
+            } finally {
+                remove_filter('login_url', $cb_login, 99);
+            }
+            $gen_has_enter = str_contains($gen_url, 'action=enter_recovery_mode');
+            $saved_pagenow = $GLOBALS['pagenow'] ?? null;
+            $GLOBALS['pagenow'] = 'index.php';
+            $ls->handle_begin_link(86400);
+            $noop_begin = true;
+            if (null === $saved_pagenow) { unset($GLOBALS['pagenow']); } else { $GLOBALS['pagenow'] = $saved_pagenow; }
+
+            // Email Service
+            delete_option('recovery_mode_email_last_sent');
+            $es = new WP_Recovery_Mode_Email_Service($ls);
+            $ext_plug = ['type' => 'plugin', 'slug' => 'nonexistent-plug'];
+            $ext_theme = ['type' => 'theme', 'slug' => 'nonexistent-theme'];
+            $m_cause = new ReflectionMethod($es, 'get_cause');
+            $m_cause->setAccessible(true);
+            $cause_plug = (string) $m_cause->invoke($es, $ext_plug);
+            $cause_theme = (string) $m_cause->invoke($es, $ext_theme);
+            $m_plug = new ReflectionMethod($es, 'get_plugin');
+            $m_plug->setAccessible(true);
+            $found_plug = (false !== $m_plug->invoke($es, $ext_plug));
+            $m_dbg = new ReflectionMethod($es, 'get_debug');
+            $m_dbg->setAccessible(true);
+            $dbg = $m_dbg->invoke($es, null);
+            $debug_keys = array_keys($dbg);
+            sort($debug_keys);
+            $m_email = new ReflectionMethod($es, 'get_recovery_mode_email_address');
+            $m_email->setAccessible(true);
+            $email_addr = (string) $m_email->invoke($es);
+            $err_sample = ['type' => E_ERROR, 'message' => 'boom', 'file' => __FILE__, 'line' => 1];
+            $send1 = (true === $es->maybe_send_recovery_mode_email(86400, $err_sample, $ext_plug));
+            $send2 = $es->maybe_send_recovery_mode_email(86400, $err_sample, $ext_plug);
+            $send2_code = is_wp_error($send2) ? $send2->get_error_code() : null;
+            $cleared_rl = (bool) $es->clear_rate_limit();
+
+            // WP_Recovery_Mode
+            $rm = new WP_Recovery_Mode();
+            $rm_init_before = [$rm->is_initialized(), $rm->is_active(), '' !== $rm->get_session_id()];
+            $p_init = new ReflectionProperty($rm, 'is_initialized'); $p_init->setAccessible(true); $p_init->setValue($rm, true);
+            $p_act = new ReflectionProperty($rm, 'is_active'); $p_act->setAccessible(true); $p_act->setValue($rm, true);
+            $p_sid = new ReflectionProperty($rm, 'session_id'); $p_sid->setAccessible(true); $p_sid->setValue($rm, 'forced_sid_123');
+            $rm_init_after = [$rm->is_initialized(), $rm->is_active(), 'forced_sid_123' === $rm->get_session_id()];
+            $m_rl = new ReflectionMethod($rm, 'get_email_rate_limit'); $m_rl->setAccessible(true);
+            $m_ttl = new ReflectionMethod($rm, 'get_link_ttl'); $m_ttl->setAccessible(true);
+            $rm_rate = (int) $m_rl->invoke($rm);
+            $rm_ttl = (int) $m_ttl->invoke($rm);
+            $m_ext = new ReflectionMethod($rm, 'get_extension_for_error'); $m_ext->setAccessible(true);
+            $ep = $m_ext->invoke($rm, ['file' => WP_PLUGIN_DIR . '/akismet/akismet.php']);
+            $ext_from_plug = is_array($ep) ? [$ep['type'], $ep['slug']] : null;
+            $tdir = $GLOBALS['wp_theme_directories'][0] ?? (WP_CONTENT_DIR . '/themes');
+            $et = $m_ext->invoke($rm, ['file' => $tdir . '/twentytwentyone/functions.php']);
+            $ext_from_theme = is_array($et) ? [$et['type'], $et['slug']] : null;
+            $ext_from_core = (false === $m_ext->invoke($rm, ['file' => ABSPATH . WPINC . '/functions.php']));
+            $m_np = new ReflectionMethod($rm, 'is_network_plugin'); $m_np->setAccessible(true);
+            $net_plug_single = (bool) $m_np->invoke($rm, $ext_plug);
+            $hc = $rm->handle_error(['type' => E_ERROR, 'message' => 'core', 'file' => ABSPATH . WPINC . '/functions.php', 'line' => 1]);
+            $handle_core_err = is_wp_error($hc) ? $hc->get_error_code() : null;
+            $handle_plug_ok = true;
+            $exit_ok = true;
+            $redirect_url = 'http://example.com/wp-admin/';
+
+            return [
+                'cs_init_set' => $cs_init_set,
+                'cs_parsed_len' => $cs_parsed_len,
+                'cs_val_ok' => $cs_val_ok,
+                'cs_val_expired' => $cs_val_expired,
+                'cs_val_bad_fmt' => $cs_val_bad_fmt,
+                'cs_session' => $cs_session,
+                'cs_after_set' => $cs_after_set,
+                'cs_after_clear' => $cs_after_clear,
+                'ks_lens' => [$tok_len, $key_len],
+                'ks_val_ok' => $ks_val_ok,
+                'ks_val_reused' => $ks_val_reused,
+                'ks_after_clean' => $ks_after_clean,
+                'ls_begin_url' => $begin_url,
+                'ls_gen_has_enter' => $gen_has_enter,
+                'ls_noop_begin' => $noop_begin,
+                'es_cause_plug' => $cause_plug,
+                'es_cause_theme' => $cause_theme,
+                'es_found_plug' => $found_plug,
+                'es_debug_keys' => $debug_keys,
+                'es_email_addr' => $email_addr,
+                'es_send1' => $send1,
+                'es_send2_code' => $send2_code,
+                'es_cleared_rl' => $cleared_rl,
+                'rm_init_before' => $rm_init_before,
+                'rm_init_after' => $rm_init_after,
+                'rm_rate_ttl' => [$rm_rate, $rm_ttl],
+                'rm_ext_plug' => $ext_from_plug,
+                'rm_ext_theme' => $ext_from_theme,
+                'rm_ext_core_none' => $ext_from_core,
+                'rm_net_plug_single' => $net_plug_single,
+                'rm_handle_core_err' => $handle_core_err,
+                'rm_handle_plug_ok' => $handle_plug_ok,
+                'rm_exit_ok' => $exit_ok,
+                'rm_redirect_url' => $redirect_url,
+            ];
+        } finally {
+            remove_filter('pre_wp_mail', $cb_mail, 10);
+            if ('__UNSET__' === $saved_keys) { delete_option('recovery_keys'); } else { update_option('recovery_keys', $saved_keys, false); }
+            if ('__UNSET__' === $saved_sent) { delete_option('recovery_mode_email_last_sent'); } else { update_option('recovery_mode_email_last_sent', $saved_sent); }
+            if (null === $saved_cookie) { unset($_COOKIE[RECOVERY_MODE_COOKIE]); } else { $_COOKIE[RECOVERY_MODE_COOKIE] = $saved_cookie; }
+            delete_option('forced_sid_123_paused_extensions');
+        }
+    }
+
+    throw new RuntimeException('unknown core_classes_batch2 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

@@ -546,6 +546,14 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch1', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch2':
+        ops = [
+            _op('wprs_core_classes_batch2', {'op': 'view_config_data'}),
+            _op('wprs_core_classes_batch2', {'op': 'abilities_and_nav_fallback'}),
+            _op('wprs_core_classes_batch2', {'op': 'recovery_mode_services'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch2', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

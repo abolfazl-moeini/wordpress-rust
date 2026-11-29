@@ -1,4 +1,10 @@
 {
+  "class:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry",
+    "cases": [
+      "theme:tags-core-classes-batch2"
+    ]
+  },
   "hook:wp-includes/abilities-api/class-wp-abilities-registry.php:wp_abilities_api_init": {
     "rust": "wprs-hooks::core_misc_hooks::abilities_and_connectors_hooks (wp_abilities_api_init)",
     "cases": [
@@ -9,6 +15,54 @@
     "rust": "wprs-hooks::core_misc_hooks::abilities_and_connectors_hooks (wp_register_ability_args)",
     "cases": [
       "theme:tags-core-misc-hooks"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry::__sleep": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry::sleep",
+    "cases": [
+      "theme:tags-core-classes-batch2"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry::__wakeup": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry::wakeup",
+    "cases": [
+      "theme:tags-core-classes-batch2"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry::get_all_registered": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry::get_all_registered",
+    "cases": [
+      "theme:tags-core-classes-batch2"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry::get_instance": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry::get_instance",
+    "cases": [
+      "theme:tags-core-classes-batch2"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry::get_registered": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry::get_registered",
+    "cases": [
+      "theme:tags-core-classes-batch2"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry::is_registered": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry::is_registered",
+    "cases": [
+      "theme:tags-core-classes-batch2"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry::register": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry::register",
+    "cases": [
+      "theme:tags-core-classes-batch2"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-abilities-registry.php:WP_Abilities_Registry::unregister": {
+    "rust": "wprs-rest::class_wp_abilities_registry::WpAbilitiesRegistry::unregister",
+    "cases": [
+      "theme:tags-core-classes-batch2"
     ]
   }
 }

@@ -20,6 +20,8 @@ mod comment_php_hooks;
 mod comment_template_hooks;
 #[path = "core_classes_batch1.rs"]
 mod core_classes_batch1;
+#[path = "core_classes_batch2.rs"]
+mod core_classes_batch2;
 #[path = "core_misc_hooks.rs"]
 mod core_misc_hooks;
 #[path = "cron_hooks.rs"]
@@ -325,6 +327,9 @@ fn call(
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_core_classes_batch1" => {
             core_classes_batch1::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch2" => {
+            core_classes_batch2::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
