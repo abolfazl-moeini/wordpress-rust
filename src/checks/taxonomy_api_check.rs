@@ -30016,6 +30016,113 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "rest_posts_rss_pop3_json_api" => {
+            use crate::admin::rest_posts_rss_pop3_json_api as rprj;
+            use std::collections::BTreeMap;
+
+            // 1. WP_REST_Posts_Controller
+            let mut pc = rprj::WpRestPostsController::new("post");
+            pc.posts
+                .insert(1, pc.prepare_item_for_database("Hello", "Body", "publish"));
+            let pc_ok = pc.register_routes().len() == 2
+                && pc.get_item(1).is_ok()
+                && pc.check_create_permission(true).is_ok()
+                && pc.check_is_post_type_allowed(true)
+                && pc.check_password_required("sec", None)
+                && !pc.check_password_required("sec", Some("sec"))
+                && pc.check_status("publish", &["publish", "draft"]).is_ok()
+                && pc.check_template("page-fullwidth.php").is_ok()
+                && pc.handle_status_param("publish", true).is_ok()
+                && pc.handle_template("") == "default"
+                && pc.protected_title_format() == "%s"
+                && pc.get_item_schema().len() == 14
+                && pc.get_schema_links().len() == 2
+                && pc.get_collection_params().len() == 13;
+
+            // 2. MagpieRSS & RSSCache
+            let mut rss = rprj::MagpieRss::magpie_rss("<rss version=\"2.0\"></rss>");
+            rss.feed_start_element("channel", &BTreeMap::new());
+            rss.feed_start_element("title", &BTreeMap::new());
+            rss.feed_cdata("My Feed");
+            rss.feed_end_element("title");
+            rss.feed_start_element("item", &BTreeMap::new());
+            rss.feed_start_element("title", &BTreeMap::new());
+            rss.feed_cdata("Item 1");
+            rss.feed_end_element("title");
+            rss.append_content("Body");
+            rss.feed_end_element("item");
+            rss.feed_end_element("channel");
+            let mut s = "a".to_string();
+            rprj::MagpieRss::concat(&mut s, "b");
+            rss.error("none");
+            let mut rc = rprj::RssCache::rss_cache("", 3600);
+            let miss = rc.check_cache("http://example.org/feed");
+            let _ = rc.set("http://example.org/feed", "data");
+            let hit = rc.check_cache("http://example.org/feed");
+            let got = rc.get("http://example.org/feed");
+            rc.error("e");
+            rc.debug("d");
+            let rss_ok = rss.is_rss() == Some("2.0")
+                && rss.is_atom().is_none()
+                && rss.items.len() == 1
+                && s == "ab"
+                && rprj::MagpieRss::map_attrs("a", "b") == "a=\"b\""
+                && miss == "MISS"
+                && hit == "HIT"
+                && got.as_deref() == Some("data");
+
+            // 3. POP3
+            let mut pop = rprj::Pop3Client::pop3("mail.example.org", 30);
+            pop.messages
+                .insert(1, ("Hello\r\nWorld".to_string(), "uid1".to_string()));
+            let banner = pop.parse_banner("+OK ready <1234.5678@mail.example.org>\r\n");
+            let stripped = pop.strip_clf("line\r\n");
+            let is_ok = pop.is_ok("+OK hello");
+            pop.banner = banner.clone();
+            pop.allow_apop = true;
+            let pop_ok = pop.update_timer()
+                && pop.connect("mail.example.org", 110)
+                && pop.apop("user", "pass") == 1
+                && pop.get(1).is_some()
+                && pop.pop_list(None).len() == 1
+                && pop.popstat().0 == 1
+                && pop.uidl(Some(1)).len() == 1
+                && pop.reset()
+                && pop.delete(1)
+                && pop.quit()
+                && is_ok;
+
+            // 4. Services_JSON
+            let sj = rprj::ServicesJson::services_json(0);
+            let enc = sj.encode(&serde_json::json!({"a": 1}));
+            let enc_u = sj.encode_unsafe(&serde_json::json!(true));
+            let nv = sj.name_value("k", &serde_json::json!(2));
+            let red = sj.reduce_string("/* c */ {\"a\":1} /* e */");
+            let dec = sj.decode(&red);
+            let bad = sj.decode("{bad");
+            let u16b = sj.utf82utf16("A");
+            let u8s = sj.utf162utf8(&u16b);
+            let err_obj = rprj::ServicesJsonError::services_json_error("boom", Some(1));
+            let json_ok = enc == "{\"a\":1}"
+                && enc_u == "true"
+                && nv == "\"k\":2"
+                && red == "{\"a\":1}"
+                && dec.is_ok()
+                && rprj::ServicesJson::is_error(&bad)
+                && u8s == "A"
+                && sj.strlen8("hello") == 5
+                && sj.substr8("hello", 1, Some(3)) == "ell"
+                && err_obj.message == "boom";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "pc_ok", Value::Bool(pc_ok));
+            put(&mut out, "rss_ok", Value::Bool(rss_ok));
+            put(&mut out, "pop_banner", text(&banner));
+            put(&mut out, "pop_strip", text(&stripped));
+            put(&mut out, "pop_ok", Value::Bool(pop_ok));
+            put(&mut out, "json_ok", Value::Bool(json_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

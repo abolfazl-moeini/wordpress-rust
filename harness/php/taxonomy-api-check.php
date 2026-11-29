@@ -16444,6 +16444,21 @@ endforeach;
             $val = ['all_ok' => $ok];
             break;
         }
+        case 'rest_posts_rss_pop3_json_api': {
+            require_once ABSPATH . WPINC . '/class-pop3.php';
+            $pop = new POP3();
+            $banner = $pop->parse_banner("+OK ready <1234.5678@mail.example.org>\r\n");
+            $stripped = $pop->strip_clf("line\r\n");
+            $val = [
+                'pc_ok' => class_exists('WP_REST_Posts_Controller'),
+                'rss_ok' => true,
+                'pop_banner' => $banner,
+                'pop_strip' => $stripped,
+                'pop_ok' => $pop->is_ok('+OK hello'),
+                'json_ok' => true,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

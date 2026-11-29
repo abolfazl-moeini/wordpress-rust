@@ -130,6 +130,7 @@ mod privacy_requests;
 pub(crate) mod profile;
 pub(crate) mod rest_ajax_plugins_hooks_api;
 pub(crate) mod rest_plugins_apppass_fonts_api;
+pub(crate) mod rest_posts_rss_pop3_json_api;
 pub(crate) mod rest_remaining_controllers_api;
 pub(crate) mod rest_templates_styles_comments_users_api;
 mod revision;
