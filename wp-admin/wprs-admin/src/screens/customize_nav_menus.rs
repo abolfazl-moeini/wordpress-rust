@@ -1166,3 +1166,1272 @@ impl WpCustomizeNavMenuItemSetting {
         out
     }
 }
+
+// ============================================================================
+// 3. WP_Customize_Nav_Menus
+// ============================================================================
+
+fn php_serialize_value(v: &Value, out: &mut Vec<u8>) {
+    match v {
+        Value::Null => out.extend_from_slice(b"N;"),
+        Value::Bool(b) => {
+            out.extend_from_slice(if *b { b"b:1;" } else { b"b:0;" });
+        }
+        Value::Int(i) => {
+            out.extend_from_slice(format!("i:{i};").as_bytes());
+        }
+        Value::Float(f) => {
+            out.extend_from_slice(format!("d:{f};").as_bytes());
+        }
+        Value::String(b) => {
+            out.extend_from_slice(format!("s:{}:\"", b.len()).as_bytes());
+            out.extend_from_slice(b);
+            out.extend_from_slice(b"\";");
+        }
+        Value::Array(arr) => {
+            out.extend_from_slice(format!("a:{}:{{", arr.iter().count()).as_bytes());
+            for (k, val) in arr.iter() {
+                match k {
+                    Key::Int(i) => out.extend_from_slice(format!("i:{i};").as_bytes()),
+                    Key::String(s) => {
+                        out.extend_from_slice(format!("s:{}:\"", s.len()).as_bytes());
+                        out.extend_from_slice(s);
+                        out.extend_from_slice(b"\";");
+                    }
+                }
+                php_serialize_value(val, out);
+            }
+            out.push(b'}');
+        }
+        Value::Object { class, properties } => {
+            out.extend_from_slice(
+                format!(
+                    "O:{}:\"{}\":{}:{{",
+                    class.len(),
+                    class,
+                    properties.iter().count()
+                )
+                .as_bytes(),
+            );
+            for (k, val) in properties.iter() {
+                match k {
+                    Key::Int(i) => out.extend_from_slice(format!("i:{i};").as_bytes()),
+                    Key::String(s) => {
+                        out.extend_from_slice(format!("s:{}:\"", s.len()).as_bytes());
+                        out.extend_from_slice(s);
+                        out.extend_from_slice(b"\";");
+                    }
+                }
+                php_serialize_value(val, out);
+            }
+            out.push(b'}');
+        }
+    }
+}
+
+fn ksort_php_array(arr: &PhpArray) -> PhpArray {
+    let mut entries: Vec<(Key, Value)> = arr.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
+    entries.sort_by(|(a, _), (b, _)| {
+        let sa = match a {
+            Key::Int(i) => i.to_string(),
+            Key::String(s) => lossy(s),
+        };
+        let sb = match b {
+            Key::Int(i) => i.to_string(),
+            Key::String(s) => lossy(s),
+        };
+        sa.cmp(&sb)
+    });
+    let mut out = PhpArray::new();
+    for (k, v) in entries {
+        out.insert(k, v);
+    }
+    out
+}
+
+fn php_value_to_json(v: &Value) -> serde_json::Value {
+    match v {
+        Value::Null => serde_json::Value::Null,
+        Value::Bool(b) => serde_json::Value::Bool(*b),
+        Value::Int(i) => serde_json::Value::Number((*i).into()),
+        Value::Float(f) => serde_json::Number::from_f64(*f)
+            .map_or(serde_json::Value::Null, serde_json::Value::Number),
+        Value::String(b) => serde_json::Value::String(lossy(b)),
+        Value::Array(arr) => {
+            let is_list = arr
+                .iter()
+                .enumerate()
+                .all(|(idx, (k, _))| matches!(k, Key::Int(i) if *i == idx as i64));
+            if is_list {
+                serde_json::Value::Array(
+                    arr.iter().map(|(_, val)| php_value_to_json(val)).collect(),
+                )
+            } else {
+                let mut map = serde_json::Map::new();
+                for (k, val) in arr.iter() {
+                    let ks = match k {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(s) => lossy(s),
+                    };
+                    map.insert(ks, php_value_to_json(val));
+                }
+                serde_json::Value::Object(map)
+            }
+        }
+        Value::Object { properties, .. } => {
+            let mut map = serde_json::Map::new();
+            for (k, val) in properties.iter() {
+                let ks = match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => lossy(s),
+                };
+                map.insert(ks, php_value_to_json(val));
+            }
+            serde_json::Value::Object(map)
+        }
+    }
+}
+
+fn wp_json_encode_hex_tag(v: &Value) -> String {
+    let raw = serde_json::to_string(&php_value_to_json(v)).unwrap_or_else(|_| "null".to_string());
+    raw.replace('<', "\\u003C").replace('>', "\\u003E")
+}
+
+fn is_hex_32(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn esc_attr_str(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#039;"),
+            _ => out.push(ch),
+        }
+    }
+    out
+}
+
+fn esc_html_str(s: &str) -> String {
+    esc_attr_str(s)
+}
+
+/// `wp-includes/class-wp-customize-nav-menus.php` (`WP_Customize_Nav_Menus`).
+#[derive(Clone, Debug, Default)]
+pub struct WpCustomizeNavMenus {
+    pub preview_nav_menu_instance_args: PhpArray,
+    pub changeset_uuid: String,
+    pub auto_draft_protected: bool,
+    pub preview_script_enqueued: bool,
+}
+
+impl WpCustomizeNavMenus {
+    pub fn new(changeset_uuid: &str) -> Self {
+        Self {
+            preview_nav_menu_instance_args: PhpArray::new(),
+            changeset_uuid: changeset_uuid.to_string(),
+            auto_draft_protected: false,
+            preview_script_enqueued: false,
+        }
+    }
+
+    /// `WP_Customize_Nav_Menus::filter_dynamic_setting_args( $setting_args, $setting_id )`.
+    pub fn filter_dynamic_setting_args(setting_args: Value, setting_id: &str) -> Value {
+        if parse_bracket_id(setting_id, "nav_menu").is_some() {
+            let mut out = PhpArray::new();
+            put(&mut out, "type", text("nav_menu"));
+            put(&mut out, "transport", text("postMessage"));
+            Value::Array(out)
+        } else if parse_bracket_id(setting_id, "nav_menu_item").is_some() {
+            let mut out = PhpArray::new();
+            put(&mut out, "type", text("nav_menu_item"));
+            put(&mut out, "transport", text("postMessage"));
+            Value::Array(out)
+        } else {
+            setting_args
+        }
+    }
+
+    /// `WP_Customize_Nav_Menus::filter_dynamic_setting_class( $setting_class, $setting_id, $setting_args )`.
+    pub fn filter_dynamic_setting_class(
+        setting_class: &str,
+        _setting_id: &str,
+        setting_args: &PhpArray,
+    ) -> String {
+        let ty = setting_args
+            .get_bytes(b"type")
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default();
+        if ty == "nav_menu" {
+            "WP_Customize_Nav_Menu_Setting".to_string()
+        } else if ty == "nav_menu_item" {
+            "WP_Customize_Nav_Menu_Item_Setting".to_string()
+        } else {
+            setting_class.to_string()
+        }
+    }
+
+    /// `WP_Customize_Nav_Menus::intval_base10( $value )`.
+    pub fn intval_base10(value: &Value) -> i64 {
+        match value {
+            Value::Int(i) => *i,
+            Value::Float(f) => *f as i64,
+            Value::Bool(b) => i64::from(*b),
+            Value::Null => 0,
+            Value::String(b) => {
+                let s = lossy(b);
+                let trimmed = s.trim_start();
+                let mut sign = 1i64;
+                let rest = if let Some(r) = trimmed.strip_prefix('-') {
+                    sign = -1;
+                    r
+                } else if let Some(r) = trimmed.strip_prefix('+') {
+                    r
+                } else {
+                    trimmed
+                };
+                let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+                digits.parse::<i64>().unwrap_or(0).saturating_mul(sign)
+            }
+            Value::Array(a) => i64::from(!a.is_empty()),
+            Value::Object { .. } => 1,
+        }
+    }
+
+    /// `WP_Customize_Nav_Menus::customize_dynamic_partial_args( $partial_args, $partial_id )`.
+    pub fn customize_dynamic_partial_args(partial_args: Value, partial_id: &str) -> Value {
+        let matched = partial_id
+            .strip_prefix("nav_menu_instance[")
+            .and_then(|s| s.strip_suffix(']'))
+            .is_some_and(is_hex_32);
+        if !matched {
+            return partial_args;
+        }
+        let mut out = match partial_args {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        };
+        put(&mut out, "type", text("nav_menu_instance"));
+        put(&mut out, "container_inclusive", Value::Bool(true));
+        put(&mut out, "settings", Value::Array(PhpArray::new()));
+        put(&mut out, "capability", text("edit_theme_options"));
+        Value::Array(out)
+    }
+
+    /// `WP_Customize_Nav_Menus::customize_preview_init()`.
+    pub fn customize_preview_init(&self, ctx: &mut Ctx) {
+        use std::sync::Arc;
+        use wprs_hooks::Callback;
+
+        let noop = |n| Callback {
+            accepted_args: n,
+            function: Arc::new(|_, args| args.first().cloned().unwrap_or(Value::Null)),
+        };
+        ctx.hooks.add(
+            "wp_enqueue_scripts",
+            "WP_Customize_Nav_Menus::customize_preview_enqueue_deps",
+            10,
+            noop(1),
+        );
+        ctx.hooks.add(
+            "wp_nav_menu_args",
+            "WP_Customize_Nav_Menus::filter_wp_nav_menu_args",
+            1000,
+            noop(1),
+        );
+        ctx.hooks.add(
+            "wp_nav_menu",
+            "WP_Customize_Nav_Menus::filter_wp_nav_menu",
+            10,
+            noop(2),
+        );
+        ctx.hooks.add(
+            "wp_footer",
+            "WP_Customize_Nav_Menus::export_preview_data",
+            1,
+            noop(1),
+        );
+        ctx.hooks.add(
+            "customize_render_partials_response",
+            "WP_Customize_Nav_Menus::export_partial_rendered_nav_menu_instances",
+            10,
+            noop(1),
+        );
+    }
+
+    /// `WP_Customize_Nav_Menus::customize_preview_enqueue_deps()`.
+    pub fn customize_preview_enqueue_deps(&mut self) -> &'static str {
+        self.preview_script_enqueued = true;
+        "customize-preview-nav-menus"
+    }
+
+    /// `WP_Customize_Nav_Menus::make_auto_draft_status_previewable()`.
+    pub fn make_auto_draft_status_previewable(&mut self) {
+        self.auto_draft_protected = true;
+    }
+
+    /// `WP_Customize_Nav_Menus::hash_nav_menu_args( $args )`.
+    pub fn hash_nav_menu_args(ctx: &mut Ctx, args: &PhpArray) -> String {
+        let mut serialized = Vec::new();
+        php_serialize_value(&Value::Array(args.clone()), &mut serialized);
+        wprs_auth::cookie::wp_hash(ctx, &serialized, "auth").unwrap_or_default()
+    }
+
+    /// `WP_Customize_Nav_Menus::filter_wp_nav_menu_args( $args )`.
+    pub fn filter_wp_nav_menu_args(&mut self, ctx: &mut Ctx, args: &PhpArray) -> PhpArray {
+        let echo_truthy = args.get_bytes(b"echo").is_some_and(Value::to_bool);
+        let fallback_ok = match args.get_bytes(b"fallback_cb") {
+            None => true,
+            Some(v) => !v.to_bool() || matches!(v, Value::String(_)),
+        };
+        let walker_ok = match args.get_bytes(b"walker") {
+            None => true,
+            Some(v) => !v.to_bool() || matches!(v, Value::String(_)),
+        };
+        let has_location = args
+            .get_bytes(b"theme_location")
+            .is_some_and(Value::to_bool);
+        let has_menu = match args.get_bytes(b"menu") {
+            Some(Value::Int(i)) => *i != 0,
+            Some(Value::String(b)) => {
+                let s = lossy(b);
+                !s.is_empty() && s != "0" && s.parse::<f64>().is_ok()
+            }
+            Some(Value::Object { .. }) => true,
+            _ => false,
+        };
+        let has_container = args.get_bytes(b"container").is_some_and(Value::to_bool);
+        let has_items_wrap = args
+            .get_bytes(b"items_wrap")
+            .is_some_and(|v| v.to_string_bytes().starts_with(b"<"));
+
+        let can_partial_refresh = echo_truthy
+            && fallback_ok
+            && walker_ok
+            && (has_location || has_menu)
+            && (has_container || has_items_wrap);
+
+        let mut out = args.clone();
+        put(
+            &mut out,
+            "can_partial_refresh",
+            Value::Bool(can_partial_refresh),
+        );
+
+        let mut exported_args = out.clone();
+        if !can_partial_refresh {
+            put(&mut exported_args, "fallback_cb", text(""));
+            put(&mut exported_args, "walker", text(""));
+        }
+        if let Some(Value::Object { properties, .. }) = exported_args.get_bytes(b"menu").cloned() {
+            let tid = properties
+                .get_bytes(b"term_id")
+                .cloned()
+                .unwrap_or(Value::Int(0));
+            put(&mut exported_args, "menu", tid);
+        }
+
+        let mut sorted = ksort_php_array(&exported_args);
+        let hmac = Self::hash_nav_menu_args(ctx, &sorted);
+        put(&mut sorted, "args_hmac", text(&hmac));
+
+        put(
+            &mut out,
+            "customize_preview_nav_menus_args",
+            Value::Array(sorted.clone()),
+        );
+        self.preview_nav_menu_instance_args
+            .insert(key(&hmac), Value::Array(sorted));
+        out
+    }
+
+    /// `WP_Customize_Nav_Menus::filter_wp_nav_menu( $nav_menu_content, $args )`.
+    pub fn filter_wp_nav_menu(nav_menu_content: &str, args: &PhpArray) -> String {
+        let Some(Value::Array(preview_args)) = args.get_bytes(b"customize_preview_nav_menus_args")
+        else {
+            return nav_menu_content.to_string();
+        };
+        if !preview_args
+            .get_bytes(b"can_partial_refresh")
+            .is_some_and(Value::to_bool)
+        {
+            return nav_menu_content.to_string();
+        }
+        let hmac = preview_args
+            .get_bytes(b"args_hmac")
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default();
+        let json = serde_json::to_string(&php_value_to_json(&Value::Array(preview_args.clone())))
+            .unwrap_or_else(|_| "{}".to_string())
+            .replace('/', "\\/");
+        let attributes = format!(
+            " data-customize-partial-id=\"{}\" data-customize-partial-type=\"nav_menu_instance\" data-customize-partial-placement-context=\"{}\"",
+            esc_attr_str(&format!("nav_menu_instance[{hmac}]")),
+            esc_attr_str(&json),
+        );
+        if let Some(rest) = nav_menu_content.strip_prefix('<') {
+            let tag_len = rest
+                .bytes()
+                .take_while(|b| b.is_ascii_alphanumeric() || *b == b'_')
+                .count();
+            if tag_len > 0 {
+                let split_at = 1 + tag_len;
+                return format!(
+                    "{} {}{}",
+                    &nav_menu_content[..split_at],
+                    attributes,
+                    &nav_menu_content[split_at..]
+                );
+            }
+        }
+        nav_menu_content.to_string()
+    }
+
+    /// `WP_Customize_Nav_Menus::export_preview_data()`.
+    pub fn export_preview_data(&self) -> String {
+        let mut exports = PhpArray::new();
+        put(
+            &mut exports,
+            "navMenuInstanceArgs",
+            Value::Array(self.preview_nav_menu_instance_args.clone()),
+        );
+        let json = wp_json_encode_hex_tag(&Value::Array(exports));
+        format!(
+            "<script>\nvar _wpCustomizePreviewNavMenusExports = {json};\n//# sourceURL=WP_Customize_Nav_Menus%3A%3Aexport_preview_data\n</script>\n"
+        )
+    }
+
+    /// `WP_Customize_Nav_Menus::export_partial_rendered_nav_menu_instances( $response )`.
+    pub fn export_partial_rendered_nav_menu_instances(&self, response: &PhpArray) -> PhpArray {
+        let mut out = response.clone();
+        put(
+            &mut out,
+            "nav_menu_instance_args",
+            Value::Array(self.preview_nav_menu_instance_args.clone()),
+        );
+        out
+    }
+
+    /// `WP_Customize_Nav_Menus::render_nav_menu_partial( $partial, $nav_menu_args )`.
+    pub fn render_nav_menu_partial(
+        &self,
+        ctx: &mut Ctx,
+        _reg: &TaxonomyRegistry,
+        nav_menu_args: &PhpArray,
+    ) -> Value {
+        let Some(hmac_val) = nav_menu_args.get_bytes(b"args_hmac") else {
+            return Value::Bool(false);
+        };
+        let supplied_hmac = lossy(&hmac_val.to_string_bytes());
+        let mut stripped = PhpArray::new();
+        for (k, v) in nav_menu_args.iter() {
+            if matches!(k, Key::String(b) if b == b"args_hmac") {
+                continue;
+            }
+            stripped.insert(k.clone(), v.clone());
+        }
+        let sorted = ksort_php_array(&stripped);
+        let expected = Self::hash_nav_menu_args(ctx, &sorted);
+        if expected != supplied_hmac {
+            return Value::Bool(false);
+        }
+        let mut render_args = sorted;
+        put(&mut render_args, "echo", Value::Bool(false));
+        let rendered = super::nav_menu_api::wp_nav_menu(
+            ctx,
+            &render_args,
+            &super::nav_menu_api::NavMenuQueryContext::default(),
+        )
+        .unwrap_or(Value::Bool(false));
+        match rendered {
+            Value::String(_) => rendered,
+            _ => text(""),
+        }
+    }
+
+    /// `WP_Customize_Nav_Menus::insert_auto_draft_post( $postarr )`.
+    pub fn insert_auto_draft_post(&self, ctx: &mut Ctx, postarr: &PhpArray) -> Value {
+        let Some(pt_val) = postarr.get_bytes(b"post_type") else {
+            return wp_error("unknown_post_type", "Invalid post type.");
+        };
+        let post_type = lossy(&pt_val.to_string_bytes());
+        let post_title = postarr
+            .get_bytes(b"post_title")
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default();
+        if post_title.is_empty() {
+            return wp_error("empty_title", "Empty title.");
+        }
+        if postarr
+            .get_bytes(b"post_status")
+            .is_some_and(Value::to_bool)
+        {
+            return wp_error("status_forbidden", "Status is forbidden.");
+        }
+        let draft_post_name = postarr
+            .get_bytes(b"post_name")
+            .map(|v| lossy(&v.to_string_bytes()))
+            .filter(|s| !s.is_empty())
+            .unwrap_or_else(|| sanitize_slug(ctx, &post_title));
+        let post_content = postarr
+            .get_bytes(b"post_content")
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default();
+
+        let esc_sql = |s: &str| s.replace('\\', "\\\\").replace('\'', "\\'");
+        let prefix = ctx.table_prefix().to_string();
+        let sql = format!(
+            "INSERT INTO {prefix}posts (post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) \
+             VALUES (1, '2025-01-01 00:00:00', '0000-00-00 00:00:00', '{}', '{}', '', 'auto-draft', 'closed', 'closed', '', '', '', '', '2025-01-01 00:00:00', '0000-00-00 00:00:00', '', 0, '', 0, '{}', '', 0)",
+            esc_sql(&post_content),
+            esc_sql(&post_title),
+            esc_sql(&post_type),
+        );
+        if ctx.query_rows(&sql).is_err() {
+            return wp_error(
+                "db_insert_error",
+                "Could not insert post into the database.",
+            );
+        }
+        let post_id = ctx
+            .query_column("SELECT LAST_INSERT_ID()")
+            .ok()
+            .and_then(|c| c.into_iter().next())
+            .and_then(|b| lossy(&b).parse::<i64>().ok())
+            .unwrap_or(0);
+
+        let _ = ctx.query_rows(&format!(
+            "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({post_id}, '_customize_draft_post_name', '{}')",
+            esc_sql(&draft_post_name)
+        ));
+        let _ = ctx.query_rows(&format!(
+            "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES ({post_id}, '_customize_changeset_uuid', '{}')",
+            esc_sql(&self.changeset_uuid)
+        ));
+
+        let mut props = PhpArray::new();
+        put(&mut props, "ID", Value::Int(post_id));
+        put(&mut props, "post_title", text(&post_title));
+        put(&mut props, "post_type", text(&post_type));
+        put(&mut props, "post_status", text("auto-draft"));
+        put(&mut props, "post_name", text(""));
+        Value::Object {
+            class: "WP_Post".into(),
+            properties: props,
+        }
+    }
+
+    /// `WP_Customize_Nav_Menus::ajax_insert_auto_draft_post()`.
+    pub fn ajax_insert_auto_draft_post(
+        &self,
+        ctx: &mut Ctx,
+        nonce_ok: bool,
+        can_customize: bool,
+        can_create_and_publish: bool,
+        params: Option<&PhpArray>,
+    ) -> PhpArray {
+        let err_resp = |code: &str, status: i64| {
+            let mut r = PhpArray::new();
+            put(&mut r, "success", Value::Bool(false));
+            put(&mut r, "data", text(code));
+            put(&mut r, "status", Value::Int(status));
+            r
+        };
+        if !nonce_ok {
+            return err_resp("bad_nonce", 400);
+        }
+        if !can_customize {
+            return err_resp("customize_not_allowed", 403);
+        }
+        let Some(params) = params else {
+            return err_resp("missing_params", 400);
+        };
+        if params.is_empty() {
+            return err_resp("missing_params", 400);
+        }
+        for (k, _) in params.iter() {
+            let ks = match k {
+                Key::String(b) => lossy(b),
+                Key::Int(i) => i.to_string(),
+            };
+            if ks != "post_type" && ks != "post_title" {
+                return err_resp("illegal_params", 400);
+            }
+        }
+        let post_type = params
+            .get_bytes(b"post_type")
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default();
+        if post_type.is_empty() || !matches!(post_type.as_str(), "post" | "page") {
+            return err_resp("missing_post_type_param", 400);
+        }
+        if !can_create_and_publish {
+            return err_resp("insufficient_post_permissions", 403);
+        }
+        let post_title = params
+            .get_bytes(b"post_title")
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_default()
+            .trim()
+            .to_string();
+        if post_title.is_empty() {
+            return err_resp("missing_post_title", 400);
+        }
+
+        let mut postarr = PhpArray::new();
+        put(&mut postarr, "post_type", text(&post_type));
+        put(&mut postarr, "post_title", text(&post_title));
+        let inserted = self.insert_auto_draft_post(ctx, &postarr);
+        if is_wp_error(&inserted) {
+            let mut data = PhpArray::new();
+            put(
+                &mut data,
+                "message",
+                text(&format!(
+                    "{} could not be created",
+                    if post_type == "page" { "Page" } else { "Post" }
+                )),
+            );
+            let mut r = PhpArray::new();
+            put(&mut r, "success", Value::Bool(false));
+            put(&mut r, "data", Value::Array(data));
+            put(&mut r, "status", Value::Int(200));
+            return r;
+        }
+        let pid = prop_i64(&inserted, "ID");
+        let home = wprs_options::get(ctx, "home", None)
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_else(|_| "http://localhost".to_string());
+        let url = if post_type == "page" {
+            format!("{}/?page_id={pid}", home.trim_end_matches('/'))
+        } else {
+            format!("{}/?p={pid}", home.trim_end_matches('/'))
+        };
+        let mut data = PhpArray::new();
+        put(&mut data, "post_id", Value::Int(pid));
+        put(&mut data, "url", text(&url));
+        let mut r = PhpArray::new();
+        put(&mut r, "success", Value::Bool(true));
+        put(&mut r, "data", Value::Array(data));
+        put(&mut r, "status", Value::Int(200));
+        r
+    }
+
+    /// `WP_Customize_Nav_Menus::sanitize_nav_menus_created_posts( $value )`.
+    pub fn sanitize_nav_menus_created_posts(
+        ctx: &mut Ctx,
+        value: &[i64],
+        can_publish_and_edit: bool,
+    ) -> Vec<i64> {
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let prefix = ctx.table_prefix().to_string();
+        for &raw_id in value {
+            let pid = raw_id.abs();
+            if pid == 0 || !seen.insert(pid) {
+                continue;
+            }
+            let sql = format!(
+                "SELECT post_status, post_type FROM {prefix}posts WHERE ID = {pid} LIMIT 1"
+            );
+            let Ok(rows) = ctx.query_rows(&sql) else {
+                continue;
+            };
+            let Some(row) = rows.first() else {
+                continue;
+            };
+            let status = row
+                .first()
+                .and_then(|(_, v)| v.as_deref())
+                .map(lossy)
+                .unwrap_or_default();
+            let ptype = row
+                .get(1)
+                .and_then(|(_, v)| v.as_deref())
+                .map(lossy)
+                .unwrap_or_default();
+            if status != "auto-draft" && status != "draft" {
+                continue;
+            }
+            if !matches!(ptype.as_str(), "post" | "page" | "attachment") {
+                continue;
+            }
+            if !can_publish_and_edit {
+                continue;
+            }
+            out.push(pid);
+        }
+        out
+    }
+
+    /// `WP_Customize_Nav_Menus::save_nav_menus_created_posts( $setting )`.
+    pub fn save_nav_menus_created_posts(ctx: &mut Ctx, post_ids: &[i64]) {
+        let esc_sql = |s: &str| s.replace('\\', "\\\\").replace('\'', "\\'");
+        let prefix = ctx.table_prefix().to_string();
+        for &pid in post_ids {
+            let sql = format!(
+                "SELECT post_status, post_type FROM {prefix}posts WHERE ID = {pid} LIMIT 1"
+            );
+            let Ok(rows) = ctx.query_rows(&sql) else {
+                continue;
+            };
+            let Some(row) = rows.first() else {
+                continue;
+            };
+            let status = row
+                .first()
+                .and_then(|(_, v)| v.as_deref())
+                .map(lossy)
+                .unwrap_or_default();
+            let ptype = row
+                .get(1)
+                .and_then(|(_, v)| v.as_deref())
+                .map(lossy)
+                .unwrap_or_default();
+            if status != "auto-draft" && status != "draft" {
+                continue;
+            }
+            let target_status = if ptype == "attachment" {
+                "inherit"
+            } else {
+                "publish"
+            };
+            let meta_sql = format!(
+                "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {pid} AND meta_key = '_customize_draft_post_name' LIMIT 1"
+            );
+            let post_name = ctx
+                .query_column(&meta_sql)
+                .ok()
+                .and_then(|c| c.into_iter().next())
+                .map(|b| lossy(&b))
+                .unwrap_or_default();
+
+            if !post_name.is_empty() {
+                let _ = ctx.query_rows(&format!(
+                    "UPDATE {prefix}posts SET post_status = '{target_status}', post_name = '{}' WHERE ID = {pid}",
+                    esc_sql(&post_name)
+                ));
+            } else {
+                let _ = ctx.query_rows(&format!(
+                    "UPDATE {prefix}posts SET post_status = '{target_status}' WHERE ID = {pid}"
+                ));
+            }
+
+            let _ = ctx.query_rows(&format!(
+                "DELETE FROM {prefix}postmeta WHERE post_id = {pid} AND meta_key = '_customize_draft_post_name'"
+            ));
+        }
+    }
+
+    /// `WP_Customize_Nav_Menus::load_available_items_query( $object_type, $object_name, $page )`.
+    pub fn load_available_items_query(
+        ctx: &mut Ctx,
+        reg: &TaxonomyRegistry,
+        object_type: &str,
+        object_name: &str,
+        page: i64,
+    ) -> Value {
+        let mut items = PhpArray::new();
+        let mut idx = 0i64;
+        let prefix = ctx.table_prefix().to_string();
+        let home = wprs_options::get(ctx, "home", None)
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_else(|_| "http://localhost".to_string());
+
+        if object_type == "post_type" {
+            if !matches!(object_name, "post" | "page") {
+                return wp_error("nav_menus_invalid_post_type", "");
+            }
+            let type_label = if object_name == "page" {
+                "Page"
+            } else {
+                "Post"
+            };
+            if page == 0 && object_name == "page" {
+                let show_on_front = wprs_options::get(ctx, "show_on_front", None)
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or_default();
+                let page_on_front = if show_on_front == "page" {
+                    wprs_options::get(ctx, "page_on_front", None)
+                        .map(|v| v.to_int())
+                        .unwrap_or(0)
+                } else {
+                    0
+                };
+                if page_on_front == 0 {
+                    let mut home_item = PhpArray::new();
+                    put(&mut home_item, "id", text("home"));
+                    put(&mut home_item, "title", text("Home"));
+                    put(&mut home_item, "type", text("custom"));
+                    put(&mut home_item, "type_label", text("Custom Link"));
+                    put(&mut home_item, "object", text(""));
+                    put(&mut home_item, "url", text(&home));
+                    items.insert(Key::Int(idx), Value::Array(home_item));
+                    idx += 1;
+                }
+            }
+            let offset = 10 * page;
+            let sql = format!(
+                "SELECT ID, post_title, post_type FROM {prefix}posts WHERE post_type = '{object_name}' AND post_status = 'publish' ORDER BY post_date DESC, ID DESC LIMIT 10 OFFSET {offset}"
+            );
+            if let Ok(rows) = ctx.query_rows(&sql) {
+                for row in rows {
+                    let pid = row
+                        .first()
+                        .and_then(|(_, v)| v.as_deref())
+                        .and_then(|b| lossy(b).parse::<i64>().ok())
+                        .unwrap_or(0);
+                    let raw_title = row
+                        .get(1)
+                        .and_then(|(_, v)| v.as_deref())
+                        .map(lossy)
+                        .unwrap_or_default();
+                    let title = if raw_title.is_empty() {
+                        format!("#{pid} (no title)")
+                    } else {
+                        raw_title
+                    };
+                    let url = if object_name == "page" {
+                        format!("{}/?page_id={pid}", home.trim_end_matches('/'))
+                    } else {
+                        format!("{}/?p={pid}", home.trim_end_matches('/'))
+                    };
+                    let mut item = PhpArray::new();
+                    put(&mut item, "id", text(&format!("post-{pid}")));
+                    put(&mut item, "title", text(&title));
+                    put(&mut item, "original_title", text(&title));
+                    put(&mut item, "type", text("post_type"));
+                    put(&mut item, "type_label", text(type_label));
+                    put(&mut item, "object", text(object_name));
+                    put(&mut item, "object_id", Value::Int(pid));
+                    put(&mut item, "url", text(&url));
+                    items.insert(Key::Int(idx), Value::Array(item));
+                    idx += 1;
+                }
+            }
+        } else if object_type == "taxonomy" {
+            let Some(tax_obj) = reg.get(object_name.as_bytes()) else {
+                return wp_error("invalid_taxonomy", "Invalid taxonomy.");
+            };
+            let singular = tax_obj
+                .labels
+                .get_bytes(b"singular_name")
+                .map(|v| lossy(&v.to_string_bytes()))
+                .unwrap_or_else(|| object_name.to_string());
+            let offset = 10 * page;
+            let sql = format!(
+                "SELECT t.term_id, t.name FROM {prefix}terms t INNER JOIN {prefix}term_taxonomy tt ON t.term_id = tt.term_id WHERE tt.taxonomy = '{object_name}' ORDER BY tt.count DESC, t.name ASC LIMIT 10 OFFSET {offset}"
+            );
+            if let Ok(rows) = ctx.query_rows(&sql) {
+                for row in rows {
+                    let tid = row
+                        .first()
+                        .and_then(|(_, v)| v.as_deref())
+                        .and_then(|b| lossy(b).parse::<i64>().ok())
+                        .unwrap_or(0);
+                    let title = row
+                        .get(1)
+                        .and_then(|(_, v)| v.as_deref())
+                        .map(lossy)
+                        .unwrap_or_default();
+                    let mut item = PhpArray::new();
+                    put(&mut item, "id", text(&format!("term-{tid}")));
+                    put(&mut item, "title", text(&title));
+                    put(&mut item, "original_title", text(&title));
+                    put(&mut item, "type", text("taxonomy"));
+                    put(&mut item, "type_label", text(&singular));
+                    put(&mut item, "object", text(object_name));
+                    put(&mut item, "object_id", Value::Int(tid));
+                    put(
+                        &mut item,
+                        "url",
+                        text(&format!(
+                            "{}/?{object_name}={tid}",
+                            home.trim_end_matches('/')
+                        )),
+                    );
+                    items.insert(Key::Int(idx), Value::Array(item));
+                    idx += 1;
+                }
+            }
+        }
+
+        apply_filters(
+            ctx,
+            "customize_nav_menu_available_items",
+            Value::Array(items),
+            &[text(object_type), text(object_name), Value::Int(page)],
+        )
+    }
+
+    /// `WP_Customize_Nav_Menus::ajax_load_available_items()`.
+    pub fn ajax_load_available_items(
+        ctx: &mut Ctx,
+        reg: &TaxonomyRegistry,
+        item_types: Option<&[(String, String, i64)]>,
+    ) -> PhpArray {
+        let err_resp = |code: &str| {
+            let mut r = PhpArray::new();
+            put(&mut r, "success", Value::Bool(false));
+            put(&mut r, "data", text(code));
+            r
+        };
+        let Some(item_types) = item_types else {
+            return err_resp("nav_menus_missing_type_or_object_parameter");
+        };
+        let mut all_items = PhpArray::new();
+        for (ty, obj, page) in item_types {
+            if ty.is_empty() || obj.is_empty() {
+                return err_resp("nav_menus_missing_type_or_object_parameter");
+            }
+            let items = Self::load_available_items_query(ctx, reg, ty, obj, *page);
+            if is_wp_error(&items) {
+                let code = wp_error_code(&items).unwrap_or_default();
+                return err_resp(&code);
+            }
+            put(&mut all_items, &format!("{ty}:{obj}"), items);
+        }
+        let mut data = PhpArray::new();
+        put(&mut data, "items", Value::Array(all_items));
+        let mut r = PhpArray::new();
+        put(&mut r, "success", Value::Bool(true));
+        put(&mut r, "data", Value::Array(data));
+        r
+    }
+
+    /// `WP_Customize_Nav_Menus::search_available_items_query( $args )`.
+    pub fn search_available_items_query(
+        ctx: &mut Ctx,
+        reg: &TaxonomyRegistry,
+        search: &str,
+        pagenum: i64,
+    ) -> Value {
+        let mut items = PhpArray::new();
+        let mut idx = 0i64;
+        let page = pagenum.max(1);
+        let offset = 20 * (page - 1);
+        let prefix = ctx.table_prefix().to_string();
+        let home = wprs_options::get(ctx, "home", None)
+            .map(|v| lossy(&v.to_string_bytes()))
+            .unwrap_or_else(|_| "http://localhost".to_string());
+        let escaped = search.replace('\'', "''");
+
+        let sql = format!(
+            "SELECT ID, post_title, post_type FROM {prefix}posts WHERE post_type IN ('post','page') AND post_status = 'publish' AND (post_title LIKE '%{escaped}%' OR post_content LIKE '%{escaped}%') ORDER BY post_date DESC, ID DESC LIMIT 20 OFFSET {offset}"
+        );
+        if let Ok(rows) = ctx.query_rows(&sql) {
+            for row in rows {
+                let pid = row
+                    .first()
+                    .and_then(|(_, v)| v.as_deref())
+                    .and_then(|b| lossy(b).parse::<i64>().ok())
+                    .unwrap_or(0);
+                let raw_title = row
+                    .get(1)
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(lossy)
+                    .unwrap_or_default();
+                let ptype = row
+                    .get(2)
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(lossy)
+                    .unwrap_or_default();
+                let title = if raw_title.is_empty() {
+                    format!("#{pid} (no title)")
+                } else {
+                    raw_title
+                };
+                let type_label = if ptype == "page" { "Page" } else { "Post" };
+                let mut item = PhpArray::new();
+                put(&mut item, "id", text(&format!("post-{pid}")));
+                put(&mut item, "title", text(&title));
+                put(&mut item, "type", text("post_type"));
+                put(&mut item, "type_label", text(type_label));
+                put(&mut item, "object", text(&ptype));
+                put(&mut item, "object_id", Value::Int(pid));
+                items.insert(Key::Int(idx), Value::Array(item));
+                idx += 1;
+            }
+        }
+
+        let tsql = format!(
+            "SELECT t.term_id, t.name, tt.taxonomy FROM {prefix}terms t INNER JOIN {prefix}term_taxonomy tt ON t.term_id = tt.term_id WHERE tt.taxonomy IN ('category','post_tag') AND t.name LIKE '%{escaped}%' ORDER BY t.name ASC LIMIT 20 OFFSET {offset}"
+        );
+        if let Ok(rows) = ctx.query_rows(&tsql) {
+            for row in rows {
+                let tid = row
+                    .first()
+                    .and_then(|(_, v)| v.as_deref())
+                    .and_then(|b| lossy(b).parse::<i64>().ok())
+                    .unwrap_or(0);
+                let title = row
+                    .get(1)
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(lossy)
+                    .unwrap_or_default();
+                let tax = row
+                    .get(2)
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(lossy)
+                    .unwrap_or_default();
+                let singular = reg
+                    .get(tax.as_bytes())
+                    .and_then(|t| t.labels.get_bytes(b"singular_name"))
+                    .map(|v| lossy(&v.to_string_bytes()))
+                    .unwrap_or_else(|| tax.clone());
+                let mut item = PhpArray::new();
+                put(&mut item, "id", text(&format!("term-{tid}")));
+                put(&mut item, "title", text(&title));
+                put(&mut item, "type", text("taxonomy"));
+                put(&mut item, "type_label", text(&singular));
+                put(&mut item, "object", text(&tax));
+                put(&mut item, "object_id", Value::Int(tid));
+                items.insert(Key::Int(idx), Value::Array(item));
+                idx += 1;
+            }
+        }
+
+        if !search.is_empty() && "home".contains(&search.to_ascii_lowercase()) {
+            let show_on_front = wprs_options::get(ctx, "show_on_front", None)
+                .map(|v| lossy(&v.to_string_bytes()))
+                .unwrap_or_default();
+            let page_on_front = if show_on_front == "page" {
+                wprs_options::get(ctx, "page_on_front", None)
+                    .map(|v| v.to_int())
+                    .unwrap_or(0)
+            } else {
+                0
+            };
+            if page_on_front == 0 {
+                let mut home_item = PhpArray::new();
+                put(&mut home_item, "id", text("home"));
+                put(&mut home_item, "title", text("Home"));
+                put(&mut home_item, "type", text("custom"));
+                put(&mut home_item, "type_label", text("Custom Link"));
+                put(&mut home_item, "object", text(""));
+                put(&mut home_item, "url", text(&home));
+                items.insert(Key::Int(idx), Value::Array(home_item));
+            }
+        }
+
+        let mut args_arr = PhpArray::new();
+        put(&mut args_arr, "pagenum", Value::Int(page));
+        put(&mut args_arr, "s", text(search));
+        apply_filters(
+            ctx,
+            "customize_nav_menu_searched_items",
+            Value::Array(items),
+            &[Value::Array(args_arr)],
+        )
+    }
+
+    /// `WP_Customize_Nav_Menus::ajax_search_available_items()`.
+    pub fn ajax_search_available_items(
+        ctx: &mut Ctx,
+        reg: &TaxonomyRegistry,
+        search: &str,
+        page: i64,
+    ) -> PhpArray {
+        if search.is_empty() {
+            let mut r = PhpArray::new();
+            put(&mut r, "success", Value::Bool(false));
+            put(&mut r, "data", text("nav_menus_missing_search_parameter"));
+            return r;
+        }
+        let items = Self::search_available_items_query(ctx, reg, search, page.max(1));
+        let empty = matches!(&items, Value::Array(a) if a.is_empty());
+        if empty {
+            let mut data = PhpArray::new();
+            put(&mut data, "message", text("No results found."));
+            let mut r = PhpArray::new();
+            put(&mut r, "success", Value::Bool(false));
+            put(&mut r, "data", Value::Array(data));
+            return r;
+        }
+        let mut data = PhpArray::new();
+        put(&mut data, "items", items);
+        let mut r = PhpArray::new();
+        put(&mut r, "success", Value::Bool(true));
+        put(&mut r, "data", Value::Array(data));
+        r
+    }
+}
+
+// ============================================================================
+// 4. WP_Customize_Nav_Menu_Location_Control
+// ============================================================================
+
+/// `wp-includes/customize/class-wp-customize-nav-menu-location-control.php`.
+#[derive(Clone, Debug)]
+pub struct WpCustomizeNavMenuLocationControl {
+    pub id: String,
+    pub control_type: String,
+    pub location_id: String,
+    pub label: String,
+    pub description: String,
+    pub choices: Vec<(String, String)>,
+    pub value: String,
+    pub json: PhpArray,
+}
+
+impl WpCustomizeNavMenuLocationControl {
+    pub fn new(id: &str, location_id: &str, label: &str, description: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            control_type: "nav_menu_location".to_string(),
+            location_id: location_id.to_string(),
+            label: label.to_string(),
+            description: description.to_string(),
+            choices: Vec::new(),
+            value: String::new(),
+            json: PhpArray::new(),
+        }
+    }
+
+    /// `WP_Customize_Nav_Menu_Location_Control::to_json()`.
+    #[allow(clippy::wrong_self_convention)]
+    pub fn to_json(&mut self) {
+        put(&mut self.json, "type", text(&self.control_type));
+        put(&mut self.json, "label", text(&self.label));
+        put(&mut self.json, "description", text(&self.description));
+        put(&mut self.json, "locationId", text(&self.location_id));
+    }
+
+    /// `WP_Customize_Nav_Menu_Location_Control::render_content()`.
+    pub fn render_content(&self) -> String {
+        if self.choices.is_empty() {
+            return String::new();
+        }
+        let has_val = !self.value.is_empty() && self.value != "0";
+        let value_hidden_class = if has_val { " hidden" } else { "" };
+        let no_value_hidden_class = if has_val { "" } else { " hidden" };
+        let mut out = String::new();
+        out.push_str("\t\t<label>\n");
+        if !self.label.is_empty() {
+            out.push_str(&format!(
+                "\t\t\t<span class=\"customize-control-title\">{}</span>\n",
+                esc_html_str(&self.label)
+            ));
+        }
+        if !self.description.is_empty() {
+            out.push_str(&format!(
+                "\t\t\t<span class=\"description customize-control-description\">{}</span>\n",
+                self.description
+            ));
+        }
+        out.push_str(&format!(
+            "\t\t\t<select data-customize-setting-link=\"{}\">\n",
+            esc_attr_str(&self.id)
+        ));
+        for (val, lbl) in &self.choices {
+            let sel = if val == &self.value {
+                " selected='selected'"
+            } else {
+                ""
+            };
+            out.push_str(&format!(
+                "\t\t\t\t<option value=\"{}\"{}>{}</option>",
+                esc_attr_str(val),
+                sel,
+                esc_html_str(lbl)
+            ));
+        }
+        out.push_str("\n\t\t\t</select>\n\t\t</label>\n");
+        out.push_str(&format!(
+            "\t\t<button type=\"button\" class=\"button-link create-menu{value_hidden_class}\" data-location-id=\"{}\" aria-label=\"Create a menu for this location\">+ Create New Menu</button>\n",
+            esc_attr_str(&self.location_id)
+        ));
+        out.push_str(&format!(
+            "\t\t<button type=\"button\" class=\"button-link edit-menu{no_value_hidden_class}\" aria-label=\"Edit selected menu\">Edit Menu</button>\n"
+        ));
+        out
+    }
+}
+
+// ============================================================================
+// 5. WP_Customize_New_Menu_Control
+// ============================================================================
+
+/// `wp-includes/customize/class-wp-customize-new-menu-control.php`.
+#[derive(Clone, Debug)]
+pub struct WpCustomizeNewMenuControl {
+    pub id: String,
+    pub control_type: String,
+}
+
+impl WpCustomizeNewMenuControl {
+    /// `WP_Customize_New_Menu_Control::__construct( $manager, $id, $args )`.
+    pub fn new(id: &str) -> Self {
+        Self {
+            id: id.to_string(),
+            control_type: "new_menu".to_string(),
+        }
+    }
+
+    /// `WP_Customize_New_Menu_Control::render_content()`.
+    pub fn render_content(&self) -> &'static str {
+        "\t\t<button type=\"button\" class=\"button button-primary\" id=\"create-new-menu-submit\">Create Menu</button>\n\t\t<span class=\"spinner\"></span>\n"
+    }
+}
+
+// ============================================================================
+// 6. WP_Customize_Nav_Menu_Item_Control
+// ============================================================================
+
+/// `wp-includes/customize/class-wp-customize-nav-menu-item-control.php`.
+#[derive(Clone, Debug)]
+pub struct WpCustomizeNavMenuItemControl {
+    pub id: String,
+    pub control_type: String,
+    pub setting_post_id: i64,
+}
+
+impl WpCustomizeNavMenuItemControl {
+    /// `WP_Customize_Nav_Menu_Item_Control::__construct( $manager, $id, $args )`.
+    pub fn new(id: &str, setting_post_id: i64) -> Self {
+        Self {
+            id: id.to_string(),
+            control_type: "nav_menu_item".to_string(),
+            setting_post_id,
+        }
+    }
+
+    /// `WP_Customize_Nav_Menu_Item_Control::json()`.
+    pub fn json(&self) -> PhpArray {
+        let mut out = PhpArray::new();
+        put(&mut out, "type", text(&self.control_type));
+        put(&mut out, "menu_item_id", Value::Int(self.setting_post_id));
+        out
+    }
+
+    /// `WP_Customize_Nav_Menu_Item_Control::content_template()`.
+    pub fn content_template(&self, ctx: &mut Ctx) -> String {
+        wprs_hooks::do_action(
+            ctx,
+            "wp_nav_menu_item_custom_fields_customize_template",
+            &[],
+        );
+        "<div class=\"menu-item-bar\"></div><div class=\"menu-item-settings\" id=\"menu-item-settings-{{ data.menu_item_id }}\"></div>".to_string()
+    }
+}
+
+// ============================================================================
+// 7. WP_Customize_Nav_Menu_Control & WP_Customize_Nav_Menus_Panel helpers
+// ============================================================================
+
+/// `WP_Customize_Nav_Menu_Control::json()`.
+pub fn nav_menu_control_json(term_id: i64) -> PhpArray {
+    let mut out = PhpArray::new();
+    put(&mut out, "type", text("nav_menu"));
+    put(&mut out, "menu_id", Value::Int(term_id));
+    out
+}
+
+/// `WP_Customize_Nav_Menus_Panel::wp_nav_menu_manage_columns()`.
+pub fn nav_menus_panel_manage_columns() -> PhpArray {
+    super::nav_menu_api::wp_nav_menu_manage_columns()
+}

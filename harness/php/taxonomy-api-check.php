@@ -11139,6 +11139,205 @@ endforeach;
             ];
             break;
         }
+        case 'customize_nav_menus_api_ops': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-panel.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-section.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-nav-menus.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-setting.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-item-setting.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-location-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-item-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-control.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menus-panel.php';
+
+            $manager = new WP_Customize_Manager();
+            $nm = new WP_Customize_Nav_Menus($manager);
+
+            // 1. Dynamic setting args & class
+            $dyn_menu_args = $nm->filter_dynamic_setting_args(false, 'nav_menu[-5]');
+            $dyn_item_args = $nm->filter_dynamic_setting_args(false, 'nav_menu_item[42]');
+            $dyn_other_args = $nm->filter_dynamic_setting_args(false, 'other_setting');
+            $dyn_menu_cls = $nm->filter_dynamic_setting_class('WP_Customize_Setting', 'nav_menu[-5]', ['type' => 'nav_menu']);
+            $dyn_item_cls = $nm->filter_dynamic_setting_class('WP_Customize_Setting', 'nav_menu_item[42]', ['type' => 'nav_menu_item']);
+            $dyn_other_cls = $nm->filter_dynamic_setting_class('WP_Customize_Setting', 'other', ['type' => 'option']);
+
+            // 2. intval_base10
+            $intvals = [
+                $nm->intval_base10('08'),
+                $nm->intval_base10('-42abc'),
+                $nm->intval_base10(15),
+                $nm->intval_base10(''),
+            ];
+
+            // 3. customize_dynamic_partial_args
+            $valid_pid = 'nav_menu_instance[' . str_repeat('a', 32) . ']';
+            $p_valid = $nm->customize_dynamic_partial_args(false, $valid_pid);
+            $p_invalid = $nm->customize_dynamic_partial_args(false, 'nav_menu_instance[short]');
+
+            // 4. hash_nav_menu_args, filter_wp_nav_menu_args, filter_wp_nav_menu, export_preview_data, export_partial_rendered_nav_menu_instances, render_nav_menu_partial
+            $sample_args = [
+                'theme_location' => 'primary',
+                'echo' => true,
+                'container' => 'div',
+                'fallback_cb' => 'wp_page_menu',
+                'walker' => '',
+            ];
+            $filtered_args = $nm->filter_wp_nav_menu_args($sample_args);
+            $hmac = $filtered_args['customize_preview_nav_menus_args']['args_hmac'];
+            $can_pr = $filtered_args['can_partial_refresh'];
+            $filtered_html = $nm->filter_wp_nav_menu('<div class="menu"><ul></ul></div>', (object) $filtered_args);
+            $has_partial_id_attr = str_contains($filtered_html, 'data-customize-partial-id="nav_menu_instance[' . $hmac . ']"');
+            $has_partial_type_attr = str_contains($filtered_html, 'data-customize-partial-type="nav_menu_instance"');
+            $has_placement_ctx = str_contains($filtered_html, 'data-customize-partial-placement-context="');
+
+            ob_start();
+            $nm->export_preview_data();
+            $preview_script = ob_get_clean();
+            $has_preview_var = str_contains($preview_script, '_wpCustomizePreviewNavMenusExports') && str_contains($preview_script, $hmac);
+
+            $resp_with_inst = $nm->export_partial_rendered_nav_menu_instances(['foo' => 1]);
+            $resp_has_hmac = isset($resp_with_inst['nav_menu_instance_args'][$hmac]);
+
+            $render_missing = $nm->render_nav_menu_partial(null, ['theme_location' => 'primary']);
+            $render_mismatch = $nm->render_nav_menu_partial(null, ['theme_location' => 'primary', 'args_hmac' => str_repeat('0', 32)]);
+
+            // 5. customize_preview_init & make_auto_draft_status_previewable
+            $nm->customize_preview_init();
+            $has_preview_hooks = has_filter('wp_nav_menu_args', [$nm, 'filter_wp_nav_menu_args']) !== false
+                && has_filter('wp_nav_menu', [$nm, 'filter_wp_nav_menu']) !== false
+                && has_action('wp_footer', [$nm, 'export_preview_data']) !== false;
+            remove_action('wp_enqueue_scripts', [$nm, 'customize_preview_enqueue_deps']);
+            remove_filter('wp_nav_menu_args', [$nm, 'filter_wp_nav_menu_args'], 1000);
+            remove_filter('wp_nav_menu', [$nm, 'filter_wp_nav_menu'], 10);
+            remove_action('wp_footer', [$nm, 'export_preview_data'], 1);
+            remove_filter('customize_render_partials_response', [$nm, 'export_partial_rendered_nav_menu_instances']);
+
+            global $wp_post_statuses;
+            $orig_protected = $wp_post_statuses['auto-draft']->protected ?? false;
+            $nm->make_auto_draft_status_previewable();
+            $auto_draft_protected = (bool) $wp_post_statuses['auto-draft']->protected;
+            $wp_post_statuses['auto-draft']->protected = $orig_protected;
+
+            // 6. insert_auto_draft_post, sanitize_nav_menus_created_posts, save_nav_menus_created_posts
+            wp_set_current_user(1);
+            $ins_err_type = $nm->insert_auto_draft_post(['post_title' => 'X']);
+            $ins_err_title = $nm->insert_auto_draft_post(['post_type' => 'page']);
+            $ins_err_status = $nm->insert_auto_draft_post(['post_type' => 'page', 'post_title' => 'X', 'post_status' => 'publish']);
+            $ins_ok = $nm->insert_auto_draft_post(['post_type' => 'page', 'post_title' => 'Auto Draft Page']);
+            $ins_id = $ins_ok instanceof WP_Post ? $ins_ok->ID : 0;
+            $ins_status = $ins_ok instanceof WP_Post ? $ins_ok->post_status : null;
+            $ins_meta_name = $ins_id ? get_post_meta($ins_id, '_customize_draft_post_name', true) : '';
+
+            $san_created = $nm->sanitize_nav_menus_created_posts([$ins_id, 0, 1001]);
+            $san_has_ins = in_array($ins_id, $san_created, true);
+            $san_has_pub = in_array(1001, $san_created, true);
+
+            $fake_setting = new WP_Customize_Setting($manager, 'nav_menus_created_posts', ['default' => []]);
+            $manager->set_post_value('nav_menus_created_posts', [$ins_id]);
+            $nm->save_nav_menus_created_posts($fake_setting);
+            $after_save_status = get_post_status($ins_id);
+            $after_save_meta = get_post_meta($ins_id, '_customize_draft_post_name', true);
+            wp_delete_post($ins_id, true);
+
+            // 7. load_available_items_query & search_available_items_query
+            $load_bad = $nm->load_available_items_query('post_type', 'no_such_type', 0);
+            $load_bad_code = is_wp_error($load_bad) ? $load_bad->get_error_code() : null;
+            $load_pages = $nm->load_available_items_query('post_type', 'page', 0);
+            $load_pages_first_id = $load_pages[0]['id'] ?? null;
+            $load_cats = $nm->load_available_items_query('taxonomy', 'category', 0);
+            $load_cats_count = count($load_cats);
+            $search_home = $nm->search_available_items_query(['s' => 'Home', 'pagenum' => 1]);
+            $search_has_home = false;
+            foreach ($search_home as $it) {
+                if (($it['id'] ?? '') === 'home') {
+                    $search_has_home = true;
+                }
+            }
+
+            // 8. Controls & Panel
+            $loc_ctrl = new WP_Customize_Nav_Menu_Location_Control($manager, 'nav_menu_locations[primary]', [
+                'label' => 'Primary Menu',
+                'description' => 'Header location',
+                'location_id' => 'primary',
+                'choices' => ['0' => 'Select', '10' => 'Main'],
+            ]);
+            $loc_ctrl->to_json();
+            $loc_json_id = $loc_ctrl->json['locationId'];
+            ob_start();
+            $loc_ctrl->render_content();
+            $loc_html = ob_get_clean();
+            $loc_has_btns = str_contains($loc_html, 'create-menu') && str_contains($loc_html, 'edit-menu') && str_contains($loc_html, 'data-location-id="primary"');
+
+            $item_setting = new WP_Customize_Nav_Menu_Item_Setting($manager, 'nav_menu_item[-7]');
+            $manager->add_setting($item_setting);
+            $item_ctrl = new WP_Customize_Nav_Menu_Item_Control($manager, 'nav_menu_item[-7]');
+            $item_json = $item_ctrl->json();
+            $item_hook_fired = false;
+            $item_cb = function () use (&$item_hook_fired) { $item_hook_fired = true; };
+            add_action('wp_nav_menu_item_custom_fields_customize_template', $item_cb);
+            ob_start();
+            $item_ctrl->content_template();
+            ob_end_clean();
+            remove_action('wp_nav_menu_item_custom_fields_customize_template', $item_cb);
+
+            $menu_setting = new WP_Customize_Nav_Menu_Setting($manager, 'nav_menu[-3]');
+            $manager->add_setting($menu_setting);
+            $menu_ctrl = new WP_Customize_Nav_Menu_Control($manager, 'nav_menu[-3]');
+            $menu_json = $menu_ctrl->json();
+
+            $panel = new WP_Customize_Nav_Menus_Panel($manager, 'nav_menus');
+            $prev_err = set_error_handler(static function () { return true; });
+            $panel_cols = $panel->wp_nav_menu_manage_columns();
+            restore_error_handler();
+
+            $val = [
+                'dyn_menu_args' => $dyn_menu_args,
+                'dyn_item_args' => $dyn_item_args,
+                'dyn_other_args' => $dyn_other_args,
+                'dyn_menu_cls' => $dyn_menu_cls,
+                'dyn_item_cls' => $dyn_item_cls,
+                'dyn_other_cls' => $dyn_other_cls,
+                'intvals' => $intvals,
+                'p_valid_type' => $p_valid['type'] ?? null,
+                'p_valid_cap' => $p_valid['capability'] ?? null,
+                'p_valid_inc' => $p_valid['container_inclusive'] ?? null,
+                'p_invalid' => $p_invalid,
+                'can_pr' => $can_pr,
+                'hmac_len' => strlen($hmac),
+                'has_partial_id_attr' => $has_partial_id_attr,
+                'has_partial_type_attr' => $has_partial_type_attr,
+                'has_placement_ctx' => $has_placement_ctx,
+                'has_preview_var' => $has_preview_var,
+                'resp_has_hmac' => $resp_has_hmac,
+                'render_missing' => $render_missing,
+                'render_mismatch' => $render_mismatch,
+                'has_preview_hooks' => $has_preview_hooks,
+                'auto_draft_protected' => $auto_draft_protected,
+                'ins_err_type' => is_wp_error($ins_err_type) ? $ins_err_type->get_error_code() : null,
+                'ins_err_title' => is_wp_error($ins_err_title) ? $ins_err_title->get_error_code() : null,
+                'ins_err_status' => is_wp_error($ins_err_status) ? $ins_err_status->get_error_code() : null,
+                'ins_status' => $ins_status,
+                'ins_meta_name' => $ins_meta_name,
+                'san_has_ins' => $san_has_ins,
+                'san_has_pub' => $san_has_pub,
+                'after_save_status' => $after_save_status,
+                'after_save_meta' => $after_save_meta,
+                'load_bad_code' => $load_bad_code,
+                'load_pages_first_id' => $load_pages_first_id,
+                'load_cats_count' => $load_cats_count,
+                'search_has_home' => $search_has_home,
+                'loc_json_id' => $loc_json_id,
+                'loc_has_btns' => $loc_has_btns,
+                'item_json_id' => $item_json['menu_item_id'],
+                'item_hook_fired' => $item_hook_fired,
+                'menu_json_id' => $menu_json['menu_id'],
+                'panel_cols_keys' => array_keys($panel_cols),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
