@@ -23146,6 +23146,316 @@ fn dispatch(
             put(&mut out, "sbe_html", txt(sbe_html));
             Value::Array(out)
         }
+        "customize_widgets_api_ops" => {
+            use crate::admin::customize_widgets_api::WpCustomizeWidgets;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut cw = WpCustomizeWidgets::new(ctx, true);
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "load-widgets.php",
+                "widgets.php",
+                "sidebar_admin_setup",
+                "admin_print_styles-widgets.php",
+                "admin_print_styles",
+                "admin_print_scripts-widgets.php",
+                "admin_print_scripts",
+                "admin_print_footer_scripts-widgets.php",
+                "admin_print_footer_scripts",
+                "admin_footer-widgets.php",
+                "admin_enqueue_scripts",
+                "enqueue_block_editor_assets",
+                "widget_customizer_setting_args",
+                "customizer_widgets_section_args",
+                "is_wide_widget_in_customizer",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_cw_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let dyn_sidebar = WpCustomizeWidgets::filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "sidebars_widgets[sidebar-1]",
+                false,
+            );
+            let dyn_widget = WpCustomizeWidgets::filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "widget_search[2]",
+                false,
+            );
+            let dyn_other = WpCustomizeWidgets::filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "blogname",
+                false,
+            );
+
+            WpCustomizeWidgets::customize_controls_init(ctx);
+            WpCustomizeWidgets::print_styles(ctx);
+            WpCustomizeWidgets::print_scripts(ctx);
+            WpCustomizeWidgets::print_footer_scripts(ctx);
+            WpCustomizeWidgets::enqueue_scripts(ctx, true);
+            let mut sargs = PhpArray::new();
+            put(&mut sargs, "title", txt("S1"));
+            let _ = WpCustomizeWidgets::customize_register_section_args(
+                ctx,
+                sargs,
+                "sidebar-widgets-sidebar-1",
+                "sidebar-1",
+            );
+            let _ = WpCustomizeWidgets::is_wide_widget(ctx, 250, true, "search-2");
+
+            WpCustomizeWidgets::customize_preview_init(ctx);
+            let _ = cw.customize_preview_enqueue();
+            let has_preview_hooks = ctx.hooks.has(
+                "wp_enqueue_scripts",
+                Some("WP_Customize_Widgets::customize_preview_enqueue"),
+                None,
+            ) != Value::Bool(false)
+                && ctx.hooks.has(
+                    "wp_print_styles",
+                    Some("WP_Customize_Widgets::print_preview_css"),
+                    None,
+                ) == Value::Int(1)
+                && ctx.hooks.has(
+                    "wp_footer",
+                    Some("WP_Customize_Widgets::export_preview_data"),
+                    None,
+                ) == Value::Int(20);
+            ctx.hooks.remove(
+                "wp_enqueue_scripts",
+                "WP_Customize_Widgets::customize_preview_enqueue",
+                10,
+            );
+            ctx.hooks.remove(
+                "wp_print_styles",
+                "WP_Customize_Widgets::print_preview_css",
+                1,
+            );
+            ctx.hooks
+                .remove("wp_footer", "WP_Customize_Widgets::export_preview_data", 20);
+
+            let preview_css = WpCustomizeWidgets::print_preview_css();
+            let has_highlight_css = preview_css.contains(".widget-customizer-highlighted-widget");
+
+            let nonces = WpCustomizeWidgets::refresh_nonces(ctx, &PhpArray::new());
+            let has_update_nonce = nonces
+                .get_bytes(b"update-widget")
+                .is_some_and(Value::to_bool);
+
+            let opt_sw = WpCustomizeWidgets::filter_option_sidebars_widgets_for_theme_switch(
+                &PhpArray::new(),
+            );
+            let opt_sw_ver = opt_sw
+                .get_bytes(b"array_version")
+                .cloned()
+                .unwrap_or(Value::Null);
+
+            let mut raw_inst = PhpArray::new();
+            put(&mut raw_inst, "title", txt("My Search"));
+            let js_inst = WpCustomizeWidgets::sanitize_widget_js_instance(ctx, &raw_inst);
+            let roundtrip = WpCustomizeWidgets::sanitize_widget_instance(ctx, &js_inst);
+            let mut tampered = js_inst.clone();
+            put(&mut tampered, "instance_hash_key", txt(&"0".repeat(32)));
+            let tampered_res = WpCustomizeWidgets::sanitize_widget_instance(ctx, &tampered);
+            let empty_res = WpCustomizeWidgets::sanitize_widget_instance(ctx, &PhpArray::new());
+
+            let sort_cmp = WpCustomizeWidgets::sort_name_callback("Widget 2", "Widget 10") < 0;
+            let parts = WpCustomizeWidgets::get_widget_control_parts(
+                &WpCustomizeWidgets::get_widget_control("<p>Hi</p>"),
+            );
+            let parts_content = parts.get_bytes(b"content").cloned().unwrap_or(Value::Null);
+
+            let dp_ok = WpCustomizeWidgets::customize_dynamic_partial_args(
+                Value::Bool(false),
+                "widget[search-2]",
+                true,
+            );
+            let dp_bad = WpCustomizeWidgets::customize_dynamic_partial_args(
+                Value::Bool(false),
+                "other_partial",
+                true,
+            );
+            let mut rwp_ctx = PhpArray::new();
+            put(&mut rwp_ctx, "sidebar_id", txt("nonexistent-sidebar-xyz"));
+            let rwp_bad = WpCustomizeWidgets::render_widget_partial(&Value::Array(rwp_ctx), false);
+
+            // Exercise remaining methods
+            let _ = WpCustomizeWidgets::get_post_value(&PhpArray::new(), "x", Value::Null);
+            let _ = WpCustomizeWidgets::is_panel_active(1);
+            let _ = WpCustomizeWidgets::output_widget_control_templates("Widgets");
+            let _ = WpCustomizeWidgets::get_available_widgets(vec!["B".into(), "A".into()]);
+            let _ = cw.export_preview_data();
+            let _ = WpCustomizeWidgets::should_load_block_editor_scripts_and_styles(false, true);
+            let _ = WpCustomizeWidgets::preview_sidebars_widgets(&PhpArray::new());
+            let _ = WpCustomizeWidgets::register_settings(&["widget_search[2]".into()]);
+            let _ = WpCustomizeWidgets::call_widget_update_check(ctx, None);
+            WpCustomizeWidgets::setup_widget_addition_previews();
+            WpCustomizeWidgets::prepreview_added_sidebars_widgets();
+            WpCustomizeWidgets::prepreview_added_widget_instance();
+            WpCustomizeWidgets::remove_prepreview_filters();
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+            for (h, cid, p) in [
+                (
+                    "customize_dynamic_setting_args",
+                    "WP_Customize_Widgets::filter_customize_dynamic_setting_args",
+                    10,
+                ),
+                (
+                    "widgets_init",
+                    "WP_Customize_Widgets::register_settings",
+                    95,
+                ),
+                (
+                    "customize_register",
+                    "WP_Customize_Widgets::schedule_customize_register",
+                    1,
+                ),
+                (
+                    "wp_loaded",
+                    "WP_Customize_Widgets::override_sidebars_widgets_for_theme_switch",
+                    10,
+                ),
+                (
+                    "customize_controls_init",
+                    "WP_Customize_Widgets::customize_controls_init",
+                    10,
+                ),
+                (
+                    "customize_controls_enqueue_scripts",
+                    "WP_Customize_Widgets::enqueue_scripts",
+                    10,
+                ),
+                (
+                    "customize_controls_print_styles",
+                    "WP_Customize_Widgets::print_styles",
+                    10,
+                ),
+                (
+                    "customize_controls_print_scripts",
+                    "WP_Customize_Widgets::print_scripts",
+                    10,
+                ),
+                (
+                    "customize_controls_print_footer_scripts",
+                    "WP_Customize_Widgets::print_footer_scripts",
+                    10,
+                ),
+                (
+                    "customize_preview_init",
+                    "WP_Customize_Widgets::customize_preview_init",
+                    10,
+                ),
+                (
+                    "customize_refresh_nonces",
+                    "WP_Customize_Widgets::refresh_nonces",
+                    10,
+                ),
+                (
+                    "should_load_block_editor_scripts_and_styles",
+                    "WP_Customize_Widgets::should_load_block_editor_scripts_and_styles",
+                    10,
+                ),
+                (
+                    "customize_dynamic_partial_args",
+                    "WP_Customize_Widgets::customize_dynamic_partial_args",
+                    10,
+                ),
+                (
+                    "customize_preview_init",
+                    "WP_Customize_Widgets::selective_refresh_init",
+                    10,
+                ),
+            ] {
+                ctx.hooks.remove(h, cid, p);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let get_field = |v: &Value, f: &[u8]| match v {
+                Value::Array(a) => a.get_bytes(f).cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "dyn_sidebar_type",
+                get_field(&dyn_sidebar, b"type"),
+            );
+            put(&mut out, "dyn_widget_type", get_field(&dyn_widget, b"type"));
+            put(&mut out, "dyn_other", dyn_other);
+            put(
+                &mut out,
+                "has_preview_hooks",
+                Value::Bool(has_preview_hooks),
+            );
+            put(
+                &mut out,
+                "has_highlight_css",
+                Value::Bool(has_highlight_css),
+            );
+            put(&mut out, "has_update_nonce", Value::Bool(has_update_nonce));
+            put(&mut out, "opt_sw_ver", opt_sw_ver);
+            put(
+                &mut out,
+                "js_inst_flag",
+                js_inst
+                    .get_bytes(b"is_widget_customizer_js_value")
+                    .cloned()
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "js_inst_title",
+                js_inst
+                    .get_bytes(b"title")
+                    .cloned()
+                    .unwrap_or_else(|| txt("")),
+            );
+            put(&mut out, "roundtrip", roundtrip);
+            put(&mut out, "tampered_res", tampered_res);
+            put(&mut out, "empty_res", empty_res);
+            put(&mut out, "sort_cmp", Value::Bool(sort_cmp));
+            put(&mut out, "parts_content", parts_content);
+            put(&mut out, "dp_ok_type", get_field(&dp_ok, b"type"));
+            put(&mut out, "dp_ok_settings", get_field(&dp_ok, b"settings"));
+            put(&mut out, "dp_bad", dp_bad);
+            put(&mut out, "rwp_bad", rwp_bad);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

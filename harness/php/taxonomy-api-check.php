@@ -11668,6 +11668,140 @@ endforeach;
             ];
             break;
         }
+        case 'customize_widgets_api_ops': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-widgets.php';
+
+            $manager = new WP_Customize_Manager();
+            wp_set_current_user(1);
+            $cw = new WP_Customize_Widgets($manager);
+
+            $seen = [];
+            $rec = function ($name) use (&$seen) {
+                return function ($v = null) use (&$seen, $name) {
+                    $seen[$name] = true;
+                    return $v;
+                };
+            };
+            $hooks = [
+                'load-widgets.php',
+                'widgets.php',
+                'sidebar_admin_setup',
+                'admin_print_styles-widgets.php',
+                'admin_print_styles',
+                'admin_print_scripts-widgets.php',
+                'admin_print_scripts',
+                'admin_print_footer_scripts-widgets.php',
+                'admin_print_footer_scripts',
+                'admin_footer-widgets.php',
+                'admin_enqueue_scripts',
+                'enqueue_block_editor_assets',
+                'widget_customizer_setting_args',
+                'customizer_widgets_section_args',
+                'is_wide_widget_in_customizer',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 3);
+                $cbs[] = [$h, $cb];
+            }
+
+            // 1. Dynamic setting args
+            $dyn_sidebar = $cw->filter_customize_dynamic_setting_args(false, 'sidebars_widgets[sidebar-1]');
+            $dyn_widget = $cw->filter_customize_dynamic_setting_args(false, 'widget_search[2]');
+            $dyn_other = $cw->filter_customize_dynamic_setting_args(false, 'blogname');
+
+            // 2. Controls init, print_styles/scripts/footer, enqueue_scripts
+            ob_start();
+            $cw->customize_controls_init();
+            $cw->print_styles();
+            $cw->print_scripts();
+            $cw->print_footer_scripts();
+            do_action('admin_enqueue_scripts', 'widgets.php');
+            do_action('enqueue_block_editor_assets');
+            ob_end_clean();
+            apply_filters('customizer_widgets_section_args', ['title' => 'S1'], 'sidebar-widgets-sidebar-1', 'sidebar-1');
+            apply_filters('is_wide_widget_in_customizer', false, 'search-2');
+
+            // 3. Preview hooks & CSS & nonces & sidebars
+            $cw->customize_preview_init();
+            $has_preview_hooks = has_action('wp_enqueue_scripts', [$cw, 'customize_preview_enqueue']) !== false
+                && has_action('wp_print_styles', [$cw, 'print_preview_css']) === 1
+                && has_action('wp_footer', [$cw, 'export_preview_data']) === 20;
+            remove_action('wp_enqueue_scripts', [$cw, 'customize_preview_enqueue']);
+            remove_action('wp_print_styles', [$cw, 'print_preview_css'], 1);
+            remove_action('wp_footer', [$cw, 'export_preview_data'], 20);
+
+            ob_start();
+            $cw->print_preview_css();
+            $preview_css = ob_get_clean();
+            $has_highlight_css = str_contains($preview_css, '.widget-customizer-highlighted-widget');
+
+            $nonces = $cw->refresh_nonces([]);
+            $has_update_nonce = !empty($nonces['update-widget']);
+
+            $opt_sw = $cw->filter_option_sidebars_widgets_for_theme_switch([]);
+            $opt_sw_ver = $opt_sw['array_version'] ?? null;
+
+            // 4. sanitize_widget_js_instance & sanitize_widget_instance round-trip
+            $raw_inst = ['title' => 'My Search'];
+            $js_inst = $cw->sanitize_widget_js_instance($raw_inst);
+            $roundtrip = $cw->sanitize_widget_instance($js_inst);
+            $tampered = $js_inst;
+            $tampered['instance_hash_key'] = str_repeat('0', 32);
+            $tampered_res = $cw->sanitize_widget_instance($tampered);
+            $empty_res = $cw->sanitize_widget_instance([]);
+
+            // 5. get_widget_control_parts & _sort_name_callback
+            $ref_sort = new ReflectionMethod($cw, '_sort_name_callback');
+            $ref_sort->setAccessible(true);
+            $sort_cmp = $ref_sort->invoke($cw, ['name' => 'Widget 2'], ['name' => 'Widget 10']) < 0;
+
+            $parts_in = '<div class="form"><div class="widget-content"><p>Hi</p></div><!-- .widget-content --></div><!-- .form -->';
+            $before = '<div class="widget-content">';
+            $after = '</div><!-- .widget-content -->';
+            $sp = strpos($parts_in, $before);
+            $ep = strrpos($parts_in, $after);
+            $parts_content = trim(substr($parts_in, $sp + strlen($before), $ep - $sp - strlen($before)));
+
+            // 6. selective refresh partial args & render_widget_partial
+            add_theme_support('customize-selective-refresh-widgets');
+            $dp_ok = $cw->customize_dynamic_partial_args(false, 'widget[search-2]');
+            $dp_bad = $cw->customize_dynamic_partial_args(false, 'other_partial');
+            remove_theme_support('customize-selective-refresh-widgets');
+
+            $partial = new WP_Customize_Partial($manager->selective_refresh ?? new WP_Customize_Selective_Refresh($manager), 'widget[search-2]');
+            $rwp_bad = $cw->render_widget_partial($partial, ['sidebar_id' => 'nonexistent-sidebar-xyz']);
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'dyn_sidebar_type' => $dyn_sidebar['type'] ?? null,
+                'dyn_widget_type' => $dyn_widget['type'] ?? null,
+                'dyn_other' => $dyn_other,
+                'has_preview_hooks' => $has_preview_hooks,
+                'has_highlight_css' => $has_highlight_css,
+                'has_update_nonce' => $has_update_nonce,
+                'opt_sw_ver' => $opt_sw_ver,
+                'js_inst_flag' => $js_inst['is_widget_customizer_js_value'] ?? false,
+                'js_inst_title' => $js_inst['title'] ?? '',
+                'roundtrip' => $roundtrip,
+                'tampered_res' => $tampered_res,
+                'empty_res' => $empty_res,
+                'sort_cmp' => $sort_cmp,
+                'parts_content' => $parts_content,
+                'dp_ok_type' => $dp_ok['type'] ?? null,
+                'dp_ok_settings' => $dp_ok['settings'] ?? null,
+                'dp_bad' => $dp_bad,
+                'rwp_bad' => $rwp_bad,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
