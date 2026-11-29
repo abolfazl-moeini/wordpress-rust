@@ -5923,6 +5923,377 @@ function wprs_pluggable_cq_hooks($spec) {
     throw new RuntimeException('unknown pluggable_cq_hooks op: ' . $op);
 }
 
+function wprs_feed_tpl_http_loader_hooks($sc) {
+    $op = (string) ($sc['op'] ?? '');
+
+    if ($op === 'feed_posts_template_hooks') {
+        $fired = [];
+        $tag_pre_ctxs = [];
+        $cbs = [];
+
+        $cb_pre = static function ($ctx) use (&$fired, &$tag_pre_ctxs) {
+            $fired[] = 'rss_tag_pre';
+            $tag_pre_ctxs[] = (string) $ctx;
+        };
+        add_action('rss_tag_pre', $cb_pre, 10, 1);
+
+        foreach ([
+            'rss2_ns', 'rss2_head', 'rss2_item',
+            'atom_ns', 'atom_head', 'atom_author', 'atom_entry',
+            'rdf_ns', 'rdf_header', 'rdf_item',
+            'rss_head', 'rss_item',
+        ] as $h) {
+            $cb = static function () use (&$fired, $h) {
+                $fired[] = $h;
+            };
+            add_action($h, $cb, 10, 0);
+            $cbs[$h] = $cb;
+        }
+        $cb_per = static function () use (&$fired) {
+            $fired[] = 'rss_update_period';
+            return 'daily';
+        };
+        $cb_freq = static function () use (&$fired) {
+            $fired[] = 'rss_update_frequency';
+            return '2';
+        };
+        add_filter('rss_update_period', $cb_per, 10, 1);
+        add_filter('rss_update_frequency', $cb_freq, 10, 1);
+
+        $capture = static function ($file) {
+            global $comment, $post;
+            ob_start();
+            try {
+                include ABSPATH . WPINC . '/' . $file;
+                return (string) ob_get_clean();
+            } catch (Throwable $e) {
+                ob_end_clean();
+                throw $e;
+            }
+        };
+
+        try {
+            rewind_posts();
+            $rss2_out = $capture('feed-rss2.php');
+            rewind_posts();
+            $capture('feed-atom.php');
+            rewind_posts();
+            $rdf_out = $capture('feed-rdf.php');
+            rewind_posts();
+            $capture('feed-rss.php');
+        } finally {
+            remove_action('rss_tag_pre', $cb_pre, 10);
+            remove_filter('rss_update_period', $cb_per, 10);
+            remove_filter('rss_update_frequency', $cb_freq, 10);
+            foreach ($cbs as $h => $cb) {
+                remove_action($h, $cb, 10);
+            }
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'rss_tag_pre_contexts' => $tag_pre_ctxs,
+            'rss2_has_daily' => str_contains($rss2_out, 'daily'),
+            'rss2_has_freq2' => str_contains($rss2_out, "<sy:updateFrequency>\n\t2\t</sy:updateFrequency>"),
+            'rdf_has_daily' => str_contains($rdf_out, 'daily'),
+            'rdf_has_freq2' => str_contains($rdf_out, "<sy:updateFrequency>\n\t2\t</sy:updateFrequency>"),
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'feed_comments_template_hooks') {
+        $fired = [];
+        $tag_pre_ctxs = [];
+        $rss2_pairs = [];
+        $atom_pairs = [];
+        $cbs = [];
+
+        $cb_pre = static function ($ctx) use (&$fired, &$tag_pre_ctxs) {
+            $fired[] = 'rss_tag_pre';
+            $tag_pre_ctxs[] = (string) $ctx;
+        };
+        add_action('rss_tag_pre', $cb_pre, 10, 1);
+
+        foreach ([
+            'rss2_ns', 'rss2_comments_ns', 'commentsrss2_head',
+            'atom_ns', 'atom_comments_ns', 'comments_atom_head',
+        ] as $h) {
+            $cb = static function () use (&$fired, $h) {
+                $fired[] = $h;
+            };
+            add_action($h, $cb, 10, 0);
+            $cbs[$h] = $cb;
+        }
+        $cb_ci = static function ($cid, $pid) use (&$fired, &$rss2_pairs) {
+            $fired[] = 'commentrss2_item';
+            $rss2_pairs[] = [(int) $cid, (int) $pid];
+        };
+        $cb_ae = static function ($cid, $pid) use (&$fired, &$atom_pairs) {
+            $fired[] = 'comment_atom_entry';
+            $atom_pairs[] = [(int) $cid, (int) $pid];
+        };
+        $cb_per = static function () use (&$fired) {
+            $fired[] = 'rss_update_period';
+            return 'weekly';
+        };
+        $cb_freq = static function () use (&$fired) {
+            $fired[] = 'rss_update_frequency';
+            return '3';
+        };
+        $cb_ttr = static function ($t) use (&$fired) {
+            $fired[] = 'the_title_rss';
+            return $t . ' [TR]';
+        };
+        add_action('commentrss2_item', $cb_ci, 10, 2);
+        add_action('comment_atom_entry', $cb_ae, 10, 2);
+        add_filter('rss_update_period', $cb_per, 10, 1);
+        add_filter('rss_update_frequency', $cb_freq, 10, 1);
+        add_filter('the_title_rss', $cb_ttr, 20, 1);
+
+        $capture = static function ($file) {
+            global $comment, $post;
+            ob_start();
+            try {
+                include ABSPATH . WPINC . '/' . $file;
+                return (string) ob_get_clean();
+            } catch (Throwable $e) {
+                ob_end_clean();
+                throw $e;
+            }
+        };
+
+        try {
+            $GLOBALS['wp_query']->rewind_comments();
+            $rss2_body = $capture('feed-rss2-comments.php');
+            $GLOBALS['wp_query']->rewind_comments();
+            $atom_body = $capture('feed-atom-comments.php');
+        } finally {
+            remove_action('rss_tag_pre', $cb_pre, 10);
+            remove_action('commentrss2_item', $cb_ci, 10);
+            remove_action('comment_atom_entry', $cb_ae, 10);
+            remove_filter('rss_update_period', $cb_per, 10);
+            remove_filter('rss_update_frequency', $cb_freq, 10);
+            remove_filter('the_title_rss', $cb_ttr, 20);
+            foreach ($cbs as $h => $cb) {
+                remove_action($h, $cb, 10);
+            }
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'rss_tag_pre_contexts' => $tag_pre_ctxs,
+            'rss2_has_weekly' => str_contains($rss2_body, 'weekly'),
+            'rss2_has_freq3' => str_contains($rss2_body, "<sy:updateFrequency>\n\t3\t</sy:updateFrequency>"),
+            'rss2_has_title_filter' => str_contains($rss2_body, ' [TR]'),
+            'atom_has_title_filter' => str_contains($atom_body, ' [TR]'),
+            'rss2_first_pair' => $rss2_pairs[0] ?? null,
+            'atom_first_pair' => $atom_pairs[0] ?? null,
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'http_php_hooks') {
+        $fired = [];
+        $prev_orig = $_SERVER['HTTP_ORIGIN'] ?? null;
+        $_SERVER['HTTP_ORIGIN'] = 'https://origin.example';
+
+        $cb_orig = static function ($o) use (&$fired) {
+            $fired[] = 'http_origin';
+            return $o . '/orig';
+        };
+        $cb_origs = static function ($arr) use (&$fired) {
+            $fired[] = 'allowed_http_origins';
+            $arr[] = 'https://extra.example';
+            return $arr;
+        };
+        $seen_orig_args = [];
+        $cb_allow = static function ($cur, $arg) use (&$fired, &$seen_orig_args) {
+            $fired[] = 'allowed_http_origin';
+            $seen_orig_args[] = ((string) $cur) . '|' . ((string) $arg);
+            if ($arg === 'https://denied.example') {
+                return 'https://override.example';
+            }
+            return (string) $cur;
+        };
+        $ext_allow = false;
+        $ext_hosts = [];
+        $cb_ext = static function ($ext, $host) use (&$fired, &$ext_allow, &$ext_hosts) {
+            $fired[] = 'http_request_host_is_external';
+            $ext_hosts[] = (string) $host;
+            return $ext_allow;
+        };
+        $add_port = false;
+        $cb_ports = static function ($ports) use (&$fired, &$add_port) {
+            $fired[] = 'http_allowed_safe_ports';
+            if ($add_port) {
+                $ports[] = 8443;
+            }
+            return $ports;
+        };
+
+        add_filter('http_origin', $cb_orig, 10, 1);
+        add_filter('allowed_http_origins', $cb_origs, 10, 1);
+        add_filter('allowed_http_origin', $cb_allow, 10, 2);
+        add_filter('http_request_host_is_external', $cb_ext, 10, 3);
+        add_filter('http_allowed_safe_ports', $cb_ports, 10, 3);
+
+        try {
+            $got_origin = get_http_origin();
+            $allowed_list = get_allowed_http_origins();
+            $has_extra = in_array('https://extra.example', $allowed_list, true);
+            $allowed_extra = is_allowed_http_origin('https://extra.example');
+            $allowed_denied = is_allowed_http_origin('https://denied.example');
+
+            $ext_blocked = wp_http_validate_url('http://10.0.0.1/test') !== false;
+            $ext_allow = true;
+            $ext_allowed_v = wp_http_validate_url('http://10.0.0.1/test');
+            $ext_allowed = $ext_allowed_v === false ? null : (string) $ext_allowed_v;
+
+            $port_blocked = wp_http_validate_url('http://8.8.8.8:8443/ok') !== false;
+            $add_port = true;
+            $port_allowed_v = wp_http_validate_url('http://8.8.8.8:8443/ok');
+            $port_allowed = $port_allowed_v === false ? null : (string) $port_allowed_v;
+        } finally {
+            if ($prev_orig === null) {
+                unset($_SERVER['HTTP_ORIGIN']);
+            } else {
+                $_SERVER['HTTP_ORIGIN'] = $prev_orig;
+            }
+            remove_filter('http_origin', $cb_orig, 10);
+            remove_filter('allowed_http_origins', $cb_origs, 10);
+            remove_filter('allowed_http_origin', $cb_allow, 10);
+            remove_filter('http_request_host_is_external', $cb_ext, 10);
+            remove_filter('http_allowed_safe_ports', $cb_ports, 10);
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'http_origin' => $got_origin,
+            'has_extra' => $has_extra,
+            'allowed_extra' => $allowed_extra,
+            'allowed_denied' => $allowed_denied,
+            'seen_orig_args' => $seen_orig_args,
+            'ext_blocked' => $ext_blocked,
+            'ext_allowed' => $ext_allowed,
+            'ext_hosts' => $ext_hosts,
+            'port_blocked' => $port_blocked,
+            'port_allowed' => $port_allowed,
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'template_loader_hooks') {
+        $fired = [];
+        $before_inc_ends_index = false;
+        $resolved_ends_index = false;
+
+        $cb_using = '__return_true';
+        $cb_tr = static function () use (&$fired) {
+            $fired[] = 'template_redirect';
+        };
+        $cb_head = static function () use (&$fired) {
+            $fired[] = 'exit_on_http_head';
+            return false;
+        };
+        $cb_rob = static function () use (&$fired) {
+            $fired[] = 'do_robots';
+        };
+        $cb_fav = static function () use (&$fired) {
+            $fired[] = 'do_favicon';
+        };
+        $cb_inc = static function () use (&$fired, &$resolved_ends_index) {
+            $fired[] = 'template_include';
+            $p = ABSPATH . 'wp-content/index.php';
+            $resolved_ends_index = str_ends_with($p, 'wp-content/index.php');
+            return $p;
+        };
+        $cb_before = static function ($tpl) use (&$fired, &$before_inc_ends_index) {
+            $fired[] = 'wp_before_include_template';
+            if (str_ends_with((string) $tpl, 'wp-content/index.php')) {
+                $before_inc_ends_index = true;
+            }
+        };
+
+        $prev_method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+        $prev_robots = $GLOBALS['wp_query']->is_robots;
+        $prev_favicon = $GLOBALS['wp_query']->is_favicon;
+        $prev_feed = $GLOBALS['wp_query']->is_feed;
+
+        add_filter('wp_using_themes', $cb_using, 10, 0);
+        // Temporarily detach core template_redirect / do_robots / do_favicon handlers that redirect/exit.
+        $saved_tr = $GLOBALS['wp_filter']['template_redirect'] ?? null;
+        unset($GLOBALS['wp_filter']['template_redirect']);
+        $saved_rob = $GLOBALS['wp_filter']['do_robots'] ?? null;
+        unset($GLOBALS['wp_filter']['do_robots']);
+        $saved_fav = $GLOBALS['wp_filter']['do_favicon'] ?? null;
+        unset($GLOBALS['wp_filter']['do_favicon']);
+
+        add_action('template_redirect', $cb_tr, 10, 0);
+        add_filter('exit_on_http_head', $cb_head, 10, 1);
+        add_action('do_robots', $cb_rob, 10, 0);
+        add_action('do_favicon', $cb_fav, 10, 0);
+        add_filter('template_include', $cb_inc, 10, 1);
+        add_action('wp_before_include_template', $cb_before, 10, 1);
+
+        try {
+            // 1. HEAD + robots: fires template_redirect, exit_on_http_head (-> false), do_robots
+            $_SERVER['REQUEST_METHOD'] = 'HEAD';
+            $GLOBALS['wp_query']->is_feed = false;
+            $GLOBALS['wp_query']->is_robots = true;
+            $GLOBALS['wp_query']->is_favicon = false;
+            include ABSPATH . WPINC . '/template-loader.php';
+            $head_exited = false;
+
+            // 2. GET + favicon: fires do_favicon
+            $_SERVER['REQUEST_METHOD'] = 'GET';
+            $GLOBALS['wp_query']->is_robots = false;
+            $GLOBALS['wp_query']->is_favicon = true;
+            include ABSPATH . WPINC . '/template-loader.php';
+
+            // 3. GET + normal template: fires template_include + wp_before_include_template
+            $GLOBALS['wp_query']->is_favicon = false;
+            include ABSPATH . WPINC . '/template-loader.php';
+        } finally {
+            $_SERVER['REQUEST_METHOD'] = $prev_method;
+            $GLOBALS['wp_query']->is_robots = $prev_robots;
+            $GLOBALS['wp_query']->is_favicon = $prev_favicon;
+            $GLOBALS['wp_query']->is_feed = $prev_feed;
+
+            remove_filter('wp_using_themes', $cb_using, 10);
+            remove_action('template_redirect', $cb_tr, 10);
+            remove_filter('exit_on_http_head', $cb_head, 10);
+            remove_action('do_robots', $cb_rob, 10);
+            remove_action('do_favicon', $cb_fav, 10);
+            remove_filter('template_include', $cb_inc, 10);
+            remove_action('wp_before_include_template', $cb_before, 10);
+
+            if ($saved_tr !== null) {
+                $GLOBALS['wp_filter']['template_redirect'] = $saved_tr;
+            }
+            if ($saved_rob !== null) {
+                $GLOBALS['wp_filter']['do_robots'] = $saved_rob;
+            }
+            if ($saved_fav !== null) {
+                $GLOBALS['wp_filter']['do_favicon'] = $saved_fav;
+            }
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'head_exited' => $head_exited,
+            'resolved_ends_index' => $resolved_ends_index,
+            'before_inc_ends_index' => $before_inc_ends_index,
+            'fired' => $uniq,
+        ];
+    }
+
+    throw new RuntimeException('unknown feed_tpl_http_loader_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

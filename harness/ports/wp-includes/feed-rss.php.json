@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/feed-rss.php:rss_head": {
+    "rust": "wprs-feeds::formats::rss (rss_head)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-rss.php:rss_item": {
+    "rust": "wprs-feeds::formats::rss (rss_item)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  }
+}

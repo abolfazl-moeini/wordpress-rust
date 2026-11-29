@@ -22,6 +22,8 @@ mod customize_api;
 mod editor_hooks;
 #[path = "feed_hooks.rs"]
 mod feed_hooks;
+#[path = "feed_tpl_http_loader_hooks.rs"]
+mod feed_tpl_http_loader_hooks;
 #[path = "formatting_hooks.rs"]
 mod formatting_hooks;
 #[path = "functions_hooks.rs"]
@@ -292,6 +294,8 @@ fn call(
             editor_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_pluggable_cq_hooks" => pluggable_comment_query_hooks::run(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_feed_tpl_http_loader_hooks" => feed_tpl_http_loader_hooks::run(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

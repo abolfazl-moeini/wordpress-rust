@@ -1,0 +1,32 @@
+{
+  "hook:wp-includes/feed-atom.php:atom_author": {
+    "rust": "wprs-feeds::formats::atom (atom_author)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-atom.php:atom_entry": {
+    "rust": "wprs-feeds::formats::atom (atom_entry)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-atom.php:atom_head": {
+    "rust": "wprs-feeds::formats::atom (atom_head)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-atom.php:atom_ns": {
+    "rust": "wprs-feeds::formats::atom (atom_ns)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-atom.php:rss_tag_pre": {
+    "rust": "wprs-feeds::formats::atom (rss_tag_pre)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  }
+}

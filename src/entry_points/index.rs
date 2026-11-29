@@ -391,6 +391,7 @@ fn do_favicon(
     ctx: &mut Ctx,
     main: &wprs_query::wp_query::WpQuery,
 ) -> Result<wprs_feeds::Response, String> {
+    wprs_feeds::robots::dispatch_do_favicon(ctx);
     wprs_hooks::do_action(ctx, "do_faviconico", &[]);
     if option_text(ctx, "site_icon") != b"" && option_text(ctx, "site_icon") != b"0" {
         return Err("Theme rendering is not implemented: site icon favicons".into());

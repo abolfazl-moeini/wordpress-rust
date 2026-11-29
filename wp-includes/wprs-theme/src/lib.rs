@@ -346,6 +346,7 @@ pub fn template_redirect<C: ThemeContext>(
     ctx: &mut C,
     main: &mut WpQuery,
 ) -> Result<Option<Response>, ThemeError> {
+    wprs_hooks::do_action(ctx, "template_redirect", &[]);
     // WP_Query::get_posts: update_post_caches() primes the main query's terms.
     wprs_feeds::terms::prime_post_terms(ctx, &main.posts)?;
     let Some(mut response) = redirect::redirect_canonical(ctx, main)? else {
@@ -360,6 +361,37 @@ pub fn template_redirect<C: ThemeContext>(
         response.headers.push(header);
     }
     Ok(Some(response))
+}
+
+/// `wp-includes/template-loader.php`: `exit_on_http_head` check for HEAD requests.
+pub fn exit_on_http_head<C: wprs_hooks::HookContext>(ctx: &mut C, method: &str) -> bool {
+    method == "HEAD"
+        && wprs_hooks::apply_filters(ctx, "exit_on_http_head", Value::Bool(true), &[]).to_bool()
+}
+
+/// `wp-includes/template-loader.php`: `template_include` filter and
+/// `wp_before_include_template` action for a resolved template path.
+pub fn resolve_template_include<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    template: &[u8],
+) -> Option<Vec<u8>> {
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "template_include",
+        Value::String(template.to_vec()),
+        &[],
+    );
+    match filtered {
+        Value::String(path) if !path.is_empty() => {
+            wprs_hooks::do_action(
+                ctx,
+                "wp_before_include_template",
+                &[Value::String(path.clone())],
+            );
+            Some(path)
+        }
+        _ => None,
+    }
 }
 
 /// template-loader.php for the theme document, after template_redirect.

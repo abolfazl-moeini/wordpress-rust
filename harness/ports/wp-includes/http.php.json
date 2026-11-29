@@ -150,5 +150,35 @@
       "http_client:safe-rejects-loopback",
       "http_client:safe-rejects-unsafe-redirect"
     ]
+  },
+  "hook:wp-includes/http.php:allowed_http_origin": {
+    "rust": "wprs-http-client::is_allowed_http_origin / admin::misc::is_allowed_http_origin",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/http.php:allowed_http_origins": {
+    "rust": "wprs-http-client::get_allowed_http_origins / admin::misc::get_allowed_http_origins",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/http.php:http_allowed_safe_ports": {
+    "rust": "wprs-http-client::wp_http_validate_url (http_allowed_safe_ports)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/http.php:http_origin": {
+    "rust": "wprs-http-client::get_http_origin / admin::misc::get_http_origin",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/http.php:http_request_host_is_external": {
+    "rust": "wprs-http-client::wp_http_validate_url (http_request_host_is_external)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
   }
 }

@@ -914,7 +914,7 @@ pub fn md5_hex(data: &[u8]) -> String {
     wprs_php::functions::md5_hex(data)
 }
 
-fn render<C: FeedContext>(
+pub fn render<C: FeedContext>(
     ctx: &mut C,
     query: &WpQuery,
     charset: &[u8],
@@ -923,12 +923,10 @@ fn render<C: FeedContext>(
     out.extend_from_slice(b"<?xml version=\"1.0\" encoding=\"");
     out.extend_from_slice(charset);
     out.extend_from_slice(b"\"?>");
-    for hook in ["rss_tag_pre", "rss2_ns", "rss2_head", "rss2_item"] {
-        if hook != "rss2_head" && ctx.hooks().has(hook, None, None).to_bool() {
-            return unsupported(format!("{hook} feed actions"));
-        }
-    }
-    out.extend_from_slice(b"<rss version=\"2.0\"\n\txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\txmlns:wfw=\"http://wellformedweb.org/CommentAPI/\"\n\txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\txmlns:slash=\"http://purl.org/rss/1.0/modules/slash/\"\n\t>\n\n<channel>\n\t<title>");
+    do_action(ctx, "rss_tag_pre", &[text(b"rss2")]);
+    out.extend_from_slice(b"<rss version=\"2.0\"\n\txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\txmlns:wfw=\"http://wellformedweb.org/CommentAPI/\"\n\txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\txmlns:slash=\"http://purl.org/rss/1.0/modules/slash/\"\n\t");
+    do_action(ctx, "rss2_ns", &[]);
+    out.extend_from_slice(b">\n\n<channel>\n\t<title>");
     let title = document_title(ctx, query)?;
     let title = bytes(&apply_filters(
         ctx,
@@ -970,6 +968,8 @@ fn render<C: FeedContext>(
     )));
     out.extend_from_slice(b"\t</sy:updateFrequency>\n\t");
     // rss2_head: the_generator('rss2') then rss2_site_icon.
+    do_action(ctx, "rss2_head", &[]);
+    take_error(ctx)?;
     out.extend(the_generator(ctx)?);
     if wprs_options::get(ctx, "site_icon", None)?.to_int() != 0 {
         return unsupported("RSS2 site icons");
@@ -1325,6 +1325,8 @@ fn item<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
     }
     out.extend_from_slice(b"\n\t\t");
     out.extend(rss_enclosure(ctx, post)?);
+    do_action(ctx, "rss2_item", &[]);
+    take_error(ctx)?;
     out.extend_from_slice(b"\n\t\t\t</item>\n");
     Ok(out)
 }

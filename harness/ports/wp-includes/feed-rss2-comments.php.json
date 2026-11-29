@@ -1,0 +1,50 @@
+{
+  "hook:wp-includes/feed-rss2-comments.php:commentrss2_item": {
+    "rust": "wprs-theme::comment_feed::item (commentrss2_item)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-rss2-comments.php:commentsrss2_head": {
+    "rust": "wprs-theme::comment_feed::serve (commentsrss2_head)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss2_comments_ns": {
+    "rust": "wprs-theme::comment_feed::serve (rss2_comments_ns)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss2_ns": {
+    "rust": "wprs-theme::comment_feed::serve (rss2_ns)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss_tag_pre": {
+    "rust": "wprs-theme::comment_feed::serve (rss_tag_pre)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss_update_frequency": {
+    "rust": "wprs-theme::comment_feed::serve (rss_update_frequency)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss_update_period": {
+    "rust": "wprs-theme::comment_feed::serve (rss_update_period)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  },
+  "hook:wp-includes/feed-rss2-comments.php:the_title_rss": {
+    "rust": "wprs-theme::comment_feed::item (the_title_rss)",
+    "cases": [
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
+  }
+}

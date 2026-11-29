@@ -484,6 +484,20 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-pluggable-cq-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-feed-tpl-http-loader-hooks':
+        posts_ops = [
+            _op('wprs_feed_tpl_http_loader_hooks', {'op': 'feed_posts_template_hooks'}),
+            _op('wprs_feed_tpl_http_loader_hooks', {'op': 'http_php_hooks'}),
+            _op('wprs_feed_tpl_http_loader_hooks', {'op': 'template_loader_hooks'}),
+        ]
+        comments_ops = [
+            _op('wprs_feed_tpl_http_loader_hooks', {'op': 'feed_comments_template_hooks'}),
+        ]
+        items = [
+            {'path': '/?feed=rss2', 'ops': posts_ops, 'the_post': False},
+            {'path': '/?feed=comments-rss2', 'ops': comments_ops, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-feed-tpl-http-loader-hooks', posts_ops + comments_ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

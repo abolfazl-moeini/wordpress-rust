@@ -29,7 +29,10 @@ use wprs_php::Value;
 
 pub use cookie::WpHttpCookie;
 pub use proxy::WpHttpProxy;
-pub use validate::{block_request, is_ip_address, make_absolute_url, wp_http_validate_url};
+pub use validate::{
+    block_request, get_allowed_http_origins, get_http_origin, is_allowed_http_origin,
+    is_ip_address, make_absolute_url, wp_http_validate_url,
+};
 
 /// Site-wide HTTP client configuration (`WP_HTTP_BLOCK_EXTERNAL`, `WP_ACCESSIBLE_HOSTS`, proxy).
 #[derive(Debug, Clone, Default)]
