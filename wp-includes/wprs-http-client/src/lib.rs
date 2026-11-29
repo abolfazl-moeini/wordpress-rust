@@ -6,6 +6,9 @@
 #![forbid(unsafe_code)]
 
 pub mod ai_client;
+pub mod class_wp_http_encoding;
+pub mod class_wp_http_requests_response;
+pub mod class_wp_simplepie_file;
 pub mod cookie;
 pub mod http_hooks;
 pub mod ixr;

@@ -1,0 +1,116 @@
+{
+  "class:wp-includes/atomlib.php:AtomEntry": {
+    "rust": "wprs-feeds::atomlib::AtomEntry",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "class:wp-includes/atomlib.php:AtomFeed": {
+    "rust": "wprs-feeds::atomlib::AtomFeed",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "class:wp-includes/atomlib.php:AtomParser": {
+    "rust": "wprs-feeds::atomlib::AtomParser",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::AtomParser": {
+    "rust": "wprs-feeds::atomlib::AtomParser::atom_parser",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::__construct": {
+    "rust": "wprs-feeds::atomlib::AtomParser::new",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::_default": {
+    "rust": "wprs-feeds::atomlib::AtomParser::_default",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::_p": {
+    "rust": "wprs-feeds::atomlib::AtomParser::p_debug",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::cdata": {
+    "rust": "wprs-feeds::atomlib::AtomParser::cdata",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::end_element": {
+    "rust": "wprs-feeds::atomlib::AtomParser::end_element",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::end_ns": {
+    "rust": "wprs-feeds::atomlib::AtomParser::end_ns",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::error_handler": {
+    "rust": "wprs-feeds::atomlib::AtomParser::error_handler",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::is_declared_content_ns": {
+    "rust": "wprs-feeds::atomlib::AtomParser::is_declared_content_ns",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::map_attrs": {
+    "rust": "wprs-feeds::atomlib::AtomParser::map_attrs",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::map_xmlns": {
+    "rust": "wprs-feeds::atomlib::AtomParser::map_xmlns",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::ns_to_prefix": {
+    "rust": "wprs-feeds::atomlib::AtomParser::ns_to_prefix",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::parse": {
+    "rust": "wprs-feeds::atomlib::AtomParser::parse",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::start_element": {
+    "rust": "wprs-feeds::atomlib::AtomParser::start_element",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::start_ns": {
+    "rust": "wprs-feeds::atomlib::AtomParser::start_ns",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/atomlib.php:AtomParser::xml_escape": {
+    "rust": "wprs-feeds::atomlib::AtomParser::xml_escape",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  }
+}

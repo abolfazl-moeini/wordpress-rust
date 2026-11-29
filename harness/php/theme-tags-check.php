@@ -8818,6 +8818,267 @@ function wprs_core_classes_batch2($sc) {
     throw new RuntimeException('unknown core_classes_batch2 op: ' . $op);
 }
 
+/** Differential check for 12 core wp-includes classes (Batch 3). */
+function wprs_core_classes_batch3($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('http_cookie_encoding_requests' === $op) {
+        $cookie = new WP_Http_Cookie(
+            'session_id=abc123; Path=/blog/; Domain=example.com; Expires=Wed, 21 Oct 2037 07:28:00 GMT',
+            'https://example.com/blog/post'
+        );
+        $c_hdr = $cookie->getHeaderValue();
+        $c_full = $cookie->getFullHeader();
+        $c_attrs = $cookie->get_attributes();
+        $c_tests = [
+            $cookie->test('https://example.com/blog/hello'),
+            $cookie->test('https://sub.example.com/blog/hello'),
+            $cookie->test('https://example.com/other'),
+            $cookie->test('https://evil.org/blog/hello'),
+        ];
+
+        $raw = 'Hello WordPress HTTP Encoding compression test payload!';
+        $compressed = WP_Http_Encoding::compress($raw, 9);
+        $decompressed = WP_Http_Encoding::decompress($compressed);
+        $decompressed_plain = WP_Http_Encoding::decompress('not compressed');
+        $accept_on = WP_Http_Encoding::accept_encoding('https://example.com/', ['decompress' => true, 'stream' => false]);
+        $accept_off = WP_Http_Encoding::accept_encoding('https://example.com/', ['decompress' => false, 'stream' => false]);
+        $content_enc = WP_Http_Encoding::content_encoding();
+        $is_avail = WP_Http_Encoding::is_available();
+        $enc_should = [
+            WP_Http_Encoding::should_decode(['content-encoding' => 'gzip']),
+            WP_Http_Encoding::should_decode([]),
+            WP_Http_Encoding::should_decode("Content-Encoding: deflate\r\n"),
+            WP_Http_Encoding::should_decode("Content-Type: text/plain\r\n"),
+        ];
+
+        $raw_resp = new WpOrg\Requests\Response();
+        $raw_resp->body = 'initial';
+        $raw_resp->status_code = 200;
+        $raw_resp->headers = new WpOrg\Requests\Response\Headers(['content-type' => 'text/html']);
+        $raw_resp->cookies = new WpOrg\Requests\Cookie\Jar([
+            'session_id' => new WpOrg\Requests\Cookie('session_id', 'abc123'),
+        ]);
+        $rresp = new WP_HTTP_Requests_Response($raw_resp, 'saved.bin');
+        $rresp->set_status(201);
+        $rresp->set_data('updated body');
+        $rresp->header('X-Custom', 'v1', true);
+        $rresp->header('X-Custom', 'v2', false);
+        $r_status = $rresp->get_status();
+        $r_data = $rresp->get_data();
+        $r_headers = $rresp->get_headers()->getAll();
+        $r_obj_status = $rresp->get_response_object()->status_code;
+        $r_cookies_count = count($rresp->get_cookies());
+        $r_arr = $rresp->to_array();
+        $rresp->set_headers(['x-reset' => '1']);
+        $r_after_set_headers = $rresp->get_headers()->getAll();
+
+        $fired = [];
+        $cb1 = static function () use (&$fired) { $fired[] = 'http_api_curl'; };
+        $cb2 = static function () use (&$fired) { $fired[] = 'requests-curl.before_send'; };
+        add_action('http_api_curl', $cb1, 10, 3);
+        add_action('requests-curl.before_send', $cb2, 10, 1);
+        try {
+            $rh = new WP_HTTP_Requests_Hooks('https://example.com/', []);
+            $h_var = 'handle';
+            $rh_dispatched = (bool) $rh->dispatch('curl.before_send', [&$h_var]);
+        } finally {
+            remove_action('http_api_curl', $cb1, 10);
+            remove_action('requests-curl.before_send', $cb2, 10);
+        }
+
+        return [
+            'c_hdr' => $c_hdr,
+            'c_full' => $c_full,
+            'c_attrs' => $c_attrs,
+            'c_tests' => $c_tests,
+            'enc_roundtrip' => $decompressed,
+            'enc_plain' => $decompressed_plain,
+            'enc_accept' => [$accept_on, $accept_off],
+            'enc_content' => $content_enc,
+            'enc_avail' => $is_avail,
+            'enc_should' => $enc_should,
+            'rr_status' => $r_status,
+            'rr_data' => $r_data,
+            'rr_headers' => $r_headers,
+            'rr_obj_status' => $r_obj_status,
+            'rr_cookies_count' => $r_cookies_count,
+            'rr_arr_code' => $r_arr['response']['code'],
+            'rr_arr_msg' => $r_arr['response']['message'],
+            'rr_arr_file' => $r_arr['filename'],
+            'rr_after_set_headers' => $r_after_set_headers,
+            'rh_dispatched' => $rh_dispatched,
+            'rh_fired' => $fired,
+        ];
+    }
+
+    if ('simplepie_and_atomlib' === $op) {
+        if (!class_exists('SimplePie\\File', false)) {
+            require_once ABSPATH . WPINC . '/class-simplepie.php';
+        }
+        if (!class_exists('WP_SimplePie_File', false)) {
+            require_once ABSPATH . WPINC . '/class-wp-simplepie-file.php';
+        }
+        if (!class_exists('WP_SimplePie_Sanitize_KSES', false)) {
+            require_once ABSPATH . WPINC . '/class-wp-simplepie-sanitize-kses.php';
+        }
+        if (!class_exists('AtomParser', false)) {
+            require_once ABSPATH . WPINC . '/atomlib.php';
+        }
+
+        $bad_file = new WP_SimplePie_File('ftp://example.com/feed.xml', 10, 5, null, null);
+
+        $cb_http = static fn() => [
+            'headers' => new WpOrg\Requests\Utility\CaseInsensitiveDictionary(['content-type' => 'application/rss+xml']),
+            'body' => '<rss><channel><title>T</title></channel></rss>',
+            'response' => ['code' => 200, 'message' => 'OK'],
+            'cookies' => [],
+            'filename' => null,
+        ];
+        add_filter('pre_http_request', $cb_http, 10, 3);
+        try {
+            $ok_file = new WP_SimplePie_File('http://example.com/feed.xml', 10, 5, null, null);
+        } finally {
+            remove_filter('pre_http_request', $cb_http, 10);
+        }
+
+        $kses = new WP_SimplePie_Sanitize_KSES();
+        $kses->set_registry(new SimplePie\Registry());
+        $k_html = $kses->sanitize('  <p>Hello <script>alert(1)</script><b>world</b></p>  ', SimplePie\SimplePie::CONSTRUCT_HTML);
+        $k_maybe = $kses->sanitize('<strong>Bold</strong>', SimplePie\SimplePie::CONSTRUCT_MAYBE_HTML);
+        $k_text = $kses->sanitize('1 < 2 & 3', SimplePie\SimplePie::CONSTRUCT_TEXT);
+        $k_b64 = $kses->sanitize('PHA+SGk8L3A+', SimplePie\SimplePie::CONSTRUCT_HTML | SimplePie\SimplePie::CONSTRUCT_BASE64);
+
+        $atom_xml = <<<'XML'
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <link href="https://example.com/" rel="alternate"/>
+  <category term="tech"/>
+  <entry>
+    <link href="https://example.com/1"/>
+    <category term="rust"/>
+    <content type="text/html" src="https://example.com/body.html"/>
+  </entry>
+</feed>
+XML;
+        $tmp = tempnam(sys_get_temp_dir(), 'wprs_atom_');
+        file_put_contents($tmp, $atom_xml);
+        try {
+            $parser = new AtomParser();
+            $parser->in_content = [];
+            $parser->FILE = $tmp;
+            $parsed_ok = (bool) $parser->parse();
+        } finally {
+            @unlink($tmp);
+        }
+        $e0 = $parser->feed->entries[0] ?? null;
+        $parser->error_handler(1, 'sample err', 'f.php', 10);
+
+        return [
+            'sp_bad' => [(bool) $bad_file->success, (int) $bad_file->status_code],
+            'sp_ok' => [(bool) $ok_file->success, (int) $ok_file->status_code, (string) $ok_file->body, $ok_file->headers['content-type'] ?? null],
+            'kses' => [$k_html, $k_maybe, $k_text, $k_b64],
+            'atom_ok' => $parsed_ok,
+            'atom_feed_links' => count($parser->feed->links),
+            'atom_feed_cats' => count($parser->feed->categories),
+            'atom_entries' => count($parser->feed->entries),
+            'atom_e0_content_src' => ($e0 && isset($e0->content['src'])) ? $e0->content['src'] : null,
+            'atom_err' => $parser->error,
+            'atom_helpers' => [
+                $parser->xml_escape("a & b < \"c\" 'd' >"),
+                AtomParser::map_attrs('href', 'https://example.com'),
+                AtomParser::map_xmlns(0, ['', 'http://www.w3.org/2005/Atom']),
+                AtomParser::map_xmlns(0, ['dc', 'http://purl.org/dc/elements/1.1/']),
+            ],
+        ];
+    }
+
+    if ('modules_apppw_menu_converter' === $op) {
+        $sm = new WP_Script_Modules();
+        $count_for = static function (string $hook, WP_Script_Modules $obj): int {
+            global $wp_filter;
+            $n = 0;
+            if (isset($wp_filter[$hook])) {
+                foreach ($wp_filter[$hook]->callbacks as $cbs) {
+                    foreach ($cbs as $cb) {
+                        if (is_array($cb['function']) && ($cb['function'][0] ?? null) === $obj) {
+                            $n++;
+                        }
+                    }
+                }
+            }
+            return $n;
+        };
+        $sm->add_hooks();
+        $sm_counts = [
+            $count_for('wp_head', $sm),
+            $count_for('wp_footer', $sm),
+            $count_for('admin_print_footer_scripts', $sm),
+        ];
+        foreach (['wp_head', 'wp_footer', 'admin_print_footer_scripts'] as $hk) {
+            foreach (['print_import_map', 'print_head_enqueued_script_modules', 'print_enqueued_script_modules', 'print_script_module_preloads', 'print_script_module_translations', 'print_script_module_data', 'print_a11y_script_module_html'] as $fn) {
+                foreach ([9, 10, 11, 20, 21] as $pr) {
+                    remove_action($hk, [$sm, $fn], $pr);
+                }
+            }
+        }
+
+        $chunked1 = WP_Application_Passwords::chunk_password('abcd1234EFGH5678');
+        $chunked2 = WP_Application_Passwords::chunk_password('ab-cd_12!34');
+        $saved_ap = get_user_meta(1, '_application_passwords', true);
+        $saved_in_use = get_option('using_application_passwords', '__UNSET__');
+        try {
+            $err = WP_Application_Passwords::create_new_application_password(1, ['name' => '   ']);
+            $empty_err = is_wp_error($err) ? $err->get_error_code() : null;
+            $created = WP_Application_Passwords::create_new_application_password(1, ['name' => 'My <b>App</b>', 'app_id' => 'app-1']);
+            $pw_len = strlen($created[0]);
+            $item = $created[1];
+        } finally {
+            if ('' === $saved_ap || false === $saved_ap) { delete_user_meta(1, '_application_passwords'); } else { update_user_meta(1, '_application_passwords', $saved_ap); }
+            if ('__UNSET__' === $saved_in_use) { delete_option('using_application_passwords'); } else { update_option('using_application_passwords', $saved_in_use); }
+        }
+
+        $inv = WP_Classic_To_Block_Menu_Converter::convert('not-a-menu');
+        $conv_invalid = is_wp_error($inv) ? $inv->get_error_code() : null;
+        $m_grp = new ReflectionMethod('WP_Classic_To_Block_Menu_Converter', 'group_by_parent_id');
+        $m_grp->setAccessible(true);
+        $m_blk = new ReflectionMethod('WP_Classic_To_Block_Menu_Converter', 'to_blocks');
+        $m_blk->setAccessible(true);
+        $conv_empty = serialize_blocks($m_blk->invoke(null, [], []));
+        $items = [
+            (object) [
+                'ID' => 101, 'menu_item_parent' => 0, 'title' => 'Home', 'url' => 'https://example.com/',
+                'object' => 'custom', 'object_id' => 101, 'type' => 'custom', 'description' => '',
+                'attr_title' => '', 'target' => '_blank', 'xfn' => 'noopener', 'classes' => ['nav-home'],
+            ],
+            (object) [
+                'ID' => 102, 'menu_item_parent' => 101, 'title' => 'About', 'url' => 'https://example.com/about',
+                'object' => 'page', 'object_id' => 2, 'type' => 'post_type', 'description' => 'About us',
+                'attr_title' => 'Go to about', 'target' => '', 'xfn' => '', 'classes' => [],
+            ],
+        ];
+        $grouped = $m_grp->invoke(null, $items);
+        $converted = serialize_blocks($m_blk->invoke(null, $grouped[0], $grouped));
+
+        return [
+            'sm_counts' => $sm_counts,
+            'ap_chunked' => [$chunked1, $chunked2],
+            'ap_empty_err' => $empty_err,
+            'ap_created' => [$pw_len, $item['name'], $item['app_id'], strlen($item['uuid']) === 36],
+            'conv_invalid' => $conv_invalid,
+            'conv_empty' => $conv_empty,
+            'conv_checks' => [
+                str_contains($converted, '<!-- wp:navigation-submenu '),
+                str_contains($converted, '<!-- wp:navigation-link '),
+                str_contains($converted, '"kind":"post-type"'),
+                str_contains($converted, '"opensInNewTab":true'),
+            ],
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch3 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

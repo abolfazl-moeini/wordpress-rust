@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/class-wp-simplepie-file.php:WP_SimplePie_File": {
+    "rust": "wprs-http-client::class_wp_simplepie_file::WpSimplePieFile",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-simplepie-file.php:WP_SimplePie_File::__construct": {
+    "rust": "wprs-http-client::class_wp_simplepie_file::WpSimplePieFile::new",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  }
+}

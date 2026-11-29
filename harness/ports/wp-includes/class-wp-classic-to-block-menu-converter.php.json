@@ -1,4 +1,16 @@
 {
+  "class:wp-includes/class-wp-classic-to-block-menu-converter.php:WP_Classic_To_Block_Menu_Converter": {
+    "rust": "wprs-theme::class_wp_classic_to_block_menu_converter::WpClassicToBlockMenuConverter",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-classic-to-block-menu-converter.php:WP_Classic_To_Block_Menu_Converter::convert": {
+    "rust": "wprs-theme::class_wp_classic_to_block_menu_converter::WpClassicToBlockMenuConverter::convert",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
   "method:wp-includes/class-wp-classic-to-block-menu-converter.php:WP_Classic_To_Block_Menu_Converter::group_by_parent_id": {
     "rust": "src/block_helpers.rs::classic_menu_group_by_parent_id",
     "cases": [

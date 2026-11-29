@@ -2,6 +2,7 @@
 //! Single-site roles, password hashing, salts, nonces and auth cookies.
 //! Capability resolution (single site) is in `capabilities`; login flows remain unfinished.
 pub mod capabilities;
+pub mod class_wp_application_passwords;
 #[path = "pluggable/cookie.rs"]
 pub mod cookie;
 pub mod fast_hash;

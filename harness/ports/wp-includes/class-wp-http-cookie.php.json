@@ -1,8 +1,44 @@
 {
+  "class:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
   "hook:wp-includes/class-wp-http-cookie.php:wp_http_cookie_value": {
     "rust": "wprs-http-client::WpHttpCookie::get_header_value_filtered (wp_http_cookie_value)",
     "cases": [
       "theme:tags-core-misc-hooks"
+    ]
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::__construct": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie::parse_set_cookie",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::getFullHeader": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie::get_full_header",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::getHeaderValue": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie::get_header_value_filtered",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::get_attributes": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie::get_attributes",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::test": {
+    "rust": "wprs-http-client::cookie::WpHttpCookie::test",
+    "cases": [
+      "theme:tags-core-classes-batch3"
     ]
   }
 }

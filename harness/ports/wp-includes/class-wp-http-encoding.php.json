@@ -1,8 +1,56 @@
 {
+  "class:wp-includes/class-wp-http-encoding.php:WP_Http_Encoding": {
+    "rust": "wprs-http-client::class_wp_http_encoding::WpHttpEncoding",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
   "hook:wp-includes/class-wp-http-encoding.php:wp_http_accept_encoding": {
     "rust": "wprs-http-client::http_hooks::wp_http_accept_encoding (wp_http_accept_encoding)",
     "cases": [
       "theme:tags-core-misc-hooks"
+    ]
+  },
+  "method:wp-includes/class-wp-http-encoding.php:WP_Http_Encoding::accept_encoding": {
+    "rust": "wprs-http-client::class_wp_http_encoding::WpHttpEncoding::accept_encoding",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-encoding.php:WP_Http_Encoding::compatible_gzinflate": {
+    "rust": "wprs-http-client::class_wp_http_encoding::WpHttpEncoding::compatible_gzinflate",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-encoding.php:WP_Http_Encoding::compress": {
+    "rust": "wprs-http-client::class_wp_http_encoding::WpHttpEncoding::compress",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-encoding.php:WP_Http_Encoding::content_encoding": {
+    "rust": "wprs-http-client::class_wp_http_encoding::WpHttpEncoding::content_encoding",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-encoding.php:WP_Http_Encoding::decompress": {
+    "rust": "wprs-http-client::class_wp_http_encoding::WpHttpEncoding::decompress",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-encoding.php:WP_Http_Encoding::is_available": {
+    "rust": "wprs-http-client::class_wp_http_encoding::WpHttpEncoding::is_available",
+    "cases": [
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-http-encoding.php:WP_Http_Encoding::should_decode": {
+    "rust": "wprs-http-client::class_wp_http_encoding::WpHttpEncoding::should_decode",
+    "cases": [
+      "theme:tags-core-classes-batch3"
     ]
   }
 }

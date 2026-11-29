@@ -127,6 +127,16 @@ impl WpHttpCookie {
         format!("{}={val}", self.name)
     }
 
+    /// `WP_Http_Cookie::getFullHeader()`.
+    pub fn get_full_header<C: wprs_hooks::HookContext>(&self, ctx: &mut C) -> String {
+        format!("Cookie: {}", self.get_header_value_filtered(ctx))
+    }
+
+    /// `WP_Http_Cookie::get_attributes()`.
+    pub fn get_attributes(&self) -> (Option<i64>, Option<String>, Option<String>) {
+        (self.expires, self.path.clone(), self.domain.clone())
+    }
+
     /// Check whether this cookie should be sent to `url` (matches `WP_Http_Cookie::test`).
     pub fn test(&self, url: &str) -> bool {
         let Ok(parsed) = Url::parse(url) else {
