@@ -1,8 +1,80 @@
 {
+  "class:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
   "hook:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:wp_ai_client_cache_group": {
     "cases": [
       "taxonomy-api:final-single-remaining-hooks"
     ],
     "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::clear": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::delete": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::deleteMultiple": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::get": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::getMultiple": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::get_cache_group": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::has": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::iterable_to_array": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::set": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::setMultiple": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-cache.php:WP_AI_Client_Cache::ttl_to_seconds": {
+    "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs"
   }
 }

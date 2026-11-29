@@ -30281,6 +30281,231 @@ fn dispatch(
             put(&mut out, "sh_ok", Value::Bool(sh_ok));
             Value::Array(out)
         }
+        "core_pointers_events_importer_cache_http_nav_phpass_hook_api" => {
+            use crate::admin::core_pointers_events_importer_cache_http_nav_phpass_hook_api as cpe;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Internal_Pointers
+            cpe::WpInternalPointers::pointer_wp330_toolbar();
+            cpe::WpInternalPointers::pointer_wp330_media_uploader();
+            cpe::WpInternalPointers::pointer_wp330_saving_widgets();
+            cpe::WpInternalPointers::pointer_wp340_customize_current_theme_link();
+            cpe::WpInternalPointers::pointer_wp340_choose_image_from_library();
+            cpe::WpInternalPointers::pointer_wp350_media();
+            cpe::WpInternalPointers::pointer_wp360_revisions();
+            cpe::WpInternalPointers::pointer_wp360_locks();
+            cpe::WpInternalPointers::pointer_wp390_widgets();
+            cpe::WpInternalPointers::pointer_wp410_dfw();
+            cpe::WpInternalPointers::pointer_wp496_privacy();
+            let js = cpe::WpInternalPointers::print_js(
+                "wp_test",
+                "#menu-posts",
+                &BTreeMap::from([("content".to_string(), "Hello".to_string())]),
+            );
+            let ptr_ok = !cpe::WpInternalPointers::enqueue_scripts("index.php")
+                && js.contains("#menu-posts")
+                && cpe::WpInternalPointers::print_js("", "#a", &BTreeMap::new()).is_empty();
+
+            // 2. WP_Community_Events
+            let loc = BTreeMap::from([
+                ("latitude".to_string(), "47.61".to_string()),
+                ("longitude".to_string(), "-122.34".to_string()),
+            ]);
+            let mut ce = cpe::WpCommunityEvents::new(1, Some(loc.clone()));
+            let srv = BTreeMap::from([(
+                "HTTP_X_FORWARDED_FOR".to_string(),
+                "203.0.113.42, 10.0.0.1".to_string(),
+            )]);
+            let ip = cpe::WpCommunityEvents::get_unsafe_client_ip(&srv);
+            let tkey = cpe::WpCommunityEvents::get_events_transient_key(&loc);
+            let evs = vec![
+                BTreeMap::from([
+                    ("title".to_string(), "Meetup &amp; 1".to_string()),
+                    ("type".to_string(), "meetup".to_string()),
+                    ("end_unix_timestamp".to_string(), "2000".to_string()),
+                    ("date".to_string(), "2030-01-01".to_string()),
+                ]),
+                BTreeMap::from([
+                    ("title".to_string(), "Expired".to_string()),
+                    ("type".to_string(), "meetup".to_string()),
+                    ("end_unix_timestamp".to_string(), "500".to_string()),
+                ]),
+                BTreeMap::from([
+                    ("title".to_string(), "Meetup 2".to_string()),
+                    ("type".to_string(), "meetup".to_string()),
+                    ("end_unix_timestamp".to_string(), "2100".to_string()),
+                ]),
+                BTreeMap::from([
+                    ("title".to_string(), "Meetup 3".to_string()),
+                    ("type".to_string(), "meetup".to_string()),
+                    ("end_unix_timestamp".to_string(), "2200".to_string()),
+                ]),
+                BTreeMap::from([
+                    ("title".to_string(), "WordCamp".to_string()),
+                    ("type".to_string(), "wordcamp".to_string()),
+                    ("end_unix_timestamp".to_string(), "2300".to_string()),
+                ]),
+            ];
+            ce.cache_events(&loc, evs.clone());
+            let trimmed = ce.get_events("", 1000).unwrap_or_default();
+            let req_args = ce.get_request_args("", "", "en_US", &srv);
+            let fmt_evs = cpe::WpCommunityEvents::format_event_data_time(trimmed.clone());
+            cpe::WpCommunityEvents::maybe_log_events_response("msg", &BTreeMap::new());
+            let ce_ok = ip.as_deref() == Some("203.0.113.0")
+                && cpe::WpCommunityEvents::coordinates_match(&loc, &loc)
+                && tkey
+                    .as_deref()
+                    .is_some_and(|k| k.starts_with("community-events-"))
+                && trimmed.len() == 3
+                && trimmed[0].get("title").map(String::as_str) == Some("Meetup & 1")
+                && trimmed[2].get("type").map(String::as_str) == Some("wordcamp")
+                && req_args.get("latitude").map(String::as_str) == Some("47.61")
+                && fmt_evs.len() == 3;
+
+            // 3. WP_Importer + get_cli_args
+            let mut imp = cpe::WpImporter::default();
+            let postmeta = vec![(10, "rss_1_permalink".to_string(), "http://a".to_string())];
+            let comments = vec![(5, "1-99".to_string()), (6, "2-88".to_string())];
+            imp.set_blog(1);
+            imp.set_user(1);
+            imp.queries.push("SELECT 1".to_string());
+            imp.stop_the_insanity();
+            let argv = vec![
+                "script.php".to_string(),
+                "--blog=test".to_string(),
+                "-v".to_string(),
+            ];
+            let imp_ok = imp
+                .get_imported_posts("rss", "1", &postmeta)
+                .get("http://a")
+                == Some(&10)
+                && imp.count_imported_posts("rss", "1", &postmeta) == 1
+                && imp.get_imported_comments(1, &comments).get(&99) == Some(&5)
+                && imp.cmpr_strlen("ab", "abcd") == 2
+                && imp.bump_request_timeout(5) == 60
+                && !imp.is_user_over_quota()
+                && imp.min_whitespace("a \t\n b") == "a b"
+                && imp
+                    .get_page("http://x", "u", "p", true)
+                    .get("method")
+                    .map(String::as_str)
+                    == Some("HEAD")
+                && imp.queries.is_empty()
+                && cpe::get_cli_args(&argv, "blog") == Some(Value::String(b"test".to_vec()))
+                && cpe::get_cli_args(&argv, "v") == Some(Value::Bool(true));
+
+            // 4. WP_AI_Client_Cache
+            let mut aic = cpe::WpAiClientCache::new();
+            aic.set("k1", Value::String(b"v1".to_vec()), Some(60));
+            aic.set_multiple(
+                &[
+                    ("k2".to_string(), Value::Int(2)),
+                    ("k3".to_string(), Value::Int(3)),
+                ],
+                None,
+            );
+            let gm = aic.get_multiple(&["k1".to_string(), "missing".to_string()], Value::Null);
+            let aic_ok = aic.get_cache_group() == "wp_ai_client"
+                && aic.has("k1")
+                && gm.get("k1") == Some(&Value::String(b"v1".to_vec()))
+                && gm.get("missing") == Some(&Value::Null)
+                && aic.delete_multiple(&["k2".to_string(), "k3".to_string()])
+                && aic.clear()
+                && !aic.has("k1");
+
+            // 5. WP_HTTP_Requests_Response
+            let mut hrr = cpe::WpHttpRequestsResponse::new(200, "hello", "");
+            hrr.set_headers(BTreeMap::from([(
+                "X-Test".to_string(),
+                vec!["one".to_string()],
+            )]));
+            hrr.header("X-Test", "two", false);
+            hrr.set_status(201);
+            hrr.set_data("world");
+            let arr = hrr.to_array();
+            let hrr_ok = hrr.get_response_object().get_status() == 201
+                && hrr.get_data() == "world"
+                && hrr.get_cookies().is_empty()
+                && arr.contains_key("response")
+                && arr.contains_key("headers");
+
+            // 6. WP_Navigation_Fallback
+            let schema =
+                cpe::WpNavigationFallback::update_wp_navigation_post_schema(BTreeMap::new());
+            let menus = vec![
+                cpe::NavMenuTerm {
+                    term_id: 2,
+                    name: "Main".to_string(),
+                    slug: "primary".to_string(),
+                },
+                cpe::NavMenuTerm {
+                    term_id: 5,
+                    name: "Footer".to_string(),
+                    slug: "footer".to_string(),
+                },
+            ];
+            let nav_ok = schema
+                .get("status")
+                .is_some_and(|v| v.contains(&"embed".to_string()))
+                && cpe::WpNavigationFallback::get_fallback(
+                    true,
+                    &[],
+                    &BTreeMap::new(),
+                    &menus,
+                    true,
+                )
+                .as_deref()
+                    == Some("classic:primary")
+                && cpe::WpNavigationFallback::get_fallback(true, &[], &BTreeMap::new(), &[], true)
+                    .as_deref()
+                    == Some("<!-- wp:page-list /-->");
+
+            // 7. PasswordHash (phpass)
+            let mut ph = cpe::PasswordHash::PasswordHash(8, true);
+            let salt = ph.gensalt_private(b"123456");
+            let hashed = ph.crypt_private("secret", &salt);
+            let bf_salt = ph.gensalt_blowfish(b"0123456789abcdef");
+            let auto_hash = ph.HashPassword("secret");
+            let phpass_ok = salt.starts_with("$P$")
+                && hashed.len() == 34
+                && ph.CheckPassword("secret", &hashed)
+                && !ph.CheckPassword("wrong", &hashed)
+                && bf_salt.starts_with("$2a$08$")
+                && ph.CheckPassword("secret", &auto_hash);
+
+            // 8. WP_Hook ArrayAccess / Iterator / build_preinitialized_hooks
+            let mut raw = BTreeMap::new();
+            raw.insert(
+                "init".to_string(),
+                BTreeMap::from([(10, vec!["cb1".to_string()]), (20, vec!["cb2".to_string()])]),
+            );
+            let mut hooks = cpe::WpHookCompat::build_preinitialized_hooks(&raw);
+            let h = hooks.get_mut("init").unwrap();
+            h.rewind();
+            let k0 = h.key();
+            let c0 = h.current().cloned();
+            let _ = h.next_item();
+            let k1 = h.key();
+            h.offset_unset(20);
+            let hook_ok = h.offset_exists(10)
+                && !h.offset_exists(20)
+                && h.offset_get(10) == Some(&vec!["cb1".to_string()])
+                && k0 == Some(10)
+                && c0 == Some(vec!["cb1".to_string()])
+                && k1 == Some(20)
+                && !h.valid();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ptr_ok", Value::Bool(ptr_ok));
+            put(&mut out, "ce_ok", Value::Bool(ce_ok));
+            put(&mut out, "imp_ok", Value::Bool(imp_ok));
+            put(&mut out, "aic_ok", Value::Bool(aic_ok));
+            put(&mut out, "hrr_ok", Value::Bool(hrr_ok));
+            put(&mut out, "nav_ok", Value::Bool(nav_ok));
+            put(&mut out, "phpass_ok", Value::Bool(phpass_ok));
+            put(&mut out, "hook_ok", Value::Bool(hook_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

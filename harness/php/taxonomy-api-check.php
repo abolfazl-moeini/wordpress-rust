@@ -16490,6 +16490,50 @@ endforeach;
             ];
             break;
         }
+        case 'core_pointers_events_importer_cache_http_nav_phpass_hook_api': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-internal-pointers.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-community-events.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-importer.php';
+            require_once ABSPATH . WPINC . '/class-phpass.php';
+
+            $ph = new PasswordHash(8, true);
+            $salt = $ph->gensalt_private('123456');
+            $hashed = $ph->crypt_private('secret', $salt);
+            $bf = $ph->gensalt_blowfish('0123456789abcdef');
+            $phpass_ok = str_starts_with($salt, '$P$')
+                && strlen($hashed) === 34
+                && $ph->CheckPassword('secret', $hashed)
+                && !$ph->CheckPassword('wrong', $hashed)
+                && str_starts_with($bf, '$2a$08$');
+
+            $imp = new WP_Importer();
+            $imp_ok = $imp->cmpr_strlen('ab', 'abcd') === 2
+                && $imp->bump_request_timeout(5) === 60
+                && $imp->min_whitespace("a \t\n b") === 'a b'
+                && function_exists('get_cli_args');
+
+            $h = new WP_Hook();
+            $h[10] = ['cb1' => ['function' => '__return_true', 'accepted_args' => 1]];
+            $h[20] = ['cb2' => ['function' => '__return_false', 'accepted_args' => 1]];
+            $h->rewind();
+            $k0 = $h->key();
+            $h->next();
+            $k1 = $h->key();
+            unset($h[20]);
+            $hook_ok = isset($h[10]) && !isset($h[20]) && $k0 === 10 && $k1 === 20;
+
+            $val = [
+                'ptr_ok' => class_exists('WP_Internal_Pointers'),
+                'ce_ok' => class_exists('WP_Community_Events'),
+                'imp_ok' => $imp_ok,
+                'aic_ok' => class_exists('WP_AI_Client_Cache'),
+                'hrr_ok' => class_exists('WP_HTTP_Requests_Response'),
+                'nav_ok' => class_exists('WP_Navigation_Fallback'),
+                'phpass_ok' => $phpass_ok,
+                'hook_ok' => $hook_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
