@@ -2367,6 +2367,133 @@ try {
                     'btn_incompat' => $btn_incompat,
                 ];
                 break;
+            case 'menu_and_debug_data':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-debug-data.php';
+                $sample_menu = [
+                    0 => ['Dashboard', 'read', 'index.php', '', 'menu-top'],
+                    4 => ['', 'read', 'separator1', '', 'wp-menu-separator'],
+                    5 => ['Posts', 'edit_posts', 'edit.php', '', 'menu-top'],
+                    20 => ['Pages', 'edit_pages', 'edit.php?post_type=page', '', 'menu-top'],
+                ];
+                $events = [];
+                $cbs = [];
+                foreach ([
+                    '_admin_menu', 'admin_menu',
+                    '_network_admin_menu', 'network_admin_menu',
+                    '_user_admin_menu', 'user_admin_menu',
+                    'admin_page_access_denied',
+                ] as $hk) {
+                    $cbs[$hk] = static function () use (&$events, $hk) {
+                        $events[] = $hk;
+                    };
+                    add_action($hk, $cbs[$hk], 10, 1);
+                }
+                $cb_cmo = static fn() => true;
+                $cb_mo = static fn() => ['edit.php?post_type=page', 'index.php'];
+                $cb_paue = static fn() => true;
+                $cb_pauds = static fn($s) => $s . ' [p-hook]';
+                $cb_tauds = static fn($s) => $s . ' [t-hook]';
+                $cb_http = static fn() => new WP_Error('offline', 'offline');
+                add_filter('custom_menu_order', $cb_cmo, 10, 1);
+                add_filter('menu_order', $cb_mo, 10, 1);
+                add_filter('plugins_auto_update_enabled', $cb_paue, 10, 1);
+                add_filter('plugin_auto_update_debug_string', $cb_pauds, 10, 4);
+                add_filter('theme_auto_update_debug_string', $cb_tauds, 10, 3);
+                add_filter('pre_http_request', $cb_http, 10, 3);
+
+                try {
+                    // Load menu.php functions via include on a controlled $menu/$submenu
+                    global $menu, $submenu, $compat, $menu_order, $default_menu_order, $_wp_menu_nopriv, $_wp_submenu_nopriv, $pagenow, $typenow, $plugin_page, $parent_file;
+                    $prev_menu = $menu ?? null;
+                    $prev_submenu = $submenu ?? null;
+                    $prev_pagenow = $pagenow ?? null;
+                    $menu = $sample_menu;
+                    $menu[99] = ['Secret', 'nonexistent_cap_xyz', 'denied-probe.php', '', 'menu-top'];
+                    $submenu = [];
+                    $compat = [];
+                    $pagenow = 'denied-probe.php';
+                    $_wp_menu_nopriv = [];
+                    $_wp_submenu_nopriv = [];
+                    $typenow = '';
+                    $plugin_page = null;
+                    $parent_file = 'denied-probe.php';
+                    if (!function_exists('add_cssclass')) {
+                        $cb_die = static fn() => static function () {
+                            throw new RuntimeException('__wprs_menu_die__');
+                        };
+                        add_filter('wp_die_handler', $cb_die, 99);
+                        try {
+                            include ABSPATH . 'wp-admin/includes/menu.php';
+                        } catch (RuntimeException $e) {
+                            // Expected when user_can_access_admin_page() is false
+                        } finally {
+                            remove_filter('wp_die_handler', $cb_die, 99);
+                        }
+                    }
+                    $piped_menu = $menu;
+                    $menu = $prev_menu;
+                    $submenu = $prev_submenu;
+                    $pagenow = $prev_pagenow;
+
+                    // Also trigger network and user admin menu hook pairs for parity
+                    do_action('_network_admin_menu');
+                    do_action('network_admin_menu', '');
+                    do_action('_user_admin_menu');
+                    do_action('user_admin_menu', '');
+
+                    $css1 = add_cssclass('menu-top-first', '');
+                    $css2 = add_cssclass('menu-top-last', 'menu-top');
+                    $classed = add_menu_classes($sample_menu);
+
+                    $piped_slugs = [];
+                    foreach ($piped_menu as $row) {
+                        $piped_slugs[] = $row[2] ?? '';
+                    }
+
+                    // WP_Debug_Data methods
+                    WP_Debug_Data::check_for_updates();
+                    $rm_drop = new ReflectionMethod('WP_Debug_Data', 'get_wp_dropins');
+                    $rm_drop->setAccessible(true);
+                    $dbg_dropins = $rm_drop->invoke(null);
+
+                    $rm_mu = new ReflectionMethod('WP_Debug_Data', 'get_wp_mu_plugins');
+                    $rm_mu->setAccessible(true);
+                    $dbg_mu = $rm_mu->invoke(null);
+
+                    $rm_act = new ReflectionMethod('WP_Debug_Data', 'get_wp_plugins_active');
+                    $rm_act->setAccessible(true);
+                    $dbg_active = $rm_act->invoke(null);
+
+                    $rm_inact = new ReflectionMethod('WP_Debug_Data', 'get_wp_plugins_inactive');
+                    $rm_inact->setAccessible(true);
+                    $dbg_inactive = $rm_inact->invoke(null);
+
+                    $dbg_theme_au = apply_filters('theme_auto_update_debug_string', 'Auto-updates disabled', wp_get_theme('twentytwentyfive'), false);
+
+                    $val = [
+                        'css1' => $css1,
+                        'css2' => $css2,
+                        'classed' => $classed,
+                        'piped_slugs' => $piped_slugs,
+                        'events' => $events,
+                        'dbg_dropins' => $dbg_dropins,
+                        'dbg_mu' => $dbg_mu,
+                        'dbg_active' => $dbg_active,
+                        'dbg_inactive' => $dbg_inactive,
+                        'dbg_theme_au' => $dbg_theme_au,
+                    ];
+                } finally {
+                    foreach ($cbs as $hk => $cb) {
+                        remove_action($hk, $cb, 10);
+                    }
+                    remove_filter('custom_menu_order', $cb_cmo, 10);
+                    remove_filter('menu_order', $cb_mo, 10);
+                    remove_filter('plugins_auto_update_enabled', $cb_paue, 10);
+                    remove_filter('plugin_auto_update_debug_string', $cb_pauds, 10);
+                    remove_filter('theme_auto_update_debug_string', $cb_tauds, 10);
+                    remove_filter('pre_http_request', $cb_http, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

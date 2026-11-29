@@ -1,0 +1,80 @@
+{
+  "function:wp-admin/includes/menu.php:add_cssclass": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::add_cssclass"
+  },
+  "function:wp-admin/includes/menu.php:add_menu_classes": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::add_menu_classes"
+  },
+  "function:wp-admin/includes/menu.php:sort_menu": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::sort_menu"
+  },
+  "hook:wp-admin/includes/menu.php:_admin_menu": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (do_action)"
+  },
+  "hook:wp-admin/includes/menu.php:_network_admin_menu": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (do_action)"
+  },
+  "hook:wp-admin/includes/menu.php:_user_admin_menu": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (do_action)"
+  },
+  "hook:wp-admin/includes/menu.php:add_menu_classes": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::add_menu_classes (apply_filters)"
+  },
+  "hook:wp-admin/includes/menu.php:admin_menu": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (do_action)"
+  },
+  "hook:wp-admin/includes/menu.php:admin_page_access_denied": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (do_action)"
+  },
+  "hook:wp-admin/includes/menu.php:custom_menu_order": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (apply_filters)"
+  },
+  "hook:wp-admin/includes/menu.php:menu_order": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (apply_filters)"
+  },
+  "hook:wp-admin/includes/menu.php:network_admin_menu": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (do_action)"
+  },
+  "hook:wp-admin/includes/menu.php:user_admin_menu": {
+    "cases": [
+      "upgrade-api:menu-debug-data"
+    ],
+    "rust": "wp-admin/wprs-admin/src/menu.rs::run_menu_pipeline (do_action)"
+  }
+}

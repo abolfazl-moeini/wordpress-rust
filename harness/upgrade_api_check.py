@@ -1264,6 +1264,14 @@ def plugin_install_payload(wp_root):
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def menu_debug_data_payload(wp_root):
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'menu_and_debug_data', 'args': [wp_root]},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1283,4 +1291,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:importer-update-core', native, root, local, binary, config, selected, importer_update_core_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:misc-admin', native, root, local, binary, config, selected, misc_admin_payload()))
     out.extend(run_suite('upgrade-api:plugin-install', native, root, local, binary, config, selected, plugin_install_payload(str(local / 'wordpress'))))
+    out.extend(run_suite('upgrade-api:menu-debug-data', native, root, local, binary, config, selected, menu_debug_data_payload(str(local / 'wordpress'))))
     return out

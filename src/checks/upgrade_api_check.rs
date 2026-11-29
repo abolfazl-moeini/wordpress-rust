@@ -7,6 +7,7 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
+use wprs_admin::menu as adm_menu;
 use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
@@ -18,6 +19,7 @@ use wprs_admin::upgrade_helpers::{self as upg, UpgradeDbContext};
 use wprs_admin::upgrade_historical as hist;
 use wprs_admin::user as adm_user;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
+use wprs_admin::wp_debug_data::WpDebugData;
 use wprs_admin::wp_importer::{WpImporter, get_cli_args};
 use wprs_admin::wp_internal_pointers::WpInternalPointers;
 use wprs_admin::wp_site_health_auto_updates::WpSiteHealthAutoUpdates;
@@ -4487,6 +4489,234 @@ fn run(
                 out.insert(
                     Key::from_bytes(b"btn_incompat".to_vec()),
                     Value::String(btn_incompat.into_bytes()),
+                );
+                Value::Array(out)
+            }
+            "menu_and_debug_data" => {
+                let wp_root = args.first().and_then(Json::as_str).unwrap_or_default();
+                let abspath = format!("{}/", wp_root.trim_end_matches('/'));
+                let cdir = format!("{}wp-content", abspath);
+                let pdir = format!("{cdir}/plugins");
+                let mudir = format!("{cdir}/mu-plugins");
+
+                // 1. menu.php: add_cssclass, add_menu_classes, sort_menu, and all 10 hooks
+                let css1 = adm_menu::add_cssclass("menu-top-first", "");
+                let css2 = adm_menu::add_cssclass("menu-top-last", "menu-top");
+
+                let make_item = |title: &str, cap: &str, slug: &str, cls: &str| {
+                    let mut row = PhpArray::new();
+                    row.insert(Key::Int(0), Value::String(title.as_bytes().to_vec()));
+                    row.insert(Key::Int(1), Value::String(cap.as_bytes().to_vec()));
+                    row.insert(Key::Int(2), Value::String(slug.as_bytes().to_vec()));
+                    row.insert(Key::Int(3), Value::String(b"".to_vec()));
+                    row.insert(Key::Int(4), Value::String(cls.as_bytes().to_vec()));
+                    Value::Array(row)
+                };
+                let mut sample_menu = PhpArray::new();
+                sample_menu.insert(
+                    Key::Int(0),
+                    make_item("Dashboard", "read", "index.php", "menu-top"),
+                );
+                sample_menu.insert(
+                    Key::Int(4),
+                    make_item("", "read", "separator1", "wp-menu-separator"),
+                );
+                sample_menu.insert(
+                    Key::Int(5),
+                    make_item("Posts", "edit_posts", "edit.php", "menu-top"),
+                );
+                sample_menu.insert(
+                    Key::Int(20),
+                    make_item("Pages", "edit_pages", "edit.php?post_type=page", "menu-top"),
+                );
+
+                let events = Arc::new(Mutex::new(Vec::<String>::new()));
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                for hook in [
+                    "_admin_menu",
+                    "admin_menu",
+                    "_network_admin_menu",
+                    "network_admin_menu",
+                    "_user_admin_menu",
+                    "user_admin_menu",
+                    "admin_page_access_denied",
+                ] {
+                    let ev = events.clone();
+                    let label = hook.to_owned();
+                    reg.add(
+                        hook,
+                        hook,
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, _| {
+                                ev.lock().unwrap().push(label.clone());
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "add_menu_classes",
+                    "test_amc",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, fargs| {
+                            fargs
+                                .first()
+                                .cloned()
+                                .unwrap_or(Value::Array(PhpArray::new()))
+                        }),
+                    },
+                );
+                reg.add(
+                    "custom_menu_order",
+                    "test_cmo",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, _| Value::Bool(true)),
+                    },
+                );
+                reg.add(
+                    "menu_order",
+                    "test_mo",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, _| {
+                            let mut ord = PhpArray::new();
+                            ord.insert(
+                                Key::Int(0),
+                                Value::String(b"edit.php?post_type=page".to_vec()),
+                            );
+                            ord.insert(Key::Int(1), Value::String(b"index.php".to_vec()));
+                            Value::Array(ord)
+                        }),
+                    },
+                );
+                reg.add(
+                    "plugins_auto_update_enabled",
+                    "test_paue",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, _| Value::Bool(true)),
+                    },
+                );
+                reg.add(
+                    "plugin_auto_update_debug_string",
+                    "test_pauds",
+                    10,
+                    Callback {
+                        accepted_args: 4,
+                        function: Arc::new(|_ctx, fargs| {
+                            let s = fargs
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            Value::String(format!("{s} [p-hook]").into_bytes())
+                        }),
+                    },
+                );
+                reg.add(
+                    "theme_auto_update_debug_string",
+                    "test_tauds",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_ctx, fargs| {
+                            let s = fargs
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            Value::String(format!("{s} [t-hook]").into_bytes())
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let classed = adm_menu::add_menu_classes(&mut ctx, sample_menu.clone());
+                let piped_site = adm_menu::run_menu_pipeline(
+                    &mut ctx,
+                    adm_menu::MenuContext::Site,
+                    sample_menu.clone(),
+                    false,
+                );
+                let _ = adm_menu::run_menu_pipeline(
+                    &mut ctx,
+                    adm_menu::MenuContext::Network,
+                    PhpArray::new(),
+                    true,
+                );
+                let _ = adm_menu::run_menu_pipeline(
+                    &mut ctx,
+                    adm_menu::MenuContext::User,
+                    PhpArray::new(),
+                    true,
+                );
+
+                // 2. WP_Debug_Data remaining 6 methods + 2 hooks
+                WpDebugData::check_for_updates(&mut ctx)?;
+                let dbg_dropins =
+                    WpDebugData::get_wp_dropins(&mut ctx, &abspath, &cdir, &pdir, &mudir);
+                let dbg_mu = WpDebugData::get_wp_mu_plugins(&mut ctx, &mudir, &pdir);
+                let dbg_active = WpDebugData::get_wp_plugins_active(&mut ctx, &pdir, &mudir)?;
+                let dbg_inactive = WpDebugData::get_wp_plugins_inactive(&mut ctx, &pdir, &mudir)?;
+                let dbg_theme_au = WpDebugData::theme_auto_update_debug_string(
+                    &mut ctx,
+                    "twentytwentyfive",
+                    false,
+                );
+                ctx.hooks = prev;
+
+                let mut piped_slugs = PhpArray::new();
+                for (i, (_, v)) in piped_site.iter().enumerate() {
+                    if let Value::Array(row) = v {
+                        let s = row
+                            .get(&Key::Int(2))
+                            .cloned()
+                            .unwrap_or_else(|| Value::String(Vec::new()));
+                        piped_slugs.insert(Key::Int(i as i64), s);
+                    }
+                }
+                let mut ev_arr = PhpArray::new();
+                for (i, e) in events.lock().unwrap().iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), Value::String(e.as_bytes().to_vec()));
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"css1".to_vec()),
+                    Value::String(css1.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"css2".to_vec()),
+                    Value::String(css2.into_bytes()),
+                );
+                out.insert(Key::from_bytes(b"classed".to_vec()), Value::Array(classed));
+                out.insert(
+                    Key::from_bytes(b"piped_slugs".to_vec()),
+                    Value::Array(piped_slugs),
+                );
+                out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
+                out.insert(
+                    Key::from_bytes(b"dbg_dropins".to_vec()),
+                    Value::Array(dbg_dropins),
+                );
+                out.insert(Key::from_bytes(b"dbg_mu".to_vec()), Value::Array(dbg_mu));
+                out.insert(
+                    Key::from_bytes(b"dbg_active".to_vec()),
+                    Value::Array(dbg_active),
+                );
+                out.insert(
+                    Key::from_bytes(b"dbg_inactive".to_vec()),
+                    Value::Array(dbg_inactive),
+                );
+                out.insert(
+                    Key::from_bytes(b"dbg_theme_au".to_vec()),
+                    Value::String(dbg_theme_au.into_bytes()),
                 );
                 Value::Array(out)
             }
