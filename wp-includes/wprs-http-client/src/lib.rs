@@ -6,8 +6,12 @@
 #![forbid(unsafe_code)]
 
 pub mod ai_client;
+pub mod ai_client_wp;
+pub mod class_requests;
+pub mod class_wp_http_curl;
 pub mod class_wp_http_encoding;
 pub mod class_wp_http_requests_response;
+pub mod class_wp_http_streams;
 pub mod class_wp_simplepie_file;
 pub mod cookie;
 pub mod http_hooks;

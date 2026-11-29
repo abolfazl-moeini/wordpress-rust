@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/ai-client/adapters/class-wp-ai-client-discovery-strategy.php:WP_AI_Client_Discovery_Strategy": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-discovery-strategy.php:WP_AI_Client_Discovery_Strategy::createClient": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  }
+}

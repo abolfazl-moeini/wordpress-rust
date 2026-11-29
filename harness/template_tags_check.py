@@ -570,6 +570,14 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch4', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch5':
+        ops = [
+            _op('wprs_core_classes_batch5', {'op': 'http_transports_requests_mailer'}),
+            _op('wprs_core_classes_batch5', {'op': 'ai_client_adapters'}),
+            _op('wprs_core_classes_batch5', {'op': 'ai_client_resolver_and_builder'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch5', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

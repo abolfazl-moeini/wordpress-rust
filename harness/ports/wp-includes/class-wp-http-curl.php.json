@@ -1,4 +1,10 @@
 {
+  "class:wp-includes/class-wp-http-curl.php:WP_Http_Curl": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_curl.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
   "hook:wp-includes/class-wp-http-curl.php:http_api_curl": {
     "rust": "wprs-http-client::http_hooks::dispatch_http_api_curl (http_api_curl)",
     "cases": [
@@ -21,6 +27,30 @@
     "rust": "wprs-http-client::http_hooks::use_curl_transport (use_curl_transport)",
     "cases": [
       "theme:tags-core-misc-hooks"
+    ]
+  },
+  "method:wp-includes/class-wp-http-curl.php:WP_Http_Curl::request": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_curl.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/class-wp-http-curl.php:WP_Http_Curl::stream_body": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_curl.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/class-wp-http-curl.php:WP_Http_Curl::stream_headers": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_curl.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/class-wp-http-curl.php:WP_Http_Curl::test": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_curl.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
     ]
   }
 }

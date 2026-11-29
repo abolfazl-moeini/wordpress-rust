@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php:WP_AI_Client_Event_Dispatcher": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php:WP_AI_Client_Event_Dispatcher::dispatch": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-event-dispatcher.php:WP_AI_Client_Event_Dispatcher::get_hook_name_portion_for_event": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  }
+}

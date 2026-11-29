@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/class-wp-phpmailer.php:WP_PHPMailer": {
+    "rust": "wp-includes/wprs-mail/src/class_wp_phpmailer.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/class-wp-phpmailer.php:WP_PHPMailer::__construct": {
+    "rust": "wp-includes/wprs-mail/src/class_wp_phpmailer.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/class-wp-phpmailer.php:WP_PHPMailer::setLanguage": {
+    "rust": "wp-includes/wprs-mail/src/class_wp_phpmailer.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  }
+}

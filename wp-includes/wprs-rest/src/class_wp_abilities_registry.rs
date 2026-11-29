@@ -118,6 +118,28 @@ impl WpAbilitiesRegistry {
             .map(|(_, a)| a)
     }
 
+    /// `WP_Abilities_Registry::get_registered( string $name )` with `doing_it_wrong_run`.
+    pub fn get_registered_notifying<C: HookContext>(
+        &self,
+        ctx: &mut C,
+        name: &str,
+    ) -> Option<&RegisteredAbility> {
+        let found = self.get_registered(name);
+        if found.is_none() {
+            let msg = format!("Ability \"{name}\" not found.");
+            do_action(
+                ctx,
+                "doing_it_wrong_run",
+                &[
+                    Value::String(b"WP_Abilities_Registry::get_registered".to_vec()),
+                    Value::String(msg.into_bytes()),
+                    Value::String(b"6.9.0".to_vec()),
+                ],
+            );
+        }
+        found
+    }
+
     /// `WP_Abilities_Registry::get_instance()`.
     pub fn get_instance<C: HookContext>(ctx: &mut C, did_init: bool) -> Option<Self> {
         if !did_init {

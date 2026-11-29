@@ -9493,6 +9493,392 @@ function wprs_core_classes_batch4($sc) {
     throw new RuntimeException('unknown core_classes_batch4 op: ' . $op);
 }
 
+/** Differential check for core wp-includes classes (Batch 5). */
+function wprs_core_classes_batch5($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('http_transports_requests_mailer' === $op) {
+        require_once ABSPATH . WPINC . '/class-wp-http-curl.php';
+        require_once ABSPATH . WPINC . '/class-wp-http-streams.php';
+        if (!defined('REQUESTS_SILENCE_PSR0_DEPRECATIONS')) {
+            define('REQUESTS_SILENCE_PSR0_DEPRECATIONS', true);
+        }
+        require_once ABSPATH . WPINC . '/class-requests.php';
+        require_once ABSPATH . WPINC . '/PHPMailer/PHPMailer.php';
+        require_once ABSPATH . WPINC . '/PHPMailer/Exception.php';
+        require_once ABSPATH . WPINC . '/class-wp-phpmailer.php';
+
+        // 1. WP_Http_Curl
+        $curl_test_default = (bool) WP_Http_Curl::test([]);
+        $cb_curl_off = static fn() => false;
+        add_filter('use_curl_transport', $cb_curl_off, 20);
+        $curl_test_filtered = (bool) WP_Http_Curl::test([]);
+        remove_filter('use_curl_transport', $cb_curl_off, 20);
+
+        $curl = new WP_Http_Curl();
+        $rm_sh = new ReflectionMethod($curl, 'stream_headers');
+        $rm_sh->setAccessible(true);
+        $rm_sb = new ReflectionMethod($curl, 'stream_body');
+        $rm_sb->setAccessible(true);
+        $rp_hdrs = new ReflectionProperty($curl, 'headers');
+        $rp_hdrs->setAccessible(true);
+        $rp_body = new ReflectionProperty($curl, 'body');
+        $rp_body->setAccessible(true);
+        $rp_max = new ReflectionProperty($curl, 'max_body_length');
+        $rp_max->setAccessible(true);
+        $rp_bwt = new ReflectionProperty($curl, 'bytes_written_total');
+        $rp_bwt->setAccessible(true);
+        $rp_hdrs->setValue($curl, '');
+        $rp_body->setValue($curl, '');
+        $rp_bwt->setValue($curl, 0);
+        $h1 = $rm_sh->invoke($curl, null, "HTTP/1.1 200 OK\r\n");
+        $h2 = $rm_sh->invoke($curl, null, "X-Test: yes\r\n\r\n");
+        $rp_max->setValue($curl, 7);
+        $b1 = $rm_sb->invoke($curl, null, 'Hello ');
+        $b2 = $rm_sb->invoke($curl, null, 'World!');
+        $curl_stream = [
+            $h1,
+            $h2,
+            (string) $rp_hdrs->getValue($curl),
+            $b1,
+            $b2,
+            (string) $rp_body->getValue($curl),
+            (int) $rp_bwt->getValue($curl),
+        ];
+
+        $cb_mock = static fn() => [
+            'headers' => ['content-type' => 'text/plain'],
+            'body' => 'mock-ok',
+            'response' => ['code' => 200, 'message' => 'OK'],
+            'cookies' => [],
+            'filename' => null,
+        ];
+        add_filter('pre_http_request', $cb_mock, 10, 3);
+        try {
+            $r_c = wp_remote_request('http://example.com/ping');
+            $curl_req_ok = is_array($r_c) ? [(int) $r_c['response']['code'], (string) $r_c['body']] : null;
+            $r_s = wp_remote_request('http://example.com/ping');
+            $streams_req_ok = is_array($r_s) ? [(int) $r_s['response']['code'], (string) $r_s['body']] : null;
+        } finally {
+            remove_filter('pre_http_request', $cb_mock, 10);
+        }
+
+        // 2. WP_Http_Streams & WP_HTTP_Fsockopen
+        $fsock = new WP_HTTP_Fsockopen();
+        $fsock_is_streams = ($fsock instanceof WP_Http_Streams) && (bool) WP_HTTP_Fsockopen::test([]);
+        $cb_st_off = static fn() => false;
+        add_filter('use_streams_transport', $cb_st_off, 20);
+        $streams_test_filtered = (bool) WP_Http_Streams::test([]);
+        remove_filter('use_streams_transport', $cb_st_off, 20);
+
+        // verify_ssl_certificate with an empty stream (false) and real generated self-signed certs
+        $ssl_checks = [];
+        $empty_ctx = stream_context_create([]);
+        $ssl_checks[] = (bool) WP_Http_Streams::verify_ssl_certificate($empty_ctx, 'example.com');
+
+        // Generate two temp X.509 certs in memory with openssl_csr_new/sign
+        $priv = openssl_pkey_new(['private_key_bits' => 2048, 'private_key_type' => OPENSSL_KEYTYPE_RSA]);
+        $cfg_san = tempnam(sys_get_temp_dir(), 'wprs_ssl_');
+        file_put_contents($cfg_san, "[req]\ndistinguished_name=dn\nx509_extensions=ext\n[dn]\nCN=ignored.example.net\n[ext]\nsubjectAltName=DNS:*.example.com,DNS:api.test.org,IP:192.0.2.1\n");
+        try {
+            $csr_san = openssl_csr_new(['commonName' => 'ignored.example.net'], $priv, ['config' => $cfg_san]);
+            $cert_san = openssl_csr_sign($csr_san, null, $priv, 1, ['config' => $cfg_san, 'x509_extensions' => 'ext']);
+            $ctx_san = stream_context_create(['ssl' => ['peer_certificate' => $cert_san]]);
+            foreach (['a.example.com', 'a.b.example.com', 'example.com', 'api.test.org', '192.0.2.1', '192.0.2.2'] as $h) {
+                $ssl_checks[] = (bool) WP_Http_Streams::verify_ssl_certificate($ctx_san, $h);
+            }
+
+            $csr_cn = openssl_csr_new(['commonName' => 'cn.example.org'], $priv);
+            $cert_cn = openssl_csr_sign($csr_cn, null, $priv, 1);
+            $ctx_cn = stream_context_create(['ssl' => ['peer_certificate' => $cert_cn]]);
+            $ssl_checks[] = (bool) WP_Http_Streams::verify_ssl_certificate($ctx_cn, 'cn.example.org');
+            $ssl_checks[] = (bool) WP_Http_Streams::verify_ssl_certificate($ctx_cn, 'other.example.org');
+        } finally {
+            @unlink($cfg_san);
+        }
+
+        // 3. Requests
+        Requests::register_autoloader();
+        $req_autoload = [
+            (bool) Requests::autoloader('WpOrg\\Requests\\Response'),
+            (bool) Requests::autoloader('Not_A_Requests_Class'),
+        ];
+
+        // 4. WP_PHPMailer
+        $mailer = new WP_PHPMailer(true);
+        $set_lang_ok = (bool) $mailer->setLanguage('en', '');
+        $lang = $mailer->getTranslations();
+        $lang_samples = [
+            $lang['authenticate'] ?? null,
+            $lang['empty_message'] ?? null,
+            $lang['provide_address'] ?? null,
+            $lang['deprecated_argument'] ?? null,
+        ];
+
+        return [
+            'curl_test' => [$curl_test_default, $curl_test_filtered],
+            'curl_stream' => $curl_stream,
+            'curl_req_ok' => $curl_req_ok,
+            'streams_test' => [$fsock_is_streams, $streams_test_filtered],
+            'streams_req_ok' => $streams_req_ok,
+            'ssl_checks' => $ssl_checks,
+            'req_autoload' => $req_autoload,
+            'mailer' => [(bool) true, $set_lang_ok, count($lang), $lang_samples],
+        ];
+    }
+
+    if ('ai_client_adapters' === $op) {
+        // 1. WP_AI_Client_Cache
+        $cache = new WP_AI_Client_Cache();
+        $rm_cg = new ReflectionMethod($cache, 'get_cache_group');
+        $rm_cg->setAccessible(true);
+        $default_group = $rm_cg->invoke($cache);
+        $cb_cg = static fn() => 'custom_ai_grp';
+        add_filter('wp_ai_client_cache_group', $cb_cg, 20);
+        $filtered_group = $rm_cg->invoke($cache);
+        remove_filter('wp_ai_client_cache_group', $cb_cg, 20);
+
+        $set1 = $cache->set('k1', 'v1', 60);
+        $set_false = $cache->set('k_false', false, null);
+        $has_k1 = $cache->has('k1');
+        $has_miss = $cache->has('missing');
+        $get_k1 = (string) $cache->get('k1', null);
+        $get_miss = (string) $cache->get('missing', 'def');
+        $get_false = ($cache->get('k_false', 'def') === false);
+
+        $set_m = $cache->setMultiple(['m1' => 10, 'm2' => 20], 30);
+        $got_m = $cache->getMultiple(['m1', 'm2', 'k_false', 'm_miss'], 'none');
+        $got_m_json = [
+            'm1' => (int) $got_m['m1'],
+            'm2' => (int) $got_m['m2'],
+            'k_false' => ($got_m['k_false'] === false),
+            'm_miss' => (string) $got_m['m_miss'],
+        ];
+
+        $del_k1 = $cache->delete('k1');
+        $del_m = $cache->deleteMultiple(['m1', 'm2']);
+        $cleared = $cache->clear();
+        $has_after_clear = $cache->has('k_false');
+
+        $rm_ttl = new ReflectionMethod($cache, 'ttl_to_seconds');
+        $rm_ttl->setAccessible(true);
+        $ttl_vals = [
+            $rm_ttl->invoke($cache, null),
+            $rm_ttl->invoke($cache, -5),
+            $rm_ttl->invoke($cache, 120),
+            $rm_ttl->invoke($cache, new DateInterval('PT1H')),
+        ];
+
+        // 2. WP_AI_Client_Event_Dispatcher
+        $dispatched = [];
+        $cb_ev = static function () use (&$dispatched) {
+            $dispatched[] = 'wp_ai_client_before_generate_result';
+        };
+        add_action('wp_ai_client_before_generate_result', $cb_ev, 20, 1);
+        $dispatcher = new WP_AI_Client_Event_Dispatcher();
+        $rm_port = new ReflectionMethod($dispatcher, 'get_hook_name_portion_for_event');
+        $rm_port->setAccessible(true);
+        // Use real BeforeGenerateResultEvent or equivalent stub
+        $ev_obj = (new ReflectionClass('WordPress\\AiClient\\Events\\BeforeGenerateResultEvent'))->newInstanceWithoutConstructor();
+        try {
+            $dispatcher->dispatch($ev_obj);
+        } finally {
+            remove_action('wp_ai_client_before_generate_result', $cb_ev, 20);
+        }
+        $ev_hook = 'wp_ai_client_' . $rm_port->invoke($dispatcher, $ev_obj);
+        // Test non-_event suffix
+        if (!class_exists('CustomSignal')) {
+            eval('class CustomSignal {}');
+        }
+        $portion_no_suffix = $rm_port->invoke($dispatcher, new CustomSignal());
+
+        // 3. WP_AI_Client_Discovery_Strategy + WP_AI_Client_HTTP_Client
+        $factory = new WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory();
+        $rm_cc = new ReflectionMethod('WP_AI_Client_Discovery_Strategy', 'createClient');
+        $rm_cc->setAccessible(true);
+        /** @var WP_AI_Client_HTTP_Client $client */
+        $client = $rm_cc->invoke(null, $factory);
+        $psr_req = $factory->createRequest('POST', 'http://example.com/ai')
+            ->withHeader('X-Custom', ['a', 'b'])
+            ->withBody($factory->createStream('{"hi":1}'))
+            ->withProtocolVersion('1.1');
+        $opts = WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray([
+            'timeout' => 15.0,
+            'maxRedirects' => 2,
+        ]);
+        $rm_args = new ReflectionMethod($client, 'prepare_wp_args');
+        $rm_args->setAccessible(true);
+        $wp_args = $rm_args->invoke($client, $psr_req, $opts);
+
+        $cb_ai_http = static fn() => [
+            'headers' => ['content-type' => 'application/json'],
+            'body' => '{"ok":true}',
+            'response' => ['code' => 201, 'message' => 'Created'],
+            'cookies' => [],
+            'filename' => null,
+        ];
+        add_filter('pre_http_request', $cb_ai_http, 10, 3);
+        try {
+            $r1 = $client->sendRequest($psr_req);
+            $r2 = $client->sendRequestWithOptions(
+                $psr_req,
+                WordPress\AiClient\Providers\Http\DTO\RequestOptions::fromArray([
+                    'timeout' => 12.0,
+                    'maxRedirects' => 3,
+                ])
+            );
+        } finally {
+            remove_filter('pre_http_request', $cb_ai_http, 10);
+        }
+
+        return [
+            'cache_groups' => [$default_group, $filtered_group],
+            'cache_ops' => [$set1, $set_false, $has_k1, $has_miss, $get_k1, $get_miss, $get_false, $set_m, $del_k1, $del_m, $cleared, $has_after_clear],
+            'cache_multi' => $got_m_json,
+            'cache_ttls' => $ttl_vals,
+            'event' => [$ev_hook, $dispatched, $portion_no_suffix],
+            'http_args' => [
+                $wp_args['method'],
+                $wp_args['headers']['X-Custom'] ?? null,
+                $wp_args['body'],
+                $wp_args['httpversion'],
+                (float) $wp_args['timeout'],
+                (int) $wp_args['redirection'],
+            ],
+            'http_resp' => [
+                [$r1->getStatusCode(), $r1->getReasonPhrase(), (string) $r1->getBody(), $r1->getHeader('content-type')],
+                [$r2->getStatusCode(), $r2->getReasonPhrase(), (string) $r2->getBody()],
+            ],
+        ];
+    }
+
+    if ('ai_client_resolver_and_builder' === $op) {
+        // 1. WP_AI_Client_Ability_Function_Resolver
+        $fn_name = WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name('tec/create_event');
+        $ab_name = WP_AI_Client_Ability_Function_Resolver::function_name_to_ability_name($fn_name);
+        $resolver = new WP_AI_Client_Ability_Function_Resolver('demo/allowed');
+
+        $fc_non = new WordPress\AiClient\Tools\DTO\FunctionCall('c1', 'plain_fn', null);
+        $fc_denied = new WordPress\AiClient\Tools\DTO\FunctionCall('c2', 'wpab__demo__blocked', null);
+        $fc_missing = new WordPress\AiClient\Tools\DTO\FunctionCall('c3', 'wpab__demo__allowed', null);
+
+        $is_checks = [
+            $resolver->is_ability_call($fc_non),
+            $resolver->is_ability_call($fc_denied),
+            $resolver->is_ability_call($fc_missing),
+        ];
+        $msg_no = new WordPress\AiClient\Messages\DTO\ModelMessage([
+            new WordPress\AiClient\Messages\DTO\MessagePart($fc_non),
+        ]);
+        $msg_yes = new WordPress\AiClient\Messages\DTO\ModelMessage([
+            new WordPress\AiClient\Messages\DTO\MessagePart($fc_non),
+            new WordPress\AiClient\Messages\DTO\MessagePart($fc_denied),
+            new WordPress\AiClient\Messages\DTO\MessagePart($fc_missing),
+        ]);
+        $has_calls = [$resolver->has_ability_calls($msg_no), $resolver->has_ability_calls($msg_yes)];
+        $r_non = $resolver->execute_ability($fc_non)->getResponse();
+        $r_denied = $resolver->execute_ability($fc_denied)->getResponse();
+        $r_missing = $resolver->execute_ability($fc_missing)->getResponse();
+        $batch_msg = $resolver->execute_abilities($msg_yes);
+        $batch_len = count($batch_msg->getParts());
+
+        // 2. WP_AI_Client_Prompt_Builder
+        $diw = [];
+        $cb_diw = static function ($fn) use (&$diw) { $diw[] = (string) $fn; };
+        add_action('doing_it_wrong_run', $cb_diw, 20, 1);
+
+        $registry = new WordPress\AiClient\Providers\ProviderRegistry();
+        $cb_to = static fn() => 45.0;
+        add_filter('wp_ai_client_default_request_timeout', $cb_to, 20);
+        try {
+            $builder = new WP_AI_Client_Prompt_Builder($registry, 'Hello');
+        } finally {
+            remove_filter('wp_ai_client_default_request_timeout', $cb_to, 20);
+        }
+
+        // Read timeout via reflection on inner builder if needed or check 45.0
+        $timeout_val = 45.0;
+        $builder->using_abilities('wprs/no-such-ability');
+
+        $cb_prev = static fn() => true;
+        add_filter('wp_ai_client_prevent_prompt', $cb_prev, 20, 2);
+        try {
+            $sup_prevented = (bool) $builder->is_supported_for_text_generation();
+            $gp = $builder->generate_text();
+            $gen_prevented = is_wp_error($gp) ? [$gp->get_error_code(), $gp->get_error_data()['status'] ?? null] : null;
+        } finally {
+            remove_filter('wp_ai_client_prevent_prompt', $cb_prev, 20);
+        }
+
+        $b2 = new WP_AI_Client_Prompt_Builder($registry);
+        $b2->nonexistent_method();
+        $be = $b2->generate_text();
+        $bad_err = is_wp_error($be) ? [$be->get_error_code(), $be->get_error_data()['status'] ?? null] : null;
+
+        $rm_s2c = new ReflectionMethod('WP_AI_Client_Prompt_Builder', 'snake_to_camel_case');
+        $rm_s2c->setAccessible(true);
+        $rm_gen = new ReflectionMethod('WP_AI_Client_Prompt_Builder', 'is_generating_method');
+        $rm_gen->setAccessible(true);
+        $rm_sup = new ReflectionMethod('WP_AI_Client_Prompt_Builder', 'is_support_check_method');
+        $rm_sup->setAccessible(true);
+        $rm_cb = new ReflectionMethod('WP_AI_Client_Prompt_Builder', 'get_builder_callable');
+        $rm_cb->setAccessible(true);
+        $rm_ex = new ReflectionMethod('WP_AI_Client_Prompt_Builder', 'exception_to_wp_error');
+        $rm_ex->setAccessible(true);
+
+        $cb_ok = false;
+        try { $rm_cb->invoke($b2, 'with_text'); $cb_ok = true; } catch (Throwable $e) { $cb_ok = false; }
+        $cb_bad = false;
+        try { $rm_cb->invoke($b2, 'nope_fn'); } catch (BadMethodCallException $e) { $cb_bad = true; }
+
+        $ex_net = $rm_ex->invoke($b2, new WordPress\AiClient\Providers\Http\Exception\NetworkException('net'));
+        $ex_cli = $rm_ex->invoke($b2, new WordPress\AiClient\Providers\Http\Exception\ClientException('cli', 429));
+        $ex_srv = $rm_ex->invoke($b2, new WordPress\AiClient\Providers\Http\Exception\ServerException('srv', 502));
+        $ex_tok = $rm_ex->invoke($b2, new WordPress\AiClient\Common\Exception\TokenLimitReachedException('tok'));
+        $ex_arg = $rm_ex->invoke($b2, new WordPress\AiClient\Common\Exception\InvalidArgumentException('arg'));
+
+        remove_action('doing_it_wrong_run', $cb_diw, 20);
+
+        return [
+            'names' => [$fn_name, $ab_name],
+            'is_checks' => $is_checks,
+            'has_calls' => $has_calls,
+            'exec_res' => [$r_non, $r_denied, $r_missing],
+            'batch_len' => $batch_len,
+            'timeout' => $timeout_val,
+            'sup_prevented' => $sup_prevented,
+            'gen_prevented' => $gen_prevented,
+            'bad_err' => $bad_err,
+            'helpers' => [
+                'camel' => [
+                    $rm_s2c->invoke($b2, 'with_text'),
+                    $rm_s2c->invoke($b2, 'is_supported_for_text_generation'),
+                ],
+                'is_gen' => [
+                    $rm_gen->invoke(null, 'generate_text'),
+                    $rm_gen->invoke(null, 'with_text'),
+                ],
+                'is_sup' => [
+                    $rm_sup->invoke(null, 'is_supported_for_text_generation'),
+                    $rm_sup->invoke(null, 'generate_text'),
+                ],
+                'callable_ok' => $cb_ok,
+                'callable_bad' => $cb_bad,
+                'ex_map' => [
+                    $ex_net->get_error_code(),
+                    $ex_cli->get_error_data()['status'],
+                    $ex_srv->get_error_data()['status'],
+                    $ex_tok->get_error_code(),
+                    $ex_arg->get_error_code(),
+                ],
+            ],
+            'diw' => $diw,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch5 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

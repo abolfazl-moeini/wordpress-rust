@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php:WP_AI_Client_HTTP_Client": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php:WP_AI_Client_HTTP_Client::__construct": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php:WP_AI_Client_HTTP_Client::create_psr_response": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php:WP_AI_Client_HTTP_Client::prepare_body": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php:WP_AI_Client_HTTP_Client::prepare_headers": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php:WP_AI_Client_HTTP_Client::prepare_wp_args": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php:WP_AI_Client_HTTP_Client::sendRequest": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-http-client.php:WP_AI_Client_HTTP_Client::sendRequestWithOptions": {
+    "rust": "wp-includes/wprs-http-client/src/ai_client_wp.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  }
+}

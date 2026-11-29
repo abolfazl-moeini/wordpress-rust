@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/class-requests.php:Requests": {
+    "rust": "wp-includes/wprs-http-client/src/class_requests.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/class-requests.php:Requests::autoloader": {
+    "rust": "wp-includes/wprs-http-client/src/class_requests.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/class-requests.php:Requests::register_autoloader": {
+    "rust": "wp-includes/wprs-http-client/src/class_requests.rs",
+    "cases": [
+      "theme:tags-core-classes-batch5"
+    ]
+  }
+}

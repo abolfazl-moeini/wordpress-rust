@@ -6,6 +6,7 @@
 //! the PHPMailer object by reference) are refused explicitly.
 #![forbid(unsafe_code)]
 
+pub mod class_wp_phpmailer;
 pub mod dsn;
 mod mailer_mime;
 pub mod mailer_obj;
