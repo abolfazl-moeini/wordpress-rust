@@ -11,10 +11,12 @@ use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
 use wprs_admin::theme as adm_theme;
 use wprs_admin::update as upd;
+use wprs_admin::update_core as upd_core;
 use wprs_admin::upgrade_helpers::{self as upg, UpgradeDbContext};
 use wprs_admin::upgrade_historical as hist;
 use wprs_admin::user as adm_user;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
+use wprs_admin::wp_importer::{WpImporter, get_cli_args};
 use wprs_admin::wp_internal_pointers::WpInternalPointers;
 use wprs_admin::wp_site_health_auto_updates::WpSiteHealthAutoUpdates;
 use wprs_admin::wp_upgrader::{
@@ -3721,6 +3723,289 @@ fn run(
                 out.insert(
                     Key::from_bytes(b"run_all".to_vec()),
                     Value::Array(run_all_arr),
+                );
+                Value::Array(out)
+            }
+            "importer_all" => {
+                let imp = WpImporter::new();
+                let posts = imp.get_imported_posts(&mut ctx, "blogger", "42")?;
+                let count = imp.count_imported_posts(&mut ctx, "blogger", "42")?;
+                let comments = imp.get_imported_comments(&mut ctx, "42")?;
+                let blog_id = imp.set_blog(&Value::String(b"7".to_vec())).unwrap_or(0);
+                let user_by_id = imp.set_user(&mut ctx, &Value::Int(1))?.unwrap_or(0);
+                let users_t = ctx.upgrade_table("users")?;
+                let login1 = ctx
+                    .upgrade_query_rows(&format!(
+                        "SELECT user_login FROM {users_t} WHERE ID = 1 LIMIT 1"
+                    ))?
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let user_by_login = imp
+                    .set_user(&mut ctx, &Value::String(login1.into_bytes()))?
+                    .unwrap_or(0);
+                let cmp1 = imp.cmpr_strlen("ab", "abcdef");
+                let cmp2 = imp.cmpr_strlen("abcdef", "ab");
+                let bump = imp.bump_request_timeout(5);
+                let quota = imp.is_user_over_quota();
+                let min_ws = imp.min_whitespace("hello \r\n\t  world\t\n!");
+                let mut fake_q = vec!["SELECT 1".to_owned()];
+                let mut fake_a = PhpArray::new();
+                fake_a.insert(Key::from_bytes(b"init".to_vec()), Value::Int(1));
+                imp.stop_the_insanity(&mut fake_q, &mut fake_a);
+
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                reg.add(
+                    "pre_http_request",
+                    "test_imp_http",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_ctx, fargs| {
+                            let parsed = match fargs.get(1) {
+                                Some(Value::Array(a)) => a,
+                                _ => return Value::Bool(false),
+                            };
+                            let method = parsed
+                                .get(&Key::from_bytes(b"method".to_vec()))
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let timeout = parsed
+                                .get(&Key::from_bytes(b"timeout".to_vec()))
+                                .map(Value::to_int)
+                                .unwrap_or(0);
+                            let auth = parsed
+                                .get(&Key::from_bytes(b"headers".to_vec()))
+                                .and_then(|h| match h {
+                                    Value::Array(ha) => ha
+                                        .get(&Key::from_bytes(b"Authorization".to_vec()))
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        }),
+                                    _ => None,
+                                })
+                                .unwrap_or_default();
+                            let mut resp = PhpArray::new();
+                            resp.insert(
+                                Key::from_bytes(b"body".to_vec()),
+                                Value::String(format!("{method}|{timeout}|{auth}").into_bytes()),
+                            );
+                            Value::Array(resp)
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let page_res = imp.get_page(
+                    &mut ctx,
+                    "https://example.org/feed",
+                    "alice",
+                    "s3cr3t",
+                    true,
+                );
+                ctx.hooks = prev;
+                let page_body = match page_res {
+                    Value::Array(a) => a
+                        .get(&Key::from_bytes(b"body".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    other => other,
+                };
+
+                let argv: Vec<String> = vec![
+                    "script.php",
+                    "--file=import.xml",
+                    "--dry-run",
+                    "-vb",
+                    "--author",
+                    "jane",
+                ]
+                .into_iter()
+                .map(str::to_owned)
+                .collect();
+                let cli_file = get_cli_args(&argv, "file", false).unwrap_or(Value::Null);
+                let cli_dry = get_cli_args(&argv, "dryrun", false).unwrap_or(Value::Null);
+                let cli_v = get_cli_args(&argv, "v", false).unwrap_or(Value::Null);
+                let cli_author = get_cli_args(&argv, "author", false).unwrap_or(Value::Null);
+                let cli_miss = get_cli_args(&argv, "missing", false).unwrap_or(Value::Null);
+
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"posts".to_vec()), Value::Array(posts));
+                out.insert(Key::from_bytes(b"count".to_vec()), Value::Int(count));
+                out.insert(
+                    Key::from_bytes(b"comments".to_vec()),
+                    Value::Array(comments),
+                );
+                out.insert(Key::from_bytes(b"blog_id".to_vec()), Value::Int(blog_id));
+                out.insert(
+                    Key::from_bytes(b"user_by_id".to_vec()),
+                    Value::Int(user_by_id),
+                );
+                out.insert(
+                    Key::from_bytes(b"user_by_login".to_vec()),
+                    Value::Int(user_by_login),
+                );
+                out.insert(Key::from_bytes(b"cmp1".to_vec()), Value::Int(cmp1));
+                out.insert(Key::from_bytes(b"cmp2".to_vec()), Value::Int(cmp2));
+                out.insert(Key::from_bytes(b"bump".to_vec()), Value::Int(bump));
+                out.insert(Key::from_bytes(b"quota".to_vec()), Value::Bool(quota));
+                out.insert(
+                    Key::from_bytes(b"min_ws".to_vec()),
+                    Value::String(min_ws.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"insanity_cleared".to_vec()),
+                    Value::Bool(fake_q.is_empty() && fake_a.is_empty()),
+                );
+                out.insert(Key::from_bytes(b"page_body".to_vec()), page_body);
+                out.insert(Key::from_bytes(b"cli_file".to_vec()), cli_file);
+                out.insert(Key::from_bytes(b"cli_dry".to_vec()), cli_dry);
+                out.insert(Key::from_bytes(b"cli_v".to_vec()), cli_v);
+                out.insert(Key::from_bytes(b"cli_author".to_vec()), cli_author);
+                out.insert(Key::from_bytes(b"cli_miss".to_vec()), cli_miss);
+                Value::Array(out)
+            }
+            "update_core_helpers" => {
+                let wp_root = args.first().and_then(Json::as_str).unwrap_or_default();
+                let probe_dir = format!(
+                    "{}/wp-content/plugins/wprs-gen-probe",
+                    wp_root.trim_end_matches('/')
+                );
+                let themes_dir = format!("{}/wp-content/themes", wp_root.trim_end_matches('/'));
+                let plugins_dir = format!("{}/wp-content/plugins", wp_root.trim_end_matches('/'));
+                let mu_dir = format!("{}/wp-content/mu-plugins", wp_root.trim_end_matches('/'));
+                // Create Genericons fixture + node_modules ignored fixture
+                std::fs::create_dir_all(format!("{probe_dir}/sub"))?;
+                std::fs::create_dir_all(format!("{probe_dir}/node_modules/gen"))?;
+                std::fs::write(
+                    format!("{probe_dir}/sub/example.html"),
+                    "<html><head><title>Genericons</title></head></html>",
+                )?;
+                std::fs::write(
+                    format!("{probe_dir}/node_modules/gen/example.html"),
+                    "<html><head><title>Genericons</title></head></html>",
+                )?;
+                let found = upd_core::upgrade_422_find_genericons_files_in_folder(&probe_dir);
+                let _ = upd_core::upgrade_422_remove_genericons(&[themes_dir], &plugins_dir);
+                let after_remove =
+                    upd_core::upgrade_422_find_genericons_files_in_folder(&probe_dir);
+                let nm_still_there =
+                    Path::new(&format!("{probe_dir}/node_modules/gen/example.html")).exists();
+                let _ = std::fs::remove_dir_all(&probe_dir);
+
+                // Deactivate incompatible plugins tests
+                let prev_consts = ctx.wp_constants.clone();
+                {
+                    let map = Arc::make_mut(&mut ctx.wp_constants);
+                    map.insert(
+                        "REST_API_VERSION".into(),
+                        crate::config::Constant::String("2.0".into()),
+                    );
+                    map.insert(
+                        "GUTENBERG_VERSION".into(),
+                        crate::config::Constant::String("16.0".into()),
+                    );
+                }
+                let mut active = PhpArray::new();
+                active.insert(Key::Int(0), Value::String(b"rest-api/plugin.php".to_vec()));
+                active.insert(
+                    Key::Int(1),
+                    Value::String(b"gutenberg/gutenberg.php".to_vec()),
+                );
+                wprs_options::update(
+                    &mut ctx,
+                    "active_plugins",
+                    Value::Array(active),
+                    &Value::Null,
+                )?;
+                upd_core::upgrade_440_force_deactivate_incompatible_plugins(
+                    &mut ctx,
+                    &plugins_dir,
+                    &mu_dir,
+                )?;
+                upd_core::upgrade_core_deactivate_incompatible_plugins(
+                    &mut ctx,
+                    &plugins_dir,
+                    &mu_dir,
+                )?;
+                ctx.wp_constants = prev_consts;
+                let active_after = wprs_options::get(
+                    &mut ctx,
+                    "active_plugins",
+                    Some(Value::Array(PhpArray::new())),
+                )?;
+                let forced_after = wprs_options::get(
+                    &mut ctx,
+                    "wp_force_deactivated_plugins",
+                    Some(Value::Array(PhpArray::new())),
+                )?;
+
+                // update_feedback & _core_updated_successfully hooks
+                let core_upd_ver = Arc::new(Mutex::new(String::new()));
+                let cv_clone = core_upd_ver.clone();
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                reg.add(
+                    "update_feedback",
+                    "test_uf",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, fargs| {
+                            let s = fargs
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            Value::String(format!("[filtered]{s}").into_bytes())
+                        }),
+                    },
+                );
+                reg.add(
+                    "_core_updated_successfully",
+                    "test_cus",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let s = fargs
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            *cv_clone.lock().unwrap() = s;
+                            Value::Null
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let fb = upd_core::apply_update_feedback(&mut ctx, "Unpacking...");
+                upd_core::do_core_updated_successfully(&mut ctx, wprs_admin::update::WP_VERSION);
+                ctx.hooks = prev;
+
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"found_count".to_vec()),
+                    Value::Int(found.len() as i64),
+                );
+                out.insert(
+                    Key::from_bytes(b"after_count".to_vec()),
+                    Value::Int(after_remove.len() as i64),
+                );
+                out.insert(
+                    Key::from_bytes(b"nm_kept".to_vec()),
+                    Value::Bool(nm_still_there),
+                );
+                out.insert(Key::from_bytes(b"active_after".to_vec()), active_after);
+                out.insert(Key::from_bytes(b"forced_after".to_vec()), forced_after);
+                out.insert(
+                    Key::from_bytes(b"feedback".to_vec()),
+                    Value::String(fb.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"core_updated_ver".to_vec()),
+                    Value::String(core_upd_ver.lock().unwrap().clone().into_bytes()),
                 );
                 Value::Array(out)
             }

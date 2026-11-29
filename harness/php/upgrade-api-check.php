@@ -2005,6 +2005,134 @@ try {
                     }
                 }
                 break;
+            case 'importer_all':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-importer.php';
+                $imp = new WP_Importer();
+                $posts = $imp->get_imported_posts('blogger', '42');
+                $count = $imp->count_imported_posts('blogger', '42');
+                $comments = @$imp->get_imported_comments('42');
+                $blog_id = $imp->set_blog('7');
+                $prev_uid = get_current_user_id();
+                $user_by_id = $imp->set_user(1);
+                $login1 = (string) $wpdb->get_var("SELECT user_login FROM {$wpdb->users} WHERE ID = 1 LIMIT 1");
+                $user_by_login = $imp->set_user($login1);
+                wp_set_current_user($prev_uid);
+                $cmp1 = $imp->cmpr_strlen('ab', 'abcdef');
+                $cmp2 = $imp->cmpr_strlen('abcdef', 'ab');
+                $bump = $imp->bump_request_timeout(5);
+                $quota = $imp->is_user_over_quota();
+                $min_ws = $imp->min_whitespace("hello \r\n\t  world\t\n!");
+                $prev_queries = $wpdb->queries;
+                $prev_actions = $GLOBALS['wp_actions'];
+                $wpdb->queries = ['SELECT 1'];
+                $imp->stop_the_insanity();
+                $insanity_cleared = (empty($wpdb->queries) && empty($GLOBALS['wp_actions']));
+                $wpdb->queries = $prev_queries;
+                $GLOBALS['wp_actions'] = $prev_actions;
+
+                $cb_http = static function ($pre, $parsed, $url) {
+                    $m = $parsed['method'] ?? '';
+                    $t = $parsed['timeout'] ?? 0;
+                    $a = $parsed['headers']['Authorization'] ?? '';
+                    return ['body' => "$m|$t|$a"];
+                };
+                add_filter('pre_http_request', $cb_http, 10, 3);
+                try {
+                    $page_res = $imp->get_page('https://example.org/feed', 'alice', 's3cr3t', true);
+                    $page_body = is_array($page_res) ? ($page_res['body'] ?? null) : $page_res;
+                } finally {
+                    remove_filter('pre_http_request', $cb_http, 10);
+                    remove_filter('http_request_timeout', [$imp, 'bump_request_timeout']);
+                }
+
+                $prev_argv = $_SERVER['argv'] ?? null;
+                $_SERVER['argv'] = ['script.php', '--file=import.xml', '--dry-run', '-vb', '--author', 'jane'];
+                try {
+                    $cli_file = get_cli_args('file', false);
+                    $cli_dry = get_cli_args('dryrun', false);
+                    $cli_v = get_cli_args('v', false);
+                    $cli_author = get_cli_args('author', false);
+                    $cli_miss = get_cli_args('missing', false);
+                } finally {
+                    $_SERVER['argv'] = $prev_argv;
+                }
+
+                $val = [
+                    'posts' => $posts,
+                    'count' => $count,
+                    'comments' => $comments,
+                    'blog_id' => $blog_id,
+                    'user_by_id' => $user_by_id,
+                    'user_by_login' => $user_by_login,
+                    'cmp1' => $cmp1,
+                    'cmp2' => $cmp2,
+                    'bump' => $bump,
+                    'quota' => $quota,
+                    'min_ws' => $min_ws,
+                    'insanity_cleared' => $insanity_cleared,
+                    'page_body' => $page_body,
+                    'cli_file' => $cli_file,
+                    'cli_dry' => $cli_dry,
+                    'cli_v' => $cli_v,
+                    'cli_author' => $cli_author,
+                    'cli_miss' => $cli_miss,
+                ];
+                break;
+            case 'update_core_helpers':
+                require_once ABSPATH . 'wp-admin/includes/update-core.php';
+                $probe_dir = WP_PLUGIN_DIR . '/wprs-gen-probe';
+                @mkdir($probe_dir . '/sub', 0777, true);
+                @mkdir($probe_dir . '/node_modules/gen', 0777, true);
+                file_put_contents($probe_dir . '/sub/example.html', '<html><head><title>Genericons</title></head></html>');
+                file_put_contents($probe_dir . '/node_modules/gen/example.html', '<html><head><title>Genericons</title></head></html>');
+                $found = _upgrade_422_find_genericons_files_in_folder($probe_dir);
+                $fs_cb = static fn() => 'direct';
+                add_filter('filesystem_method', $fs_cb, 10, 1);
+                WP_Filesystem();
+                _upgrade_422_remove_genericons();
+                remove_filter('filesystem_method', $fs_cb, 10);
+                $after_remove = _upgrade_422_find_genericons_files_in_folder($probe_dir);
+                $nm_kept = file_exists($probe_dir . '/node_modules/gen/example.html');
+                @unlink($probe_dir . '/node_modules/gen/example.html');
+                @rmdir($probe_dir . '/node_modules/gen');
+                @rmdir($probe_dir . '/node_modules');
+                @rmdir($probe_dir . '/sub');
+                @rmdir($probe_dir);
+
+                if (!defined('REST_API_VERSION')) {
+                    define('REST_API_VERSION', '2.0-beta3');
+                }
+                if (!defined('GUTENBERG_VERSION')) {
+                    define('GUTENBERG_VERSION', '16.0');
+                }
+                update_option('active_plugins', ['rest-api/plugin.php', 'gutenberg/gutenberg.php']);
+                _upgrade_440_force_deactivate_incompatible_plugins();
+                _upgrade_core_deactivate_incompatible_plugins();
+                $active_after = get_option('active_plugins', []);
+                $forced_after = get_option('wp_force_deactivated_plugins', []);
+
+                $core_upd_ver = '';
+                $cb_fb = static fn($s) => '[filtered]' . $s;
+                $cb_cus = static function ($v) use (&$core_upd_ver) {
+                    $core_upd_ver = (string) $v;
+                };
+                add_filter('update_feedback', $cb_fb, 10, 1);
+                add_action('_core_updated_successfully', $cb_cus, 10, 1);
+                $fb = apply_filters('update_feedback', 'Unpacking...');
+                do_action('_core_updated_successfully', wp_get_wp_version());
+                remove_filter('update_feedback', $cb_fb, 10);
+                remove_action('_core_updated_successfully', $cb_cus, 10);
+
+                $val = [
+                    'found_count' => count($found),
+                    'after_count' => count($after_remove),
+                    'nm_kept' => $nm_kept,
+                    'active_after' => $active_after,
+                    'forced_after' => $forced_after,
+                    'feedback' => $fb,
+                    'core_updated_ver' => $core_upd_ver,
+                ];
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

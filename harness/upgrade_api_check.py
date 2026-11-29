@@ -1219,6 +1219,28 @@ def site_health_auto_updates_payload(abspath):
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def importer_update_core_payload(wp_root):
+    setup = [
+        "DELETE FROM {prefix}postmeta WHERE meta_key = 'blogger_42_permalink'",
+        "DELETE FROM {prefix}comments WHERE comment_ID IN (90101, 90102)",
+        "DELETE FROM {prefix}options WHERE option_name = 'wp_force_deactivated_plugins'",
+        "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES (1, 'blogger_42_permalink', 'https://old.example/p1')",
+        "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES (2, 'blogger_42_permalink', 'https://old.example/p2')",
+        "INSERT INTO {prefix}comments (comment_ID, comment_post_ID, comment_author, comment_author_email, comment_author_url, comment_author_IP, comment_date, comment_date_gmt, comment_content, comment_karma, comment_approved, comment_agent, comment_type, comment_parent, user_id) VALUES (90101, 1, 'Alice', 'a@example.org', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'Hi', 0, '1', '42-555', 'comment', 0, 0)",
+        "INSERT INTO {prefix}comments (comment_ID, comment_post_ID, comment_author, comment_author_email, comment_author_url, comment_author_IP, comment_date, comment_date_gmt, comment_content, comment_karma, comment_approved, comment_agent, comment_type, comment_parent, user_id) VALUES (90102, 1, 'Bob', 'b@example.org', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', 'Yo', 0, '1', '99-777', 'comment', 0, 0)",
+    ]
+    calls = [
+        {'fn': 'importer_all', 'args': []},
+        {'fn': 'update_core_helpers', 'args': [wp_root]},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}postmeta WHERE meta_key = 'blogger_42_permalink'",
+        "DELETE FROM {prefix}comments WHERE comment_ID IN (90101, 90102)",
+        "DELETE FROM {prefix}options WHERE option_name = 'wp_force_deactivated_plugins'",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1235,4 +1257,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:plugin-admin', native, root, local, binary, config, selected, plugin_admin_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:noop-pointers-skins', native, root, local, binary, config, selected, noop_pointers_skins_payload(str(root / 'harness/php/upgrade-api-check.php'))))
     out.extend(run_suite('upgrade-api:site-health-auto-updates', native, root, local, binary, config, selected, site_health_auto_updates_payload(str(local / 'wordpress') + '/')))
+    out.extend(run_suite('upgrade-api:importer-update-core', native, root, local, binary, config, selected, importer_update_core_payload(str(local / 'wordpress'))))
     return out
