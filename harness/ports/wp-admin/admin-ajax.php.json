@@ -494,6 +494,12 @@
     ],
     "rust": "src/admin/utility_ajax.rs::remove_post_lock"
   },
+  "admin-ajax:wp-admin/admin-ajax.php:wp_ajax_check_plugin_dependencies": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/screen.rs::check_plugin_dependencies",
+    "cases": [
+      "suite:WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax"
+    ]
+  },
   "admin-ajax:wp-admin/admin-ajax.php:wp_ajax_nopriv_heartbeat": {
     "rust": "src/admin/ajax.rs::serve",
     "cases": [
