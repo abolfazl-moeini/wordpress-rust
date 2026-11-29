@@ -90,7 +90,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: Some("_s"),
         synopsis: "<slug> [--activate] [--enable-network] [--theme_name=<title>] [--author=<full-name>] [--author_uri=<uri>] [--sassify] [--woocommerce] [--force]",
         params: &[],
-        run: None,
+        run: Some(underscores),
     },
 ];
 
@@ -1410,6 +1410,52 @@ pub(crate) fn pluralize(word: &str) -> String {
         return word.to_string();
     }
     format!("{word}s")
+}
+
+/// Scaffold_Command::underscores (`@alias _s`).
+fn underscores(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let slug = &args[0];
+    let norm = slug.replace('-', "_");
+    let valid_slug = norm.len() >= 2
+        && norm
+            .bytes()
+            .next()
+            .is_some_and(|b| b.is_ascii_alphabetic() || b == b'_')
+        && norm.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_');
+    if !valid_slug {
+        return Err(cli.error(
+            "Invalid theme slug specified. Theme slugs can only contain letters, numbers, underscores and hyphens, and can only start with a letter or underscore.",
+        ));
+    }
+    let theme_name = assoc.get("theme_name").map(arg_string).unwrap_or_else(|| {
+        let mut chars = slug.chars();
+        match chars.next() {
+            Some(first) => format!("{}{}", first.to_ascii_uppercase(), chars.as_str()),
+            None => String::new(),
+        }
+    });
+    let theme_root = cli
+        .root
+        .join("wp-content/themes")
+        .to_string_lossy()
+        .replace('\\', "/");
+    let target_dir = format!("{theme_root}/{theme_name}");
+    if let Some(err) = check_target_directory(cli, "theme", &target_dir) {
+        return Err(cli.error(&format!("Invalid theme slug specified. {err}")));
+    }
+    let force = flag(assoc, "force");
+    if !prompt_if_overwrite(cli, &target_dir, force) {
+        cli.log(b"No files created");
+        return Ok(());
+    }
+    if cli.ctx.block_external_http {
+        return Err(
+            cli.error("User has blocked requests through HTTP to the URL: https://underscores.me.")
+        );
+    }
+    Err(super::unsupported(
+        "downloading starter themes from underscores.me",
+    ))
 }
 
 #[cfg(test)]

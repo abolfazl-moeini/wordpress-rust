@@ -123,7 +123,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<plugin|zip|url>... [--version=<version>] [--force] [--activate] [--activate-network] [--insecure]",
         params: &[],
-        run: None,
+        run: Some(install),
     },
     Command {
         path: "plugin is-active",
@@ -157,8 +157,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "plugin search",
         alias: None,
         synopsis: "<search> [--page=<page>] [--per-page=<per-page>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[LIST_FORMAT],
+        run: Some(search),
     },
     Command {
         path: "plugin status",
@@ -414,4 +414,48 @@ fn verify_checksums(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(),
     Err(cli.error(
         "You need to specify either one or more plugin slugs to check or use the --all flag to check all plugins.",
     ))
+}
+
+/// Plugin_Command::install (CommandWithUpgrade::install).
+fn install(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    let mut errors = 0usize;
+    for slug in args {
+        if slug.is_empty() {
+            cli.warning("Ignoring ambiguous empty slug value.");
+            continue;
+        }
+        if cli.ctx.block_external_http {
+            cli.warning(&format!(
+                "{slug}: An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>."
+            ));
+            cli.warning(&format!("The '{slug}' plugin could not be found."));
+            errors += 1;
+        } else {
+            return Err(super::unsupported(
+                "installing plugins from wordpress.org or zip files",
+            ));
+        }
+    }
+    if errors > 0 {
+        return Err(cli.error("No plugins installed."));
+    }
+    if args.len() > 1 {
+        cli.success("Plugins already installed.");
+    } else {
+        cli.success("Plugin already installed.");
+    }
+    Ok(())
+}
+
+/// Plugin_Command::search (CommandWithUpgrade::search).
+fn search(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    if cli.ctx.block_external_http {
+        Err(cli.error(
+            "An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>. Try again",
+        ))
+    } else {
+        Err(super::unsupported(
+            "searching the wordpress.org plugin directory",
+        ))
+    }
 }

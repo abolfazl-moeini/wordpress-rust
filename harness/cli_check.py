@@ -2463,29 +2463,81 @@ CASES = [
         {'argv': ['package', 'uninstall', 'missing/pkg'],
          'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}, 'no_php_deprecated': True},
     ]),
+    ('db:cli', [
+        {'argv': ['db', 'cli'], 'stdin': 'SELECT 1;\n'},
+        {'argv': ['db', 'cli', '--skip-column-names'], 'stdin': 'SELECT 42;\n'},
+        {'argv': ['db', 'connect', '--skip-column-names'], 'stdin': 'SELECT 7;\n'},
+    ]),
+    ('offline:cli-batch2', [
+        {'argv': ['core', 'check-update'], 'clock': True},
+        {'argv': ['core', 'check-update', '--format=json'], 'clock': True},
+        {'argv': ['core', 'check-update', '--minor'], 'clock': True},
+        {'argv': ['core', 'check-update', '--major'], 'clock': True},
+        {'argv': ['core', 'check-update', '--force-check'], 'clock': True},
+        {'argv': ['core', 'download'], 'no_php_deprecated': True},
+        {'argv': ['core', 'download', '--force', '--skip-content', '--no-extract'], 'no_php_deprecated': True},
+        {'argv': ['core', 'download', '--force', 'https://example.invalid/wp.zip', '--version=6.0'],
+         'no_php_deprecated': True},
+        {'argv': ['core', 'download', '--force', 'https://example.invalid/wp.zip', '--locale=fr_FR'],
+         'no_php_deprecated': True},
+        {'argv': ['core', 'update'], 'clock': True},
+        {'argv': ['core', 'update', '--minor'], 'clock': True},
+        {'argv': ['core', 'update', '--version=7.1.4'], 'clock': True},
+        {'argv': ['core', 'update', '--version=6.0.0'], 'clock': True},
+        {'argv': ['core', 'update', '/nonexistent-wp-core.zip'], 'clock': True},
+        {'argv': ['language', 'core', 'list'], 'clock': True},
+        {'argv': ['language', 'core', 'list', '--format=bogus'], 'clock': True},
+        {'argv': ['language', 'core', 'install', 'en_US'], 'clock': True},
+        {'argv': ['language', 'core', 'install', 'en_US', '--activate'], 'clock': True},
+        {'argv': ['language', 'core', 'install', 'en_US', 'fr_FR', '--activate'], 'clock': True},
+        {'argv': ['language', 'core', 'install', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'plugin', 'install', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'plugin', 'install', '--all', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'plugin', 'install', 'akismet', 'en_US'], 'clock': True},
+        {'argv': ['language', 'plugin', 'install', 'akismet', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', '--all', 'en_US'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', '--all', 'en_US', '--format=json'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', '--all', 'en_US', '--format=summary'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', 'twentytwentyfive', 'en_US'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', 'twentytwentyfive', 'fr_FR'], 'clock': True},
+        {'argv': ['plugin', 'install', ''], 'clock': True},
+        {'argv': ['plugin', 'install', 'akismet-nonexistent'], 'clock': True},
+        {'argv': ['plugin', 'search', 'akismet'], 'clock': True},
+        {'argv': ['plugin', 'search', 'akismet', '--format=bogus'], 'clock': True},
+        {'argv': ['theme', 'install', ''], 'clock': True},
+        {'argv': ['theme', 'install', 'twentytwentyfive'], 'clock': True},
+        {'argv': ['theme', 'install', 'nonexistent-theme'], 'clock': True},
+        {'argv': ['theme', 'search', 'twentytwentyfive'], 'clock': True},
+        {'argv': ['theme', 'search', 'twentytwentyfive', '--format=bogus'], 'clock': True},
+        {'argv': ['scaffold', 'underscores', '123bad'], 'clock': True},
+        {'argv': ['scaffold', '_s', '123bad'], 'clock': True},
+        {'argv': ['scaffold', 'underscores', 'my-theme', '--theme_name=../../escape'], 'clock': True},
+        {'argv': ['scaffold', 'underscores', 'my-offline-theme'], 'clock': True},
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
 # switch: docs/DEVIATIONS.md, "Theme pattern file caches are not stored".
 # Those rows are mirrored to the target after each invocation, as
 # admin_core_check does, so later rows get the same option IDs.
-MIRROR_PATTERN_CACHES = {'theme:activate', 'language:manage', 'offline:commands'}
+MIRROR_PATTERN_CACHES = {'theme:activate', 'language:manage', 'offline:commands', 'offline:cli-batch2'}
 
 # Cases run with the reference site's stock PHP plugins moved aside
 # (admin_core_check.no_php_plugins).
 PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list', 'theme:path',
-                     'language:manage', 'offline:commands'}
+                     'language:manage', 'offline:commands', 'offline:cli-batch2'}
 
 # Cases where target runs with `--path=<reference site>` so read-only path
 # output (`wp theme path`, `wp plugin path`) compares equal.
-SAME_PATH_CASES = {'theme:path'}
+SAME_PATH_CASES = {'theme:path', 'offline:cli-batch2'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
 RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
-                 'post:edit', 'language:manage', 'offline:commands'}
+                 'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2'}
 
 # Cases that write uploaded files into wp-content/uploads: newly created files
 # are removed on both sides after the case so repeated runs stay deterministic.

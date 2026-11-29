@@ -91,7 +91,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<theme|zip|url>... [--version=<version>] [--force] [--activate] [--insecure]",
         params: &[],
-        run: None,
+        run: Some(install),
     },
     Command {
         path: "theme is-active",
@@ -160,8 +160,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "theme search",
         alias: None,
         synopsis: "<search> [--page=<page>] [--per-page=<per-page>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[SEARCH_FORMAT],
+        run: Some(search),
     },
     Command {
         path: "theme status",
@@ -811,4 +811,73 @@ fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
         cli.success("Theme already updated.");
     }
     Ok(())
+}
+
+const SEARCH_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "count", "yaml"],
+    default: Some("table"),
+};
+
+/// Theme_Command::install (CommandWithUpgrade::install).
+fn install(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    let existing = installed(cli)?;
+    let mut errors = 0usize;
+    for slug in args {
+        if slug.is_empty() {
+            cli.warning("Ignoring ambiguous empty slug value.");
+            continue;
+        }
+        if cli.ctx.block_external_http {
+            cli.warning(&format!(
+                "{slug}: An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>."
+            ));
+            if !existing.iter().any(|t| t.stylesheet == slug) {
+                let lower: Vec<String> = existing
+                    .iter()
+                    .map(|t| t.stylesheet.to_lowercase())
+                    .collect();
+                let target = slug.to_lowercase();
+                let options: Vec<&str> = lower.iter().map(String::as_str).collect();
+                let inexact = if options.contains(&target.as_str()) {
+                    target
+                } else {
+                    super::suggestion(&target, &options).to_string()
+                };
+                let mut msg = format!("The '{slug}' theme could not be found.");
+                if !inexact.is_empty() {
+                    msg.push_str(&format!(" Did you mean '{inexact}'?"));
+                }
+                cli.warning(&msg);
+            }
+            errors += 1;
+        } else {
+            return Err(super::unsupported(
+                "installing themes from wordpress.org or zip files",
+            ));
+        }
+    }
+    if errors > 0 {
+        return Err(cli.error("No themes installed."));
+    }
+    if args.len() > 1 {
+        cli.success("Themes already installed.");
+    } else {
+        cli.success("Theme already installed.");
+    }
+    Ok(())
+}
+
+/// Theme_Command::search (CommandWithUpgrade::search).
+fn search(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    if cli.ctx.block_external_http {
+        Err(cli.error(
+            "An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>. Try again",
+        ))
+    } else {
+        Err(super::unsupported(
+            "searching the wordpress.org theme directory",
+        ))
+    }
 }

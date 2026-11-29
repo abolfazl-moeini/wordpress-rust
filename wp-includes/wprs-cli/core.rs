@@ -3,10 +3,18 @@
 //! exact. Downloads, installs, updates and checksums stay unported: wprs
 //! never contacts wordpress.org.
 
-use super::format::{arg_string, truthy};
-use super::{Assoc, Cli, Command, Halt, Param};
+use super::format::{Formatter, arg_string, truthy};
+use super::{Assoc, Cli, Command, Globals, Halt, Param};
+use std::path::Path;
 use wprs_php::Value;
 use wprs_query::QueryContext;
+
+const CHECK_UPDATE_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "count", "json", "yaml"],
+    default: Some("table"),
+};
 
 const CORE_INSTALL_PARAMS: &[Param] = &[
     Param {
@@ -45,15 +53,15 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "core check-update",
         alias: None,
         synopsis: "[--minor] [--major] [--force-check] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[CHECK_UPDATE_FORMAT],
+        run: Some(check_update),
     },
     Command {
         path: "core download",
         alias: None,
         synopsis: "[<download-url>] [--path=<path>] [--locale=<locale>] [--version=<version>] [--skip-content] [--force] [--insecure] [--extract]",
         params: &[],
-        run: None,
+        run: Some(download_unreachable),
     },
     Command {
         path: "core install",
@@ -88,7 +96,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[<zip>] [--minor] [--version=<version>] [--force] [--locale=<locale>] [--insecure]",
         params: &[],
-        run: None,
+        run: Some(update),
     },
     Command {
         path: "core update-db",
@@ -200,5 +208,161 @@ fn update_db(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt>
             "WordPress database already at latest db version {target}."
         ));
         Ok(())
+    }
+}
+
+fn download_unreachable(_: &mut Cli, _: &[String], _: &Assoc) -> Result<(), Halt> {
+    unreachable!("wp core download runs before_wp_load")
+}
+
+/// Dispatch `@when before_wp_load` `wp core download`.
+pub(super) fn try_run_before_wp_load(
+    path: &str,
+    globals: &Globals,
+    args: &[String],
+    assoc: &Assoc,
+) -> Option<Result<(), Halt>> {
+    if path == "core download" {
+        return Some(download(globals, args, assoc));
+    }
+    None
+}
+
+/// Core_Command::download (offline validation & existing-files checks).
+fn download(globals: &Globals, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let download_dir = match assoc.get("path").map(arg_string).filter(|s| !s.is_empty()) {
+        Some(p) => std::path::PathBuf::from(p),
+        None => globals
+            .path
+            .clone()
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| std::path::PathBuf::from(".")),
+    };
+    let wordpress_present = [
+        "wp-load.php",
+        "wp-mail.php",
+        "wp-cron.php",
+        "wp-links-opml.php",
+    ]
+    .iter()
+    .any(|f| download_dir.join(f).is_file());
+    if wordpress_present && !flag(assoc, "force") {
+        return Err(super::error(
+            "WordPress files seem to already be present here.",
+        ));
+    }
+    let locale = assoc
+        .get("locale")
+        .map(arg_string)
+        .unwrap_or_else(|| "en_US".to_string());
+    let skip_content = flag(assoc, "skip-content");
+    let extract = assoc
+        .get("extract")
+        .map(|a| truthy(&arg_string(a)))
+        .unwrap_or(true);
+    if skip_content && !extract {
+        return Err(super::error(
+            "Cannot use both --skip-content and --no-extract at the same time.",
+        ));
+    }
+    let from_url = args.first().is_some_and(|s| !s.is_empty());
+    if from_url {
+        if assoc.get("version").is_some() {
+            return Err(super::error(
+                "Version option is not available for URL downloads.",
+            ));
+        }
+        if skip_content || locale != "en_US" {
+            return Err(super::error(
+                "Skip content and locale options are not available for URL downloads.",
+            ));
+        }
+    }
+    Err(super::unsupported(
+        "downloading WordPress core from the network",
+    ))
+}
+
+/// Offline `wp_version_check( [], $force_check )`.
+fn wp_version_check_offline(cli: &mut Cli, force_check: bool) -> Result<(), Halt> {
+    crate::admin::wp_version_check(&mut cli.ctx, force_check)
+        .map_err(|e| super::error(&format!("wprs: {e}")))
+}
+
+/// Core_Command::check_update.
+fn check_update(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let format = assoc
+        .get("format")
+        .map(arg_string)
+        .unwrap_or_else(|| "table".to_string());
+    wp_version_check_offline(cli, flag(assoc, "force-check"))?;
+    if format != "table" {
+        Formatter::new(assoc, &["version", "update_type", "package_url"])
+            .display_items(cli, Vec::new())
+    } else {
+        cli.success("WordPress is at the latest version.");
+        Ok(())
+    }
+}
+
+/// Core_Command::update.
+fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if let Some(pkg) = args.first().filter(|s| !s.is_empty()) {
+        if !Path::new(pkg).is_file() && !pkg.starts_with("http://") && !pkg.starts_with("https://")
+        {
+            cli.log(b"Starting update...");
+            // Core_Upgrader::upgrade() acquires and releases `core_updater.lock`
+            // via WP_Upgrader::create_lock() / release_lock().
+            let now = wprs_auth::cookie::AuthContext::now(&cli.ctx);
+            let locked = wprs_options::add(
+                &mut cli.ctx,
+                "core_updater.lock",
+                Value::Int(now),
+                &Value::Bool(false),
+            )
+            .map_err(|e| super::error(&format!("wprs: {e}")))?;
+            if !locked {
+                return Err(cli.error("Another update is currently in progress."));
+            }
+            cli.log(format!("Downloading update from {pkg}...").as_bytes());
+            let _ = wprs_options::delete(&mut cli.ctx, "core_updater.lock")
+                .map_err(|e| super::error(&format!("wprs: {e}")))?;
+            return Err(cli.error(&format!(
+                "Failed to get url '{pkg}': Only HTTP(S) requests are handled.."
+            )));
+        }
+        return Err(super::unsupported("installing a core update package"));
+    }
+    let version = assoc
+        .get("version")
+        .map(arg_string)
+        .filter(|s| !s.is_empty());
+    match version.as_deref() {
+        None => {
+            wp_version_check_offline(cli, false)?;
+            if flag(assoc, "minor") {
+                cli.success("WordPress is at the latest minor release.");
+            } else {
+                cli.success("WordPress is up to date.");
+            }
+            Ok(())
+        }
+        Some(ver) => {
+            let ver = if ver == "trunk" { "nightly" } else { ver };
+            let needs_update = ver == "nightly"
+                || flag(assoc, "force")
+                || wprs_php::functions_php::php_version_compare(
+                    WP_VERSION.as_bytes(),
+                    ver.as_bytes(),
+                ) == std::cmp::Ordering::Less;
+            if needs_update && (ver != WP_VERSION || flag(assoc, "force")) {
+                Err(super::unsupported(
+                    "downloading a WordPress core update from wordpress.org",
+                ))
+            } else {
+                cli.success("WordPress is up to date.");
+                Ok(())
+            }
+        }
     }
 }

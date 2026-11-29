@@ -197,6 +197,7 @@ use wprs_feeds::Response;
 use wprs_hooks::HookContext;
 use wprs_php::Value;
 
+pub(crate) use screens::wp_version_check;
 pub use site_health::async_test as site_health_test;
 pub use site_health::directory_sizes as site_health_sizes;
 pub use site_health::wp_cron_scheduled_check as site_health_scheduled_check;

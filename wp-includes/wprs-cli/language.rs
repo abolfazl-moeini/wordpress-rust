@@ -41,7 +41,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<language>... [--activate]",
         params: &[],
-        run: None,
+        run: Some(core_install),
     },
     Command {
         path: "language core is-installed",
@@ -54,8 +54,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "language core list",
         alias: None,
         synopsis: "[--field=<field>] [--<field>=<value>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[LIST_FORMAT],
+        run: Some(core_list),
     },
     Command {
         path: "language core uninstall",
@@ -82,8 +82,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "language plugin install",
         alias: None,
         synopsis: "[<plugin>] [--all] <language>... [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[UNINSTALL_FORMAT],
+        run: Some(plugin_install),
     },
     Command {
         path: "language plugin is-installed",
@@ -124,8 +124,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "language theme install",
         alias: None,
         synopsis: "[<theme>] [--all] <language>... [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[UNINSTALL_FORMAT],
+        run: Some(theme_install),
     },
     Command {
         path: "language theme is-installed",
@@ -758,4 +758,145 @@ fn theme_list(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt>
         ],
     )
     .display_items(cli, Vec::new())
+}
+
+fn translations_api_blocked(cli: &mut Cli, obj_type: &str) -> Halt {
+    if cli.ctx.block_external_http {
+        cli.error(&format!(
+            "An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>. \"User has blocked requests through HTTP to the URL: http://api.wordpress.org/translations/{obj_type}/1.0/.\""
+        ))
+    } else {
+        super::unsupported(format!(
+            "contacting api.wordpress.org for {obj_type} translations"
+        ))
+    }
+}
+
+/// Core_Language_Command::list_.
+fn core_list(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    Err(translations_api_blocked(cli, "core"))
+}
+
+/// Core_Language_Command::install.
+fn core_install(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if args.len() > 1
+        && assoc
+            .iter()
+            .any(|(_, v)| matches!(v, super::Arg::Bool(true)))
+    {
+        return Err(cli.error("Only a single language can be active."));
+    }
+    let available = installed_languages(&cli.root, "core", "default");
+    let activate = flag(assoc, "activate");
+    let mut skips = 0usize;
+    for lang in args {
+        if available.iter().any(|l| l == lang) {
+            cli.log(format!("Language '{lang}' already installed.").as_bytes());
+            skips += 1;
+        } else {
+            return Err(translations_api_blocked(cli, "core"));
+        }
+        if activate {
+            activate_language(cli, lang)?;
+        }
+    }
+    report_batch(cli, "language", "installed", args.len(), 0, 0, skips)
+}
+
+/// Plugin_Language_Command::install.
+fn plugin_install(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    if !all && args.len() < 2 {
+        return Err(cli.error("Please specify a plugin, or use --all."));
+    }
+    if all {
+        let format = assoc
+            .get("format")
+            .map(arg_string)
+            .unwrap_or_else(|| "table".to_string());
+        if !matches!(format.as_str(), "json" | "csv") {
+            cli.success("No plugins installed.");
+        }
+        return Ok(());
+    }
+    let plugin = &args[0];
+    let langs = &args[1..];
+    let available = installed_languages(&cli.root, "plugins", plugin);
+    let mut skips = 0usize;
+    for lang in langs {
+        if available.iter().any(|l| l == lang) {
+            cli.log(format!("Language '{lang}' already installed.").as_bytes());
+            skips += 1;
+        } else {
+            return Err(translations_api_blocked(cli, "plugins"));
+        }
+    }
+    report_batch(cli, "language", "installed", langs.len(), 0, 0, skips)
+}
+
+/// Theme_Language_Command::install.
+fn theme_install(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    if !all && args.len() < 2 {
+        return Err(cli.error("Please specify a theme, or use --all."));
+    }
+    if all {
+        let format = assoc
+            .get("format")
+            .map(arg_string)
+            .unwrap_or_else(|| "table".to_string());
+        let quiet_format = matches!(format.as_str(), "json" | "csv");
+        let themes = super::theme::installed(cli)?;
+        if themes.is_empty() {
+            if !quiet_format {
+                cli.success("No themes installed.");
+            }
+            return Ok(());
+        }
+        let count = themes.len() * args.len();
+        let mut results = Vec::new();
+        let mut skips = 0usize;
+        for theme in &themes {
+            let theme_name = crate::admin::themes::file_header(theme, "Name");
+            let available = installed_languages(&cli.root, "themes", theme.stylesheet);
+            for lang in args {
+                if available.iter().any(|l| l == lang) {
+                    if !quiet_format {
+                        cli.log(
+                            format!("Language '{lang}' for '{theme_name}' already installed.")
+                                .as_bytes(),
+                        );
+                    }
+                    let mut row = PhpArray::new();
+                    row.insert(k("name"), sv(theme.stylesheet));
+                    row.insert(k("locale"), sv(lang));
+                    row.insert(k("status"), sv("already installed"));
+                    results.push(row);
+                    skips += 1;
+                } else {
+                    return Err(translations_api_blocked(cli, "themes"));
+                }
+            }
+        }
+        if format != "summary" {
+            Formatter::new(assoc, &["name", "locale", "status"]).display_items(cli, results)?;
+        }
+        if !quiet_format {
+            report_batch(cli, "language", "installed", count, 0, 0, skips)?;
+        }
+        return Ok(());
+    }
+    let theme = &args[0];
+    let langs = &args[1..];
+    let available = installed_languages(&cli.root, "themes", theme);
+    let mut skips = 0usize;
+    for lang in langs {
+        if available.iter().any(|l| l == lang) {
+            cli.log(format!("Language '{lang}' already installed.").as_bytes());
+            skips += 1;
+        } else {
+            return Err(translations_api_blocked(cli, "themes"));
+        }
+    }
+    report_batch(cli, "language", "installed", langs.len(), 0, 0, skips)
 }

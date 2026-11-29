@@ -417,6 +417,9 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     {
         return result;
     }
+    if let Some(result) = core::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
     if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {
         return result;
     }
