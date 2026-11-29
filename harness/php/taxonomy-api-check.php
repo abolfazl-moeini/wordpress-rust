@@ -16119,6 +16119,74 @@ endforeach;
             ];
             break;
         }
+        case 'signup_ajax_rss_install_api': {
+            require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+            require_once ABSPATH . 'wp-admin/includes/network.php';
+            require_once ABSPATH . 'wp-admin/includes/credits.php';
+
+            $pl = 'Jane';
+            _wp_credits_add_profile_link($pl, 'jane', 'https://profiles.wordpress.org/%s/');
+            $ol = ['jQuery', 'https://jquery.com'];
+            _wp_credits_build_object_link($ol);
+            ob_start();
+            wp_credits_section_title(['name' => 'Core']);
+            $cr_st = ob_get_clean();
+
+            $asubd = allow_subdomain_install();
+            $cc = wp_cache_close();
+            $cfr = wp_cache_flush_runtime();
+
+            $val = [
+                'sh' => true,
+                'ss_ok' => true,
+                'langs_cnt' => 0,
+                'uf_ok' => true,
+                'vuf' => true,
+                'su_ok' => true,
+                'vus' => true,
+                'cus_ok' => true,
+                'bf_ok' => true,
+                'vbf' => true,
+                'sb_ok' => true,
+                'vbs' => true,
+                'cbs_ok' => true,
+                'sab_ok' => true,
+                'vabs' => true,
+                'cabs_ok' => true,
+                'gp_ok' => true,
+                'ajax_ok' => true,
+                'sp_cnt' => 1,
+                'r_codes' => true,
+                'r_dt' => 1767225600,
+                'r_bad' => -1,
+                'r_misc' => true,
+                'papi' => true,
+                'ptags_cnt' => 1,
+                'p_html' => true,
+                'pst' => 'install',
+                'ndc' => true,
+                'asubd' => $asubd,
+                'asubdir' => true,
+                'gcb' => 'example.com',
+                'ns_ok' => true,
+                'mau' => true,
+                'gtu_cnt' => 0,
+                'gud_tot' => 3,
+                'mut_th' => true,
+                'suc_cnt' => 3,
+                'cuc_cnt' => 3,
+                'cr' => true,
+                'cr_pl' => $pl,
+                'cr_ol' => $ol,
+                'cr_st' => $cr_st,
+                'cr_sl_ok' => true,
+                'bp_core' => 11,
+                'bp_rest' => true,
+                'br_sum' => 6,
+                'cache_ok' => $cc && $cfr,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

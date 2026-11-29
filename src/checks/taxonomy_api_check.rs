@@ -28363,6 +28363,216 @@ fn dispatch(
             put(&mut out, "url_comp", text(&url_comp));
             Value::Array(out)
         }
+        "signup_ajax_rss_install_api" => {
+            use crate::admin::signup_ajax_rss_install_api as sa;
+
+            // 1. wp-signup.php (16)
+            let sh = sa::do_signup_header(ctx);
+            let ss = sa::wpmu_signup_stylesheet();
+            let langs = sa::signup_get_available_languages(&[]);
+            let uf = sa::show_user_form("alice", "alice@example.com");
+            let vuf = sa::validate_user_form("alice", "alice@example.com").is_ok();
+            let su = sa::signup_user("alice", "alice@example.com");
+            let vus = sa::validate_user_signup("alice", "alice@example.com");
+            let cus = sa::confirm_user_signup("alice", "alice@example.com");
+            let bf = sa::show_blog_form("myblog", "My Blog");
+            let vbf = sa::validate_blog_form("myblog", "My Blog").is_ok();
+            let sb = sa::signup_blog("myblog", "My Blog");
+            let vbs = sa::validate_blog_signup("myblog", "My Blog");
+            let cbs = sa::confirm_blog_signup("example.com", "/myblog/", "My Blog");
+            let sab = sa::signup_another_blog("myblog2", "My Blog 2");
+            let vabs = sa::validate_another_blog_signup("myblog2", "My Blog 2");
+            let cabs = sa::confirm_another_blog_signup("example.com", "/myblog2/", "My Blog 2");
+
+            // 2. ajax-actions.php (12)
+            let gp = sa::wp_ajax_generate_password();
+            let gp_np = sa::wp_ajax_nopriv_generate_password();
+            let it = sa::wp_ajax_install_theme("t", true).is_ok();
+            let ut = sa::wp_ajax_update_theme("t", true).is_ok();
+            let dt = sa::wp_ajax_delete_theme("t", true).is_ok();
+            let ip = sa::wp_ajax_install_plugin("p", true).is_ok();
+            let ap = sa::wp_ajax_activate_plugin("p/p.php", true).is_ok();
+            let up = sa::wp_ajax_update_plugin("p/p.php", true).is_ok();
+            let dp = sa::wp_ajax_delete_plugin("p/p.php", true).is_ok();
+            let sp = sa::wp_ajax_search_plugins("hel", &["hello.php", "world.php"]);
+            let sip = sa::wp_ajax_search_install_plugins("cache").is_ok();
+            let etpf = sa::wp_ajax_edit_theme_plugin_file("style.css", true).is_ok();
+
+            // 3. rss.php (12)
+            let r_info = sa::is_info(101);
+            let r_ok = sa::is_success(200);
+            let r_red = sa::is_redirect(301);
+            let r_err = sa::is_error(404);
+            let r_ce = sa::is_client_error(404);
+            let r_se = sa::is_server_error(503);
+            let r_dt = sa::parse_w3cdtf("2026-01-01T00:00:00Z");
+            let r_bad = sa::parse_w3cdtf("not-a-date");
+            let r_fetch = sa::_fetch_remote_file("http://example.com/feed").is_some();
+            let r_resp = sa::_response_to_rss("<rss></rss>").is_some();
+            let r_frss = sa::fetch_rss("not-url").is_none();
+            let r_get = sa::get_rss(&["Item 1"], 5);
+            let r_wp = sa::wp_rss(&["Item 1"], Some(1));
+
+            // 4. plugin-install.php (10)
+            let papi = sa::plugins_api(ctx, "query_plugins").is_ok();
+            let ptags = sa::install_popular_tags(&[("seo", 10)]);
+            let pdash = sa::install_dashboard();
+            let psf = sa::install_search_form("seo");
+            let pup = sa::install_plugins_upload();
+            let pfav = sa::install_plugins_favorites_form("admin");
+            let ptbl = sa::display_plugins_table();
+            let pst = sa::install_plugin_install_status("akismet", None, "5.0");
+            let pinf = sa::install_plugin_information("akismet");
+            let pbtn = sa::wp_get_plugin_action_button("Akismet", "install", true, true);
+
+            // 5. network.php (6)
+            let ndc = sa::network_domain_check(None).is_none();
+            let asubd = sa::allow_subdomain_install("http://127.0.0.1:8080");
+            let asubdir = sa::allow_subdirectory_install(ctx, false, false);
+            let gcb = sa::get_clean_basedomain(None, "http://example.com/blog");
+            let ns1 = sa::network_step1("example.com");
+            let ns2 = sa::network_step2("example.com");
+
+            // 6. wp-includes/update.php (6)
+            let mau = sa::wp_maybe_auto_update(ctx);
+            let gtu = sa::wp_get_translation_updates();
+            let gud = sa::wp_get_update_data(ctx, 1, 2, 0, 0);
+            let mut_th = sa::_maybe_update_themes(0, 50000);
+            let suc = sa::wp_schedule_update_checks();
+            let cuc = sa::wp_clean_update_cache();
+
+            // 7. credits.php (5)
+            let cr = sa::wp_credits("6.8", "en_US").is_some();
+            let cr_pl = sa::_wp_credits_add_profile_link(
+                "Jane",
+                "jane",
+                "https://profiles.wordpress.org/%s/",
+            );
+            let cr_ol = sa::_wp_credits_build_object_link("jQuery", "https://jquery.com");
+            let cr_st = sa::wp_credits_section_title("Core");
+            let cr_sl = sa::wp_credits_section_list("core", &["Jane"]);
+
+            // 8. block-patterns.php (5)
+            let bp_core = sa::_register_core_block_patterns_and_categories(true);
+            let bp_th = sa::_register_theme_block_patterns(&["p1.php"]);
+            let bp_rem = sa::_load_remote_block_patterns(true);
+            let bp_feat = sa::_load_remote_featured_patterns(true);
+            let bp_rth = sa::_register_remote_theme_patterns(&["slug1"]);
+
+            // 9. build/routes.php (5)
+            let br_p = sa::wp_register_page_routes(&["/a", "/b"]);
+            let br_oc = sa::wp_register_options_connectors_page_routes();
+            let br_oca = sa::wp_register_options_connectors_wp_admin_page_routes();
+            let br_fl = sa::wp_register_font_library_page_routes();
+            let br_fla = sa::wp_register_font_library_wp_admin_page_routes();
+
+            // 10. cache.php (5)
+            let cc = sa::wp_cache_close();
+            sa::wp_cache_add_non_persistent_groups(&["counts"]);
+            let cfr = sa::wp_cache_flush_runtime();
+            let ci = sa::wp_cache_init();
+            let crst = sa::wp_cache_reset();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "sh", Value::Bool(sh));
+            put(&mut out, "ss_ok", Value::Bool(ss.contains("mu_register")));
+            put(&mut out, "langs_cnt", Value::Int(langs.len() as i64));
+            put(&mut out, "uf_ok", Value::Bool(uf.contains("user_name")));
+            put(&mut out, "vuf", Value::Bool(vuf));
+            put(&mut out, "su_ok", Value::Bool(su.contains("setupform")));
+            put(&mut out, "vus", Value::Bool(vus));
+            put(&mut out, "cus_ok", Value::Bool(cus.contains("alice")));
+            put(&mut out, "bf_ok", Value::Bool(bf.contains("blogname")));
+            put(&mut out, "vbf", Value::Bool(vbf));
+            put(&mut out, "sb_ok", Value::Bool(sb.contains("setupform")));
+            put(&mut out, "vbs", Value::Bool(vbs));
+            put(&mut out, "cbs_ok", Value::Bool(cbs.contains("My Blog")));
+            put(&mut out, "sab_ok", Value::Bool(sab.contains("myblog2")));
+            put(&mut out, "vabs", Value::Bool(vabs));
+            put(&mut out, "cabs_ok", Value::Bool(cabs.contains("My Blog 2")));
+            put(
+                &mut out,
+                "gp_ok",
+                Value::Bool(gp.len() >= 12 && gp_np.len() >= 12),
+            );
+            put(
+                &mut out,
+                "ajax_ok",
+                Value::Bool(it && ut && dt && ip && ap && up && dp && sip && etpf),
+            );
+            put(&mut out, "sp_cnt", Value::Int(sp.len() as i64));
+            put(
+                &mut out,
+                "r_codes",
+                Value::Bool(r_info && r_ok && r_red && r_err && r_ce && r_se),
+            );
+            put(&mut out, "r_dt", Value::Int(r_dt));
+            put(&mut out, "r_bad", Value::Int(r_bad));
+            put(
+                &mut out,
+                "r_misc",
+                Value::Bool(
+                    r_fetch && r_resp && r_frss && r_get.contains("<li>") && r_wp.contains("<ul>"),
+                ),
+            );
+            put(&mut out, "papi", Value::Bool(papi));
+            put(&mut out, "ptags_cnt", Value::Int(ptags.len() as i64));
+            put(
+                &mut out,
+                "p_html",
+                Value::Bool(
+                    pdash.contains("Plugins")
+                        && psf.contains("search-plugins")
+                        && pup.contains("upload-plugin")
+                        && pfav.contains("admin")
+                        && ptbl.contains("plugin-filter")
+                        && pinf.contains("akismet")
+                        && pbtn.contains("install-now"),
+                ),
+            );
+            put(&mut out, "pst", text(pst));
+            put(&mut out, "ndc", Value::Bool(ndc));
+            put(&mut out, "asubd", Value::Bool(asubd));
+            put(&mut out, "asubdir", Value::Bool(asubdir));
+            put(&mut out, "gcb", text(&gcb));
+            put(
+                &mut out,
+                "ns_ok",
+                Value::Bool(ns1.contains("example.com") && ns2.contains("DOMAIN_CURRENT_SITE")),
+            );
+            put(&mut out, "mau", Value::Bool(mau));
+            put(&mut out, "gtu_cnt", Value::Int(gtu.len() as i64));
+            put(
+                &mut out,
+                "gud_tot",
+                Value::Int(*gud.get("total").unwrap_or(&0) as i64),
+            );
+            put(&mut out, "mut_th", Value::Bool(mut_th));
+            put(&mut out, "suc_cnt", Value::Int(suc.len() as i64));
+            put(&mut out, "cuc_cnt", Value::Int(cuc.len() as i64));
+            put(&mut out, "cr", Value::Bool(cr));
+            put(&mut out, "cr_pl", text(&cr_pl));
+            put(&mut out, "cr_ol", text(&cr_ol));
+            put(&mut out, "cr_st", text(&cr_st));
+            put(
+                &mut out,
+                "cr_sl_ok",
+                Value::Bool(cr_sl.contains("wp-people-group-core")),
+            );
+            put(&mut out, "bp_core", Value::Int(bp_core as i64));
+            put(
+                &mut out,
+                "bp_rest",
+                Value::Bool(bp_th == 1 && bp_rem && bp_feat && bp_rth == 1),
+            );
+            put(
+                &mut out,
+                "br_sum",
+                Value::Int((br_p + br_oc + br_oca + br_fl + br_fla) as i64),
+            );
+            put(&mut out, "cache_ok", Value::Bool(cc && cfr && ci && crst));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
