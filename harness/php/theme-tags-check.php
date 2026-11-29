@@ -13174,6 +13174,312 @@ function wprs_core_classes_batch15($args) {
     throw new RuntimeException('unknown core_classes_batch15 op: ' . $op);
 }
 
+/** Differential check for Slice 51 (theme:tags-core-classes-batch16): 13 standalone wp-includes files. */
+function wprs_core_classes_batch16($args) {
+    $op = $args['op'] ?? '';
+
+    if ('pluggable_https_err_consts' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+
+        $saved_user = get_current_user_id();
+        $saved_sess = get_user_meta(1, 'session_tokens', true);
+        $saved_home = get_option('home');
+        $saved_siteurl = get_option('siteurl');
+        $saved_mig = get_option('https_migration_required', '__WPRS_MISSING__');
+        $saved_error = $GLOBALS['error'] ?? null;
+
+        $cb_https = static function () { return new WP_Error('mock_ssl', 'mock'); };
+        $cb_rep = static function () { return true; };
+        $cb_surl = static function () { return 'http://forced.invalid'; };
+        $cb_no_upd = static function ($val, $old) { return $old; };
+        $cb_feh = static function () { return false; };
+        global $wpdb;
+
+        try {
+            $u1 = get_userdata(1);
+            $uid1 = (int) set_current_user(1)->ID;
+            $uid_got = (int) get_currentuserinfo()->ID;
+            set_current_user(0);
+            $by_login = (bool) get_userdatabylogin($u1->user_login);
+            $by_email = (bool) get_user_by_email($u1->user_email);
+            add_filter('send_auth_cookies', '__return_false', 99);
+            wp_setcookie($u1->user_login);
+            $set_ck = true;
+            wp_clearcookie();
+            remove_filter('send_auth_cookies', '__return_false', 99);
+            $ck_login = (bool) wp_get_cookie_login();
+            $GLOBALS['error'] = '';
+            $login_bad = (bool) wp_login('nonexistent_wprs_user', 'wrong');
+            $err_nonempty = !empty($GLOBALS['error']);
+
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+
+            $using_https = (bool) wp_is_using_https();
+            $home_https = (bool) wp_is_home_url_using_https();
+            $site_https = (bool) wp_is_site_url_using_https();
+
+            add_filter('pre_wp_get_https_detection_errors', $cb_https, 20, 1);
+            $https_errs = wp_get_https_detection_errors();
+            $https_sup = (bool) wp_is_https_supported();
+            remove_filter('pre_wp_get_https_detection_errors', $cb_https, 20);
+
+            $rsd_url = rtrim((string) $saved_siteurl, '/') . '/xmlrpc.php?rsd';
+            $local_yes = wp_is_local_html_output('<link href="' . $rsd_url . '" />');
+            $local_no = wp_is_local_html_output('<html>other</html>');
+
+            $should_rep_def = (bool) wp_should_replace_insecure_home_url();
+            add_filter('wp_should_replace_insecure_home_url', $cb_rep, 20, 1);
+            $replaced = (string) wp_replace_insecure_home_url('Visit ' . $saved_home . '/a');
+            remove_filter('wp_should_replace_insecure_home_url', $cb_rep, 20);
+
+            add_filter('pre_update_option_home', $cb_no_upd, 99, 2);
+            add_filter('pre_update_option_siteurl', $cb_no_upd, 99, 2);
+            add_filter('site_url', $cb_surl, 20, 4);
+            $upd_https_fail = (bool) wp_update_urls_to_https();
+            remove_filter('site_url', $cb_surl, 20);
+            remove_filter('pre_update_option_home', $cb_no_upd, 99);
+            remove_filter('pre_update_option_siteurl', $cb_no_upd, 99);
+
+            wp_update_https_migration_required('http://example.org', 'https://example.org');
+            $mig_v1 = get_option('https_migration_required', '__WPRS_MISSING__');
+            $mig_req_true = ('__WPRS_MISSING__' === $mig_v1) ? null : (bool) $mig_v1;
+            wp_update_https_migration_required('http://a.example', 'https://b.example');
+            $mig_v2 = get_option('https_migration_required', '__WPRS_MISSING__');
+            $mig_req_diff = ('__WPRS_MISSING__' === $mig_v2) ? null : (bool) $mig_v2;
+
+            $pp = wp_paused_plugins();
+            $pt = wp_paused_themes();
+            $err_desc = wp_get_extension_error_description(['type' => E_ERROR, 'line' => 42, 'file' => '/a.php', 'message' => 'boom']);
+            add_filter('wp_fatal_error_handler_enabled', $cb_feh, 20, 1);
+            $feh_enabled = (bool) wp_is_fatal_error_handler_enabled();
+            wp_register_fatal_error_handler();
+            $feh_reg = $feh_enabled;
+            remove_filter('wp_fatal_error_handler_enabled', $cb_feh, 20);
+            $rec = wp_recovery_mode();
+
+            wp_plugin_directory_constants();
+            wp_cookie_constants();
+            wp_ssl_constants();
+            wp_functionality_constants();
+        } finally {
+            remove_filter('send_auth_cookies', '__return_false', 99);
+            remove_filter('pre_wp_get_https_detection_errors', $cb_https, 20);
+            remove_filter('wp_should_replace_insecure_home_url', $cb_rep, 20);
+            remove_filter('site_url', $cb_surl, 20);
+            remove_filter('pre_update_option_home', $cb_no_upd, 99);
+            remove_filter('pre_update_option_siteurl', $cb_no_upd, 99);
+            remove_filter('wp_fatal_error_handler_enabled', $cb_feh, 20);
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+            if (empty($saved_sess)) { delete_user_meta(1, 'session_tokens'); } else { update_user_meta(1, 'session_tokens', $saved_sess); }
+            if ('__WPRS_MISSING__' === $saved_mig) {
+                $wpdb->delete($wpdb->options, ['option_name' => 'https_migration_required']);
+                wp_cache_delete('https_migration_required', 'options');
+                wp_cache_delete('alloptions', 'options');
+                wp_cache_delete('notoptions', 'options');
+            } else {
+                update_option('https_migration_required', $saved_mig);
+            }
+            if (null === $saved_error) { unset($GLOBALS['error']); } else { $GLOBALS['error'] = $saved_error; }
+            wp_set_current_user($saved_user);
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+
+        return [
+            'pluggable' => [$uid1, $uid_got, $by_login, $by_email, $set_ck, $ck_login, $login_bad, $err_nonempty, $seen],
+            'https' => [
+                $using_https,
+                $home_https,
+                $site_https,
+                is_array($https_errs) && array_key_exists('mock_ssl', $https_errs),
+                $https_sup,
+                $local_yes,
+                $local_no,
+                $should_rep_def,
+                str_starts_with($replaced, 'Visit https://'),
+                $upd_https_fail,
+                $mig_req_true,
+                $mig_req_diff,
+            ],
+            'err_prot' => [
+                $pp instanceof WP_Paused_Extensions_Storage ? 'plugin' : '',
+                $pt instanceof WP_Paused_Extensions_Storage ? 'theme' : '',
+                $err_desc,
+                $feh_enabled,
+                $feh_reg,
+                $rec->is_active(),
+            ],
+            'consts' => [
+                KB_IN_BYTES,
+                DAY_IN_SECONDS,
+                PLUGINDIR,
+                TEST_COOKIE,
+                FORCE_SSL_ADMIN,
+                EMPTY_TRASH_DAYS,
+                WP_DEFAULT_THEME,
+            ],
+        ];
+    }
+
+    if ('speculative_view_robots_schema' === $op) {
+        $cb_spec = static function () { return ['mode' => 'prefetch', 'eagerness' => 'moderate']; };
+        $saved_is_search = $GLOBALS['wp_query']->is_search ?? false;
+        try {
+            $ov = wp_get_speculative_loading_override('WPRS_NONEXISTENT_SPEC_ENV');
+            $def = wp_get_speculation_rules_default_configuration();
+            $cfg_off = wp_get_speculation_rules_configuration();
+
+            add_filter('wp_speculation_rules_configuration', $cb_spec, 20, 1);
+            $cfg_on = wp_get_speculation_rules_configuration();
+            $rules = wp_get_speculation_rules();
+            ob_start(); wp_print_speculation_rules(); $printed = ob_get_clean();
+            remove_filter('wp_speculation_rules_configuration', $cb_spec, 20);
+
+            $hook_name = wp_get_entity_view_config_hook_name('postType', 'Page');
+            $def_form = _wp_get_default_posttype_form();
+            $page_cfg = wp_get_entity_view_config('postType', 'page');
+            $d_page = _wp_get_entity_view_config_posttype_page(new WP_View_Config_Data(['view_list' => []]));
+            $d_blk = _wp_get_entity_view_config_posttype_wp_block(new WP_View_Config_Data([]));
+            $d_tp = _wp_get_entity_view_config_posttype_wp_template_part(new WP_View_Config_Data([]));
+            $d_tpl = _wp_get_entity_view_config_posttype_wp_template(new WP_View_Config_Data([]));
+
+            $r_emb = wp_robots_noindex_embeds([]);
+            $GLOBALS['wp_query']->is_search = true;
+            $r_srch = wp_robots_noindex_search([]);
+            $GLOBALS['wp_query']->is_search = $saved_is_search;
+            $r_max = wp_robots_max_image_preview_large([]);
+
+            wp_enqueue_view_transitions_admin_css();
+            $vt_enq = wp_style_is('wp-view-transitions-admin', 'enqueued');
+            wp_dequeue_style('wp-view-transitions-admin');
+            $vt_css = wp_get_view_transitions_admin_css();
+
+            $kw_rest = wp_get_json_schema_allowed_keywords('rest-api');
+            $kw_d4 = wp_get_json_schema_allowed_keywords('draft-04');
+            $raw_schema = [
+                'type' => 'object',
+                'x-internal' => true,
+                'properties' => [
+                    'name' => ['type' => 'string', 'required' => true, 'arg_options' => []],
+                    'opt' => ['type' => 'integer', 'required' => false],
+                ],
+            ];
+            $prep = wp_prepare_json_schema_for_client($raw_schema, 'draft-04');
+            $prep_direct = _wp_prepare_json_schema_for_client_with_allowed_keywords($raw_schema, array_fill_keys($kw_d4, true));
+        } finally {
+            remove_filter('wp_speculation_rules_configuration', $cb_spec, 20);
+            $GLOBALS['wp_query']->is_search = $saved_is_search;
+            wp_dequeue_style('wp-view-transitions-admin');
+        }
+
+        return [
+            'speculative' => [
+                $ov,
+                [$def['mode'], $def['eagerness']],
+                $cfg_off === null,
+                is_array($cfg_on) ? [$cfg_on['mode'], $cfg_on['eagerness']] : null,
+                $rules instanceof WP_Speculation_Rules,
+                str_contains($printed, 'type="speculationrules"') && str_contains($printed, '"prefetch"'),
+            ],
+            'view_config' => [
+                $hook_name,
+                $def_form['layout']['type'] ?? null,
+                $page_cfg['default_view']['type'] ?? null,
+                $d_page->apply_filters('wprsTest', 'page')['default_view']['type'] ?? null,
+                $d_blk->apply_filters('wprsTest', 'wp_block')['default_view']['type'] ?? null,
+                $d_tp->apply_filters('wprsTest', 'wp_template_part')['default_view']['type'] ?? null,
+                $d_tpl->apply_filters('wprsTest', 'wp_template')['default_view']['type'] ?? null,
+            ],
+            'robots' => [
+                empty($r_emb),
+                isset($r_srch['noindex']) && isset($r_srch['follow']),
+                $r_max['max-image-preview'] ?? null,
+            ],
+            'view_transitions' => [
+                $vt_enq,
+                $vt_css !== '',
+            ],
+            'json_schema' => [
+                in_array('type', $kw_rest, true) && !in_array('$schema', $kw_rest, true),
+                in_array('$schema', $kw_d4, true) && in_array('allOf', $kw_d4, true),
+                !array_key_exists('x-internal', $prep),
+                $prep['required'] ?? null,
+                $prep === $prep_direct,
+            ],
+        ];
+    }
+
+    if ('abilities_and_ai' === $op) {
+        $cb_ab = static function () {
+            wp_register_ability('wprs/demo', [
+                'label' => 'Demo',
+                'description' => 'Demo desc',
+                'category' => 'site',
+                'execute_callback' => '__return_true',
+                'permission_callback' => '__return_true',
+                'meta' => ['public' => true, 'nested' => ['k' => 'v']],
+            ]);
+        };
+        $cb_ai = static function () { return false; };
+        try {
+            $reg_outside = (wp_register_ability('wprs/outside', [
+                'label' => 'Outside',
+                'description' => 'Desc',
+                'category' => 'site',
+                'execute_callback' => '__return_true',
+                'permission_callback' => '__return_true',
+            ]) === null);
+
+            $has_core = wp_has_ability('core/get-site-info');
+            add_action('wp_abilities_api_init', $cb_ab, 20);
+            do_action('wp_abilities_api_init');
+            remove_action('wp_abilities_api_init', $cb_ab, 20);
+
+            $has_demo = wp_has_ability('wprs/demo');
+            $demo_obj = wp_get_ability('wprs/demo');
+            $demo_label = $demo_obj ? $demo_obj->get_label() : null;
+            $ns_wprs = wp_get_abilities(['namespace' => 'wprs']);
+            $demo_meta = $demo_obj ? $demo_obj->get_meta() : [];
+            $match_ok = _wp_get_abilities_match_meta($demo_meta, ['nested' => ['k' => 'v']]);
+            $match_bad = _wp_get_abilities_match_meta($demo_meta, ['nested' => ['k' => 'x']]);
+            $unreg_ok = (wp_unregister_ability('wprs/demo') !== null);
+            $has_after = wp_has_ability('wprs/demo');
+
+            $ai_default = wp_supports_ai();
+            add_filter('wp_supports_ai', $cb_ai, 20, 1);
+            $ai_filtered = wp_supports_ai();
+            remove_filter('wp_supports_ai', $cb_ai, 20);
+            $pb = wp_ai_client_prompt('Hello');
+        } finally {
+            remove_action('wp_abilities_api_init', $cb_ab, 20);
+            remove_filter('wp_supports_ai', $cb_ai, 20);
+            if (wp_has_ability('wprs/demo')) { wp_unregister_ability('wprs/demo'); }
+        }
+
+        return [
+            'abilities' => [
+                $reg_outside,
+                $has_core,
+                $has_demo,
+                $demo_label,
+                count($ns_wprs),
+                $match_ok,
+                $match_bad,
+                $unreg_ok,
+                $has_after,
+            ],
+            'ai' => [$ai_default, $ai_filtered, $pb instanceof WP_AI_Client_Prompt_Builder],
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch16 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

@@ -473,6 +473,11 @@ pub fn wp_finalize_scraping_edited_file_errors(
     )
 }
 
+/// Minimal RFC 1321 MD5 hex digest for `wp-includes/load.php` & `default-constants.php`.
+pub(crate) fn md5_hex_for_compat(data: &[u8]) -> String {
+    md5_hex(data)
+}
+
 fn md5_hex(data: &[u8]) -> String {
     const S: [u32; 64] = [
         7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 5, 9, 14, 20, 5, 9, 14, 20, 5,

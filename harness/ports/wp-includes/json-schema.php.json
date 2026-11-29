@@ -1,4 +1,22 @@
 {
+  "function:wp-includes/json-schema.php:_wp_prepare_json_schema_for_client_with_allowed_keywords": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
+  "function:wp-includes/json-schema.php:wp_get_json_schema_allowed_keywords": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
+  "function:wp-includes/json-schema.php:wp_prepare_json_schema_for_client": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
   "hook:wp-includes/json-schema.php:wp_json_schema_allowed_keywords": {
     "rust": "wprs-hooks::core_misc_hooks::wp_json_schema_allowed_keywords (wp_json_schema_allowed_keywords)",
     "cases": [

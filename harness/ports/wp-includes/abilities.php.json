@@ -1,4 +1,10 @@
 {
+  "function:wp-includes/abilities.php:wp_register_core_abilities": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
   "function:wp-includes/abilities.php:wp_register_core_ability_categories": {
     "rust": "wprs-rest::ability_categories::wp_register_core_ability_categories",
     "cases": [

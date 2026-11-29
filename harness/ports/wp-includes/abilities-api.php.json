@@ -1,4 +1,22 @@
 {
+  "function:wp-includes/abilities-api.php:_wp_get_abilities_match_meta": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
+  "function:wp-includes/abilities-api.php:wp_get_abilities": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
+  "function:wp-includes/abilities-api.php:wp_get_ability": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
   "function:wp-includes/abilities-api.php:wp_get_ability_categories": {
     "rust": "wprs-rest::ability_categories::wp_get_ability_categories",
     "cases": [
@@ -11,17 +29,35 @@
       "taxonomy-api:ability-categories-upgrader"
     ]
   },
+  "function:wp-includes/abilities-api.php:wp_has_ability": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
   "function:wp-includes/abilities-api.php:wp_has_ability_category": {
     "rust": "wprs-rest::ability_categories::wp_has_ability_category",
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
     ]
   },
+  "function:wp-includes/abilities-api.php:wp_register_ability": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
+  },
   "function:wp-includes/abilities-api.php:wp_register_ability_category": {
     "rust": "wprs-rest::ability_categories::wp_register_ability_category",
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
     ]
+  },
+  "function:wp-includes/abilities-api.php:wp_unregister_ability": {
+    "cases": [
+      "theme:tags-core-classes-batch16"
+    ],
+    "rust": "wp-includes/wprs-hooks/src/core_apis_compat.rs"
   },
   "function:wp-includes/abilities-api.php:wp_unregister_ability_category": {
     "rust": "wprs-rest::ability_categories::wp_unregister_ability_category",
