@@ -2,6 +2,7 @@
 //! the https-domain tree. The DOM-driven `sanitize()` and its helpers are not ported.
 //!
 //! The oracle calls these methods from a weak-mode file; the library's own calls are strict.
+use super::parser::html_escape_compat;
 use crate::requests::{Thrown, zend_type};
 use crate::simplepie::registry::Registry;
 use crate::simplepie::registry_aware::RegistryAware;
@@ -555,6 +556,70 @@ impl Sanitize {
         Ok(out)
     }
 
+    /// `SimplePie::Sanitize::preprocess()` prepares the source passed to DOMDocument.
+    pub fn preprocess(html: &[u8], construct_type: i64) -> Vec<u8> {
+        const XHTML: i64 = 4;
+        let (html, _) =
+            wprs_php::pcre::preg_replace(b"%</?(?:html|body)[^>]*?>%is", b"", html, None)
+                .expect("valid SimplePie wrapper pattern");
+        let wrap = construct_type & !XHTML != 0;
+        let (doctype, mime): (&[u8], &[u8]) = if wrap {
+            (b"<!DOCTYPE html>", b"text/html")
+        } else {
+            (b"<!DOCTYPE html PUBLIC \"-//W3C//DTD XHTML 1.0 Strict//EN\" \"http://www.w3.org/TR/xhtml1/DTD/xhtml1-strict.dtd\">", b"application/xhtml+xml")
+        };
+        let mut document = Vec::new();
+        document.extend(doctype);
+        document.extend(b"<html><head><meta http-equiv=\"Content-Type\" content=\"");
+        document.extend(mime);
+        document.extend(b"; charset=utf-8\" /></head><body>");
+        if wrap {
+            document.extend(b"<div>");
+        }
+        document.extend(html);
+        if wrap {
+            document.extend(b"</div>");
+        }
+        document.extend(b"</body></html>");
+        document
+    }
+
+    /// `SimplePie::Sanitize::do_strip_htmltags()`, the legacy regex callback.
+    pub fn do_strip_htmltags(&self, captures: &PhpArray) -> Vec<u8> {
+        let group = |index| {
+            captures
+                .get(&Key::Int(index))
+                .cloned()
+                .unwrap_or(Value::Null)
+                .to_string_bytes()
+        };
+        let element = group(1);
+        let content = captures
+            .get(&Key::Int(4))
+            .filter(|value| !matches!(value, Value::Null));
+        let keep_content = content.is_some()
+            && !matches!(
+                element.to_ascii_lowercase().as_slice(),
+                b"script" | b"style"
+            );
+        if !self.encode_instead_of_strip {
+            return if keep_content { group(4) } else { Vec::new() };
+        }
+        if !keep_content {
+            return escape_compat(&group(0));
+        }
+        let tag = escape_compat(&element);
+        let mut out = b"&lt;".to_vec();
+        out.extend(&tag);
+        out.extend(escape_compat(&group(2)));
+        out.extend(b"&gt;");
+        out.extend(group(3));
+        out.extend(b"&lt;/");
+        out.extend(tag);
+        out.extend(b"&gt;");
+        out
+    }
+
     pub fn to_value(&self) -> Value {
         let mut p = PhpArray::new();
         let mut put = |k: &str, v: Value| p.insert(key(k.as_bytes()), v);
@@ -645,5 +710,13 @@ impl Default for Sanitize {
 impl RegistryAware for Sanitize {
     fn set_registry(&mut self, registry: &Registry) {
         self.registry = registry.to_value();
+    }
+}
+
+pub(super) fn escape_compat(bytes: &[u8]) -> Vec<u8> {
+    if std::str::from_utf8(bytes).is_err() {
+        Vec::new()
+    } else {
+        html_escape_compat(bytes)
     }
 }

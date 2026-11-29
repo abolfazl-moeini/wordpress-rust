@@ -40,7 +40,7 @@ fn string_param(func: &str, pos: usize, name: &str, v: &Value) -> Result<Vec<u8>
     }
 }
 
-fn html_escape_compat(s: &[u8]) -> Vec<u8> {
+pub(super) fn html_escape_compat(s: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(s.len());
     for &b in s {
         match b {

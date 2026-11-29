@@ -106,5 +106,17 @@
     "cases": [
       "suite:SimplePie\\Sanitize::strip_htmltags"
     ]
+  },
+  "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::preprocess": {
+    "rust": "wprs_http_client::simplepie::sanitize::Sanitize::preprocess",
+    "cases": [
+      "suite:SimplePie\\Sanitize::preprocess"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::do_strip_htmltags": {
+    "rust": "wprs_http_client::simplepie::sanitize::Sanitize::do_strip_htmltags",
+    "cases": [
+      "suite:SimplePie\\Sanitize::preprocess"
+    ]
   }
 }
