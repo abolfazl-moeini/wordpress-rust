@@ -1,8 +1,32 @@
 {
+  "class:wp-includes/ID3/module.audio.mp3.php:getid3_mp3": {
+    "rust": "wprs_media::getid3_av::GetId3Mp3",
+    "cases": [
+      "suite:getid3_mp3::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::Analyze": {
+    "rust": "wprs_media::getid3_av::GetId3Mp3",
+    "cases": [
+      "suite:getid3_mp3::Analyze"
+    ]
+  },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::ClosestStandardMP3Bitrate": {
     "rust": "wprs_media::getid3_modules::mp3_closest_standard_bitrate",
     "cases": [
       "suite:getid3_mp3::ClosestStandardMP3Bitrate"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::FreeFormatFrameLength": {
+    "rust": "wprs_media::getid3_av::GetId3Mp3",
+    "cases": [
+      "suite:getid3_mp3::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::GuessEncoderOptions": {
+    "rust": "wprs_media::getid3_av::GetId3Mp3",
+    "cases": [
+      "suite:getid3_mp3::Analyze"
     ]
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::LAMEmiscSourceSampleFrequencyLookup": {
@@ -101,10 +125,34 @@
       "suite:getid3_mp3::MPEGaudioVersionArray"
     ]
   },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::RecursiveFrameScanning": {
+    "rust": "wprs_media::getid3_av::GetId3Mp3",
+    "cases": [
+      "suite:getid3_mp3::Analyze"
+    ]
+  },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::XingVBRidOffset": {
     "rust": "wprs_media::getid3_modules::mp3_xing_vbr_id_offset",
     "cases": [
       "suite:getid3_mp3::XingVBRidOffset"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::decodeMPEGaudioHeader": {
+    "rust": "wprs_media::getid3_av::GetId3Mp3",
+    "cases": [
+      "suite:getid3_mp3::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::getOnlyMPEGaudioInfo": {
+    "rust": "wprs_media::getid3_av::GetId3Mp3",
+    "cases": [
+      "suite:getid3_mp3::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::getOnlyMPEGaudioInfoBruteForce": {
+    "rust": "wprs_media::getid3_av::GetId3Mp3",
+    "cases": [
+      "suite:getid3_mp3::Analyze"
     ]
   }
 }

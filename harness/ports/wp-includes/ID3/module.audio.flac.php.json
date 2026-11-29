@@ -1,4 +1,16 @@
 {
+  "class:wp-includes/ID3/module.audio.flac.php:getid3_flac": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::Analyze": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
+    ]
+  },
   "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::applicationIDLookup": {
     "rust": "wprs_media::getid3_modules::flac_application_id_lookup",
     "cases": [
@@ -11,10 +23,52 @@
       "suite:getid3_flac::metaBlockTypeLookup"
     ]
   },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parseAPPLICATION": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parseCUESHEET": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parseMETAdata": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parsePICTURE": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parseSEEKTABLE": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parseSTREAMINFO": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
+    ]
+  },
   "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parseSTREAMINFOdata": {
     "rust": "wprs_media::getid3_modules::flac_parse_streaminfo_data",
     "cases": [
       "suite:getid3_flac::parseSTREAMINFOdata"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::parseVORBIS_COMMENT": {
+    "rust": "wprs_media::getid3_av::GetId3Flac",
+    "cases": [
+      "suite:getid3_flac::Analyze"
     ]
   },
   "method:wp-includes/ID3/module.audio.flac.php:getid3_flac::pictureTypeLookup": {

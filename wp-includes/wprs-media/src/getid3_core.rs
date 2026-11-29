@@ -388,6 +388,12 @@ impl GetId3 {
         self.info.clone()
     }
 
+    /// `getid3_handler::error( $text )` (does NOT call `CleanUp()`)
+    pub(crate) fn handler_error(&mut self, message: &[u8]) -> bool {
+        push_msg(&mut self.info, "error", message);
+        false
+    }
+
     /// `getID3::warning( $message )`
     pub fn warning(&mut self, message: &[u8]) -> bool {
         push_msg(&mut self.info, "warning", message);
@@ -1402,7 +1408,7 @@ impl GetId3 {
         (mode & 0x0080) != 0 || (mode & 0x0010) != 0 || (mode & 0x0002) != 0
     }
 
-    fn fseek(&mut self, offset: i64, whence: i32) -> bool {
+    pub(crate) fn fseek(&mut self, offset: i64, whence: i32) -> bool {
         let Some(fp) = self.fp.as_mut() else {
             return false;
         };
@@ -1415,14 +1421,14 @@ impl GetId3 {
         fp.seek(pos).is_ok()
     }
 
-    fn ftell(&mut self) -> i64 {
+    pub(crate) fn ftell(&mut self) -> i64 {
         self.fp
             .as_mut()
             .and_then(|f| f.stream_position().ok())
             .unwrap_or(0) as i64
     }
 
-    fn fread(&mut self, bytes: usize) -> Vec<u8> {
+    pub(crate) fn fread(&mut self, bytes: usize) -> Vec<u8> {
         if bytes == 0 {
             return Vec::new();
         }
@@ -1439,6 +1445,15 @@ impl GetId3 {
         }
         buf.truncate(total);
         buf
+    }
+
+    pub(crate) fn feof(&mut self) -> bool {
+        let Some(fp) = self.fp.as_mut() else {
+            return true;
+        };
+        let pos = fp.stream_position().unwrap_or(0);
+        let len = fp.metadata().map(|m| m.len()).unwrap_or(0);
+        pos >= len
     }
 }
 

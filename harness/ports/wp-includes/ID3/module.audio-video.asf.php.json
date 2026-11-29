@@ -1,8 +1,26 @@
 {
+  "class:wp-includes/ID3/module.audio-video.asf.php:getid3_asf": {
+    "rust": "wprs_media::getid3_av::GetId3Asf",
+    "cases": [
+      "suite:getid3_asf::Analyze"
+    ]
+  },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::ASFIndexObjectIndexTypeLookup": {
     "rust": "wprs_media::getid3_modules::asf_index_object_index_type_lookup",
     "cases": [
       "suite:getid3_asf::ASFIndexObjectIndexTypeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::ASF_WMpicture": {
+    "rust": "wprs_media::getid3_av::GetId3Asf",
+    "cases": [
+      "suite:getid3_asf::Analyze"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::Analyze": {
+    "rust": "wprs_media::getid3_av::GetId3Asf",
+    "cases": [
+      "suite:getid3_asf::Analyze"
     ]
   },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::BytestringToGUID": {
@@ -29,10 +47,22 @@
       "suite:getid3_asf::GUIDtoBytestring"
     ]
   },
+  "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::HeaderExtensionObjectDataParse": {
+    "rust": "wprs_media::getid3_av::GetId3Asf",
+    "cases": [
+      "suite:getid3_asf::Analyze"
+    ]
+  },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::KnownGUIDs": {
     "rust": "wprs_media::getid3_modules::asf_known_guids",
     "cases": [
       "suite:getid3_asf::KnownGUIDs"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::TrimConvert": {
+    "rust": "wprs_media::getid3_av::GetId3Asf",
+    "cases": [
+      "suite:getid3_asf::Analyze"
     ]
   },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::TrimTerm": {
@@ -45,6 +75,12 @@
     "rust": "wprs_media::getid3_modules::asf_wm_picture_type_lookup",
     "cases": [
       "suite:getid3_asf::WMpictureTypeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::__construct": {
+    "rust": "wprs_media::getid3_av::GetId3Asf",
+    "cases": [
+      "suite:getid3_asf::Analyze"
     ]
   },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::codecListObjectTypeLookup": {
