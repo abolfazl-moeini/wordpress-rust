@@ -13229,6 +13229,169 @@ endforeach;
             ];
             break;
         }
+        case 'rest_ajax_plugins_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'rest_pre_insert_post',
+                'rest_insert_post',
+                'rest_after_insert_post',
+                'rest_delete_post',
+                'rest_prepare_post',
+                'rest_query_var-s',
+                'rest_post_collection_params',
+                'rest_post_item_schema',
+                'rest_post_query',
+                'rest_post_trashable',
+                'rest_block_hooks_post_types',
+                'the_content',
+                'get_the_excerpt',
+                'the_excerpt',
+                'big_image_size_threshold',
+                'image_max_bit_depth',
+                'image_strip_meta',
+                'rest_allowed_cors_headers',
+                'rest_exposed_cors_headers',
+                'rest_enabled',
+                'rest_pre_dispatch',
+                'rest_request_before_callbacks',
+                'rest_dispatch_request',
+                'rest_request_after_callbacks',
+                'rest_post_dispatch',
+                'rest_pre_serve_request',
+                'rest_pre_echo_response',
+                'rest_index',
+                'rest_namespace_index',
+                'all_plugins',
+                'autocomplete_users_for_site_admins',
+                'delete_widget',
+                'install_themes_table_api_args_popular',
+                'heartbeat_nopriv_received',
+                'heartbeat_nopriv_send',
+                'heartbeat_nopriv_tick',
+                'heartbeat_received',
+                'heartbeat_send',
+                'heartbeat_tick',
+                'load-widgets.php',
+                'nav_menu_meta_box_object',
+                'sidebar_admin_setup',
+                'widgets.php',
+                'wp_check_post_lock_window',
+                'wp_edit_nav_menu_walker',
+                'wp_refresh_nonces',
+                'after_plugin_row',
+                'after_plugin_row_hello.php',
+                'after_plugin_row_meta',
+                'network_admin_plugin_action_links',
+                'network_admin_plugin_action_links_hello.php',
+                'plugin_action_links',
+                'plugin_action_links_hello.php',
+                'manage_plugins_custom_column',
+                'plugin_auto_update_setting_html',
+                'plugin_row_meta',
+                'plugins_list',
+                'plugins_list_status_text',
+                'show_advanced_plugins',
+                'show_network_active_plugins',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
+            $req = new WP_REST_Request('GET', '/wp/v2/posts');
+            $resp = new WP_REST_Response([]);
+            $srv = rest_get_server();
+            $post = (object) ['ID' => 1, 'post_type' => 'post'];
+
+            apply_filters('rest_pre_insert_post', (object) [], $req);
+            do_action('rest_insert_post', $post, $req, true);
+            do_action('rest_after_insert_post', $post, $req, true);
+            do_action('rest_delete_post', $post, $resp, $req);
+            apply_filters('rest_prepare_post', $resp, $post, $req);
+            apply_filters('rest_query_var-s', 'hello');
+            apply_filters('rest_post_collection_params', [], (object) []);
+            apply_filters('rest_post_item_schema', []);
+            apply_filters('rest_post_query', [], $req);
+            $trashable = apply_filters('rest_post_trashable', true, $post);
+            apply_filters('rest_block_hooks_post_types', [], 'post', (object) []);
+            apply_filters('the_content', 'Hello');
+            $ge = apply_filters('get_the_excerpt', 'Hello', $post);
+            apply_filters('the_excerpt', $ge);
+
+            $big_img = apply_filters('big_image_size_threshold', 2560, [0, 0], '', 0);
+            apply_filters('image_max_bit_depth', 16, 16);
+            apply_filters('image_strip_meta', true);
+            apply_filters('rest_allowed_cors_headers', [], $req);
+            apply_filters('rest_exposed_cors_headers', [], $req);
+            apply_filters('rest_enabled', true);
+            apply_filters('rest_pre_dispatch', null, $srv, $req);
+            apply_filters('rest_request_before_callbacks', $resp, [], $req);
+            apply_filters('rest_dispatch_request', null, $req, '/wp/v2/posts', []);
+            apply_filters('rest_request_after_callbacks', $resp, [], $req);
+            apply_filters('rest_post_dispatch', $resp, $srv, $req);
+            apply_filters('rest_pre_serve_request', false, $resp, $req, $srv);
+            apply_filters('rest_pre_echo_response', [], $srv, $req);
+            apply_filters('rest_index', $resp, $req);
+            apply_filters('rest_namespace_index', $resp, $req);
+
+            apply_filters('all_plugins', []);
+            apply_filters('autocomplete_users_for_site_admins', false);
+            do_action('delete_widget', 'text-1', 'sidebar-1', 'text');
+            apply_filters('install_themes_table_api_args_popular', []);
+            apply_filters('heartbeat_nopriv_received', [], [], 'front');
+            apply_filters('heartbeat_nopriv_send', [], 'front');
+            do_action('heartbeat_nopriv_tick', [], 'front');
+            apply_filters('heartbeat_received', [], [], 'dashboard');
+            apply_filters('heartbeat_send', [], 'dashboard');
+            do_action('heartbeat_tick', [], 'dashboard');
+            do_action('load-widgets.php');
+            apply_filters('nav_menu_meta_box_object', (object) []);
+            do_action('sidebar_admin_setup');
+            do_action('widgets.php');
+            $lock_win = apply_filters('wp_check_post_lock_window', 150);
+            apply_filters('wp_edit_nav_menu_walker', 'Walker_Nav_Menu_Edit', 0);
+            apply_filters('wp_refresh_nonces', [], [], 'dashboard');
+
+            do_action('after_plugin_row', 'hello.php', [], 'all');
+            do_action('after_plugin_row_hello.php', 'hello.php', [], 'all');
+            do_action('after_plugin_row_meta', 'hello.php', []);
+            $nl = apply_filters('network_admin_plugin_action_links', [], 'hello.php', [], 'all');
+            apply_filters('network_admin_plugin_action_links_hello.php', $nl, 'hello.php', [], 'all');
+            $al = apply_filters('plugin_action_links', [], 'hello.php', [], 'all');
+            apply_filters('plugin_action_links_hello.php', $al, 'hello.php', [], 'all');
+            do_action('manage_plugins_custom_column', 'custom', 'hello.php', []);
+            apply_filters('plugin_auto_update_setting_html', '', 'hello.php', []);
+            apply_filters('plugin_row_meta', [], 'hello.php', [], 'all');
+            apply_filters('plugins_list', []);
+            apply_filters('plugins_list_status_text', '', 0, 'all');
+            apply_filters('show_advanced_plugins', true, 'mustuse');
+            $show_net = apply_filters('show_network_active_plugins', true);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'trashable' => $trashable,
+                'big_img' => $big_img,
+                'lock_win' => $lock_win,
+                'show_net' => $show_net,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
