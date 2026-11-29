@@ -31177,6 +31177,117 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "ms_admin_and_list_tables_api" => {
+            use crate::admin::ms_admin_and_list_tables_api as msa;
+
+            let ms_admin_ok = msa::MsAdminApi::check_upload_size(2048, 4096, 1500).is_none()
+                && msa::MsAdminApi::check_upload_size(5000, 4096, 1500).is_some()
+                && msa::MsAdminApi::wpmu_delete_blog(ctx, 2, true)
+                && msa::MsAdminApi::wpmu_delete_user(ctx, 2, false)
+                && !msa::MsAdminApi::wpmu_delete_user(ctx, 1, true)
+                && msa::MsAdminApi::upload_is_user_over_quota(100, 100)
+                && msa::MsAdminApi::display_space_usage(10, 100) == "10 MB of 100 MB"
+                && msa::MsAdminApi::fix_import_form_size(500, 300) == 300
+                && msa::MsAdminApi::upload_space_setting(1, 50).contains("50")
+                && msa::MsAdminApi::refresh_user_details(1) == 1
+                && msa::MsAdminApi::format_code_lang(ctx, "fr_FR") == "French"
+                && msa::MsAdminApi::mu_dropdown_languages(ctx, &["en_US".to_string()], "en_US")
+                    .contains("selected")
+                && msa::MsAdminApi::site_admin_notice("Hi").contains("Hi")
+                && msa::MsAdminApi::avoid_blog_page_permalink_collision("page", "blog", &["blog"])
+                    == "blog1"
+                && msa::MsAdminApi::choose_primary_blog(&[(1, "Main".to_string())], 1)
+                    .contains("selected")
+                && msa::MsAdminApi::can_edit_network(ctx, 1, 1)
+                && msa::MsAdminApi::_thickbox_path_admin_subfolder("/tb") == "/tb"
+                && msa::MsAdminApi::confirm_delete_users(ctx, &[2])
+                && msa::MsAdminApi::network_settings_add_js().contains("<script>")
+                && msa::MsAdminApi::network_edit_site_nav(ctx, 1, "site-info").contains("nav-tab")
+                && msa::MsAdminApi::get_site_screen_help_tab_args().contains_key("id")
+                && msa::MsAdminApi::get_site_screen_help_sidebar_content().contains("For more")
+                && msa::MsAdminApi::_access_denied_splash("alice").contains("alice")
+                && msa::MsAdminApi::check_import_new_users(true)
+                && msa::MsAdminApi::wp_ensure_editable_role("editor", &["editor"]);
+
+            let mut sites_tbl = msa::WpMsSitesListTable::new();
+            let srow = msa::MsSiteRow {
+                blog_id: 2,
+                domain: "example.org".to_string(),
+                path: "/sub/".to_string(),
+                registered: "2026-01-01".to_string(),
+                last_updated: "2026-01-02".to_string(),
+                archived: true,
+                spam: false,
+                deleted: false,
+                mature: false,
+            };
+            sites_tbl.prepare_items(ctx, vec![srow.clone()]);
+            let sites_ok = sites_tbl.ajax_user_can(true)
+                && sites_tbl.no_items() == "No sites found."
+                && sites_tbl.get_views().get("all") == Some(&1)
+                && sites_tbl.get_bulk_actions().len() == 3
+                && sites_tbl.pagination().contains("1 items")
+                && sites_tbl.extra_tablenav(ctx, "top").contains("actions")
+                && sites_tbl.get_columns(ctx).len() == 5
+                && sites_tbl.get_sortable_columns().len() == 3
+                && sites_tbl.get_default_primary_column_name() == "blogname"
+                && sites_tbl
+                    .get_primary_column_aria_label(&srow)
+                    .contains("example.org")
+                && sites_tbl.column_id(&srow) == "2"
+                && sites_tbl.display_rows(ctx).contains("site-2");
+
+            let mut users_tbl = msa::WpMsUsersListTable::default();
+            let urow = msa::MsUserRow {
+                id: 2,
+                login: "alice".to_string(),
+                name: "Alice".to_string(),
+                email: "alice@example.org".to_string(),
+                registered: "2026-01-01".to_string(),
+                blogs: vec!["Main".to_string()],
+            };
+            users_tbl.prepare_items(ctx, vec![urow.clone()]);
+            let users_ok = users_tbl.ajax_user_can(true)
+                && users_tbl.no_items() == "No users found."
+                && users_tbl.get_views().get("all") == Some(&1)
+                && users_tbl.get_bulk_actions().len() == 3
+                && users_tbl.pagination().contains("1 users")
+                && users_tbl.get_columns(ctx).len() == 6
+                && users_tbl.get_sortable_columns().len() == 3
+                && users_tbl.get_default_primary_column_name() == "username"
+                && users_tbl
+                    .get_primary_column_aria_label(&urow)
+                    .contains("alice")
+                && users_tbl.column_id(&urow) == "2"
+                && users_tbl.display_rows(ctx).contains("user-2");
+
+            let mut themes_tbl = msa::WpMsThemesListTable::new(true);
+            let trow = msa::MsThemeRow {
+                slug: "twentytwentyfive".to_string(),
+                name: "Twenty Twenty-Five".to_string(),
+                description: "Default theme".to_string(),
+                version: "1.0".to_string(),
+            };
+            themes_tbl.prepare_items(ctx, vec![trow.clone()]);
+            let themes_ok = themes_tbl.get_table_classes().len() == 2
+                && themes_tbl.ajax_user_can(true)
+                && themes_tbl._search_callback(&trow, "twenty")
+                && themes_tbl._order_callback(&trow, &trow) == std::cmp::Ordering::Equal
+                && themes_tbl.no_items() == "No themes found."
+                && themes_tbl.get_columns().len() == 4
+                && themes_tbl.get_sortable_columns().len() == 1
+                && themes_tbl.get_primary_column_name() == "name"
+                && themes_tbl.get_views().get("all") == Some(&1)
+                && themes_tbl.get_bulk_actions().len() == 4
+                && themes_tbl.display_rows(ctx).contains("twentytwentyfive");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ms_admin_ok", Value::Bool(ms_admin_ok));
+            put(&mut out, "sites_ok", Value::Bool(sites_ok));
+            put(&mut out, "users_ok", Value::Bool(users_ok));
+            put(&mut out, "themes_ok", Value::Bool(themes_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

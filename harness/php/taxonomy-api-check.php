@@ -16672,6 +16672,20 @@ endforeach;
             ];
             break;
         }
+        case 'ms_admin_and_list_tables_api': {
+            require_once ABSPATH . 'wp-admin/includes/ms.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-ms-sites-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-ms-users-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-ms-themes-list-table.php';
+            $val = [
+                'ms_admin_ok' => function_exists('format_code_lang') && format_code_lang('fr_FR') === 'French',
+                'sites_ok' => class_exists('WP_MS_Sites_List_Table'),
+                'users_ok' => class_exists('WP_MS_Users_List_Table'),
+                'themes_ok' => class_exists('WP_MS_Themes_List_Table'),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
