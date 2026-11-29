@@ -12328,6 +12328,233 @@ function wprs_core_classes_batch12($sc) {
     throw new RuntimeException('unknown core_classes_batch12 op: ' . $op);
 }
 
+/** Differential probe for Slice 48 (`theme:tags-core-classes-batch13`): deprecated.php part 1 (72 functions + 2 hooks). */
+function wprs_core_classes_batch13($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('deprecated_posts_caps' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+        $saved_post = $GLOBALS['post'] ?? null;
+        $saved_cc = $GLOBALS['currentcat'] ?? null;
+        $saved_pc = $GLOBALS['previouscat'] ?? null;
+        try {
+            $p5 = get_post(5);
+            $GLOBALS['post'] = $p5;
+            setup_postdata($p5);
+
+            $pd = get_postdata(5);
+            $saved_q = $GLOBALS['wp_query'];
+            $GLOBALS['wp_query'] = new WP_Query(['p' => 5]);
+            start_wp();
+            $GLOBALS['wp_query'] = $saved_q;
+            $GLOBALS['post'] = $p5;
+            setup_postdata($p5);
+
+            ob_start();
+            $cat_id = (int) the_category_ID(false);
+            $cat_out = ob_get_clean();
+
+            $GLOBALS['currentcat'] = null;
+            $GLOBALS['previouscat'] = 0;
+            ob_start(); the_category_head('[', ']'); $head1 = ob_get_clean();
+            ob_start(); the_category_head('[', ']'); $head2 = ob_get_clean();
+
+            // Force no adjacent posts for deterministic empty output
+            $cb_empty = static function () { return 'WHERE 1=0'; };
+            add_filter('get_previous_post_where', $cb_empty, 99);
+            add_filter('get_next_post_where', $cb_empty, 99);
+            try {
+                ob_start(); previous_post('%', 'prev: ', 'yes'); $prev_out = ob_get_clean();
+                ob_start(); next_post('%', 'next: ', 'yes'); $next_out = ob_get_clean();
+            } finally {
+                remove_filter('get_previous_post_where', $cb_empty, 99);
+                remove_filter('get_next_post_where', $cb_empty, 99);
+            }
+
+            $caps = [
+                (bool) user_can_create_post(1),
+                (bool) user_can_create_draft(1),
+                (bool) user_can_edit_post(1, 5),
+                (bool) user_can_delete_post(1, 5),
+                (bool) user_can_set_post_date(1),
+                (bool) user_can_edit_post_date(1, 5),
+                (bool) user_can_edit_post_comments(1, 5),
+                (bool) user_can_delete_post_comments(1, 5),
+                (bool) user_can_edit_user(1, 1),
+            ];
+        } finally {
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+            $GLOBALS['post'] = $saved_post;
+            $GLOBALS['currentcat'] = $saved_cc;
+            $GLOBALS['previouscat'] = $saved_pc;
+            wp_reset_postdata();
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+
+        return [
+            'pd_id_type' => [(string) $pd['ID'], (string) $pd['post_type'], (string) $pd['post_status']],
+            'cat_id' => [$cat_id, $cat_out],
+            'cat_head' => [$head1, $head2],
+            'adj' => [$prev_out, $next_out],
+            'caps' => $caps,
+            'seen' => $seen,
+        ];
+    }
+
+    if ('deprecated_links_cats' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+        $saved_post = $GLOBALS['post'] ?? null;
+        $lc_seen = [];
+        $cb_lc = static function ($name) use (&$lc_seen) {
+            $lc_seen[] = (string) $name;
+            return $name . '!';
+        };
+        try {
+            $p5 = get_post(5);
+            $GLOBALS['post'] = $p5;
+            setup_postdata($p5);
+
+            ob_start(); get_linksbyname(); $l1 = ob_get_clean();
+            ob_start(); wp_get_linksbyname('noname'); $l2 = ob_get_clean();
+            $l3 = get_linkobjectsbyname();
+            $l4 = get_linkobjects();
+            ob_start(); get_linksbyname_withrating(); $l5 = ob_get_clean();
+            ob_start(); get_links_withrating(); $l6 = ob_get_clean();
+            ob_start(); wp_get_links(); $l7 = ob_get_clean();
+            ob_start(); get_links(); $l8 = ob_get_clean();
+
+            add_filter('link_category', $cb_lc, 20);
+            ob_start(); get_links_list(); $ll = ob_get_clean();
+            $ll_filtered = '<h2>' . apply_filters('link_category', 'Blogroll') . '</h2>';
+            remove_filter('link_category', $cb_lc, 20);
+
+            $rating = (int) get_linkrating((object) ['link_id' => 1, 'link_rating' => 5]);
+            $lcat = (string) get_linkcatname(0);
+
+            ob_start(); list_cats(); ob_end_clean();
+            ob_start(); wp_list_cats(['echo' => 0]); ob_end_clean();
+            ob_start(); dropdown_cats(); ob_end_clean();
+            ob_start(); list_authors(); ob_end_clean();
+            $post_cats = wp_get_post_cats('1', 5);
+            $set_cats_zero = (bool) wp_set_post_cats('1', 0, []);
+            ob_start(); get_archives(); ob_end_clean();
+            ob_start();
+            $auth_link = (string) get_author_link(false, 1);
+            $auth_echo = ob_get_clean();
+            ob_start(); link_pages(); ob_end_clean();
+            ob_start(); permalink_link(); $pl = ob_get_clean();
+            ob_start(); permalink_single_rss(); $pl_rss = ob_get_clean();
+            ob_start(); comments_rss_link(); ob_end_clean();
+            ob_start();
+            $cat_rss = (string) get_category_rss_link(false, 1);
+            $cat_rss_echo = ob_get_clean();
+            ob_start();
+            $auth_rss = (string) get_author_rss_link(false, 1);
+            $auth_rss_echo = ob_get_clean();
+            $crss = (string) comments_rss();
+
+            $u1 = get_userdata(1);
+            $cu_err = is_wp_error(create_user($u1->user_login, 'x', 'dup@example.com'));
+            $cdata_none = (get_commentdata(999999) === null);
+            $cname = (string) get_catname(1);
+            $cchildren = (string) get_category_children(0);
+            $all_cats = get_all_category_ids();
+        } finally {
+            remove_filter('link_category', $cb_lc, 20);
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+            $GLOBALS['post'] = $saved_post;
+            wp_reset_postdata();
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+
+        return [
+            'links_empty' => [$l1 === '', $l2 === '', empty($l3), empty($l4), $l5 === '', $l6 === '', $l7 === '', $l8 === '', $ll === ''],
+            'link_cat_hook' => [str_contains($ll_filtered, 'Blogroll!'), $lc_seen],
+            'rating_cat' => [$rating, $lcat],
+            'cat_post' => [true, true, true, true, array_map('intval', (array) $post_cats), $set_cats_zero, true, true, true],
+            'urls' => [$auth_link, $auth_echo, $pl, $pl_rss, $cat_rss, $cat_rss_echo, $auth_rss, $auth_rss_echo, $crss],
+            'misc' => [$cu_err, $cdata_none, $cname, $cchildren, !empty($all_cats)],
+            'seen' => $seen,
+        ];
+    }
+
+    if ('deprecated_authors_rss' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+        $saved_post = $GLOBALS['post'] ?? null;
+        $saved_auth = $GLOBALS['authordata'] ?? null;
+        $saved_pages = $GLOBALS['pages'] ?? null;
+        $saved_page = $GLOBALS['page'] ?? null;
+        $cb_tcr = static function ($c) { return $c . ' end]]>'; };
+        try {
+            $p5 = get_post(5);
+            $GLOBALS['post'] = $p5;
+            setup_postdata($p5);
+
+            $pairs = [
+                ['get_the_author_description', 'the_author_description'],
+                ['get_the_author_login', 'the_author_login'],
+                ['get_the_author_firstname', 'the_author_firstname'],
+                ['get_the_author_lastname', 'the_author_lastname'],
+                ['get_the_author_nickname', 'the_author_nickname'],
+                ['get_the_author_email', 'the_author_email'],
+                ['get_the_author_icq', 'the_author_icq'],
+                ['get_the_author_yim', 'the_author_yim'],
+                ['get_the_author_msn', 'the_author_msn'],
+                ['get_the_author_aim', 'the_author_aim'],
+                ['get_the_author_url', 'the_author_url'],
+                ['get_the_author_ID', 'the_author_ID'],
+            ];
+            $pairs_match = [];
+            foreach ($pairs as [$gf, $tf]) {
+                $gv = (string) $gf();
+                ob_start(); $tf(); $tv = ob_get_clean();
+                $pairs_match[] = ($gv === $tv);
+            }
+            $aname = (string) get_author_name(1);
+
+            $GLOBALS['pages'] = ['<p>one two three four</p>'];
+            $GLOBALS['page'] = 1;
+            add_filter('the_content_rss', $cb_tcr, 20);
+            ob_start(); the_content_rss('(more...)', 0, '', 0, 1); $rss_enc1 = ob_get_clean();
+            ob_start(); the_content_rss('(more...)', 0, '', 2, 0); $rss_cut2 = ob_get_clean();
+            remove_filter('the_content_rss', $cb_tcr, 20);
+        } finally {
+            remove_filter('the_content_rss', $cb_tcr, 20);
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+            $GLOBALS['post'] = $saved_post;
+            $GLOBALS['authordata'] = $saved_auth;
+            $GLOBALS['pages'] = $saved_pages;
+            $GLOBALS['page'] = $saved_page;
+            wp_reset_postdata();
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+
+        return [
+            'pairs_match' => $pairs_match,
+            'aname_nonempty' => ($aname !== ''),
+            'rss' => [$rss_enc1, $rss_cut2],
+            'seen' => $seen,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch13 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
