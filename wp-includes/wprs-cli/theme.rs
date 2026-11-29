@@ -60,10 +60,10 @@ pub(super) static COMMANDS: &[Command] = &[
     },
     Command {
         path: "theme delete",
-        alias: None,
+        alias: Some("uninstall"),
         synopsis: "[<theme>...] [--all] [--force]",
         params: &[],
-        run: None,
+        run: Some(delete),
     },
     Command {
         path: "theme disable",
@@ -401,6 +401,61 @@ fn activate(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> 
 /// Theme_Command::enable / disable: both refuse on single-site installs.
 fn multisite_only(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
     Err(cli.error("This is not a multisite installation."))
+}
+
+/// Theme_Command::delete (`@alias uninstall`).
+fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    let Some(args) = check_optional_args_and_all(cli, args, all)? else {
+        return Ok(());
+    };
+    let force = flag(assoc, "force");
+    let mut successes = 0usize;
+    let mut errors = 0usize;
+    for theme in fetch_many(cli, &args)? {
+        let slug = theme.stylesheet;
+        if is_active_theme(cli, slug)? && !force {
+            if !all {
+                cli.warning(&format!("Can't delete the currently active theme: {slug}"));
+                errors += 1;
+            }
+            continue;
+        }
+        if is_active_parent_theme(cli, slug)? && !force {
+            if !all {
+                cli.warning(&format!(
+                    "Can't delete the parent of the currently active theme: {slug}"
+                ));
+                errors += 1;
+            }
+            continue;
+        }
+        let theme_dir = cli.root.join("wp-content/themes").join(slug);
+        if theme_dir.exists() {
+            match std::fs::remove_dir_all(&theme_dir) {
+                Ok(()) => {
+                    cli.log(format!("Deleted '{slug}' theme.").as_bytes());
+                    successes += 1;
+                }
+                Err(e) => {
+                    cli.warning(&format!("Could not fully remove the theme {slug}: {e}"));
+                    errors += 1;
+                }
+            }
+        } else {
+            cli.warning(&format!("The requested theme {slug} does not exist."));
+            errors += 1;
+        }
+    }
+    report_batch_results(
+        cli,
+        "theme",
+        "deleted",
+        "Deleted",
+        args.len(),
+        successes,
+        errors,
+    )
 }
 
 /// ParseThemeNameInput::check_optional_args_and_all() (default verb 'install').

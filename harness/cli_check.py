@@ -33,6 +33,64 @@ CONFIG_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-config-'))
 CONFIG_EMPTY_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-config-empty-'))
 CONFIG_FILE = str(CONFIG_DIR / 'wp-config.php')
 
+# Scratch directories for wp cli cache/alias and wp i18n commands.
+CLI_CACHE_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-cache-'))
+CLI_HOME_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-home-'))
+(CLI_HOME_DIR / '.wp-cli').mkdir(parents=True, exist_ok=True)
+(CLI_HOME_DIR / '.wp-cli' / 'config.yml').write_text('')
+CLI_NO_CFG_HOME = Path(tempfile.mkdtemp(prefix='wprs-cli-nocfg-'))
+
+I18N_SRC_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-src-'))
+I18N_OUT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-out-'))
+I18N_PLUG_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-plug-'))
+(I18N_SRC_DIR / 'demo-fr_FR.po').write_text(
+    'msgid ""\n'
+    'msgstr ""\n'
+    '"Project-Id-Version: Demo 1.0\\n"\n'
+    '"Language: fr_FR\\n"\n'
+    '"MIME-Version: 1.0\\n"\n'
+    '"Content-Type: text/plain; charset=UTF-8\\n"\n'
+    '"Content-Transfer-Encoding: 8bit\\n"\n'
+    '"Plural-Forms: nplurals=2; plural=(n > 1);\\n"\n'
+    '\n'
+    '#: plugin.php:5\n'
+    'msgid "Hello"\n'
+    'msgstr "Bonjour"\n'
+    '\n'
+    '#: build/app.js:12\n'
+    'msgid "Save"\n'
+    'msgstr "Enregistrer"\n'
+    '\n'
+    '#: plugin.php:10\n'
+    'msgctxt "verb"\n'
+    'msgid "Post"\n'
+    'msgstr "Publier"\n'
+    '\n'
+    '#: plugin.php:15\n'
+    'msgid "One item"\n'
+    'msgid_plural "%d items"\n'
+    'msgstr[0] "Un element"\n'
+    'msgstr[1] "%d elements"\n'
+)
+(I18N_PLUG_DIR / 'my-plugin.php').write_text(
+    '<?php\n'
+    '/**\n'
+    ' * Plugin Name: My Test Plugin\n'
+    ' * Text Domain: my-plugin\n'
+    ' */\n'
+    "echo __( 'Hello World', 'my-plugin' );\n"
+    "echo _x( 'Open', 'button', 'my-plugin' );\n"
+    "echo _n( 'One apple', '%d apples', $n, 'my-plugin' );\n"
+)
+(I18N_OUT_DIR / 'my-plugin-es_ES.po').write_text(
+    'msgid ""\n'
+    'msgstr ""\n'
+    '"Language: es_ES\\n"\n'
+    '\n'
+    'msgid "Hello World"\n'
+    'msgstr "Hola Mundo"\n'
+)
+
 SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
 
 # CSV files for wp user import-csv, read by both programs.
@@ -2141,6 +2199,78 @@ CASES = [
         ['config', 'shuffle-salts', 'UNKNOWN_KEY', '--force', f'--config-file={CONFIG_FILE}'],
         {'argv': ['config', 'edit', f'--config-file={CONFIG_FILE}'], 'env': {'EDITOR': 'true'}},
     ]),
+    ('cli:cache-alias', [dict(s, no_php_deprecated=True) for s in [
+        {'argv': ['cli', 'cache', 'clear'], 'env': {'WP_CLI_CACHE_DIR': '/dev/null'}},
+        {'argv': ['cli', 'cache', 'prune'], 'env': {'WP_CLI_CACHE_DIR': '/dev/null'}},
+        {'argv': ['cli', 'cache', 'clear'], 'env': {'WP_CLI_CACHE_DIR': str(CLI_CACHE_DIR)}},
+        {'argv': ['cli', 'cache', 'prune'], 'env': {'WP_CLI_CACHE_DIR': str(CLI_CACHE_DIR)}},
+        {'argv': ['cli', 'cache', 'clear', '--quiet'], 'env': {'WP_CLI_CACHE_DIR': str(CLI_CACHE_DIR)}},
+        {'argv': ['cli', 'cache', 'prune', '--quiet'], 'env': {'WP_CLI_CACHE_DIR': str(CLI_CACHE_DIR)}},
+        {'argv': ['cli', 'alias', 'add', 'dev'], 'env': {'HOME': str(CLI_NO_CFG_HOME)}},
+        {'argv': ['cli', 'alias', 'add', 'dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', '@dev', '--set-path=/tmp/wp', '--set-user=admin'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', '@dev', '--set-path=/tmp/wp2'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', 'prod', '--set-ssh=user@host', '--set-url=https://example.com'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', '@both', '--grouping=dev,prod'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', '@badgrp', '--grouping=dev', '--set-user=x'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'list'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'list', '--format=json'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'get', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'is-group', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'is-group', '@both'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@dev', '--set-user=editor'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@dev', '--grouping=prod'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@both', '--set-user=x'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@missing', '--set-user=x'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'get', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'delete', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'delete', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'delete', '@prod'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'delete', '@both'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'list'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+    ]]),
+    ('theme:delete', [
+        ['theme', 'delete'],
+        ['theme', 'delete', 'nonexistent'],
+        ['theme', 'uninstall', 'nonexistent'],
+        ['theme', 'delete', 'twentytwentyfive'],
+        ['theme', 'delete', 'twentytwentyfive', 'nonexistent'],
+        ['theme', 'delete', 'nonexistent', '--quiet'],
+    ]),
+    ('i18n:commands', [
+        ['i18n'],
+        ['i18n', 'bogus'],
+        ['i18n', 'make-mo'],
+        ['i18n', 'make-mo', str(I18N_OUT_DIR / 'missing.po')],
+        ['i18n', 'make-mo', str(I18N_SRC_DIR), str(I18N_OUT_DIR / 'single.mo')],
+        ['i18n', 'make-mo', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR)],
+        ['i18n', 'make-mo', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR / 'custom.mo')],
+        ['i18n', 'make-php'],
+        ['i18n', 'make-php', str(I18N_OUT_DIR / 'missing.po')],
+        ['i18n', 'make-php', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR)],
+        ['i18n', 'make-json'],
+        ['i18n', 'make-json', str(I18N_OUT_DIR / 'missing.po')],
+        ['i18n', 'make-json', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR), '--no-purge'],
+        ['i18n', 'make-json', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR), '--no-purge', '--pretty-print'],
+        ['i18n', 'make-pot'],
+        ['i18n', 'make-pot', str(I18N_OUT_DIR / 'missing-dir')],
+        ['i18n', 'make-pot', str(I18N_PLUG_DIR), str(I18N_OUT_DIR / 'my-plugin.pot'), '--skip-js', '--skip-audit'],
+        ['i18n', 'make-pot', str(I18N_PLUG_DIR), str(I18N_OUT_DIR / 'my-plugin-noloc.pot'), '--skip-js', '--skip-audit', '--no-location', '--quiet'],
+        ['i18n', 'update-po'],
+        ['i18n', 'update-po', str(I18N_OUT_DIR / 'missing.pot')],
+        ['i18n', 'update-po', str(I18N_OUT_DIR / 'my-plugin.pot'), str(I18N_OUT_DIR / 'missing.po')],
+        ['i18n', 'update-po', str(I18N_OUT_DIR / 'my-plugin.pot'), str(I18N_OUT_DIR / 'my-plugin-es_ES.po')],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2166,7 +2296,7 @@ CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation'}
 # Cases whose steps share a local SQL dump file between export and import:
 # reference stores PHP-serialized options while target stores JSON (ADR 0004),
 # so each side runs its full sequence against its own dump before comparing.
-PER_SIDE_RUN = {'db:export-import', 'config:commands'}
+PER_SIDE_RUN = {'db:export-import', 'config:commands', 'cli:cache-alias', 'i18n:commands'}
 
 
 @contextlib.contextmanager
@@ -2214,6 +2344,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         dated = isinstance(step, dict) and step.get('clock')
         if dated and command[0] == native.PHP:
             command = [fixed_clock.php(native.PHP)] + command[1:]
+        if isinstance(step, dict) and step.get('no_php_deprecated') and command[0] == native.PHP:
+            command = [command[0], '-d', 'error_reporting=24575'] + command[1:]
         env = {**os.environ, **fixed_clock.env()} if dated else None
         if isinstance(step, dict) and step.get('env'):
             env = {**(env or os.environ), **step['env']}

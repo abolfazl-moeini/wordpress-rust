@@ -118,6 +118,18 @@
       "cli:cli:commands"
     ]
   },
+  "cli-command:WP-CLI:wp cli alias add": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Alias_Command::add)",
+    "cases": [
+      "cli:cli:cache-alias"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli alias delete": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Alias_Command::delete)",
+    "cases": [
+      "cli:cli:cache-alias"
+    ]
+  },
   "cli-command:WP-CLI:wp cli alias get": {
     "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Alias_Command::get)",
     "cases": [
@@ -136,10 +148,28 @@
       "cli:cli:commands"
     ]
   },
+  "cli-command:WP-CLI:wp cli alias update": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Alias_Command::update)",
+    "cases": [
+      "cli:cli:cache-alias"
+    ]
+  },
   "cli-command:WP-CLI:wp cli cache": {
     "rust": "wp-includes/wprs-cli/mod.rs (wp cli cache usage and subcommand suggestions)",
     "cases": [
       "cli:cli:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli cache clear": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Cache_Command::cache_clear)",
+    "cases": [
+      "cli:cli:cache-alias"
+    ]
+  },
+  "cli-command:WP-CLI:wp cli cache prune": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Cache_Command::cache_prune)",
+    "cases": [
+      "cli:cli:cache-alias"
     ]
   },
   "cli-command:WP-CLI:wp cli completions": {
@@ -218,72 +248,6 @@
     "rust": "src/cli/comment_list.rs (Comment_Command::list_; WP_Comment_Query::get_comment_ids without meta query or hierarchy)",
     "cases": [
       "cli:comment:list"
-    ]
-  },
-  "cli-command:WP-CLI:wp config": {
-    "rust": "wp-includes/wprs-cli/config.rs (wp config usage and subcommand suggestions)",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config create": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_create",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config delete": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_delete",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config edit": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_edit",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config get": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_get",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config has": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_has",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config is-true": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_is_true",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config list": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_list",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config path": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_path",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config set": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_set",
-    "cases": [
-      "cli:config:commands"
-    ]
-  },
-  "cli-command:WP-CLI:wp config shuffle-salts": {
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_shuffle_salts",
-    "cases": [
-      "cli:config:commands"
     ]
   },
   "cli-command:WP-CLI:wp comment meta": {
@@ -380,6 +344,72 @@
     "rust": "src/cli/comment_write.rs (Comment_Command::update; wp_update_comment)",
     "cases": [
       "cli:comment:update"
+    ]
+  },
+  "cli-command:WP-CLI:wp config": {
+    "rust": "wp-includes/wprs-cli/config.rs (wp config usage and subcommand suggestions)",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config create": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_create",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config delete": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_delete",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config edit": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_edit",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config get": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_get",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config has": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_has",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config is-true": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_is_true",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config list": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_list",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config path": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_path",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config set": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_set",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config shuffle-salts": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_shuffle_salts",
+    "cases": [
+      "cli:config:commands"
     ]
   },
   "cli-command:WP-CLI:wp core": {
@@ -641,6 +671,42 @@
     "rust": "src/cli/export.rs (Export_Command, WP_Export_Query, WP_Export_WXR_Formatter, WP_Export_File_Writer, WP_Export_Split_Files_Writer)",
     "cases": [
       "cli:export"
+    ]
+  },
+  "cli-command:WP-CLI:wp i18n": {
+    "rust": "wp-includes/wprs-cli/mod.rs (wp i18n usage and subcommand suggestions)",
+    "cases": [
+      "cli:i18n:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp i18n make-json": {
+    "rust": "wp-includes/wprs-cli/i18n.rs (MakeJsonCommand::__invoke)",
+    "cases": [
+      "cli:i18n:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp i18n make-mo": {
+    "rust": "wp-includes/wprs-cli/i18n.rs (MakeMoCommand::__invoke)",
+    "cases": [
+      "cli:i18n:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp i18n make-php": {
+    "rust": "wp-includes/wprs-cli/i18n.rs (MakePhpCommand::__invoke)",
+    "cases": [
+      "cli:i18n:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp i18n make-pot": {
+    "rust": "wp-includes/wprs-cli/i18n.rs (MakePotCommand::__invoke)",
+    "cases": [
+      "cli:i18n:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp i18n update-po": {
+    "rust": "wp-includes/wprs-cli/i18n.rs (UpdatePoCommand::__invoke)",
+    "cases": [
+      "cli:i18n:commands"
     ]
   },
   "cli-command:WP-CLI:wp language": {
@@ -1416,6 +1482,12 @@
     "rust": "wp-includes/wprs-cli/theme.rs (Theme_AutoUpdates_Command::status)",
     "cases": [
       "cli:theme:auto-updates"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme delete": {
+    "rust": "wp-includes/wprs-cli/theme.rs (Theme_Command::delete)",
+    "cases": [
+      "cli:theme:delete"
     ]
   },
   "cli-command:WP-CLI:wp theme disable": {

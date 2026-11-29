@@ -20,6 +20,7 @@ mod db;
 mod embed;
 mod export;
 mod format;
+mod i18n;
 mod init;
 mod language;
 mod maintenance_mode;
@@ -72,6 +73,7 @@ static TABLES: &[&[Command]] = &[
     db::COMMANDS,
     embed::COMMANDS,
     export::COMMANDS,
+    i18n::COMMANDS,
     language::COMMANDS,
     maintenance_mode::COMMANDS,
     menu::COMMANDS,
@@ -376,7 +378,13 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     };
     let args = positional[depth..].to_vec();
     let (args, assoc) = validate(command, args, assoc)?;
+    if let Some(result) = cli_cmd::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
     if let Some(result) = config::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    if let Some(result) = i18n::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
         return result;
     }
     if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {
