@@ -4076,6 +4076,12 @@ def rest_posts_rss_pop3_json_calls():
     ]
 
 
+def core_snoopy_lists_viewcfg_error_health_calls():
+    return [
+        {'fn': 'core_snoopy_lists_viewcfg_error_health_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4198,6 +4204,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:includes-deprecated-part2', native, root, local, binary, config, selected, includes_deprecated_part2_calls())
         + run_suite('taxonomy-api:rest-remaining-controllers', native, root, local, binary, config, selected, rest_remaining_controllers_calls())
         + run_suite('taxonomy-api:rest-posts-rss-pop3-json', native, root, local, binary, config, selected, rest_posts_rss_pop3_json_calls())
+        + run_suite('taxonomy-api:core-snoopy-lists-viewcfg-error-health', native, root, local, binary, config, selected, core_snoopy_lists_viewcfg_error_health_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

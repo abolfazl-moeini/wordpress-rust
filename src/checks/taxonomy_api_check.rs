@@ -30123,6 +30123,164 @@ fn dispatch(
             put(&mut out, "json_ok", Value::Bool(json_ok));
             Value::Array(out)
         }
+        "core_snoopy_lists_viewcfg_error_health_api" => {
+            use crate::admin::core_snoopy_lists_viewcfg_error_health_api as csl;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Error
+            let mut err1 = csl::WpErrorObj::new(ctx, "e1", "First error", Some(Value::Int(400)));
+            err1.add(ctx, "e1", "Second msg", Some(Value::Int(404)));
+            let err2 = csl::WpErrorObj::new(ctx, "e2", "Other", None);
+            err1.merge_from(ctx, &err2);
+            let mut err3 = csl::WpErrorObj::default();
+            err1.export_to(ctx, &mut err3);
+            let err_codes = err3.get_error_codes();
+            let err_first = err3.get_error_code();
+            let err_msg = err3.get_error_message("e1");
+            let err_all_data = err3.get_all_error_data("e1");
+            let err_latest_data = err3.get_error_data("e1").cloned();
+            err3.remove("e2");
+            let err_ok = err1.has_errors()
+                && err_codes == vec!["e1", "e2"]
+                && err_first == "e1"
+                && err_msg == "First error"
+                && err_all_data.len() == 2
+                && err_latest_data == Some(Value::Int(404))
+                && err3.get_error_codes() == vec!["e1"]
+                && err2.has_errors();
+
+            // 2. WP_View_Config_Data
+            let mut vc = csl::WpViewConfigData::new(BTreeMap::from([
+                (
+                    "default_view".to_string(),
+                    serde_json::json!({"type": "table", "perPage": 20}),
+                ),
+                (
+                    "view_list".to_string(),
+                    serde_json::json!([{"slug": "all", "label": "All"}]),
+                ),
+            ]));
+            vc.merge(
+                BTreeMap::from([
+                    (
+                        "default_view".to_string(),
+                        serde_json::json!({"perPage": 50}),
+                    ),
+                    (
+                        "view_list".to_string(),
+                        serde_json::json!([{"slug": "all", "label": "Every"}]),
+                    ),
+                ]),
+                1,
+            );
+            vc.replace(
+                BTreeMap::from([(
+                    "default_layouts".to_string(),
+                    serde_json::json!({"table": {}}),
+                )]),
+                1,
+            );
+            vc.set(
+                BTreeMap::from([("form".to_string(), serde_json::json!({"fields": []}))]),
+                1,
+            );
+            vc.remove(&serde_json::json!(["form"]), 1);
+            let vc_data = vc.apply_filters(ctx, "postType", "page");
+            let vc_ok = vc_data
+                .get("default_view")
+                .and_then(|v| v.get("perPage"))
+                .and_then(|v| v.as_i64())
+                == Some(50)
+                && !vc_data.contains_key("form");
+
+            // 3. Snoopy
+            let mut sn = csl::Snoopy {
+                results: "<form><a href=\"/about\">About</a></form>".to_string(),
+                ..Default::default()
+            };
+            sn.headers.push("Set-Cookie: sid=abc; Path=/".to_string());
+            sn.setcookies();
+            sn.set_submit_multipart();
+            sn.set_submit_normal();
+            let sn_links = sn.fetchlinks("http://example.org");
+            let sn_exp = sn._expandlinks(&sn_links, "http://example.org");
+            let sn_form = sn.fetchform("http://example.org");
+            let sn_txt = sn.fetchtext("http://example.org");
+            let _ = sn.submitlinks(
+                "http://example.org",
+                &BTreeMap::from([("a".to_string(), "1".to_string())]),
+            );
+            let _ = sn.submittext("http://example.org", &BTreeMap::new());
+            let _ = sn._httpsrequest("https://example.org");
+            let sn_ok = sn.cookies.get("sid").map(String::as_str) == Some("abc")
+                && sn_exp == vec!["http://example.org/about"]
+                && sn_form.contains("<form>")
+                && sn_txt == "About";
+
+            // 4. WP_Plugin_Install_List_Table
+            let mut pi = csl::WpPluginInstallListTable::default();
+            pi.installed_plugins
+                .insert("akismet".to_string(), "akismet/akismet.php".to_string());
+            pi.prepare_items(vec![BTreeMap::from([
+                ("slug".to_string(), "demo".to_string()),
+                ("name".to_string(), "Demo".to_string()),
+            ])]);
+            let pi_ok = pi.ajax_user_can(true)
+                && !pi.no_items().is_empty()
+                && pi.views().contains("featured")
+                && pi.display().contains("plugin-card-demo")
+                && pi.display_tablenav("top").contains("tablenav")
+                && pi.get_table_classes().len() == 2
+                && pi.get_columns().is_empty()
+                && pi.order_callback("a", "b") < 0
+                && pi.get_installed_plugins().len() == 1
+                && pi.get_installed_plugin_slugs() == vec!["akismet"]
+                && pi
+                    .get_more_details_link("Demo", "demo")
+                    .contains("More Details")
+                && pi
+                    .get_dependencies_notice(&["Core".to_string()])
+                    .contains("Requires:");
+
+            // 5. WP_Users_List_Table
+            let mut ul = csl::WpUsersListTable::new("administrator");
+            ul.prepare_items(vec![(
+                1,
+                "admin".to_string(),
+                "a@b.com".to_string(),
+                vec!["administrator".to_string()],
+            )]);
+            let ul_ok = ul.ajax_user_can(true)
+                && ul.no_items() == "No users found."
+                && ul
+                    .get_views(&BTreeMap::from([("all".to_string(), 1)]))
+                    .len()
+                    == 1
+                && ul.get_bulk_actions(true).len() == 2
+                && ul.extra_tablenav("top").contains("actions")
+                && ul.current_action(true, None).as_deref() == Some("promote")
+                && ul.get_columns().len() == 6
+                && ul.get_sortable_columns().len() == 2
+                && ul.display_rows().contains("user-1")
+                && ul.get_default_primary_column_name() == "username";
+
+            // 6. WP_Site_Health_Auto_Updates
+            let mut sh = csl::WpSiteHealthAutoUpdates::new();
+            let sh_clean = sh.run_tests().is_empty();
+            sh.constants
+                .insert("WP_AUTO_UPDATE_CORE".to_string(), "false".to_string());
+            let sh_fail = sh.run_tests().len() == 1;
+            let sh_ok = sh_clean && sh_fail;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "err_ok", Value::Bool(err_ok));
+            put(&mut out, "vc_ok", Value::Bool(vc_ok));
+            put(&mut out, "sn_ok", Value::Bool(sn_ok));
+            put(&mut out, "pi_ok", Value::Bool(pi_ok));
+            put(&mut out, "ul_ok", Value::Bool(ul_ok));
+            put(&mut out, "sh_ok", Value::Bool(sh_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

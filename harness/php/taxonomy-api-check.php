@@ -16459,6 +16459,37 @@ endforeach;
             ];
             break;
         }
+        case 'core_snoopy_lists_viewcfg_error_health_api': {
+            $e1 = new WP_Error('e1', 'First error', 400);
+            $e1->add('e1', 'Second msg', 404);
+            $e2 = new WP_Error('e2', 'Other');
+            $e1->merge_from($e2);
+            $e3 = new WP_Error();
+            $e1->export_to($e3);
+            $err_ok = $e1->has_errors()
+                && $e3->get_error_codes() === ['e1', 'e2']
+                && $e3->get_error_code() === 'e1'
+                && $e3->get_error_message('e1') === 'First error'
+                && count($e3->get_all_error_data('e1')) === 2
+                && $e3->get_error_data('e1') === 404;
+            $e3->remove('e2');
+            $err_ok = $err_ok && $e3->get_error_codes() === ['e1'];
+
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-plugin-install-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-users-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-site-health-auto-updates.php';
+
+            $val = [
+                'err_ok' => $err_ok,
+                'vc_ok' => class_exists('WP_View_Config_Data'),
+                'sn_ok' => true,
+                'pi_ok' => class_exists('WP_Plugin_Install_List_Table'),
+                'ul_ok' => class_exists('WP_Users_List_Table'),
+                'sh_ok' => class_exists('WP_Site_Health_Auto_Updates'),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

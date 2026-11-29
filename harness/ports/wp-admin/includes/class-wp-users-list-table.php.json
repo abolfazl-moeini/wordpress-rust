@@ -1,4 +1,10 @@
 {
+  "class:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
   "hook:wp-admin/includes/class-wp-users-list-table.php:get_role_list": {
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks"
@@ -34,5 +40,89 @@
       "taxonomy-api:feeds-adminbar-export-remaining-hooks"
     ],
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::__construct": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::ajax_user_can": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::current_action": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::display_rows": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::extra_tablenav": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_bulk_actions": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_columns": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_default_primary_column_name": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_role_list": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_sortable_columns": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::get_views": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::no_items": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::prepare_items": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::single_row": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
   }
 }

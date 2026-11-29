@@ -26,6 +26,7 @@ mod comments_bulk;
 mod comments_list;
 pub(crate) mod compat_cache_api;
 pub(crate) mod core_adminbar_ability_recovery_deps_api;
+pub(crate) mod core_snoopy_lists_viewcfg_error_health_api;
 pub(crate) mod cron;
 pub(crate) mod cross_origin;
 #[path = "includes/custom_background.rs"]
