@@ -6167,6 +6167,251 @@ try {
                     remove_filter('deprecated_function_trigger_error', '__return_false', 999);
                 }
                 break;
+            case 'ms_list_tables_all':
+                require_once ABSPATH . WPINC . '/ms-load.php';
+                require_once ABSPATH . WPINC . '/ms-functions.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-ms-sites-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-ms-themes-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-ms-users-list-table.php';
+                $events = [];
+                $prev_mode = $GLOBALS['mode'] ?? null;
+                $prev_status = $GLOBALS['status'] ?? null;
+                $prev_totals = $GLOBALS['totals'] ?? null;
+                $prev_page = $GLOBALS['page'] ?? null;
+                $prev_s = $GLOBALS['s'] ?? null;
+                $prev_uri = $_SERVER['REQUEST_URI'] ?? null;
+                $GLOBALS['mode'] = 'list';
+                $_SERVER['REQUEST_URI'] = '/wp-admin/network/users.php';
+
+                $cb_sc = static function ($cols) use (&$events) {
+                    $events[] = 'wpmu_blogs_columns';
+                    return $cols;
+                };
+                $cb_sba = static function ($bid) use (&$events) {
+                    $events[] = 'wpmublogsaction:' . $bid;
+                };
+                $cb_scc = static function ($col, $bid) use (&$events) {
+                    $events[] = 'manage_sites_custom_column:' . $col . ':' . $bid;
+                };
+                $cb_srm = static function ($w) use (&$events) {
+                    $events[] = 'restrict_manage_sites:' . $w;
+                };
+                $cb_set = static function ($w) use (&$events) {
+                    $events[] = 'manage_sites_extra_tablenav:' . $w;
+                };
+                $cb_tc = static function ($col, $slug) use (&$events) {
+                    $events[] = 'manage_themes_custom_column:' . $col . ':' . $slug;
+                };
+                $cb_tmeta = static function ($meta, $slug) use (&$events) {
+                    $events[] = 'theme_row_meta:' . $slug;
+                    return $meta;
+                };
+                $cb_tact = static function ($acts) use (&$events) {
+                    $events[] = 'theme_action_links';
+                    return $acts;
+                };
+                $cb_tauto = static function ($html, $slug) use (&$events) {
+                    $events[] = 'theme_auto_update_setting_html:' . $slug;
+                    return $html;
+                };
+                $cb_tafter = static function ($slug) use (&$events) {
+                    $events[] = 'after_theme_row:' . $slug;
+                };
+                $cb_uc = static function ($cols) use (&$events) {
+                    $events[] = 'wpmu_users_columns';
+                    return $cols;
+                };
+                $cb_ucc1 = static function ($out, $col, $uid) use (&$events) {
+                    $events[] = 'manage_users_custom_column:' . $col . ':' . $uid;
+                    return 'u:' . $col;
+                };
+                $cb_ucc2 = static function ($out, $col, $uid) use (&$events) {
+                    $events[] = 'manage_users-network_custom_column:' . $col . ':' . $uid;
+                    return $out . ':net';
+                };
+                $cb_ura = static function ($acts) use (&$events) {
+                    $events[] = 'ms_user_row_actions';
+                    return $acts;
+                };
+
+                add_filter('wpmu_blogs_columns', $cb_sc, 10, 1);
+                add_action('wpmublogsaction', $cb_sba, 10, 1);
+                add_action('manage_sites_custom_column', $cb_scc, 10, 2);
+                add_action('restrict_manage_sites', $cb_srm, 10, 1);
+                add_action('manage_sites_extra_tablenav', $cb_set, 10, 1);
+                add_action('manage_themes_custom_column', $cb_tc, 10, 3);
+                add_filter('theme_row_meta', $cb_tmeta, 10, 4);
+                add_filter('theme_action_links', $cb_tact, 10, 3);
+                add_filter('theme_auto_update_setting_html', $cb_tauto, 10, 3);
+                add_action('after_theme_row', $cb_tafter, 10, 3);
+                add_filter('wpmu_users_columns', $cb_uc, 10, 1);
+                add_filter('manage_users_custom_column', $cb_ucc1, 10, 3);
+                add_filter('manage_users-network_custom_column', $cb_ucc2, 10, 3);
+                add_filter('ms_user_row_actions', $cb_ura, 10, 2);
+
+                $call_prot = static function ($obj, $method, $margs = []) {
+                    $rm = new ReflectionMethod($obj, $method);
+                    $rm->setAccessible(true);
+                    return $rm->invokeArgs($obj, $margs);
+                };
+
+                try {
+                    // 1. WP_MS_Sites_List_Table
+                    $sites_tbl = new WP_MS_Sites_List_Table(['screen' => WP_Screen::get('sites-network')]);
+                    $s_ajax = $sites_tbl->ajax_user_can();
+                    ob_start();
+                    $sites_tbl->no_items();
+                    $s_no = ob_get_clean();
+                    $s_cols = $sites_tbl->get_columns();
+                    $s_sort = $call_prot($sites_tbl, 'get_sortable_columns');
+                    $s_bulk = $call_prot($sites_tbl, 'get_bulk_actions');
+                    $s_prim = $call_prot($sites_tbl, 'get_default_primary_column_name');
+                    ob_start();
+                    $call_prot($sites_tbl, 'extra_tablenav', ['top']);
+                    $s_nav = ob_get_clean();
+                    $sample_blog = [
+                        'blog_id' => 2,
+                        'domain' => 'example.test',
+                        'path' => '/sub/',
+                        'last_updated' => '0000-00-00 00:00:00',
+                        'registered' => '0000-00-00 00:00:00',
+                        'archived' => '0',
+                        'spam' => '0',
+                        'deleted' => '0',
+                        'mature' => '0',
+                    ];
+                    ob_start();
+                    $sites_tbl->column_id($sample_blog);
+                    $s_col_id = ob_get_clean();
+                    ob_start();
+                    $sites_tbl->column_lastupdated($sample_blog);
+                    $s_col_lu = ob_get_clean();
+                    ob_start();
+                    $sites_tbl->column_registered($sample_blog);
+                    $s_col_reg = ob_get_clean();
+                    $sites_tbl->column_plugins($sample_blog);
+                    $sites_tbl->column_default($sample_blog, 'custom_col');
+
+                    // 2. WP_MS_Themes_List_Table
+                    $themes_tbl = new WP_MS_Themes_List_Table(['screen' => WP_Screen::get('themes-network')]);
+                    $t_ajax = $themes_tbl->ajax_user_can();
+                    $t_cls = $call_prot($themes_tbl, 'get_table_classes');
+                    $t_prim = $call_prot($themes_tbl, 'get_primary_column_name');
+                    $t_cols = $themes_tbl->get_columns();
+                    $t_sort = $call_prot($themes_tbl, 'get_sortable_columns');
+                    $t_bulk = $call_prot($themes_tbl, 'get_bulk_actions');
+                    ob_start();
+                    $themes_tbl->no_items();
+                    $t_no = ob_get_clean();
+                    $tw = wp_get_theme('twentytwentyfive');
+                    ob_start();
+                    $themes_tbl->column_cb($tw);
+                    $t_cb = trim(ob_get_clean());
+                    $t_cb_ok = str_contains($t_cb, 'value="twentytwentyfive"')
+                        && str_contains($t_cb, 'checkbox_' . md5($tw->get('Name')));
+                    $themes_tbl->column_default($tw, 'custom_t');
+                    ob_start();
+                    $themes_tbl->column_name($tw);
+                    $t_name_out = ob_get_clean();
+                    $t_name_ok = str_contains($t_name_out, 'row-actions');
+                    ob_start();
+                    $themes_tbl->column_description($tw);
+                    $t_desc_out = ob_get_clean();
+                    $t_desc_ok = str_contains($t_desc_out, 'theme-description')
+                        && str_contains($t_desc_out, 'Version ');
+                    ob_start();
+                    $themes_tbl->column_autoupdates($tw);
+                    $t_auto_out = ob_get_clean();
+                    $t_auto_ok = str_contains($t_auto_out, 'notice-error');
+                    ob_start();
+                    $themes_tbl->single_row($tw);
+                    $t_row_out = ob_get_clean();
+                    $t_row_ok = str_contains($t_row_out, 'data-slug="twentytwentyfive"');
+
+                    // 3. WP_MS_Users_List_Table
+                    $users_tbl = new WP_MS_Users_List_Table(['screen' => WP_Screen::get('users-network')]);
+                    $u_ajax = $users_tbl->ajax_user_can();
+                    ob_start();
+                    $users_tbl->no_items();
+                    $u_no = ob_get_clean();
+                    $u_cols = $users_tbl->get_columns();
+                    $u_sort = $call_prot($users_tbl, 'get_sortable_columns');
+                    $u_bulk = $call_prot($users_tbl, 'get_bulk_actions');
+                    $u_prim = $call_prot($users_tbl, 'get_default_primary_column_name');
+                    $u1 = get_userdata(1);
+                    ob_start();
+                    $users_tbl->column_id($u1);
+                    $u_col_id = ob_get_clean();
+                    ob_start();
+                    $users_tbl->column_email($u1);
+                    $u_col_email = ob_get_clean();
+                    ob_start();
+                    $users_tbl->column_default($u1, 'role_col');
+                    $u_col_def = ob_get_clean();
+                    $u_aria = $call_prot($users_tbl, 'get_primary_column_aria_label', [$u1]);
+                    $u_ra = $call_prot($users_tbl, 'handle_row_actions', [$u1, 'username', 'username']);
+                    $u_ra_ok = str_contains($u_ra, 'row-actions');
+
+                    $val = [
+                        's_ajax' => $s_ajax,
+                        's_no' => $s_no,
+                        's_cols' => $s_cols,
+                        's_sort' => $s_sort,
+                        's_bulk' => $s_bulk,
+                        's_prim' => $s_prim,
+                        's_nav_ok' => str_contains($s_nav, 'alignleft actions'),
+                        's_col_id' => $s_col_id,
+                        's_col_lu' => $s_col_lu,
+                        's_col_reg' => $s_col_reg,
+                        't_ajax' => $t_ajax,
+                        't_cls' => $t_cls,
+                        't_prim' => $t_prim,
+                        't_cols' => $t_cols,
+                        't_sort' => $t_sort,
+                        't_bulk' => $t_bulk,
+                        't_no' => $t_no,
+                        't_cb_ok' => $t_cb_ok,
+                        't_name_ok' => $t_name_ok,
+                        't_desc_ok' => $t_desc_ok,
+                        't_auto_ok' => $t_auto_ok,
+                        't_row_ok' => $t_row_ok,
+                        'u_ajax' => $u_ajax,
+                        'u_no' => $u_no,
+                        'u_cols' => $u_cols,
+                        'u_sort' => $u_sort,
+                        'u_bulk' => $u_bulk,
+                        'u_prim' => $u_prim,
+                        'u_col_id' => $u_col_id,
+                        'u_col_email' => $u_col_email,
+                        'u_col_def' => $u_col_def,
+                        'u_aria' => $u_aria,
+                        'u_ra_ok' => $u_ra_ok,
+                        'events' => array_values(array_unique($events)),
+                    ];
+                } finally {
+                    $GLOBALS['mode'] = $prev_mode;
+                    $GLOBALS['status'] = $prev_status;
+                    $GLOBALS['totals'] = $prev_totals;
+                    $GLOBALS['page'] = $prev_page;
+                    $GLOBALS['s'] = $prev_s;
+                    $_SERVER['REQUEST_URI'] = $prev_uri;
+                    remove_filter('wpmu_blogs_columns', $cb_sc, 10);
+                    remove_action('wpmublogsaction', $cb_sba, 10);
+                    remove_action('manage_sites_custom_column', $cb_scc, 10);
+                    remove_action('restrict_manage_sites', $cb_srm, 10);
+                    remove_action('manage_sites_extra_tablenav', $cb_set, 10);
+                    remove_action('manage_themes_custom_column', $cb_tc, 10);
+                    remove_filter('theme_row_meta', $cb_tmeta, 10);
+                    remove_filter('theme_action_links', $cb_tact, 10);
+                    remove_filter('theme_auto_update_setting_html', $cb_tauto, 10);
+                    remove_action('after_theme_row', $cb_tafter, 10);
+                    remove_filter('wpmu_users_columns', $cb_uc, 10);
+                    remove_filter('manage_users_custom_column', $cb_ucc1, 10);
+                    remove_filter('manage_users-network_custom_column', $cb_ucc2, 10);
+                    remove_filter('ms_user_row_actions', $cb_ura, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

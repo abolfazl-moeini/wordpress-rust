@@ -12136,6 +12136,427 @@ fn run(
                     out.insert(k("events"), Value::Array(ev_php));
                     Value::Array(out)
                 }
+                "ms_list_tables_all" => {
+                    use wprs_admin::admin_extras::md5_hex;
+                    use wprs_admin::ms_list_tables::{
+                        MsSiteRecord, MsThemeRecord, MsUserRecord, WpMsSitesListTable,
+                        WpMsThemesListTable, WpMsUsersListTable,
+                    };
+                    let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                    let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+                    let s2s =
+                        |v: &Value| String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                    let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+                    let mut reg = Registry::<Ctx>::default();
+                    let push = |ev: &Arc<Mutex<Vec<String>>>, s: String| {
+                        let mut g = ev.lock().unwrap();
+                        if !g.contains(&s) {
+                            g.push(s);
+                        }
+                    };
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "wpmu_blogs_columns",
+                            "c1",
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_c, a| {
+                                    push(&ev, "wpmu_blogs_columns".into());
+                                    a.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "wpmublogsaction",
+                            "c2",
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_c, a| {
+                                    let bid = a.first().map(Value::to_int).unwrap_or(0);
+                                    push(&ev, format!("wpmublogsaction:{bid}"));
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "manage_sites_custom_column",
+                            "c3",
+                            10,
+                            Callback {
+                                accepted_args: 2,
+                                function: Arc::new(move |_c, a| {
+                                    let col = a.first().map(s2s).unwrap_or_default();
+                                    let bid = a.get(1).map(Value::to_int).unwrap_or(0);
+                                    push(&ev, format!("manage_sites_custom_column:{col}:{bid}"));
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "restrict_manage_sites",
+                            "c4",
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_c, a| {
+                                    let w = a.first().map(s2s).unwrap_or_default();
+                                    push(&ev, format!("restrict_manage_sites:{w}"));
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "manage_sites_extra_tablenav",
+                            "c5",
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_c, a| {
+                                    let w = a.first().map(s2s).unwrap_or_default();
+                                    push(&ev, format!("manage_sites_extra_tablenav:{w}"));
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "manage_themes_custom_column",
+                            "c6",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, a| {
+                                    let col = a.first().map(s2s).unwrap_or_default();
+                                    let slug = a.get(1).map(s2s).unwrap_or_default();
+                                    push(&ev, format!("manage_themes_custom_column:{col}:{slug}"));
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "theme_row_meta",
+                            "c7",
+                            10,
+                            Callback {
+                                accepted_args: 4,
+                                function: Arc::new(move |_c, a| {
+                                    let slug = a.get(1).map(s2s).unwrap_or_default();
+                                    push(&ev, format!("theme_row_meta:{slug}"));
+                                    a.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "theme_action_links",
+                            "c8",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, a| {
+                                    push(&ev, "theme_action_links".into());
+                                    a.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "theme_auto_update_setting_html",
+                            "c9",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, a| {
+                                    let slug = a.get(1).map(s2s).unwrap_or_default();
+                                    push(&ev, format!("theme_auto_update_setting_html:{slug}"));
+                                    a.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "after_theme_row",
+                            "c10",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, a| {
+                                    let slug = a.first().map(s2s).unwrap_or_default();
+                                    push(&ev, format!("after_theme_row:{slug}"));
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "wpmu_users_columns",
+                            "c11",
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_c, a| {
+                                    push(&ev, "wpmu_users_columns".into());
+                                    a.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "manage_users_custom_column",
+                            "c12",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, a| {
+                                    let col = a.get(1).map(s2s).unwrap_or_default();
+                                    let uid = a.get(2).map(Value::to_int).unwrap_or(0);
+                                    push(&ev, format!("manage_users_custom_column:{col}:{uid}"));
+                                    Value::String(format!("u:{col}").into_bytes())
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "manage_users-network_custom_column",
+                            "c13",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, a| {
+                                    let prev = a.first().map(s2s).unwrap_or_default();
+                                    let col = a.get(1).map(s2s).unwrap_or_default();
+                                    let uid = a.get(2).map(Value::to_int).unwrap_or(0);
+                                    push(
+                                        &ev,
+                                        format!("manage_users-network_custom_column:{col}:{uid}"),
+                                    );
+                                    Value::String(format!("{prev}:net").into_bytes())
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            "ms_user_row_actions",
+                            "c14",
+                            10,
+                            Callback {
+                                accepted_args: 2,
+                                function: Arc::new(move |_c, a| {
+                                    push(&ev, "ms_user_row_actions".into());
+                                    a.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    }
+                    let prev_hooks =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                    // 1. WP_MS_Sites_List_Table
+                    let sites_tbl = WpMsSitesListTable::new();
+                    let can_manage_sites = ctx.upgrade_current_user_can("manage_sites");
+                    let can_delete_sites = ctx.upgrade_current_user_can("delete_sites");
+                    let s_ajax = sites_tbl.ajax_user_can(can_manage_sites);
+                    let s_no = sites_tbl.no_items();
+                    let s_cols = sites_tbl.get_columns(&mut ctx, true);
+                    let s_sort = sites_tbl.get_sortable_columns();
+                    let s_bulk = sites_tbl.get_bulk_actions(can_delete_sites);
+                    let s_prim = sites_tbl.get_default_primary_column_name();
+                    let s_nav = sites_tbl.extra_tablenav(&mut ctx, "top");
+                    let sample_blog = MsSiteRecord {
+                        blog_id: 2,
+                        site_id: 1,
+                        domain: "example.test".into(),
+                        path: "/sub/".into(),
+                        last_updated: "0000-00-00 00:00:00".into(),
+                        registered: "0000-00-00 00:00:00".into(),
+                        ..Default::default()
+                    };
+                    let s_col_id = sites_tbl.column_id(&sample_blog);
+                    let s_col_lu = sites_tbl.column_lastupdated(&sample_blog);
+                    let s_col_reg = sites_tbl.column_registered(&sample_blog);
+                    sites_tbl.column_plugins(&mut ctx, &sample_blog);
+                    sites_tbl.column_default(&mut ctx, &sample_blog, "custom_col");
+
+                    // 2. WP_MS_Themes_List_Table
+                    let prev_consts = ctx.wp_constants.clone();
+                    Arc::make_mut(&mut ctx.wp_constants).insert(
+                        "AUTOMATIC_UPDATER_DISABLED".into(),
+                        crate::config::Constant::Bool(true),
+                    );
+                    let can_update_themes = ctx.upgrade_current_user_can("update_themes");
+                    let can_delete_themes = ctx.upgrade_current_user_can("delete_themes");
+                    let can_manage_net_themes =
+                        ctx.upgrade_current_user_can("manage_network_themes");
+                    let show_autoupdates =
+                        wprs_admin::update::wp_is_auto_update_enabled_for_type(&mut ctx, "theme")
+                            && can_update_themes;
+                    ctx.wp_constants = prev_consts;
+                    let themes_tbl = WpMsThemesListTable::new(false, 0, show_autoupdates, "all");
+                    let t_ajax = themes_tbl.ajax_user_can(can_manage_sites, can_manage_net_themes);
+                    let t_cls_vec = themes_tbl.get_table_classes();
+                    let mut t_cls = PhpArray::new();
+                    for (i, c) in t_cls_vec.iter().enumerate() {
+                        t_cls.insert(Key::Int(i as i64), sv(c));
+                    }
+                    let t_prim = themes_tbl.get_primary_column_name();
+                    let t_cols = themes_tbl.get_columns();
+                    let t_sort = themes_tbl.get_sortable_columns();
+                    let t_bulk = themes_tbl.get_bulk_actions(can_update_themes, can_delete_themes);
+                    let t_no = themes_tbl.no_items();
+                    let tw = MsThemeRecord {
+                        stylesheet: "twentytwentyfive".into(),
+                        template: "twentytwentyfive".into(),
+                        name: "Twenty Twenty-Five".into(),
+                        description: "Twenty Twenty-Five theme.".into(),
+                        author: "the WordPress team".into(),
+                        version: "1.0".into(),
+                        ..Default::default()
+                    };
+                    let t_cb = themes_tbl.column_cb(&tw);
+                    let t_cb_ok = t_cb.contains("value=\"twentytwentyfive\"")
+                        && t_cb.contains(&format!("checkbox_{}", md5_hex(tw.name.as_bytes())));
+                    themes_tbl.column_default(&mut ctx, &tw, "custom_t");
+                    let t_name_out = themes_tbl.column_name(
+                        &mut ctx,
+                        &tw,
+                        can_delete_themes,
+                        "twentytwentyfive",
+                        "twentytwentyfive",
+                    );
+                    let t_name_ok = t_name_out.contains("row-actions");
+                    let t_desc_out = themes_tbl.column_description(&mut ctx, &tw);
+                    let t_desc_ok =
+                        t_desc_out.contains("theme-description") && t_desc_out.contains("Version ");
+                    let t_auto_out = themes_tbl.column_autoupdates(&mut ctx, &tw);
+                    let t_auto_ok = t_auto_out.contains("notice-error");
+                    let t_row_out = themes_tbl.single_row(&mut ctx, &tw);
+                    let t_row_ok = t_row_out.contains("data-slug=\"twentytwentyfive\"");
+
+                    // 3. WP_MS_Users_List_Table
+                    let users_tbl = WpMsUsersListTable::new();
+                    let can_manage_net_users = ctx.upgrade_current_user_can("manage_network_users");
+                    let can_delete_users = ctx.upgrade_current_user_can("delete_users");
+                    let u_ajax = users_tbl.ajax_user_can(can_manage_net_users);
+                    let u_no = users_tbl.no_items();
+                    let u_cols = users_tbl.get_columns(&mut ctx);
+                    let u_sort = users_tbl.get_sortable_columns();
+                    let u_bulk = users_tbl.get_bulk_actions(can_delete_users);
+                    let u_prim = users_tbl.get_default_primary_column_name();
+                    let users_tbl_sql = ctx.upgrade_table("users")?;
+                    let u1_rows = ctx.upgrade_query_rows(&format!(
+                        "SELECT ID, user_login, user_email, user_registered FROM {users_tbl_sql} WHERE ID = 1 LIMIT 1"
+                    ))?;
+                    let col_val = |col: &str| -> String {
+                        u1_rows
+                            .first()
+                            .and_then(|r| r.iter().find(|(c, _)| c == col))
+                            .and_then(|(_, v)| v.as_ref())
+                            .map(|b| String::from_utf8_lossy(b).into_owned())
+                            .unwrap_or_default()
+                    };
+                    let u1 = MsUserRecord {
+                        id: 1,
+                        user_login: col_val("user_login"),
+                        user_email: col_val("user_email"),
+                        user_registered: col_val("user_registered"),
+                        ..Default::default()
+                    };
+                    let u_col_id = users_tbl.column_id(&u1);
+                    let u_col_email = users_tbl.column_email(&u1);
+                    let u_col_def = users_tbl.column_default(&mut ctx, &u1, "role_col");
+                    let u_aria = users_tbl.get_primary_column_aria_label(&u1);
+                    let u_ra = users_tbl.handle_row_actions(
+                        &mut ctx,
+                        &u1,
+                        "username",
+                        "username",
+                        true,
+                        can_delete_users,
+                        "http://example.test/wp-admin/network",
+                    );
+                    let u_ra_ok = u_ra.contains("row-actions");
+
+                    ctx.hooks = prev_hooks;
+
+                    let mut ev_php = PhpArray::new();
+                    for (i, e) in events.lock().unwrap().iter().enumerate() {
+                        ev_php.insert(Key::Int(i as i64), sv(e));
+                    }
+
+                    let mut out = PhpArray::new();
+                    out.insert(k("s_ajax"), Value::Bool(s_ajax));
+                    out.insert(k("s_no"), sv(s_no));
+                    out.insert(k("s_cols"), Value::Array(s_cols));
+                    out.insert(k("s_sort"), Value::Array(s_sort));
+                    out.insert(k("s_bulk"), Value::Array(s_bulk));
+                    out.insert(k("s_prim"), sv(s_prim));
+                    out.insert(
+                        k("s_nav_ok"),
+                        Value::Bool(s_nav.contains("alignleft actions")),
+                    );
+                    out.insert(k("s_col_id"), sv(&s_col_id));
+                    out.insert(k("s_col_lu"), sv(&s_col_lu));
+                    out.insert(k("s_col_reg"), sv(&s_col_reg));
+                    out.insert(k("t_ajax"), Value::Bool(t_ajax));
+                    out.insert(k("t_cls"), Value::Array(t_cls));
+                    out.insert(k("t_prim"), sv(t_prim));
+                    out.insert(k("t_cols"), Value::Array(t_cols));
+                    out.insert(k("t_sort"), Value::Array(t_sort));
+                    out.insert(k("t_bulk"), Value::Array(t_bulk));
+                    out.insert(k("t_no"), sv(t_no));
+                    out.insert(k("t_cb_ok"), Value::Bool(t_cb_ok));
+                    out.insert(k("t_name_ok"), Value::Bool(t_name_ok));
+                    out.insert(k("t_desc_ok"), Value::Bool(t_desc_ok));
+                    out.insert(k("t_auto_ok"), Value::Bool(t_auto_ok));
+                    out.insert(k("t_row_ok"), Value::Bool(t_row_ok));
+                    out.insert(k("u_ajax"), Value::Bool(u_ajax));
+                    out.insert(k("u_no"), sv(u_no));
+                    out.insert(k("u_cols"), Value::Array(u_cols));
+                    out.insert(k("u_sort"), Value::Array(u_sort));
+                    out.insert(k("u_bulk"), Value::Array(u_bulk));
+                    out.insert(k("u_prim"), sv(u_prim));
+                    out.insert(k("u_col_id"), sv(&u_col_id));
+                    out.insert(k("u_col_email"), sv(&u_col_email));
+                    out.insert(k("u_col_def"), sv(&u_col_def));
+                    out.insert(k("u_aria"), sv(&u_aria));
+                    out.insert(k("u_ra_ok"), Value::Bool(u_ra_ok));
+                    out.insert(k("events"), Value::Array(ev_php));
+                    Value::Array(out)
+                }
                 "set_option" => {
                     let oname = args.first().and_then(Json::as_str).unwrap_or_default();
                     let oval = args.get(1).map(value_from_json).unwrap_or(Value::Null);

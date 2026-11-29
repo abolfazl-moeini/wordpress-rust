@@ -1523,6 +1523,14 @@ def ms_admin_payload():
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def ms_list_tables_payload():
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'ms_list_tables_all', 'args': []},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1557,4 +1565,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:upgrade-schema-extra', native, root, local, binary, config, selected, upgrade_schema_extra_payload(str(local / 'wordpress'), local / 'upg_schema_extra_probe')))
     out.extend(run_suite('upgrade-api:deprecated-admin', native, root, local, binary, config, selected, deprecated_admin_payload()))
     out.extend(run_suite('upgrade-api:ms-admin', native, root, local, binary, config, selected, ms_admin_payload()))
+    out.extend(run_suite('upgrade-api:ms-list-tables', native, root, local, binary, config, selected, ms_list_tables_payload()))
     return out
