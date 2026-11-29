@@ -1507,6 +1507,14 @@ def upgrade_schema_extra_payload(abspath, scratch_dir):
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def deprecated_admin_payload():
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'deprecated_admin_all', 'args': []},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1539,4 +1547,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:plugin-install-and-upgrader', native, root, local, binary, config, selected, plugin_install_and_upgrader_payload(str(local / 'wordpress'), local / 'upg_rt_probe')))
     out.extend(run_suite('upgrade-api:ajax-and-misc', native, root, local, binary, config, selected, ajax_and_misc_payload(str(local / 'wordpress'), local / 'ajax_misc_probe')))
     out.extend(run_suite('upgrade-api:upgrade-schema-extra', native, root, local, binary, config, selected, upgrade_schema_extra_payload(str(local / 'wordpress'), local / 'upg_schema_extra_probe')))
+    out.extend(run_suite('upgrade-api:deprecated-admin', native, root, local, binary, config, selected, deprecated_admin_payload()))
     return out

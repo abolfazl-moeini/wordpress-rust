@@ -5748,6 +5748,208 @@ try {
                     remove_filter('wp_should_upgrade_global_tables', $cb_no_global, 10);
                 }
                 break;
+            case 'deprecated_admin_all':
+                require_once ABSPATH . 'wp-admin/includes/admin.php';
+                require_once ABSPATH . 'wp-admin/includes/deprecated.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-requests-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-data-export-requests-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-data-removal-requests-list-table.php';
+
+                $events = [];
+                $cb_gea = static function ($v) use (&$events) { $events[] = 'get_editable_authors'; return $v; };
+                $cb_god = static function ($v) use (&$events) { $events[] = 'get_others_drafts'; return $v; };
+                $cb_pus = static function () use (&$events) { $events[] = 'pre_user_search'; };
+                $cb_wct = static function ($v) use (&$events) { $events[] = 'wp_create_thumbnail'; return $v; };
+
+                add_filter('deprecated_function_trigger_error', '__return_false', 999);
+                add_filter('deprecated_class_trigger_error', '__return_false', 999);
+                add_filter('deprecated_constructor_trigger_error', '__return_false', 999);
+                add_filter('get_editable_authors', $cb_gea, 10);
+                add_filter('get_others_drafts', $cb_god, 10);
+                add_action('pre_user_search', $cb_pus, 10);
+                add_filter('wp_create_thumbnail', $cb_wct, 10);
+
+                $prev_screen = $GLOBALS['current_screen'] ?? null;
+                $prev_safari = $GLOBALS['is_safari'] ?? false;
+                $prev_chrome = $GLOBALS['is_chrome'] ?? false;
+                $prev_menu = $GLOBALS['menu'] ?? null;
+                $prev_ap = $GLOBALS['admin_page_hooks'] ?? null;
+                $prev_reg_pages = $GLOBALS['_registered_pages'] ?? null;
+                $prev_obj_menu = $GLOBALS['_wp_last_object_menu'] ?? null;
+                $prev_util_menu = $GLOBALS['_wp_last_utility_menu'] ?? null;
+
+                try {
+                    // 1. Simple stubs & geometry & paths
+                    documentation_link();
+                    codepress_get_lang('foo.php');
+                    codepress_footer_js();
+                    use_codepress();
+                    wp_preload_dialogs();
+                    wp_print_editor_js();
+                    wp_quicktags();
+                    favorite_actions();
+                    _insert_into_post_button('image');
+                    _media_button('T', 'i', 'image', '1');
+                    wp_nav_menu_locations_meta_box();
+                    the_attachment_links(false);
+                    wp_dashboard_incoming_links_output();
+                    wp_dashboard_secondary_output();
+                    wp_dashboard_incoming_links();
+                    wp_dashboard_incoming_links_control();
+                    wp_dashboard_plugins();
+                    wp_dashboard_primary_control();
+                    wp_dashboard_recent_comments_control();
+                    wp_dashboard_secondary();
+                    wp_dashboard_secondary_control();
+                    _relocate_children(1, 2);
+                    _wp_privacy_requests_screen_options();
+                    delete_users_add_js();
+
+                    $shrink = wp_shrink_dimensions(800, 400, 128, 96);
+                    $udims = get_udims(640, 480);
+                    $real_file = str_ends_with(get_real_file_to_edit('/themes/x.css'), '/wp-content/themes/x.css');
+
+                    ob_start();
+                    wp_dropdown_cats(0, 1);
+                    $dd_cats = ob_get_clean();
+                    $dd_cats_ok = str_contains($dd_cats, "<option value='1' selected='selected'>");
+
+                    add_option_update_handler('general', 'wprs_dep_opt');
+                    remove_option_update_handler('general', 'wprs_dep_opt');
+
+                    // 2. Author / user / post queries + WP_User_Search
+                    $auth_ids = get_author_user_ids();
+                    $edit_ids = get_editable_user_ids(1, true, 'post');
+                    $edit_auth = get_editable_authors(1);
+                    $edit_auth_cnt = is_array($edit_auth) ? count($edit_auth) : 0;
+                    $nonauth_ids = get_nonauthor_user_ids();
+
+                    $us = new WP_User_Search('admin', 1, '');
+                    $us->prepare_vars_for_template_usage();
+                    ob_start();
+                    $us->page_links();
+                    $us_pl = ob_get_clean();
+                    $us_results = $us->get_results();
+                    $us_paged = $us->results_are_paged();
+                    $us_is_search = $us->is_search();
+
+                    $us4 = new WP_User_Search('', 1, '');
+                    $us4->WP_User_Search('', 1, '');
+                    $us4_is_search = $us4->is_search();
+
+                    $others_unpub = get_others_unpublished_posts(1, 'any');
+                    $others_drafts = get_others_drafts(1);
+                    $others_pending = get_others_pending(1);
+                    $others_unpub_cnt = is_array($others_unpub) ? count($others_unpub) : 0;
+                    $others_drafts_cnt = is_array($others_drafts) ? count($others_drafts) : 0;
+                    $others_pending_cnt = is_array($others_pending) ? count($others_pending) : 0;
+
+                    // 3. Screen / media / theme / post / menu / privacy / misc
+                    set_current_screen('edit-post');
+                    $sl_ok = is_string(screen_layout(get_current_screen()));
+                    $so_ok = is_string(screen_options(get_current_screen()));
+                    ob_start();
+                    screen_meta(get_current_screen());
+                    $sm_ok = is_string(ob_get_clean());
+                    add_contextual_help('edit-post', 'Help text');
+
+                    $url_forms_ok = str_contains(type_url_form_image(), '<table')
+                        && str_contains(type_url_form_audio(), '<table')
+                        && str_contains(type_url_form_video(), '<table')
+                        && str_contains(type_url_form_file(), '<table');
+
+                    $allowed_themes = get_allowed_themes();
+                    $allowed_cnt = count($allowed_themes);
+                    $broken_cnt = count(get_broken_themes());
+                    $cur_theme = current_theme_info()->get_stylesheet();
+
+                    $p_edit = get_post_to_edit(1);
+                    $p_edit_id = is_object($p_edit) ? (int) $p_edit->ID : 0;
+                    $dp_edit = get_default_page_to_edit();
+                    $dp_type = is_object($dp_edit) ? (string) $dp_edit->post_type : '';
+
+                    apply_filters('wp_create_thumbnail', 'thumb.jpg');
+
+                    $s_icon = get_screen_icon();
+                    ob_start();
+                    screen_icon();
+                    $s_icon_echo = ob_get_clean();
+
+                    $obj_hook = add_object_page('Obj', 'Obj', 'manage_options', 'wprs-dep-obj');
+                    $util_hook = add_utility_page('Util', 'Util', 'manage_options', 'wprs-dep-util');
+
+                    $GLOBALS['is_safari'] = false;
+                    $GLOBALS['is_chrome'] = true;
+                    ob_start();
+                    post_form_autocomplete_off();
+                    $ac_off = ob_get_clean();
+
+                    ob_start();
+                    options_permalink_add_js();
+                    $perm_js_ok = str_contains(ob_get_clean(), '#permalink_structure');
+
+                    $exp_tbl = new WP_Privacy_Data_Export_Requests_Table(['screen' => 'export_personal_data']);
+                    $rem_tbl = new WP_Privacy_Data_Removal_Requests_Table(['screen' => 'remove_personal_data']);
+                    $priv_tbls_ok = ($exp_tbl instanceof WP_Privacy_Data_Export_Requests_List_Table)
+                        && ($rem_tbl instanceof WP_Privacy_Data_Removal_Requests_List_Table);
+
+                    $img_save = image_attachment_fields_to_save(['ID' => 7], []);
+                    $img_save_id = (int) ($img_save['ID'] ?? 0);
+
+                    $val = [
+                        'shrink' => $shrink,
+                        'udims' => $udims,
+                        'real_file' => $real_file,
+                        'dd_cats_ok' => $dd_cats_ok,
+                        'auth_ids' => $auth_ids,
+                        'edit_ids' => $edit_ids,
+                        'edit_auth_cnt' => $edit_auth_cnt,
+                        'nonauth_ids' => $nonauth_ids,
+                        'us_results' => $us_results,
+                        'us_paged' => $us_paged,
+                        'us_is_search' => $us_is_search,
+                        'us_pl' => $us_pl,
+                        'us4_is_search' => $us4_is_search,
+                        'others_unpub_cnt' => $others_unpub_cnt,
+                        'others_drafts_cnt' => $others_drafts_cnt,
+                        'others_pending_cnt' => $others_pending_cnt,
+                        'sl_ok' => $sl_ok,
+                        'so_ok' => $so_ok,
+                        'sm_ok' => $sm_ok,
+                        'url_forms_ok' => $url_forms_ok,
+                        'allowed_cnt' => $allowed_cnt,
+                        'broken_cnt' => $broken_cnt,
+                        'cur_theme' => $cur_theme,
+                        'p_edit_id' => $p_edit_id,
+                        'dp_type' => $dp_type,
+                        's_icon' => $s_icon,
+                        's_icon_echo' => $s_icon_echo,
+                        'obj_hook' => $obj_hook,
+                        'util_hook' => $util_hook,
+                        'ac_off' => $ac_off,
+                        'perm_js_ok' => $perm_js_ok,
+                        'priv_tbls_ok' => $priv_tbls_ok,
+                        'img_save_id' => $img_save_id,
+                        'events' => array_values(array_unique($events)),
+                    ];
+                } finally {
+                    $GLOBALS['current_screen'] = $prev_screen;
+                    $GLOBALS['is_safari'] = $prev_safari;
+                    $GLOBALS['is_chrome'] = $prev_chrome;
+                    $GLOBALS['menu'] = $prev_menu;
+                    $GLOBALS['admin_page_hooks'] = $prev_ap;
+                    $GLOBALS['_registered_pages'] = $prev_reg_pages;
+                    $GLOBALS['_wp_last_object_menu'] = $prev_obj_menu;
+                    $GLOBALS['_wp_last_utility_menu'] = $prev_util_menu;
+                    remove_filter('deprecated_function_trigger_error', '__return_false', 999);
+                    remove_filter('deprecated_class_trigger_error', '__return_false', 999);
+                    remove_filter('deprecated_constructor_trigger_error', '__return_false', 999);
+                    remove_filter('get_editable_authors', $cb_gea, 10);
+                    remove_filter('get_others_drafts', $cb_god, 10);
+                    remove_action('pre_user_search', $cb_pus, 10);
+                    remove_filter('wp_create_thumbnail', $cb_wct, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

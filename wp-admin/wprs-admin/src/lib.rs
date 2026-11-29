@@ -9,6 +9,7 @@ pub mod class_ftp_transports;
 pub mod comments_users_list_tables;
 pub mod community_credits;
 pub mod dashboard_api;
+pub mod deprecated;
 pub mod install;
 pub mod menu;
 pub mod meta_boxes;

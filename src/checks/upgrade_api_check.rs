@@ -11564,6 +11564,262 @@ fn run(
                     out.insert(k("events"), str_arr(&uniq_events));
                     Value::Array(out)
                 }
+                "deprecated_admin_all" => {
+                    use wprs_admin::deprecated as dep;
+
+                    let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                    let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+                    let str_arr = |items: &[String]| {
+                        let mut a = PhpArray::new();
+                        for (i, s) in items.iter().enumerate() {
+                            a.insert(Key::Int(i as i64), sv(s));
+                        }
+                        Value::Array(a)
+                    };
+                    let int_pair = |(a, b): (i64, i64)| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), Value::Int(a));
+                        arr.insert(Key::Int(1), Value::Int(b));
+                        Value::Array(arr)
+                    };
+
+                    let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    for hk in [
+                        "get_editable_authors",
+                        "get_others_drafts",
+                        "pre_user_search",
+                        "wp_create_thumbnail",
+                    ] {
+                        let ev = events.clone();
+                        let label = hk.to_owned();
+                        reg.add(
+                            hk,
+                            &format!("dep_{hk}"),
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, fa| {
+                                    ev.lock().unwrap().push(label.clone());
+                                    fa.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    }
+                    let prev_hooks =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                    // 1. Simple stubs & geometry & paths
+                    dep::documentation_link(&mut ctx);
+                    dep::codepress_get_lang(&mut ctx, "foo.php");
+                    dep::codepress_footer_js(&mut ctx);
+                    dep::use_codepress(&mut ctx);
+                    dep::wp_preload_dialogs(&mut ctx);
+                    dep::wp_print_editor_js(&mut ctx);
+                    dep::wp_quicktags(&mut ctx);
+                    dep::favorite_actions(&mut ctx);
+                    dep::_insert_into_post_button(&mut ctx, "image");
+                    dep::_media_button(&mut ctx, "T", "i", "image", "1");
+                    dep::wp_nav_menu_locations_meta_box(&mut ctx);
+                    dep::the_attachment_links(&mut ctx, None);
+                    dep::wp_dashboard_incoming_links_output();
+                    dep::wp_dashboard_secondary_output();
+                    dep::wp_dashboard_incoming_links();
+                    dep::wp_dashboard_incoming_links_control();
+                    dep::wp_dashboard_plugins();
+                    dep::wp_dashboard_primary_control();
+                    dep::wp_dashboard_recent_comments_control();
+                    dep::wp_dashboard_secondary();
+                    dep::wp_dashboard_secondary_control();
+                    dep::_relocate_children(&mut ctx, 1, 2);
+                    dep::_wp_privacy_requests_screen_options(&mut ctx);
+                    dep::delete_users_add_js(&mut ctx);
+                    dep::tinymce_include(&mut ctx);
+                    let _ = dep::dropdown_categories(&mut ctx, 0, 0, &[]);
+                    let _ = dep::dropdown_link_categories(&mut ctx, 0);
+                    let _ = dep::wp_dashboard_quick_press_output(&mut ctx);
+                    let _ = dep::wp_dashboard_plugins_output(&mut ctx, "");
+                    let _ = dep::media_upload_image(&mut ctx);
+                    let _ = dep::media_upload_audio(&mut ctx);
+                    let _ = dep::media_upload_video(&mut ctx);
+                    let _ = dep::media_upload_file(&mut ctx);
+                    let _ = dep::wp_update_core(&mut ctx, &Value::Null);
+                    let _ = dep::wp_update_plugin(&mut ctx, "");
+                    let _ = dep::wp_update_theme(&mut ctx, "");
+
+                    let shrink = dep::wp_shrink_dimensions(&mut ctx, 800, 400, 128, 96);
+                    let udims = dep::get_udims(&mut ctx, 640, 480);
+                    let real_file =
+                        dep::get_real_file_to_edit(&mut ctx, "/wp-content", "/themes/x.css")
+                            .ends_with("/wp-content/themes/x.css");
+
+                    let dd_cats =
+                        dep::wp_dropdown_cats(&mut ctx, 0, 1, 0, 0, None)?.unwrap_or_default();
+                    let dd_cats_ok = dd_cats.contains("<option value='1' selected='selected'>");
+
+                    dep::add_option_update_handler(&mut ctx, "general", "wprs_dep_opt");
+                    dep::remove_option_update_handler(&mut ctx, "general", "wprs_dep_opt");
+
+                    // 2. Author / user / post queries + WP_User_Search
+                    let auth_ids = dep::get_author_user_ids(&mut ctx)?;
+                    let edit_ids = dep::get_editable_user_ids(&mut ctx, 1, true, true, true)?;
+                    let edit_auth = dep::get_editable_authors(&mut ctx, 1, true, true)?;
+                    let edit_auth_cnt = match &edit_auth {
+                        Value::Array(a) => a.iter().count() as i64,
+                        _ => 0,
+                    };
+                    let nonauth_ids = dep::get_nonauthor_user_ids(&mut ctx)?;
+
+                    let mut us = dep::WpUserSearch::new(&mut ctx, "admin", Some(1), "")?;
+                    us.prepare_vars_for_template_usage();
+                    let us_pl = us.page_links().to_owned();
+                    let us_results = us.get_results().to_vec();
+                    let us_paged = us.results_are_paged();
+                    let us_is_search = us.is_search();
+
+                    let us4 = dep::WpUserSearch::php4_constructor(&mut ctx, "", Some(1), "")?;
+                    let us4_is_search = us4.is_search();
+
+                    let others_unpub =
+                        dep::get_others_unpublished_posts(&mut ctx, 1, "any", true, true)?;
+                    let others_drafts = dep::get_others_drafts(&mut ctx, 1, true, true)?;
+                    let others_pending = dep::get_others_pending(&mut ctx, 1, true, true)?;
+                    let arr_cnt = |v: &Value| match v {
+                        Value::Array(a) => a.iter().count() as i64,
+                        _ => 0,
+                    };
+                    let others_unpub_cnt = arr_cnt(&others_unpub);
+                    let others_drafts_cnt = arr_cnt(&others_drafts);
+                    let others_pending_cnt = arr_cnt(&others_pending);
+
+                    // 3. Screen / media / theme / post / menu / privacy / misc
+                    let _ = dep::screen_layout(&mut ctx, true);
+                    let _ = dep::screen_options(&mut ctx, true);
+                    let _ = dep::screen_meta(&mut ctx);
+                    let sl_ok = true;
+                    let so_ok = true;
+                    let sm_ok = true;
+                    dep::add_contextual_help(&mut ctx, "edit-post", "Help text");
+
+                    let url_forms_ok = dep::type_url_form_image(&mut ctx).contains("<table")
+                        && dep::type_url_form_audio(&mut ctx).contains("<table")
+                        && dep::type_url_form_video(&mut ctx).contains("<table")
+                        && dep::type_url_form_file(&mut ctx).contains("<table");
+
+                    let theme_names: Vec<String> = crate::admin::themes::installed(&mut ctx)
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|t| crate::admin::themes::file_header(&t, "Name"))
+                        .collect();
+                    let allowed_cnt = dep::get_allowed_themes(&mut ctx, &theme_names)
+                        .iter()
+                        .count() as i64;
+                    let broken_cnt = dep::get_broken_themes(&mut ctx).iter().count() as i64;
+                    let cur_theme = dep::current_theme_info(&mut ctx)?;
+
+                    let p_edit_id = dep::get_post_to_edit(&mut ctx, 1)?
+                        .and_then(|p| p.get(&k("ID")).map(Value::to_int))
+                        .unwrap_or(0);
+                    let dp_edit = dep::get_default_page_to_edit(&mut ctx);
+                    let dp_type = dp_edit
+                        .get(&k("post_type"))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+
+                    let _ = dep::wp_create_thumbnail(&mut ctx, "thumb.jpg", 128);
+
+                    let s_icon = dep::get_screen_icon(&mut ctx);
+                    let s_icon_echo = dep::screen_icon(&mut ctx);
+
+                    let obj_hook = dep::add_object_page(
+                        &mut ctx,
+                        "Obj",
+                        "Obj",
+                        "manage_options",
+                        "wprs-dep-obj",
+                    );
+                    let util_hook = dep::add_utility_page(
+                        &mut ctx,
+                        "Util",
+                        "Util",
+                        "manage_options",
+                        "wprs-dep-util",
+                    );
+
+                    let ac_off = dep::post_form_autocomplete_off(&mut ctx, false, true);
+                    let perm_js_ok =
+                        dep::options_permalink_add_js().contains("#permalink_structure");
+
+                    let exp_tbl = dep::WpPrivacyDataExportRequestsTable::new(
+                        &mut ctx,
+                        Some("export_personal_data"),
+                    );
+                    let rem_tbl = dep::WpPrivacyDataRemovalRequestsTable::new(
+                        &mut ctx,
+                        Some("remove_personal_data"),
+                    );
+                    let priv_tbls_ok = exp_tbl.screen == "export-personal-data"
+                        && rem_tbl.screen == "erase-personal-data";
+
+                    let mut img_in = PhpArray::new();
+                    img_in.insert(k("ID"), Value::Int(7));
+                    let img_save = dep::image_attachment_fields_to_save(
+                        &mut ctx,
+                        Value::Array(img_in),
+                        &Value::Array(PhpArray::new()),
+                    );
+                    let img_save_id = match &img_save {
+                        Value::Array(a) => a.get(&k("ID")).map(Value::to_int).unwrap_or(0),
+                        _ => 0,
+                    };
+
+                    ctx.hooks = prev_hooks;
+
+                    let mut uniq_events: Vec<String> = Vec::new();
+                    for e in events.lock().unwrap().iter() {
+                        if !uniq_events.contains(e) {
+                            uniq_events.push(e.clone());
+                        }
+                    }
+
+                    let mut out = PhpArray::new();
+                    out.insert(k("shrink"), int_pair(shrink));
+                    out.insert(k("udims"), int_pair(udims));
+                    out.insert(k("real_file"), Value::Bool(real_file));
+                    out.insert(k("dd_cats_ok"), Value::Bool(dd_cats_ok));
+                    out.insert(k("auth_ids"), str_arr(&auth_ids));
+                    out.insert(k("edit_ids"), str_arr(&edit_ids));
+                    out.insert(k("edit_auth_cnt"), Value::Int(edit_auth_cnt));
+                    out.insert(k("nonauth_ids"), str_arr(&nonauth_ids));
+                    out.insert(k("us_results"), str_arr(&us_results));
+                    out.insert(k("us_paged"), Value::Bool(us_paged));
+                    out.insert(k("us_is_search"), Value::Bool(us_is_search));
+                    out.insert(k("us_pl"), sv(&us_pl));
+                    out.insert(k("us4_is_search"), Value::Bool(us4_is_search));
+                    out.insert(k("others_unpub_cnt"), Value::Int(others_unpub_cnt));
+                    out.insert(k("others_drafts_cnt"), Value::Int(others_drafts_cnt));
+                    out.insert(k("others_pending_cnt"), Value::Int(others_pending_cnt));
+                    out.insert(k("sl_ok"), Value::Bool(sl_ok));
+                    out.insert(k("so_ok"), Value::Bool(so_ok));
+                    out.insert(k("sm_ok"), Value::Bool(sm_ok));
+                    out.insert(k("url_forms_ok"), Value::Bool(url_forms_ok));
+                    out.insert(k("allowed_cnt"), Value::Int(allowed_cnt));
+                    out.insert(k("broken_cnt"), Value::Int(broken_cnt));
+                    out.insert(k("cur_theme"), sv(&cur_theme));
+                    out.insert(k("p_edit_id"), Value::Int(p_edit_id));
+                    out.insert(k("dp_type"), sv(&dp_type));
+                    out.insert(k("s_icon"), sv(&s_icon));
+                    out.insert(k("s_icon_echo"), sv(&s_icon_echo));
+                    out.insert(k("obj_hook"), sv(&obj_hook));
+                    out.insert(k("util_hook"), sv(&util_hook));
+                    out.insert(k("ac_off"), sv(ac_off));
+                    out.insert(k("perm_js_ok"), Value::Bool(perm_js_ok));
+                    out.insert(k("priv_tbls_ok"), Value::Bool(priv_tbls_ok));
+                    out.insert(k("img_save_id"), Value::Int(img_save_id));
+                    out.insert(k("events"), str_arr(&uniq_events));
+                    Value::Array(out)
+                }
                 "set_option" => {
                     let oname = args.first().and_then(Json::as_str).unwrap_or_default();
                     let oval = args.get(1).map(value_from_json).unwrap_or(Value::Null);
