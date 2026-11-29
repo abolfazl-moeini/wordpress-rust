@@ -27389,6 +27389,224 @@ fn dispatch(
             put(&mut out, "noop_file_missing", text(&noop_file_missing));
             Value::Array(out)
         }
+        "pluggable_schema_misc_api" => {
+            use crate::admin::pluggable_schema_misc_api as ps;
+            use std::collections::BTreeMap;
+
+            // 1. pluggable.php (14) + pluggable-deprecated.php (8)
+            let mut auth = ps::AuthState::default();
+            auth.users.insert(
+                1,
+                ps::PluggableUser {
+                    id: 1,
+                    user_login: "admin".to_string(),
+                    user_email: "admin@example.com".to_string(),
+                    user_pass: String::new(),
+                },
+            );
+            let logged_in_0 = ps::is_user_logged_in(&auth);
+            let u1 = ps::wp_set_current_user(ctx, &mut auth, 1, "");
+            let logged_in_1 = ps::is_user_logged_in(&auth);
+            let cur_u = ps::wp_get_current_user(&auth);
+            let auth_fail = ps::wp_authenticate(ctx, "", "").is_err();
+            let cookie_set = ps::wp_set_auth_cookie(ctx, &mut auth, 1, false, false, "tok1");
+            let cookie_clr = ps::wp_clear_auth_cookie(ctx, &mut auth);
+            let redir_logged = ps::auth_redirect(
+                ctx,
+                &auth,
+                "/wp-admin/index.php",
+                false,
+                false,
+                "http://example.com/wp-login.php",
+            )
+            .is_none();
+            let logout_uid = ps::wp_logout(ctx, &mut auth);
+            let san_utf8 = ps::_wp_sanitize_utf8_in_redirect("é");
+            let san_redir = ps::wp_sanitize_redirect("http://example.com/a b%0d%0a/café");
+            let redir_ok = ps::wp_redirect(
+                ctx,
+                &mut auth,
+                "http://example.com/dest",
+                302,
+                Some("WordPress"),
+            )
+            .unwrap_or(false);
+            let safe_ok = ps::wp_safe_redirect(
+                ctx,
+                &mut auth,
+                "http://evil.example/x",
+                "example.com",
+                "http://example.com/wp-admin/",
+                302,
+                Some("WordPress"),
+            )
+            .unwrap_or(false);
+            let safe_loc = auth
+                .last_redirect
+                .as_ref()
+                .map(|(l, _, _)| l.clone())
+                .unwrap_or_default();
+            let rehash_old = ps::wp_password_needs_rehash(ctx, "$P$B1234567890", "1");
+            let set_pw = ps::wp_set_password(ctx, &mut auth, "newpass", 1);
+
+            let dep_set = ps::set_current_user(ctx, &mut auth, 1, "");
+            let dep_info = ps::get_currentuserinfo(&auth);
+            let dep_login = ps::get_userdatabylogin(&auth, "admin").is_some();
+            let dep_email = ps::get_user_by_email(&auth, "admin@example.com").is_some();
+            let dep_sc = ps::wp_setcookie(ctx, &mut auth, "admin", false);
+            let dep_cc = ps::wp_clearcookie(ctx, &mut auth);
+            let dep_cl = ps::wp_get_cookie_login();
+            let dep_wpl = ps::wp_login(ctx, "", "");
+
+            // 2. schema.php (12)
+            let mut roles = ps::RoleMap::default();
+            ps::populate_roles_160(&mut roles);
+            ps::populate_roles_210(&mut roles);
+            ps::populate_roles_230(&mut roles);
+            ps::populate_roles_250(&mut roles);
+            ps::populate_roles_260(&mut roles);
+            ps::populate_roles_270(&mut roles);
+            ps::populate_roles_280(&mut roles);
+            ps::populate_roles_300(&mut roles);
+            let admin_has_export = roles
+                .roles
+                .get("administrator")
+                .is_some_and(|c| c.contains("export"));
+            let inst_net = ps::install_network();
+            let pop_net_err = ps::populate_network(ctx, 1, "", "bad", "", "/", false).is_err();
+            let pop_net_meta = ps::populate_network_meta(ctx, 1, &BTreeMap::new());
+            let pop_site_meta = ps::populate_site_meta(ctx, 1, &BTreeMap::new(), true);
+
+            // 3. default-constants.php (6)
+            let mut dc = ps::DefaultConstants::default();
+            ps::wp_initial_constants(&mut dc, "/var/www/", false);
+            ps::wp_plugin_directory_constants(&mut dc, "http://example.com");
+            ps::wp_cookie_constants(&mut dc, "http://example.com");
+            ps::wp_ssl_constants(&mut dc, "http://example.com");
+            ps::wp_functionality_constants(&mut dc);
+            ps::wp_templating_constants(&mut dc, "/themes/t", "/themes/s");
+
+            // 4. script-modules.php (8)
+            let mut sm = ps::wp_script_modules();
+            ps::wp_register_script_module(&mut sm, "test/mod", "/test.js", Vec::new(), None);
+            ps::wp_enqueue_script_module(&mut sm, "test/mod", "", Vec::new(), None);
+            let sm_tr_ok =
+                ps::wp_set_script_module_translations(&mut sm, "test/mod", "default", "");
+            let sm_tr_miss =
+                ps::wp_set_script_module_translations(&mut sm, "missing/mod", "default", "");
+            ps::wp_dequeue_script_module(&mut sm, "test/mod");
+            ps::wp_deregister_script_module(&mut sm, "test/mod");
+            ps::wp_default_script_modules(&mut sm, "http://example.com/wp-includes/");
+            ps::wp_enqueue_block_editor_script_modules(&mut sm);
+            let sm_has_inter = sm.registered.contains_key("@wordpress/interactivity");
+            let sm_enq_latex = sm.enqueued.contains("@wordpress/latex-to-mathml/loader");
+
+            // 5. import.php (6)
+            let mut imps = BTreeMap::new();
+            ps::register_importer(&mut imps, "z_imp", "Zebra", "Z desc", "cb_z");
+            ps::register_importer(&mut imps, "a_imp", "Alpha", "A desc", "cb_a");
+            let imp_list = ps::get_importers(&imps);
+            let imp_first = imp_list.first().map(|e| e.name.clone()).unwrap_or_default();
+            let cmp_ab = ps::_usort_by_first_member("alpha", "Beta") == std::cmp::Ordering::Less;
+            let imp_clean = ps::wp_import_cleanup(1);
+            let imp_up_err = ps::wp_import_handle_upload(false).is_err();
+            let pop_imps = ps::wp_get_popular_importers();
+
+            // 6. abilities-api.php (6)
+            let mut ab_reg = ps::AbilitiesRegistry::default();
+            let mut meta_a = BTreeMap::new();
+            meta_a.insert("show_in_rest".to_string(), Value::Bool(true));
+            let reg_out = ps::wp_register_ability(
+                &mut ab_reg,
+                false,
+                "core/test",
+                "Test",
+                "Desc",
+                "site",
+                meta_a.clone(),
+            )
+            .is_none();
+            let reg_in = ps::wp_register_ability(
+                &mut ab_reg,
+                true,
+                "core/test",
+                "Test",
+                "Desc",
+                "site",
+                meta_a.clone(),
+            )
+            .is_some();
+            let has_ab = ps::wp_has_ability(&ab_reg, "core/test");
+            let get_ab = ps::wp_get_ability(&ab_reg, "core/test").is_some();
+            let match_meta = ps::_wp_get_abilities_match_meta(&meta_a, &meta_a);
+            let list_ab = ps::wp_get_abilities(ctx, &ab_reg, "site", "core", &meta_a);
+            let unreg_ab = ps::wp_unregister_ability(&mut ab_reg, "core/test").is_some();
+            let has_ab_after = ps::wp_has_ability(&ab_reg, "core/test");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "logged_in_0", Value::Bool(logged_in_0));
+            put(&mut out, "u1_id", Value::Int(u1.id as i64));
+            put(&mut out, "logged_in_1", Value::Bool(logged_in_1));
+            put(&mut out, "cur_u_id", Value::Int(cur_u.id as i64));
+            put(&mut out, "auth_fail", Value::Bool(auth_fail));
+            put(&mut out, "cookie_set", Value::Bool(cookie_set));
+            put(&mut out, "cookie_clr", Value::Bool(cookie_clr));
+            put(&mut out, "redir_logged", Value::Bool(redir_logged));
+            put(&mut out, "logout_uid", Value::Int(logout_uid as i64));
+            put(&mut out, "san_utf8", text(&san_utf8));
+            put(&mut out, "san_redir", text(&san_redir));
+            put(&mut out, "redir_ok", Value::Bool(redir_ok));
+            put(&mut out, "safe_ok", Value::Bool(safe_ok));
+            put(&mut out, "safe_loc", text(&safe_loc));
+            put(&mut out, "rehash_old", Value::Bool(rehash_old));
+            put(&mut out, "set_pw", Value::Bool(set_pw));
+            put(&mut out, "dep_set_id", Value::Int(dep_set.id as i64));
+            put(&mut out, "dep_info_id", Value::Int(dep_info.id as i64));
+            put(&mut out, "dep_login", Value::Bool(dep_login));
+            put(&mut out, "dep_email", Value::Bool(dep_email));
+            put(&mut out, "dep_sc", Value::Bool(dep_sc));
+            put(&mut out, "dep_cc", Value::Bool(dep_cc));
+            put(&mut out, "dep_cl", Value::Bool(dep_cl));
+            put(&mut out, "dep_wpl", Value::Bool(dep_wpl));
+            put(&mut out, "admin_has_export", Value::Bool(admin_has_export));
+            put(&mut out, "inst_net", Value::Bool(inst_net));
+            put(&mut out, "pop_net_err", Value::Bool(pop_net_err));
+            put(
+                &mut out,
+                "pop_net_meta_reg",
+                text(
+                    pop_net_meta
+                        .get("registration")
+                        .map(String::as_str)
+                        .unwrap_or(""),
+                ),
+            );
+            put(&mut out, "pop_site_meta", Value::Int(pop_site_meta as i64));
+            put(&mut out, "dc_kb", Value::Int(dc.kb_in_bytes as i64));
+            put(&mut out, "dc_day", Value::Int(dc.day_in_seconds as i64));
+            put(&mut out, "dc_trash", Value::Int(dc.empty_trash_days as i64));
+            put(&mut out, "dc_ssl", Value::Bool(dc.force_ssl_admin));
+            put(&mut out, "dc_test_cookie", text(&dc.test_cookie));
+            put(&mut out, "dc_def_theme", text(&dc.wp_default_theme));
+            put(&mut out, "sm_tr_ok", Value::Bool(sm_tr_ok));
+            put(&mut out, "sm_tr_miss", Value::Bool(sm_tr_miss));
+            put(&mut out, "sm_has_inter", Value::Bool(sm_has_inter));
+            put(&mut out, "sm_enq_latex", Value::Bool(sm_enq_latex));
+            put(&mut out, "imp_first", text(&imp_first));
+            put(&mut out, "cmp_ab", Value::Bool(cmp_ab));
+            put(&mut out, "imp_clean", Value::Bool(imp_clean));
+            put(&mut out, "imp_up_err", Value::Bool(imp_up_err));
+            put(&mut out, "pop_imps_cnt", Value::Int(pop_imps.len() as i64));
+            put(&mut out, "reg_out", Value::Bool(reg_out));
+            put(&mut out, "reg_in", Value::Bool(reg_in));
+            put(&mut out, "has_ab", Value::Bool(has_ab));
+            put(&mut out, "get_ab", Value::Bool(get_ab));
+            put(&mut out, "match_meta", Value::Bool(match_meta));
+            put(&mut out, "list_ab_cnt", Value::Int(list_ab.len() as i64));
+            put(&mut out, "unreg_ab", Value::Bool(unreg_ab));
+            put(&mut out, "has_ab_after", Value::Bool(has_ab_after));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

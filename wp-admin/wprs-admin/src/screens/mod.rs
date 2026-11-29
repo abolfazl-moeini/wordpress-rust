@@ -105,6 +105,7 @@ pub(crate) mod page;
 mod permalink;
 #[path = "options_permalink/template.rs"]
 mod permalink_template;
+pub(crate) mod pluggable_schema_misc_api;
 #[path = "includes/plugin.rs"]
 pub(crate) mod plugin_api;
 mod plugin_install;

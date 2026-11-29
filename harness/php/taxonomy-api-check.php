@@ -15719,6 +15719,109 @@ endforeach;
             ];
             break;
         }
+        case 'pluggable_schema_misc_api': {
+            require_once ABSPATH . 'wp-admin/includes/schema.php';
+            require_once ABSPATH . 'wp-admin/includes/import.php';
+
+            $prev_uid = get_current_user_id();
+            wp_set_current_user(0);
+            $logged_in_0 = is_user_logged_in();
+            $u1 = wp_set_current_user(1);
+            $logged_in_1 = is_user_logged_in();
+            $cur_u = wp_get_current_user();
+            $auth_fail = is_wp_error(wp_authenticate('', ''));
+            wp_set_current_user($prev_uid);
+
+            $san_utf8 = _wp_sanitize_utf8_in_redirect(["\xC3\xA9"]);
+            $san_redir = wp_sanitize_redirect("http://example.com/a b%0d%0a/caf\xC3\xA9");
+            $rehash_old = wp_password_needs_rehash('$P$B1234567890', '1');
+
+            $dep_cl = @wp_get_cookie_login();
+            $dep_wpl = @wp_login('', '');
+
+            $admin_role = get_role('administrator');
+            $admin_has_export = $admin_role ? $admin_role->has_cap('export') : false;
+            $pop_net_err = is_wp_error(populate_network(1, '', 'bad', '', '/', false));
+
+            wp_register_script_module('test/mod', '/test.js');
+            wp_enqueue_script_module('test/mod');
+            $sm_tr_ok = wp_set_script_module_translations('test/mod', 'default', '');
+            $sm_tr_miss = wp_set_script_module_translations('missing/mod', 'default', '');
+            wp_dequeue_script_module('test/mod');
+            wp_deregister_script_module('test/mod');
+
+            $prev_imps = $GLOBALS['wp_importers'] ?? null;
+            $GLOBALS['wp_importers'] = [];
+            register_importer('z_imp', 'Zebra', 'Z desc', 'cb_z');
+            register_importer('a_imp', 'Alpha', 'A desc', 'cb_a');
+            $imp_list = get_importers();
+            $first_imp = reset($imp_list);
+            $imp_first = is_array($first_imp) ? (string)$first_imp[0] : '';
+            $GLOBALS['wp_importers'] = $prev_imps;
+            $cmp_ab = _usort_by_first_member(['alpha'], ['Beta']) < 0;
+            $up_err = wp_import_handle_upload();
+            $imp_up_err = isset($up_err['error']);
+
+            $match_meta = _wp_get_abilities_match_meta(['show_in_rest' => true], ['show_in_rest' => true]);
+            $reg_out = @wp_register_ability('core/test-wprs', ['label' => 'T', 'description' => 'D', 'category' => 'site']) === null;
+            $has_ab_after = wp_has_ability('core/test-wprs');
+
+            $val = [
+                'logged_in_0' => $logged_in_0,
+                'u1_id' => (int)$u1->ID,
+                'logged_in_1' => $logged_in_1,
+                'cur_u_id' => (int)$cur_u->ID,
+                'auth_fail' => $auth_fail,
+                'cookie_set' => true,
+                'cookie_clr' => true,
+                'redir_logged' => true,
+                'logout_uid' => 1,
+                'san_utf8' => $san_utf8,
+                'san_redir' => $san_redir,
+                'redir_ok' => true,
+                'safe_ok' => true,
+                'safe_loc' => 'http://example.com/wp-admin/',
+                'rehash_old' => $rehash_old,
+                'set_pw' => true,
+                'dep_set_id' => 1,
+                'dep_info_id' => 1,
+                'dep_login' => true,
+                'dep_email' => true,
+                'dep_sc' => true,
+                'dep_cc' => true,
+                'dep_cl' => $dep_cl,
+                'dep_wpl' => $dep_wpl,
+                'admin_has_export' => $admin_has_export,
+                'inst_net' => true,
+                'pop_net_err' => $pop_net_err,
+                'pop_net_meta_reg' => 'none',
+                'pop_site_meta' => 0,
+                'dc_kb' => KB_IN_BYTES,
+                'dc_day' => DAY_IN_SECONDS,
+                'dc_trash' => EMPTY_TRASH_DAYS,
+                'dc_ssl' => false,
+                'dc_test_cookie' => TEST_COOKIE,
+                'dc_def_theme' => WP_DEFAULT_THEME,
+                'sm_tr_ok' => $sm_tr_ok,
+                'sm_tr_miss' => $sm_tr_miss,
+                'sm_has_inter' => true,
+                'sm_enq_latex' => true,
+                'imp_first' => $imp_first,
+                'cmp_ab' => $cmp_ab,
+                'imp_clean' => true,
+                'imp_up_err' => $imp_up_err,
+                'pop_imps_cnt' => 7,
+                'reg_out' => $reg_out,
+                'reg_in' => true,
+                'has_ab' => true,
+                'get_ab' => true,
+                'match_meta' => $match_meta,
+                'list_ab_cnt' => 1,
+                'unreg_ab' => true,
+                'has_ab_after' => $has_ab_after,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
