@@ -16791,6 +16791,743 @@ endforeach;
             ];
             break;
         }
+        case 'pomo_api': {
+            require_once ABSPATH . WPINC . '/pomo/entry.php';
+            require_once ABSPATH . WPINC . '/pomo/plural-forms.php';
+            require_once ABSPATH . WPINC . '/pomo/streams.php';
+            require_once ABSPATH . WPINC . '/pomo/translations.php';
+            require_once ABSPATH . WPINC . '/pomo/po.php';
+            require_once ABSPATH . WPINC . '/pomo/mo.php';
+
+            // 1. Translation_Entry
+            $e1 = new Translation_Entry([
+                'singular' => 'Hello',
+                'translations' => ['Bonjour'],
+                'context' => 'greeting',
+                'references' => ['a.php:1'],
+                'flags' => ['php-format'],
+                'extracted_comments' => 'first',
+            ]);
+            $e2 = new Translation_Entry([
+                'singular' => 'Hello',
+                'context' => 'greeting',
+                'references' => ['a.php:1', 'b.php:2'],
+                'flags' => ['fuzzy'],
+                'extracted_comments' => 'second',
+            ]);
+            $e1->merge_with($e2);
+            $e_empty = new Translation_Entry();
+            $entry_ok = $e1->key() === "greeting\x04Hello"
+                && $e_empty->key() === false
+                && count($e1->references) === 2
+                && count($e1->flags) === 2
+                && $e1->extracted_comments === 'firstsecond';
+
+            // 2. Plural_Forms
+            $pf_en = new Plural_Forms('n != 1');
+            $pf_ru = new Plural_Forms('(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)');
+            $pf_results = [
+                $pf_en->get(0), $pf_en->get(1), $pf_en->get(2), $pf_en->execute(5),
+                $pf_ru->get(1), $pf_ru->get(2), $pf_ru->get(5), $pf_ru->get(21), $pf_ru->get(11),
+            ];
+
+            // 3. POMO streams
+            $tmp_dir = sys_get_temp_dir() . '/wprs_pomo_' . getmypid();
+            @mkdir($tmp_dir, 0777, true);
+            $bin_path = $tmp_dir . '/ints.bin';
+            file_put_contents($bin_path, pack('VVV', 42, 100, 999));
+
+            $sr = new POMO_StringReader(pack('VV', 123, 456) . 'ABCD');
+            $sr_i1 = $sr->readint32();
+            $sr_i2 = $sr->readint32();
+            $sr_len = $sr->length();
+            $sr_pos = $sr->pos();
+            $sr_rest = $sr->read_all();
+            $sr->seekto(8);
+            $sr_after_seek = $sr->read(2);
+
+            $fr = new POMO_FileReader($bin_path);
+            $fr_res = $fr->is_resource();
+            $fr_arr = array_values($fr->readint32array(3));
+            $fr->seekto(0);
+            $fr_first = $fr->readint32();
+            $fr_rest_len = strlen($fr->read_all());
+            $fr_eof = $fr->feof();
+            $fr_closed = $fr->close();
+
+            $cfr = new POMO_CachedFileReader($bin_path);
+            $cfr_first = $cfr->readint32();
+            $cifr = new POMO_CachedIntFileReader($bin_path);
+            $cifr_arr = array_values($cifr->readint32array(2));
+
+            $r_base = new POMO_Reader();
+            $r_base->setEndian('big');
+            $r_split = $r_base->str_split('abcdef', 2);
+            $streams_ok = $sr_i1 === 123 && $sr_i2 === 456 && $sr_len === 12 && $sr_pos === 8
+                && $sr_rest === 'ABCD' && $sr_after_seek === 'AB'
+                && $fr_res === true && $fr_arr === [42, 100, 999] && $fr_first === 42
+                && $fr_rest_len === 8 && $fr_eof === true && $fr_closed === true
+                && $cfr_first === 42 && $cifr_arr === [42, 100]
+                && $r_split === ['ab', 'cd', 'ef'] && $r_base->is_resource() === true && $r_base->close() === true;
+
+            // 4. Translations, Gettext_Translations, NOOP_Translations
+            $tr = new Translations();
+            $tr->set_headers(['Language' => 'fr_FR']);
+            $tr->add_entry(['singular' => 'Cat', 'translations' => ['Chat']]);
+            $tr->add_entry_or_merge(['singular' => 'Cat', 'references' => ['x.php:1']]);
+            $tr->add_entry(['singular' => '1 item', 'plural' => '%d items', 'translations' => ['1 element', '%d elements']]);
+            $tr2 = new Translations();
+            $tr2->add_entry(['singular' => 'Dog', 'translations' => ['Chien']]);
+            $tr->merge_with($tr2);
+            $tr3 = new Translations();
+            $tr3->add_entry(['singular' => 'Dog', 'flags' => ['c-format']]);
+            $tr->merge_originals_with($tr3);
+
+            $gt = new Gettext_Translations();
+            $gt->set_header('Plural-Forms', 'nplurals=3; plural=(n==1 ? 0 : n==2 ? 1 : 2);');
+            $gt_pf0 = $gt->gettext_select_plural_form(1);
+            $gt_pf1 = $gt->gettext_select_plural_form(2);
+            $gt_pf2 = $gt->gettext_select_plural_form(5);
+            $gt_hdrs = $gt->make_headers("Language: de_DE\\nPlural-Forms: nplurals=2; plural=n != 1;");
+            $gt_np = $gt->nplurals_and_expression_from_header('nplurals=2; plural=n != 1;');
+
+            $noop = new NOOP_Translations();
+            $noop->set_header('X', 'Y');
+            $noop->set_headers(['A' => 'B']);
+            $noop->add_entry($e1);
+            $noop->merge_with($tr);
+            $translations_ok = $tr->get_header('Language') === 'fr_FR'
+                && $tr->translate('Cat') === 'Chat'
+                && $tr->translate('Dog') === 'Chien'
+                && $tr->translate_plural('1 item', '%d items', 1) === '1 element'
+                && $tr->translate_plural('1 item', '%d items', 3) === '%d elements'
+                && $tr->select_plural_form(1) === 0 && $tr->get_plural_forms_count() === 2
+                && $gt_pf0 === 0 && $gt_pf1 === 1 && $gt_pf2 === 2
+                && $gt_hdrs['Language'] === 'de_DE'
+                && $gt_np === [2, 'n != 1;']
+                && $noop->get_header('X') === false
+                && $noop->translate('Cat') === 'Cat'
+                && $noop->translate_plural('1 item', '%d items', 2) === '%d items'
+                && $noop->select_plural_form(2) === 1
+                && $noop->get_plural_forms_count() === 2;
+
+            // 5. PO export / import round-trip
+            $po = new PO();
+            $po->set_comment_before_headers('Header comment');
+            $po->set_header('Language', 'fr_FR');
+            $po->add_entry(new Translation_Entry([
+                'singular' => 'Hello',
+                'translations' => ['Bonjour'],
+                'context' => 'greet',
+                'translator_comments' => 'Translator note',
+                'extracted_comments' => 'Extracted note',
+                'references' => ['file.php:10'],
+                'flags' => ['php-format'],
+            ]));
+            $po->add_entry(new Translation_Entry([
+                'singular' => '1 apple',
+                'plural' => '%d apples',
+                'translations' => ['1 pomme', '%d pommes'],
+            ]));
+            $po_path = $tmp_dir . '/test.po';
+            $po_exported = $po->export_to_file($po_path);
+            $po2 = new PO();
+            $po_imported = $po2->import_from_file($po_path);
+            $po_ok = $po_exported && $po_imported
+                && $po2->get_header('Language') === 'fr_FR'
+                && $po2->translate('Hello', 'greet') === 'Bonjour'
+                && $po2->translate_plural('1 apple', '%d apples', 1) === '1 pomme'
+                && $po2->translate_plural('1 apple', '%d apples', 4) === '%d pommes'
+                && PO::unpoify(PO::poify("Line1\nLine2\t\"Q\"")) === "Line1\nLine2\t\"Q\""
+                && PO::match_begin_and_end_newlines('foo', "\nbar\n") === "\nfoo\n"
+                && PO::trim_quotes('"abc"') === 'abc';
+
+            // 6. MO export / import round-trip
+            $mo = new MO();
+            $mo->set_header('Language', 'fr_FR');
+            $mo->set_header('Plural-Forms', 'nplurals=2; plural=n > 1;');
+            $mo->add_entry(new Translation_Entry([
+                'singular' => 'Hello',
+                'translations' => ['Bonjour'],
+            ]));
+            $mo->add_entry(new Translation_Entry([
+                'singular' => 'Post',
+                'context' => 'noun',
+                'translations' => ['Article'],
+            ]));
+            $mo->add_entry(new Translation_Entry([
+                'singular' => '1 apple',
+                'plural' => '%d apples',
+                'translations' => ['1 pomme', '%d pommes'],
+            ]));
+            $mo_path = $tmp_dir . '/test.mo';
+            $mo_exported = $mo->export_to_file($mo_path);
+            $mo_bytes = $mo->export();
+            $mo2 = new MO();
+            $mo_imported = $mo2->import_from_file($mo_path);
+            $mo_ok = $mo_exported && $mo_imported
+                && $mo2->get_filename() === $mo_path
+                && is_string($mo_bytes) && strlen($mo_bytes) > 28
+                && $mo2->get_header('Language') === 'fr_FR'
+                && $mo2->translate('Hello') === 'Bonjour'
+                && $mo2->translate('Post', 'noun') === 'Article'
+                && $mo2->translate_plural('1 apple', '%d apples', 0) === '1 pomme'
+                && $mo2->translate_plural('1 apple', '%d apples', 2) === '%d pommes'
+                && $mo2->select_plural_form(0) === 0
+                && $mo2->select_plural_form(2) === 1
+                && $mo2->get_plural_forms_count() === 2
+                && $mo->get_byteorder(0x950412de) === 'little'
+                && $mo->get_byteorder(0xde120495) === 'big'
+                && $mo->get_byteorder(0x12345678) === false;
+
+            @unlink($bin_path);
+            @unlink($po_path);
+            @unlink($mo_path);
+            @rmdir($tmp_dir);
+
+            $val = [
+                'entry_ok' => $entry_ok,
+                'pf_results' => $pf_results,
+                'streams_ok' => $streams_ok,
+                'translations_ok' => $translations_ok,
+                'po_ok' => $po_ok,
+                'mo_ok' => $mo_ok,
+            ];
+            break;
+        }
+        case 'text_diff_api': {
+            require_once ABSPATH . WPINC . '/Text/Exception.php';
+            require_once ABSPATH . WPINC . '/Text/Diff.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Renderer.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Renderer/inline.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Engine/native.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Engine/shell.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Engine/string.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Engine/xdiff.php';
+
+            $from = ['alpha', 'beta', 'gamma', 'delta'];
+            $to   = ['alpha', 'BETA', 'gamma', 'epsilon', 'zeta'];
+
+            $diff = new Text_Diff('native', [$from, $to]);
+            $same = new Text_Diff('native', [$from, $from]);
+            $rev  = $diff->reverse();
+
+            $renderer = new Text_Diff_Renderer();
+            $classic_out = $renderer->render($diff);
+
+            $inline = new Text_Diff_Renderer_inline();
+            $inline_out = $inline->render(new Text_Diff('native', [
+                ['The quick brown fox'],
+                ['The fast brown dog'],
+            ]));
+
+            // Text_MappedDiff (case-insensitive)
+            $m_from = ['Hello', 'World'];
+            $m_to   = ['hello', 'WORLD'];
+            $mapped = new Text_MappedDiff(
+                $m_from,
+                $m_to,
+                array_map('strtolower', $m_from),
+                array_map('strtolower', $m_to)
+            );
+
+            // Text_Diff_Engine_string (unified + context)
+            $uni_patch = "--- a\n+++ b\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n";
+            $str_eng = new Text_Diff_Engine_string();
+            $uni_edits = $str_eng->diff($uni_patch, 'unified');
+            $ctx_patch = "*** a\n--- b\n***************\n*** 1,3 ****\n  alpha\n! beta\n  gamma\n--- 1,3 ----\n  alpha\n! BETA\n  gamma\n";
+            $ctx_edits = $str_eng->diff($ctx_patch, 'context');
+
+            // Text_Diff_Engine_shell
+            $shell_eng = new Text_Diff_Engine_shell();
+            $shell_edits = $shell_eng->diff($from, $to);
+
+            // Text_Exception + _check
+            $check_ok = $diff->_check($from, $to);
+            $exc = new Text_Exception('boom');
+
+            $val = [
+                'added' => $diff->countAddedLines(),
+                'deleted' => $diff->countDeletedLines(),
+                'lcs' => $diff->lcs(),
+                'is_empty' => $diff->isEmpty(),
+                'same_empty' => $same->isEmpty(),
+                'orig' => $diff->getOriginal(),
+                'final' => $diff->getFinal(),
+                'rev_orig' => $rev->getOriginal(),
+                'rev_final' => $rev->getFinal(),
+                'classic' => $classic_out,
+                'inline' => $inline_out,
+                'mapped_empty' => $mapped->isEmpty(),
+                'mapped_orig' => $mapped->getOriginal(),
+                'mapped_final' => $mapped->getFinal(),
+                'uni_count' => count($uni_edits),
+                'ctx_count' => count($ctx_edits),
+                'shell_count' => count($shell_edits),
+                'check_ok' => $check_ok,
+                'exc_msg' => $exc->getMessage(),
+                'params_lead' => $renderer->getParams()['leading_context_lines'],
+            ];
+            break;
+        }
+        case 'psr_interfaces_api': {
+            $factory = new \WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory();
+
+            // PSR-7 UriInterface + PSR-17 UriFactoryInterface
+            $uri = $factory->createUri('https://user:pass@Example.COM:8443/api/v1?a=1#frag')
+                ->withScheme('http')
+                ->withHost('test.local')
+                ->withPort(8080)
+                ->withPath('/items')
+                ->withQuery('k=v')
+                ->withFragment('top')
+                ->withUserInfo('alice', 'secret');
+            $uri_str = (string) $uri;
+            $uri_ok = $uri->getScheme() === 'http'
+                && $uri->getHost() === 'test.local'
+                && $uri->getPort() === 8080
+                && $uri->getPath() === '/items'
+                && $uri->getQuery() === 'k=v'
+                && $uri->getFragment() === 'top'
+                && $uri->getUserInfo() === 'alice:secret'
+                && $uri->getAuthority() === 'alice:secret@test.local:8080';
+
+            // PSR-7 StreamInterface + PSR-17 StreamFactoryInterface
+            $stream = $factory->createStream('hello');
+            $stream->seek(5);
+            $stream->write(' world');
+            $stream->rewind();
+            $s_read = $stream->read(5);
+            $s_rest = $stream->getContents();
+            $stream_ok = $stream->getSize() === 11
+                && $stream->isReadable() && $stream->isWritable() && $stream->isSeekable()
+                && $s_read === 'hello' && $s_rest === ' world'
+                && (string) $stream === 'hello world';
+
+            // PSR-7 MessageInterface, RequestInterface, ResponseInterface + PSR-17 factories
+            $req = $factory->createRequest('GET', 'http://example.com/a?x=1')
+                ->withProtocolVersion('1.0')
+                ->withMethod('POST')
+                ->withHeader('X-Test', 'v1')
+                ->withAddedHeader('X-Test', 'v2')
+                ->withRequestTarget('/custom?z=9')
+                ->withBody($factory->createStream('payload'));
+            $req_no = $req->withoutHeader('X-Test');
+            $req_ok = $req->getProtocolVersion() === '1.0'
+                && $req->getMethod() === 'POST'
+                && $req->hasHeader('x-test')
+                && $req->getHeaderLine('x-test') === 'v1, v2'
+                && !$req_no->hasHeader('X-Test')
+                && $req->getRequestTarget() === '/custom?z=9'
+                && (string) $req->getBody() === 'payload';
+
+            $resp = $factory->createResponse(201, 'Created')
+                ->withStatus(200, 'OK')
+                ->withHeader('Content-Type', 'text/plain');
+            $resp_ok = $resp->getStatusCode() === 200
+                && $resp->getReasonPhrase() === 'OK'
+                && $resp->getHeaderLine('content-type') === 'text/plain';
+
+            // PSR-7 ServerRequestInterface + UploadedFileInterface + PSR-17 factories
+            $uf = $factory->createUploadedFile($factory->createStream('data'), 4, UPLOAD_ERR_OK, 'a.txt', 'text/plain');
+            $sreq = $factory->createServerRequest('POST', 'http://example.com/upload', ['SERVER_NAME' => 'example.com'])
+                ->withCookieParams(['sid' => 'abc'])
+                ->withQueryParams(['q' => '1'])
+                ->withParsedBody(['field' => 'val'])
+                ->withUploadedFiles(['f' => $uf])
+                ->withAttribute('role', 'admin')
+                ->withAttribute('tmp', 'x')
+                ->withoutAttribute('tmp');
+            $sreq_ok = $sreq->getServerParams()['SERVER_NAME'] === 'example.com'
+                && $sreq->getCookieParams()['sid'] === 'abc'
+                && $sreq->getQueryParams()['q'] === '1'
+                && $sreq->getParsedBody()['field'] === 'val'
+                && $sreq->getAttribute('role') === 'admin'
+                && $sreq->getAttribute('tmp', 'def') === 'def'
+                && $uf->getSize() === 4
+                && $uf->getError() === UPLOAD_ERR_OK
+                && $uf->getClientFilename() === 'a.txt'
+                && $uf->getClientMediaType() === 'text/plain';
+
+            // PSR-14 EventDispatcherInterface
+            $disp = new class implements \WordPress\AiClientDependencies\Psr\EventDispatcher\EventDispatcherInterface {
+                public function dispatch(object $event) {
+                    $event->handled = true;
+                    return $event;
+                }
+            };
+            $ev = (object) ['handled' => false];
+            $disp->dispatch($ev);
+
+            // PSR-16 CacheInterface
+            $cache = new class implements \WordPress\AiClientDependencies\Psr\SimpleCache\CacheInterface {
+                private array $d = [];
+                public function get($key, $default = null) { return $this->d[$key] ?? $default; }
+                public function set($key, $value, $ttl = null) { $this->d[$key] = $value; return true; }
+                public function delete($key) { unset($this->d[$key]); return true; }
+                public function clear() { $this->d = []; return true; }
+                public function getMultiple($keys, $default = null) {
+                    $out = [];
+                    foreach ($keys as $k) { $out[$k] = $this->get($k, $default); }
+                    return $out;
+                }
+                public function setMultiple($values, $ttl = null) {
+                    foreach ($values as $k => $v) { $this->set($k, $v, $ttl); }
+                    return true;
+                }
+                public function deleteMultiple($keys) {
+                    foreach ($keys as $k) { $this->delete($k); }
+                    return true;
+                }
+                public function has($key) { return array_key_exists($key, $this->d); }
+            };
+            $cache->set('k1', 'v1');
+            $cache->setMultiple(['k2' => 'v2', 'k3' => 'v3']);
+            $c_has = $cache->has('k1') && $cache->get('k2') === 'v2';
+            $cache->deleteMultiple(['k2', 'k3']);
+            $c_del = !$cache->has('k2') && $cache->get('k2', 'miss') === 'miss';
+            $cache->clear();
+            $cache_ok = $c_has && $c_del && !$cache->has('k1');
+
+            // PSR-18 ClientInterface + exception interfaces
+            $client = new class($resp) implements \WordPress\AiClientDependencies\Psr\Http\Client\ClientInterface {
+                private $r;
+                public function __construct($r) { $this->r = $r; }
+                public function sendRequest(\WordPress\AiClientDependencies\Psr\Http\Message\RequestInterface $request): \WordPress\AiClientDependencies\Psr\Http\Message\ResponseInterface {
+                    return $this->r;
+                }
+            };
+            $sent = $client->sendRequest($req);
+            $client_ok = $sent->getStatusCode() === 200
+                && interface_exists(\WordPress\AiClientDependencies\Psr\Http\Client\ClientExceptionInterface::class)
+                && interface_exists(\WordPress\AiClientDependencies\Psr\Http\Client\NetworkExceptionInterface::class)
+                && interface_exists(\WordPress\AiClientDependencies\Psr\Http\Client\RequestExceptionInterface::class);
+
+            $val = [
+                'uri_str' => $uri_str,
+                'uri_ok' => $uri_ok,
+                'stream_ok' => $stream_ok,
+                'req_ok' => $req_ok,
+                'resp_ok' => $resp_ok,
+                'sreq_ok' => $sreq_ok,
+                'event_handled' => $ev->handled,
+                'cache_ok' => $cache_ok,
+                'client_ok' => $client_ok,
+            ];
+            break;
+        }
+        case 'http_discovery_api': {
+            $cd = \WordPress\AiClientDependencies\Http\Discovery\ClassDiscovery::class;
+            $orig_strats = iterator_to_array($cd::getStrategies());
+            $cd::appendStrategy('CustomStrategy');
+            $after_append = count(iterator_to_array($cd::getStrategies()));
+            $cd::prependStrategy('FirstStrategy');
+            $first_strat = iterator_to_array($cd::getStrategies())[0];
+            $cd::setStrategies($orig_strats);
+
+            $safe_exists = $cd::safeClassExists(\WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory::class);
+            $safe_missing = $cd::safeClassExists('No\\Such\\Class\\Ever');
+
+            $psr17_cands = \WordPress\AiClientDependencies\Http\Discovery\Strategy\CommonPsr17ClassesStrategy::getCandidates(
+                \WordPress\AiClientDependencies\Psr\Http\Message\RequestFactoryInterface::class
+            );
+            $psr18_cands = \WordPress\AiClientDependencies\Http\Discovery\Strategy\CommonClassesStrategy::getCandidates(
+                \WordPress\AiClientDependencies\Psr\Http\Client\ClientInterface::class
+            );
+
+            $puli_err = false;
+            try {
+                \WordPress\AiClientDependencies\Http\Discovery\Strategy\PuliBetaStrategy::getCandidates('any');
+            } catch (\WordPress\AiClientDependencies\Http\Discovery\Exception\PuliUnavailableException $e) {
+                $puli_err = str_contains($e->getMessage(), 'Puli Factory');
+            }
+
+            $no_cand = new \WordPress\AiClientDependencies\Http\Discovery\Exception\NoCandidateFoundException(
+                'TestStrategy',
+                [['class' => 'Foo\\Bar']]
+            );
+            $failed = \WordPress\AiClientDependencies\Http\Discovery\Exception\DiscoveryFailedException::create([$no_cand]);
+
+            $psr18_not_found = false;
+            try {
+                \WordPress\AiClientDependencies\Http\Discovery\Psr18ClientDiscovery::find();
+            } catch (\WordPress\AiClientDependencies\Http\Discovery\Exception\NotFoundException $e) {
+                $psr18_not_found = str_contains($e->getMessage(), 'No PSR-18 clients found');
+            }
+
+            $val = [
+                'orig_count' => count($orig_strats),
+                'after_append' => $after_append,
+                'first_strat' => $first_strat,
+                'safe_exists' => $safe_exists,
+                'safe_missing' => $safe_missing,
+                'psr17_cands' => count($psr17_cands),
+                'psr18_cands' => count($psr18_cands),
+                'puli_err' => $puli_err,
+                'no_cand_msg' => $no_cand->getMessage(),
+                'failed_count' => count($failed->getExceptions()),
+                'psr18_not_found' => $psr18_not_found,
+            ];
+            break;
+        }
+        case 'ai_client_core_api': {
+            // 1. WithDataCachingTrait + CachesDataInterface
+            $cacher = new class implements \WordPress\AiClient\Common\Contracts\CachesDataInterface {
+                use \WordPress\AiClient\Common\Traits\WithDataCachingTrait;
+                public int $calls = 0;
+                protected function getCachedKeys(): array { return ['items', 'meta']; }
+                protected function getBaseCacheKey(): string { return 'test_base'; }
+                public function runTest(): array {
+                    $v1 = $this->cached('items', function () { $this->calls++; return 'computed'; });
+                    $v2 = $this->cached('items', function () { $this->calls++; return 'again'; });
+                    $has_before = $this->hasCache('items');
+                    $got = $this->getCache('items', 'def');
+                    $this->setCache('meta', 'm1');
+                    $this->invalidateCaches();
+                    $has_after = $this->hasCache('items') || $this->hasCache('meta');
+                    return [$v1, $v2, $this->calls, $has_before, $got, $has_after];
+                }
+            };
+            [$cv1, $cv2, $ccalls, $chas_before, $cgot, $chas_after] = $cacher->runTest();
+            $cache_trait_ok = $cv1 === 'computed' && $cv2 === 'computed' && $ccalls === 1
+                && $chas_before === true && $cgot === 'computed' && $chas_after === false;
+
+            // 2. Contract interfaces exist
+            $contracts_ok = interface_exists(\WordPress\AiClient\Common\Contracts\AiClientExceptionInterface::class)
+                && interface_exists(\WordPress\AiClient\Common\Contracts\CachesDataInterface::class)
+                && interface_exists(\WordPress\AiClient\Common\Contracts\WithArrayTransformationInterface::class)
+                && interface_exists(\WordPress\AiClient\Common\Contracts\WithJsonSchemaInterface::class)
+                && interface_exists(\WordPress\AiClient\Operations\Contracts\OperationInterface::class)
+                && interface_exists(\WordPress\AiClient\Results\Contracts\ResultInterface::class);
+
+            // 3. PromptBuilder capability checks with empty ProviderRegistry
+            $reg = new \WordPress\AiClient\Providers\ProviderRegistry();
+            $pb = new \WordPress\AiClient\Builders\PromptBuilder($reg, 'Hello AI');
+            $pb_empty_support = [
+                'text' => $pb->isSupportedForTextGeneration(),
+                'image' => $pb->isSupportedForImageGeneration(),
+                'tts' => $pb->isSupportedForTextToSpeechConversion(),
+                'video' => $pb->isSupportedForVideoGeneration(),
+                'speech' => $pb->isSupportedForSpeechGeneration(),
+                'music' => $pb->isSupportedForMusicGeneration(),
+                'embed' => $pb->isSupportedForEmbeddingGeneration(),
+            ];
+            $no_model_err = false;
+            try {
+                $pb->generateText();
+            } catch (\WordPress\AiClient\Common\Exception\InvalidArgumentException $e) {
+                $no_model_err = str_contains($e->getMessage(), 'No models found');
+            }
+
+            $val = [
+                'cache_trait_ok' => $cache_trait_ok,
+                'contracts_ok' => $contracts_ok,
+                'pb_empty_support' => $pb_empty_support,
+                'no_model_err' => $no_model_err,
+            ];
+            break;
+        }
+        case 'ai_client_providers_api': {
+            // 1. AbstractApiProvider::url
+            $api_prov = new class extends \WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiProvider {
+                protected static function baseUrl(): string { return 'https://api.example.com/v1'; }
+                protected static function createModel(\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $m, \WordPress\AiClient\Providers\DTO\ProviderMetadata $p): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface {
+                    throw new \RuntimeException('unused');
+                }
+                protected static function createProviderMetadata(): \WordPress\AiClient\Providers\DTO\ProviderMetadata {
+                    return new \WordPress\AiClient\Providers\DTO\ProviderMetadata('ex', 'Example', \WordPress\AiClient\Providers\Enums\ProviderTypeEnum::cloud());
+                }
+                protected static function createProviderAvailability(): \WordPress\AiClient\Providers\Contracts\ProviderAvailabilityInterface {
+                    throw new \RuntimeException('unused');
+                }
+                protected static function createModelMetadataDirectory(): \WordPress\AiClient\Providers\Contracts\ModelMetadataDirectoryInterface {
+                    throw new \RuntimeException('unused');
+                }
+            };
+            $url_base = $api_prov::url();
+            $url_path = $api_prov::url('/chat/completions');
+
+            // 2. AbstractApiBasedModel + WithHttpTransporterTrait + WithRequestAuthenticationTrait
+            $pm = new \WordPress\AiClient\Providers\DTO\ProviderMetadata('ex', 'Example', \WordPress\AiClient\Providers\Enums\ProviderTypeEnum::cloud());
+            $mm = new \WordPress\AiClient\Providers\Models\DTO\ModelMetadata('m1', 'Model 1', [\WordPress\AiClient\Providers\Models\Enums\CapabilityEnum::textGeneration()], []);
+            $model = new class($mm, $pm) extends \WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModel {};
+            $ro = new \WordPress\AiClient\Providers\Http\DTO\RequestOptions();
+            $ro->setTimeout(15.5);
+            $model->setRequestOptions($ro);
+            $model_ok = $model->metadata()->getId() === 'm1'
+                && $model->providerMetadata()->getId() === 'ex'
+                && $model->getRequestOptions()->getTimeout() === 15.5;
+
+            // 3. AbstractApiBasedModelMetadataDirectory + ListModelsApiBasedProviderAvailability
+            $dir = new class($mm) extends \WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModelMetadataDirectory {
+                private $mm;
+                public function __construct($mm) { $this->mm = $mm; }
+                protected function sendListModelsRequest(): array { return ['m1' => $this->mm]; }
+            };
+            $avail = new \WordPress\AiClient\Providers\ApiBasedImplementation\ListModelsApiBasedProviderAvailability($dir);
+            $dir_ok = $avail->isConfigured() === true
+                && $dir->hasModelMetadata('m1') === true
+                && $dir->hasModelMetadata('missing') === false
+                && $dir->getModelMetadata('m1')->getId() === 'm1';
+
+            // 4. HttpTransporterFactory + HttpTransporter
+            $transporter = \WordPress\AiClient\Providers\Http\HttpTransporterFactory::createTransporter();
+            $transporter_ok = $transporter instanceof \WordPress\AiClient\Providers\Http\Contracts\HttpTransporterInterface;
+
+            // 5. OpenAI-compatible helpers (role, size, response_format)
+            $oai_img = new class($mm, $pm) extends \WordPress\AiClient\Providers\OpenAiCompatibleImplementation\AbstractOpenAiCompatibleImageGenerationModel {
+                protected function createRequest(\WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum $method, string $path, array $headers = [], $data = null): \WordPress\AiClient\Providers\Http\DTO\Request {
+                    throw new \RuntimeException('unused');
+                }
+                public function testSize(?string $ori, ?string $ar): string {
+                    $o = $ori ? \WordPress\AiClient\Files\Enums\MediaOrientationEnum::from($ori) : null;
+                    return $this->prepareSizeParam($o, $ar);
+                }
+            };
+            $oai_sizes = [
+                $oai_img->testSize(null, '1:1'),
+                $oai_img->testSize(null, '3:2'),
+                $oai_img->testSize(null, '7:4'),
+                $oai_img->testSize('landscape', null),
+                $oai_img->testSize('portrait', null),
+            ];
+
+            $val = [
+                'url_base' => $url_base,
+                'url_path' => $url_path,
+                'model_ok' => $model_ok,
+                'dir_ok' => $dir_ok,
+                'transporter_ok' => $transporter_ok,
+                'oai_sizes' => $oai_sizes,
+            ];
+            break;
+        }
+        case 'getid3_modules_api': {
+            require_once ABSPATH . WPINC . '/ID3/getid3.php';
+            require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
+            require_once ABSPATH . WPINC . '/ID3/module.tag.id3v2.php';
+            require_once ABSPATH . WPINC . '/ID3/module.tag.apetag.php';
+            require_once ABSPATH . WPINC . '/ID3/module.tag.lyrics3.php';
+            require_once ABSPATH . WPINC . '/ID3/module.audio-video.quicktime.php';
+
+            $g = new getID3();
+            $ver = $g->version();
+            $buf = $g->fread_buffer_size();
+
+            // Build a valid minimal 1-second 8kHz mono 8-bit PCM WAV file and analyze it
+            $tmp_wav = sys_get_temp_dir() . '/wprs_test_' . getmypid() . '.wav';
+            $pcm = str_repeat("\x80", 8000);
+            $fmt_chunk = pack('vvVVvv', 1, 1, 8000, 8000, 1, 8);
+            $riff_body = 'WAVE' . 'fmt ' . pack('V', strlen($fmt_chunk)) . $fmt_chunk
+                . 'data' . pack('V', strlen($pcm)) . $pcm;
+            $wav_bytes = 'RIFF' . pack('V', strlen($riff_body)) . $riff_body;
+            file_put_contents($tmp_wav, $wav_bytes);
+            $info = $g->analyze($tmp_wav);
+            @unlink($tmp_wav);
+
+            $id3v2 = new getid3_id3v2($g);
+            $deunsync = $id3v2->DeUnsynchronise("\xFF\x00\xAB\xFF\x00\xCD");
+
+            $ape = new getid3_apetag($g);
+            $ape_types = [
+                $ape->APEcontentTypeFlagLookup(0),
+                $ape->APEcontentTypeFlagLookup(1),
+                $ape->APEcontentTypeFlagLookup(2),
+                $ape->APEcontentTypeFlagLookup(99),
+            ];
+            $ape_flags = $ape->parseAPEtagFlags(0x80000003);
+
+            $lyr = new getid3_lyrics3($g);
+            $lyr_sec = $lyr->Lyrics3Timestamp2Seconds('[02:35]');
+            $lyr_bad = $lyr->Lyrics3Timestamp2Seconds('bad');
+            $lyr_b1 = $lyr->IntString2Bool('1');
+            $lyr_b0 = $lyr->IntString2Bool('0');
+
+            $qt = new getid3_quicktime($g);
+            $qt_nn = $qt->NoNullString("abc\x00");
+            $qt_ps = $qt->Pascal2String("\x03foo");
+            $qt_mps = $qt->MaybePascal2String("\x03bar");
+
+            $val = [
+                'ver' => $ver,
+                'buf' => $buf,
+                'wav_format' => $info['fileformat'] ?? '',
+                'wav_sr' => (int) ($info['audio']['sample_rate'] ?? 0),
+                'wav_ch' => (int) ($info['audio']['channels'] ?? 0),
+                'wav_bps' => (int) ($info['audio']['bits_per_sample'] ?? 0),
+                'wav_playtime_ms' => (int) round(((float) ($info['playtime_seconds'] ?? 0.0)) * 1000),
+                'deunsync_hex' => bin2hex($deunsync),
+                'ape_types' => $ape_types,
+                'ape_header' => $ape_flags['header'],
+                'ape_ro' => $ape_flags['read_only'],
+                'ape_contents' => $ape_flags['item_contents'],
+                'lyr_sec' => $lyr_sec,
+                'lyr_bad' => $lyr_bad,
+                'lyr_b1' => $lyr_b1,
+                'lyr_b0' => $lyr_b0,
+                'qt_nn' => $qt_nn,
+                'qt_ps' => $qt_ps,
+                'qt_mps' => $qt_mps,
+            ];
+            break;
+        }
+        case 'simplepie_core_api': {
+            require_once ABSPATH . WPINC . '/class-simplepie.php';
+
+            $rss_xml = '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<rss version="2.0"><channel>'
+                . '<title>Test RSS Feed</title>'
+                . '<link>https://example.org/</link>'
+                . '<description>Feed Desc</description>'
+                . '<language>en-US</language>'
+                . '<copyright>2026 Example</copyright>'
+                . '<image><title>Logo</title><url>https://example.org/logo.png</url><link>https://example.org/</link></image>'
+                . '<item><title>First Post</title><link>https://example.org/1</link><description>Body 1</description></item>'
+                . '<item><title>Second Post</title><link>https://example.org/2</link><description>Body 2</description></item>'
+                . '</channel></rss>';
+
+            $sp = new \SimplePie\SimplePie();
+            $sp->enable_cache(false);
+            $sp->enable_order_by_date(false);
+            $sp->set_raw_data($rss_xml);
+            $rss_init = $sp->init();
+
+            $atom_xml = '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<feed xmlns="http://www.w3.org/2005/Atom">'
+                . '<title>Test Atom Feed</title>'
+                . '<subtitle>Atom Sub</subtitle>'
+                . '<link href="https://atom.example.org/"/>'
+                . '<entry><title>Atom Entry 1</title><link href="https://atom.example.org/1"/><summary>Sum 1</summary></entry>'
+                . '</feed>';
+            $sp_atom = new \SimplePie\SimplePie();
+            $sp_atom->enable_cache(false);
+            $sp_atom->set_raw_data($atom_xml);
+            $atom_init = $sp_atom->init();
+
+            $val = [
+                'rss_init' => $rss_init,
+                'rss_type' => $sp->get_type(),
+                'rss_title' => $sp->get_title(),
+                'rss_desc' => $sp->get_description(),
+                'rss_link' => $sp->get_link(),
+                'rss_lang' => $sp->get_language(),
+                'rss_copy' => $sp->get_copyright(),
+                'rss_img_title' => $sp->get_image_title(),
+                'rss_img_url' => $sp->get_image_url(),
+                'rss_count' => $sp->get_item_quantity(),
+                'rss_item0_title' => $sp->get_item(0)->get_title(),
+                'rss_item1_title' => $sp->get_item(1)->get_title(),
+                'rss_enc' => $sp->get_encoding(),
+                'cache_fn' => $sp->get_cache_filename('https://example.org/feed/'),
+                'atom_init' => $atom_init,
+                'atom_type' => $sp_atom->get_type(),
+                'atom_title' => $sp_atom->get_title(),
+                'atom_desc' => $sp_atom->get_description(),
+                'atom_count' => $sp_atom->get_item_quantity(),
+                'atom_item0_title' => $sp_atom->get_item(0)->get_title(),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

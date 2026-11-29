@@ -1,20 +1,23 @@
 {
   "class:wp-includes/php-ai-client/src/Providers/Http/Contracts/WithRequestAuthenticationInterface.php:WordPress\\AiClient\\Providers\\Http\\Contracts\\WithRequestAuthenticationInterface": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Contracts/WithRequestAuthenticationInterface.php:WordPress\\AiClient\\Providers\\Http\\Contracts\\WithRequestAuthenticationInterface::getRequestAuthentication": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Contracts/WithRequestAuthenticationInterface.php:WordPress\\AiClient\\Providers\\Http\\Contracts\\WithRequestAuthenticationInterface::setRequestAuthentication": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-providers"
     ]
   }
 }

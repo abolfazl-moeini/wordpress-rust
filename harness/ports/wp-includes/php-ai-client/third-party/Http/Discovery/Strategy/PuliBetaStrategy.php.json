@@ -1,26 +1,30 @@
 {
   "class:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\PuliBetaStrategy": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::puli_unavailable",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\PuliBetaStrategy::getCandidates": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::puli_unavailable",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\PuliBetaStrategy::getPuliDiscovery": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::puli_unavailable",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\PuliBetaStrategy::getPuliFactory": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::puli_unavailable",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   }
 }

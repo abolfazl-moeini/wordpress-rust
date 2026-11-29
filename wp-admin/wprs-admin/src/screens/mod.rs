@@ -6,6 +6,8 @@ pub(crate) mod admin_bar_block_templates_api;
 pub(crate) mod admin_deprecated_api;
 pub(crate) mod admin_screens_remaining_hooks_api;
 pub(crate) mod admin_template_post_hooks_api;
+pub(crate) mod ai_client_core_api;
+pub(crate) mod ai_client_providers_api;
 #[path = "admin_ajax.rs"]
 mod ajax;
 pub(crate) mod ajax_tax_media_hooks;
@@ -72,6 +74,8 @@ pub(crate) mod final_small_files_functions_api;
 #[path = "options_general.rs"]
 mod general;
 pub(crate) mod general_template_hooks_api;
+pub(crate) mod getid3_modules_api;
+pub(crate) mod http_discovery_api;
 pub(crate) mod http_plugin_load_hooks_api;
 mod iframe_assets;
 #[path = "includes/image_edit.rs"]
@@ -128,6 +132,7 @@ pub(crate) mod pluggable_schema_misc_api;
 pub(crate) mod plugin_api;
 mod plugin_install;
 mod plugins;
+pub(crate) mod pomo_api;
 #[path = "includes/ajax_actions/posts.rs"]
 pub(crate) mod post_ajax;
 pub(crate) mod post_functions_hooks_api;
@@ -139,6 +144,7 @@ mod privacy;
 mod privacy_export;
 mod privacy_requests;
 pub(crate) mod profile;
+pub(crate) mod psr_interfaces_api;
 pub(crate) mod rest_ajax_plugins_hooks_api;
 pub(crate) mod rest_plugins_apppass_fonts_api;
 pub(crate) mod rest_posts_rss_pop3_json_api;
@@ -156,6 +162,7 @@ pub(crate) mod script_pluggable_login_hooks_api;
 #[path = "options_reading.rs"]
 mod settings;
 pub(crate) mod signup_ajax_rss_install_api;
+pub(crate) mod simplepie_core_api;
 mod site_editor;
 mod site_health;
 #[path = "includes/wp_site_icon.rs"]
@@ -168,6 +175,7 @@ pub(crate) mod terms;
 #[path = "includes/wp_terms_list_table.rs"]
 pub(crate) mod terms_list_table;
 mod text_diff;
+pub(crate) mod text_diff_api;
 pub(crate) mod theme_api;
 mod theme_editor;
 mod theme_install;

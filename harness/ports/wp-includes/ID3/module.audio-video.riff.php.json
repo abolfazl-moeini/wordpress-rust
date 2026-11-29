@@ -1,4 +1,22 @@
 {
+  "class:wp-includes/ID3/module.audio-video.riff.php:getid3_riff": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::Analyze": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::EitherEndian2Int": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseBITMAPINFOHEADER": {
     "rust": "wprs_media::getid3_modules::riff_parse_bitmapinfoheader",
     "cases": [
@@ -10,6 +28,24 @@
     "cases": [
       "suite:getid3_riff::ParseDIVXTAG"
     ]
+  },
+  "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFF": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFFAMV": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFFdata": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::fourccLookup": {
     "rust": "wprs_media::getid3_modules::riff_fourcc_lookup",
@@ -28,6 +64,12 @@
     "cases": [
       "suite:getid3_riff::parseWAVEFORMATex"
     ]
+  },
+  "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::parseWavPackHeader": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::wFormatTagLookup": {
     "rust": "wprs_media::getid3_modules::riff_wformat_tag_lookup",

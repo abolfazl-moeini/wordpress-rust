@@ -1,20 +1,23 @@
 {
   "class:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiProvider.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiProvider": {
-    "rust": "wprs_http_client::ai_client::runtime::AbstractApiProviderRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model"
+      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiProvider.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiProvider::baseUrl": {
-    "rust": "wprs_http_client::ai_client::runtime::AbstractApiProviderRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model"
+      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiProvider.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiProvider::url": {
-    "rust": "wprs_http_client::ai_client::runtime::AbstractApiProviderRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model"
+      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
+      "taxonomy-api:ai-client-providers"
     ]
   }
 }
