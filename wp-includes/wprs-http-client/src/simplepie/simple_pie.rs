@@ -6,6 +6,7 @@ use super::cache::name_filter::NameFilter;
 use super::http::client::{Client, METHOD_GET};
 use super::http_client::CLIENT_EXCEPTION_CLASS;
 use super::item::NAMESPACE_RDF;
+use super::locator;
 use super::misc::{fix_protocol, is_remote_uri, transcode_to_utf8, xml_encoding};
 use super::parser::Parser;
 use super::sniffer::Sniffer;
@@ -577,29 +578,16 @@ impl SimplePie {
             return Ok(!self.data.is_empty());
         }
 
-        let sniffed = Sniffer { file: &file }.get_type();
         if !self.force_feed {
-            if is_remote_uri(file.requested_uri.as_bytes())
-                && !matches!(
-                    sniffed.as_deref(),
-                    Some(
-                        b"application/rss+xml"
-                            | b"application/rdf+xml"
-                            | b"text/rdf"
-                            | b"application/atom+xml"
-                            | b"text/xml"
-                            | b"application/xml"
-                            | b"application/x-rss+xml"
-                    )
-                )
-            {
+            if !locator::is_feed(&file, file.requested_uri.as_bytes(), false) {
                 return Err(Thrown {
                     class: "Unsupported",
                     message: "SimplePie feed autodiscovery is not ported".into(),
                 });
             }
-            self.feed_url = Some(file.requested_uri);
+            self.feed_url = Some(file.requested_uri.clone());
         }
+        let sniffed = Sniffer { file: &file }.get_type();
         self.raw_data = Value::String(file.http.body);
         self.permanent_url = Some(file.permanent_uri);
         let mut headers = PhpArray::new();

@@ -13,6 +13,7 @@ pub mod http_parser;
 pub mod http_response;
 pub mod iri;
 pub mod item;
+pub mod locator;
 pub mod misc;
 pub mod parser;
 pub mod registry;

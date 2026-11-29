@@ -1,0 +1,11 @@
+{
+  "class:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator": {
+    "rust": "wprs_http_client::simplepie::locator"
+  },
+  "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::is_feed": {
+    "rust": "wprs_http_client::simplepie::locator::is_feed",
+    "cases": [
+      "suite:SimplePie\\Locator::is_feed"
+    ]
+  }
+}
