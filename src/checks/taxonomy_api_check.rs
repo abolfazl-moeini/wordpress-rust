@@ -23907,6 +23907,123 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "admin_template_post_hooks_ops" => {
+            use crate::admin::admin_template_post_hooks_api::{
+                wp_admin_post_hooks, wp_admin_template_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // wp-admin/includes/template.php (18)
+                "add_inline_data",
+                "admin_enqueue_scripts",
+                "admin_print_styles-post.php",
+                "admin_print_styles",
+                "admin_print_scripts-post.php",
+                "admin_print_scripts",
+                "admin_head-post.php",
+                "admin_head",
+                "admin_footer",
+                "admin_print_footer_scripts-post.php",
+                "admin_print_footer_scripts",
+                "admin_xml_ns",
+                "display_post_states",
+                "editable_slug",
+                "post_states_html",
+                "postmeta_form_keys",
+                "postmeta_form_limit",
+                "wp_comment_reply",
+                // wp-admin/includes/post.php (24, editable_slug shared)
+                "admin_post_thumbnail_size",
+                "admin_post_thumbnail_html",
+                "block_editor_meta_box_hidden_fields",
+                "bulk_edit_posts",
+                "default_content",
+                "default_title",
+                "default_excerpt",
+                "edit_post_per_page",
+                "edit_posts_per_page",
+                "postbox_classes_post_submitdiv",
+                "edit_form_after_title",
+                "edit_form_advanced",
+                "filter_block_editor_meta_boxes",
+                "get_sample_permalink",
+                "get_sample_permalink_html",
+                "override_post_lock",
+                "show_post_locked_dialog",
+                "post_locked_dialog",
+                "post_lock_lost_dialog",
+                "redirect_post_location",
+                "upload_per_page",
+                "wp_check_post_lock_window",
+                "wp_creating_autosave",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("admin_tp_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let t_res = wp_admin_template_hooks(ctx, "post.php", "hello-world");
+            let p_res = wp_admin_post_hooks(ctx, 1, "post", "post", "submitdiv", "hello-world");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "postmeta_limit",
+                t_res
+                    .get_bytes(b"postmeta_limit")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "lock_window",
+                p_res
+                    .get_bytes(b"lock_window")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "upload_per_page",
+                p_res
+                    .get_bytes(b"upload_per_page")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

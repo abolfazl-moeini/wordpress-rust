@@ -12131,6 +12131,125 @@ endforeach;
             ];
             break;
         }
+        case 'admin_template_post_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'add_inline_data',
+                'admin_enqueue_scripts',
+                'admin_print_styles-post.php',
+                'admin_print_styles',
+                'admin_print_scripts-post.php',
+                'admin_print_scripts',
+                'admin_head-post.php',
+                'admin_head',
+                'admin_footer',
+                'admin_print_footer_scripts-post.php',
+                'admin_print_footer_scripts',
+                'admin_xml_ns',
+                'display_post_states',
+                'editable_slug',
+                'post_states_html',
+                'postmeta_form_keys',
+                'postmeta_form_limit',
+                'wp_comment_reply',
+                'admin_post_thumbnail_size',
+                'admin_post_thumbnail_html',
+                'block_editor_meta_box_hidden_fields',
+                'bulk_edit_posts',
+                'default_content',
+                'default_title',
+                'default_excerpt',
+                'edit_post_per_page',
+                'edit_posts_per_page',
+                'postbox_classes_post_submitdiv',
+                'edit_form_after_title',
+                'edit_form_advanced',
+                'filter_block_editor_meta_boxes',
+                'get_sample_permalink',
+                'get_sample_permalink_html',
+                'override_post_lock',
+                'show_post_locked_dialog',
+                'post_locked_dialog',
+                'post_lock_lost_dialog',
+                'redirect_post_location',
+                'upload_per_page',
+                'wp_check_post_lock_window',
+                'wp_creating_autosave',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $post = (object) ['ID' => 1, 'post_type' => 'post', 'post_name' => 'hello-world'];
+            $user = (object) [];
+            $hook_suffix = 'post.php';
+            do_action('add_inline_data', $post, (object) []);
+            do_action('admin_enqueue_scripts', $hook_suffix);
+            do_action("admin_print_styles-{$hook_suffix}");
+            do_action('admin_print_styles');
+            do_action("admin_print_scripts-{$hook_suffix}");
+            do_action('admin_print_scripts');
+            do_action("admin_head-{$hook_suffix}");
+            do_action('admin_head');
+            do_action('admin_footer', $hook_suffix);
+            do_action("admin_print_footer_scripts-{$hook_suffix}");
+            do_action('admin_print_footer_scripts');
+            do_action('admin_xml_ns');
+            $post_states = apply_filters('display_post_states', [], $post);
+            apply_filters('editable_slug', 'hello-world', $post);
+            apply_filters('post_states_html', '', $post_states, $post);
+            apply_filters('postmeta_form_keys', null, $post);
+            $postmeta_limit = apply_filters('postmeta_form_limit', 30);
+            apply_filters('wp_comment_reply', '', ['position' => 1, 'checkbox' => false, 'mode' => 'single', 'table_row' => true]);
+
+            apply_filters('admin_post_thumbnail_size', 'post-thumbnail', 0, $post);
+            apply_filters('admin_post_thumbnail_html', '', 1, 0);
+            do_action('block_editor_meta_box_hidden_fields', $post);
+            do_action('bulk_edit_posts', [], []);
+            apply_filters('default_content', '', $post);
+            apply_filters('default_title', '', $post);
+            apply_filters('default_excerpt', '', $post);
+            $per_page = apply_filters('edit_post_per_page', 20);
+            apply_filters('edit_posts_per_page', $per_page, 'post');
+            apply_filters('postbox_classes_post_submitdiv', []);
+            do_action('edit_form_after_title', $post);
+            do_action('edit_form_advanced', $post);
+            apply_filters('filter_block_editor_meta_boxes', []);
+            apply_filters('get_sample_permalink', ['http://example.com/%postname%/', 'hello-world'], 1, 'Hello', 'hello-world', $post);
+            apply_filters('get_sample_permalink_html', '', 1, 'Hello', 'hello-world', $post);
+            apply_filters('override_post_lock', true, $post, $user);
+            apply_filters('show_post_locked_dialog', true, $post, $user);
+            do_action('post_locked_dialog', $post, $user);
+            do_action('post_lock_lost_dialog', $post);
+            apply_filters('redirect_post_location', 'post.php?post=1&action=edit', 1);
+            $upload_per_page = apply_filters('upload_per_page', 20);
+            $lock_window = apply_filters('wp_check_post_lock_window', 150);
+            do_action('wp_creating_autosave', [], true);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'postmeta_limit' => $postmeta_limit,
+                'lock_window' => $lock_window,
+                'upload_per_page' => $upload_per_page,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

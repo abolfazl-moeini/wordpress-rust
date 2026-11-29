@@ -238,6 +238,12 @@
       "taxonomy-api:template-post-media"
     ]
   },
+  "hook:wp-admin/includes/template.php:add_inline_data": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
   "hook:wp-admin/includes/template.php:admin_body_class": {
     "rust": "src/admin/page.rs (dispatches admin_body_class)",
     "cases": [
@@ -245,11 +251,89 @@
       "admin:settings"
     ]
   },
+  "hook:wp-admin/includes/template.php:admin_enqueue_scripts": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:admin_footer": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:admin_head": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:admin_print_footer_scripts": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:admin_print_scripts": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:admin_print_styles": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:admin_xml_ns": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
   "hook:wp-admin/includes/template.php:display_media_states": {
     "rust": "src/admin/taxonomy_media_helpers.rs::get_media_states",
     "cases": [
       "taxonomy-api:template-post-media"
     ]
+  },
+  "hook:wp-admin/includes/template.php:display_post_states": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale() )": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_footer_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-footer.php */ do_action( 'admin_print_footer_scripts' ); ?> </div> <script>if(typeof wpOnload==='function')wpOnload();</script> </body> </html> <?php } /** * Echoes or returns the post states as HTML. * * @since 2.7.0 * @since 5.3.0 Added the `$display` parameter and a return value. * * @see get_post_states() * * @param WP_Post $post The post to retrieve states for. * @param bool $display Optional. Whether to display the post states as an HTML string. * Default true. * @return string Post states string. */ function _post_states( $post, $display = true ) { $post_states = get_post_states( $post ); $post_states_html = ''; if ( ! empty( $post_states": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_scripts' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_'": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_styles-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_styles' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_print_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_scripts' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale(": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:editable_slug": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
   },
   "hook:wp-admin/includes/template.php:import_upload_size_limit": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_import_upload_form",
@@ -257,11 +341,35 @@
       "taxonomy-api:template-post-media"
     ]
   },
+  "hook:wp-admin/includes/template.php:post_states_html": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:postmeta_form_keys": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:postmeta_form_limit": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
   "hook:wp-admin/includes/template.php:the_category": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_terms_checklist",
     "cases": [
       "taxonomy-api:template-post-media"
     ]
+  },
+  "hook:wp-admin/includes/template.php:wp_comment_reply": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
   },
   "hook:wp-admin/includes/template.php:wp_terms_checklist_args": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_terms_checklist",

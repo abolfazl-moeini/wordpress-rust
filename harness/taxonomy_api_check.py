@@ -3842,6 +3842,12 @@ def editor_hooks_calls():
     ]
 
 
+def admin_template_post_hooks_calls():
+    return [
+        {'fn': 'admin_template_post_hooks_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3925,6 +3931,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:customize-manager-api', native, root, local, binary, config, selected, customize_manager_api_calls())
         + run_suite('taxonomy-api:dashboard-hooks', native, root, local, binary, config, selected, dashboard_hooks_calls())
         + run_suite('taxonomy-api:editor-hooks', native, root, local, binary, config, selected, editor_hooks_calls())
+        + run_suite('taxonomy-api:admin-template-post-hooks', native, root, local, binary, config, selected, admin_template_post_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

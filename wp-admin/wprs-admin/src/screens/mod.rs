@@ -2,6 +2,7 @@
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
 mod about;
+pub(crate) mod admin_template_post_hooks_api;
 #[path = "admin_ajax.rs"]
 mod ajax;
 pub(crate) mod ajax_tax_media_hooks;
