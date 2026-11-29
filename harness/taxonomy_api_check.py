@@ -3890,6 +3890,12 @@ def rest_ajax_plugins_remaining_hooks_calls():
     ]
 
 
+def admin_screens_remaining_hooks_calls():
+    return [
+        {'fn': 'admin_screens_remaining_hooks_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3981,6 +3987,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:post-functions-remaining-hooks', native, root, local, binary, config, selected, post_functions_remaining_hooks_calls())
         + run_suite('taxonomy-api:script-pluggable-login-remaining-hooks', native, root, local, binary, config, selected, script_pluggable_login_remaining_hooks_calls())
         + run_suite('taxonomy-api:rest-ajax-plugins-remaining-hooks', native, root, local, binary, config, selected, rest_ajax_plugins_remaining_hooks_calls())
+        + run_suite('taxonomy-api:admin-screens-remaining-hooks', native, root, local, binary, config, selected, admin_screens_remaining_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

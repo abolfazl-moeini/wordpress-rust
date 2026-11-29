@@ -24978,6 +24978,161 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "admin_screens_remaining_hooks_ops" => {
+            use crate::admin::admin_screens_remaining_hooks_api::{
+                wp_admin_entry_remaining_hooks, wp_meta_boxes_remaining_hooks,
+                wp_screen_remaining_hooks, wp_site_health_remaining_hooks,
+                wp_user_edit_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // admin.php (15)
+                "after_db_upgrade",
+                "after_mu_upgrade",
+                "do_mu_upgrade",
+                "admin_action_edit",
+                "load-importer-rss",
+                "load-toplevel_page_custom",
+                "toplevel_page_custom",
+                "load-edit.php",
+                "load-custom_plugin_page",
+                "force_filtered_html_on_import",
+                "load-categories.php",
+                "load-edit-link-categories.php",
+                "load-edit-tags.php",
+                "load-page-new.php",
+                "load-page.php",
+                // user-edit.php (14)
+                "additional_capabilities_display",
+                "admin_color_scheme_picker",
+                "user_url_label",
+                "edit_user_profile",
+                "edit_user_profile_update",
+                "enable_edit_any_user_configuration",
+                "personal_options",
+                "personal_options_update",
+                "profile_personal_options",
+                "show_password_fields",
+                "show_user_profile",
+                "user_edit_form_tag",
+                "user_profile_picture_description",
+                "wp_create_application_password_form",
+                // meta-boxes.php (14)
+                "add_meta_boxes",
+                "add_meta_boxes_post",
+                "dbx_post_advanced",
+                "default_page_template_title",
+                "do_meta_boxes",
+                "editable_slug",
+                "page_attributes_dropdown_pages_args",
+                "page_attributes_meta_box_template",
+                "page_attributes_misc_attributes",
+                "post_comment_status_meta_box-options",
+                "post_submitbox_minor_actions",
+                "post_submitbox_misc_actions",
+                "post_submitbox_start",
+                "submitlink_box",
+                // class-wp-screen.php (14)
+                "comments_per_page",
+                "contextual_help",
+                "contextual_help_list",
+                "current_screen",
+                "default_contextual_help",
+                "edit_page_per_page",
+                "edit_categories_per_page",
+                "edit_posts_per_page",
+                "replace_editor",
+                "screen_layout_columns",
+                "screen_options_show_screen",
+                "screen_options_show_submit",
+                "screen_settings",
+                "view_mode_post_types",
+                // class-wp-site-health.php (13)
+                "enable_loading_advanced_cache_dropin",
+                "https_local_ssl_verify",
+                "site_status_autoloaded_options_action_to_perform",
+                "site_status_autoloaded_options_limit_description",
+                "site_status_autoloaded_options_size_limit",
+                "site_status_available_object_cache_services",
+                "site_status_good_response_time_threshold",
+                "site_status_page_cache_supported_cache_headers",
+                "site_status_persistent_object_cache_notes",
+                "site_status_persistent_object_cache_thresholds",
+                "site_status_persistent_object_cache_url",
+                "site_status_should_suggest_persistent_object_cache",
+                "site_status_test_php_modules",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("asr_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let ae = wp_admin_entry_remaining_hooks(ctx);
+            let ue = wp_user_edit_remaining_hooks(ctx, 1);
+            let mb = wp_meta_boxes_remaining_hooks(ctx, "post");
+            let sc = wp_screen_remaining_hooks(ctx);
+            let sh = wp_site_health_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "do_mu",
+                ae.get_bytes(b"do_mu").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "label",
+                ue.get_bytes(b"label").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "def_tpl",
+                mb.get_bytes(b"def_tpl").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "cmt_pp",
+                sc.get_bytes(b"cmt_pp").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "auto_limit",
+                sh.get_bytes(b"auto_limit").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
