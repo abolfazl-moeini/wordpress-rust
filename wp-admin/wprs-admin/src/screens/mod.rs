@@ -7,6 +7,7 @@ pub(crate) mod admin_deprecated_api;
 pub(crate) mod admin_screens_remaining_hooks_api;
 pub(crate) mod admin_template_post_hooks_api;
 pub(crate) mod ai_client_core_api;
+pub(crate) mod ai_client_providers_api;
 #[path = "admin_ajax.rs"]
 mod ajax;
 pub(crate) mod ajax_tax_media_hooks;

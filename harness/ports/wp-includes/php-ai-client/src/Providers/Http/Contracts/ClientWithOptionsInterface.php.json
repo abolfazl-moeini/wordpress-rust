@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Contracts/ClientWithOptionsInterface.php:WordPress\\AiClient\\Providers\\Http\\Contracts\\ClientWithOptionsInterface": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Contracts/ClientWithOptionsInterface.php:WordPress\\AiClient\\Providers\\Http\\Contracts\\ClientWithOptionsInterface::sendRequestWithOptions": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  }
+}

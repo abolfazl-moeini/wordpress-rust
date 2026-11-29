@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Contracts/ProviderInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderInterface": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ProviderInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderInterface::availability": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ProviderInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderInterface::metadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ProviderInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderInterface::model": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ProviderInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderInterface::modelMetadataDirectory": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  }
+}

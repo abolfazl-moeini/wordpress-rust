@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModelMetadataDirectory": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModelMetadataDirectory::getBaseCacheKey": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModelMetadataDirectory::getCachedKeys": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModelMetadataDirectory::getModelMetadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModelMetadataDirectory::getModelMetadataMap": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModelMetadataDirectory::hasModelMetadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModelMetadataDirectory::listModelMetadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModelMetadataDirectory::sendListModelsRequest": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  }
+}

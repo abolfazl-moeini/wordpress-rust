@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Models/SpeechGeneration/Contracts/SpeechGenerationModelInterface.php:WordPress\\AiClient\\Providers\\Models\\SpeechGeneration\\Contracts\\SpeechGenerationModelInterface": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/SpeechGeneration/Contracts/SpeechGenerationModelInterface.php:WordPress\\AiClient\\Providers\\Models\\SpeechGeneration\\Contracts\\SpeechGenerationModelInterface::generateSpeechResult": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  }
+}

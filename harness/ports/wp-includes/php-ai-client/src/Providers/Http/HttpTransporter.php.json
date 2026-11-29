@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::__construct": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::buildGuzzleOptions": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::convertFromPsr7Response": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::convertToPsr7Request": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::isGuzzleClient": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::mergeOptions": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::sendWithGuzzle": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  }
+}

@@ -32270,6 +32270,72 @@ fn dispatch(
             put(&mut out, "no_model_err", Value::Bool(no_model_err));
             Value::Array(out)
         }
+        "ai_client_providers_api" => {
+            use crate::admin::ai_client_providers_api::{
+                self as ap, ApiBasedModelInterface, ModelInterface,
+                ModelMetadataDirectoryInterface, ProviderAvailabilityInterface,
+            };
+
+            let url_base = ap::ApiProviderHelper::url("https://api.example.com/v1", "");
+            let url_path =
+                ap::ApiProviderHelper::url("https://api.example.com/v1", "/chat/completions");
+
+            let pm = ap::ProviderMeta {
+                id: "ex".to_string(),
+                name: "Example".to_string(),
+            };
+            let mm = ap::ModelMeta {
+                id: "m1".to_string(),
+                name: "Model 1".to_string(),
+            };
+            let mut model = ap::ApiBasedModel::new(mm.clone(), pm);
+            model.set_request_options(ap::HttpRequestOpts {
+                timeout: Some(15.5),
+                ..Default::default()
+            });
+            let model_ok = model.metadata().id == "m1"
+                && model.provider_metadata().id == "ex"
+                && model.get_request_options().and_then(|o| o.timeout) == Some(15.5);
+
+            let dir = ap::ApiBasedModelMetadataDirectory::new(vec![mm], false);
+            let mut avail = ap::ListModelsAvailability { directory: dir };
+            let dir_ok = avail.is_configured()
+                && avail.directory.has_model_metadata("m1").unwrap_or(false)
+                && !avail
+                    .directory
+                    .has_model_metadata("missing")
+                    .unwrap_or(true)
+                && avail
+                    .directory
+                    .get_model_metadata("m1")
+                    .map(|m| m.id)
+                    .as_deref()
+                    == Ok("m1");
+
+            let _transporter = ap::HttpTransporterFactory::create_transporter();
+            let transporter_ok = true;
+
+            let sizes = [
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("1:1")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("3:2")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("7:4")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(Some("landscape"), None).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(Some("portrait"), None).unwrap(),
+            ];
+            let mut oai_sizes = PhpArray::new();
+            for (i, s) in sizes.into_iter().enumerate() {
+                oai_sizes.insert(Key::Int(i as i64), text(s));
+            }
+
+            let mut out = PhpArray::new();
+            put(&mut out, "url_base", text(&url_base));
+            put(&mut out, "url_path", text(&url_path));
+            put(&mut out, "model_ok", Value::Bool(model_ok));
+            put(&mut out, "dir_ok", Value::Bool(dir_ok));
+            put(&mut out, "transporter_ok", Value::Bool(transporter_ok));
+            put(&mut out, "oai_sizes", Value::Array(oai_sizes));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

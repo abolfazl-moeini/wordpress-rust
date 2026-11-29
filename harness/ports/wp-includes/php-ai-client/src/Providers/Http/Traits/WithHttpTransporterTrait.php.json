@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithHttpTransporterTrait": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithHttpTransporterTrait::getHttpTransporter": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithHttpTransporterTrait::setHttpTransporter": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\ProviderRegistry::getHttpTransporter": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithHttpTransporterTrait.php:WordPress\\AiClient\\Providers\\ProviderRegistry::setHttpTransporterOriginal": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  }
+}

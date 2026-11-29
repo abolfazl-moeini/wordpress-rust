@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider::availability": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider::createModel": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider::createModelMetadataDirectory": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider::createProviderAvailability": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider::createProviderMetadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider::metadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider::model": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/AbstractProvider.php:WordPress\\AiClient\\Providers\\AbstractProvider::modelMetadataDirectory": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  }
+}

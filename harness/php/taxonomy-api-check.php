@@ -17327,6 +17327,81 @@ endforeach;
             ];
             break;
         }
+        case 'ai_client_providers_api': {
+            // 1. AbstractApiProvider::url
+            $api_prov = new class extends \WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiProvider {
+                protected static function baseUrl(): string { return 'https://api.example.com/v1'; }
+                protected static function createModel(\WordPress\AiClient\Providers\Models\DTO\ModelMetadata $m, \WordPress\AiClient\Providers\DTO\ProviderMetadata $p): \WordPress\AiClient\Providers\Models\Contracts\ModelInterface {
+                    throw new \RuntimeException('unused');
+                }
+                protected static function createProviderMetadata(): \WordPress\AiClient\Providers\DTO\ProviderMetadata {
+                    return new \WordPress\AiClient\Providers\DTO\ProviderMetadata('ex', 'Example', \WordPress\AiClient\Providers\Enums\ProviderTypeEnum::cloud());
+                }
+                protected static function createProviderAvailability(): \WordPress\AiClient\Providers\Contracts\ProviderAvailabilityInterface {
+                    throw new \RuntimeException('unused');
+                }
+                protected static function createModelMetadataDirectory(): \WordPress\AiClient\Providers\Contracts\ModelMetadataDirectoryInterface {
+                    throw new \RuntimeException('unused');
+                }
+            };
+            $url_base = $api_prov::url();
+            $url_path = $api_prov::url('/chat/completions');
+
+            // 2. AbstractApiBasedModel + WithHttpTransporterTrait + WithRequestAuthenticationTrait
+            $pm = new \WordPress\AiClient\Providers\DTO\ProviderMetadata('ex', 'Example', \WordPress\AiClient\Providers\Enums\ProviderTypeEnum::cloud());
+            $mm = new \WordPress\AiClient\Providers\Models\DTO\ModelMetadata('m1', 'Model 1', [\WordPress\AiClient\Providers\Models\Enums\CapabilityEnum::textGeneration()], []);
+            $model = new class($mm, $pm) extends \WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModel {};
+            $ro = new \WordPress\AiClient\Providers\Http\DTO\RequestOptions();
+            $ro->setTimeout(15.5);
+            $model->setRequestOptions($ro);
+            $model_ok = $model->metadata()->getId() === 'm1'
+                && $model->providerMetadata()->getId() === 'ex'
+                && $model->getRequestOptions()->getTimeout() === 15.5;
+
+            // 3. AbstractApiBasedModelMetadataDirectory + ListModelsApiBasedProviderAvailability
+            $dir = new class($mm) extends \WordPress\AiClient\Providers\ApiBasedImplementation\AbstractApiBasedModelMetadataDirectory {
+                private $mm;
+                public function __construct($mm) { $this->mm = $mm; }
+                protected function sendListModelsRequest(): array { return ['m1' => $this->mm]; }
+            };
+            $avail = new \WordPress\AiClient\Providers\ApiBasedImplementation\ListModelsApiBasedProviderAvailability($dir);
+            $dir_ok = $avail->isConfigured() === true
+                && $dir->hasModelMetadata('m1') === true
+                && $dir->hasModelMetadata('missing') === false
+                && $dir->getModelMetadata('m1')->getId() === 'm1';
+
+            // 4. HttpTransporterFactory + HttpTransporter
+            $transporter = \WordPress\AiClient\Providers\Http\HttpTransporterFactory::createTransporter();
+            $transporter_ok = $transporter instanceof \WordPress\AiClient\Providers\Http\Contracts\HttpTransporterInterface;
+
+            // 5. OpenAI-compatible helpers (role, size, response_format)
+            $oai_img = new class($mm, $pm) extends \WordPress\AiClient\Providers\OpenAiCompatibleImplementation\AbstractOpenAiCompatibleImageGenerationModel {
+                protected function createRequest(\WordPress\AiClient\Providers\Http\Enums\HttpMethodEnum $method, string $path, array $headers = [], $data = null): \WordPress\AiClient\Providers\Http\DTO\Request {
+                    throw new \RuntimeException('unused');
+                }
+                public function testSize(?string $ori, ?string $ar): string {
+                    $o = $ori ? \WordPress\AiClient\Files\Enums\MediaOrientationEnum::from($ori) : null;
+                    return $this->prepareSizeParam($o, $ar);
+                }
+            };
+            $oai_sizes = [
+                $oai_img->testSize(null, '1:1'),
+                $oai_img->testSize(null, '3:2'),
+                $oai_img->testSize(null, '7:4'),
+                $oai_img->testSize('landscape', null),
+                $oai_img->testSize('portrait', null),
+            ];
+
+            $val = [
+                'url_base' => $url_base,
+                'url_path' => $url_path,
+                'model_ok' => $model_ok,
+                'dir_ok' => $dir_ok,
+                'transporter_ok' => $transporter_ok,
+                'oai_sizes' => $oai_sizes,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

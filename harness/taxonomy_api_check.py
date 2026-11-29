@@ -4172,6 +4172,12 @@ def ai_client_core_calls():
     ]
 
 
+def ai_client_providers_calls():
+    return [
+        {'fn': 'ai_client_providers_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4310,6 +4316,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:psr-interfaces', native, root, local, binary, config, selected, psr_interfaces_calls())
         + run_suite('taxonomy-api:http-discovery', native, root, local, binary, config, selected, http_discovery_calls())
         + run_suite('taxonomy-api:ai-client-core', native, root, local, binary, config, selected, ai_client_core_calls())
+        + run_suite('taxonomy-api:ai-client-providers', native, root, local, binary, config, selected, ai_client_providers_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

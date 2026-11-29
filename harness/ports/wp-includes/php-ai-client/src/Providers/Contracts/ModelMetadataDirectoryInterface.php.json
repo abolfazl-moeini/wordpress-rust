@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Contracts/ModelMetadataDirectoryInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ModelMetadataDirectoryInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface::getModelMetadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ModelMetadataDirectoryInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface::hasModelMetadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ModelMetadataDirectoryInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface::listModelMetadata": {
+    "cases": [
+      "taxonomy-api:ai-client-providers"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs"
+  }
+}
