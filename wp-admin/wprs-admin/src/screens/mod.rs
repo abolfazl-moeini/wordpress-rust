@@ -182,6 +182,7 @@ mod theme_editor;
 mod theme_install;
 pub(crate) mod theme_switch;
 pub(crate) mod themes;
+pub(crate) mod upgrader_core_api;
 pub(crate) mod upgrader_skins_api;
 pub(crate) mod upgrader_skins_extra_api;
 pub(crate) mod user_fonts_dashboard_misc_api;

@@ -32570,6 +32570,65 @@ fn dispatch(
             put(&mut out, "nf_ok", Value::Bool(nf_ok));
             Value::Array(out)
         }
+        "upgrader_core_api" => {
+            use crate::admin::upgrader_core_api as uc;
+
+            let mut pu = uc::PluginUpgrader::new();
+            pu.upgrade_strings();
+            let pu_up = pu
+                .base
+                .strings
+                .get("up_to_date")
+                .cloned()
+                .unwrap_or_default();
+            pu.install_strings();
+            let pu_in = pu
+                .base
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+
+            let mut lpu = uc::LanguagePackUpgrader::new();
+            lpu.upgrade_strings();
+            let lpu_up = lpu
+                .base
+                .strings
+                .get("up_to_date")
+                .cloned()
+                .unwrap_or_default();
+            let lpu_name = uc::LanguagePackUpgrader::get_name_for_update("core", "default");
+
+            let au_disabled = !uc::WpAutomaticUpdaterExtras::run(true);
+
+            let tmp_gen = std::env::temp_dir().join(format!("wprs_rs_gen_{}", std::process::id()));
+            let sub_dir = tmp_gen.join("sub");
+            let _ = std::fs::create_dir_all(&sub_dir);
+            let ex_file = sub_dir.join("example.html");
+            let _ = std::fs::write(
+                &ex_file,
+                "<html><head><title>Genericons</title></head></html>",
+            );
+            let found_gen =
+                uc::upgrade_422_find_genericons_files_in_folder(&tmp_gen.to_string_lossy());
+            let _ = std::fs::remove_file(&ex_file);
+            let _ = std::fs::remove_dir(&sub_dir);
+            let _ = std::fs::remove_dir(&tmp_gen);
+
+            let gen_suffix = found_gen
+                .first()
+                .is_some_and(|s| s.ends_with("/sub/example.html"));
+
+            let mut out = PhpArray::new();
+            put(&mut out, "pu_up", text(&pu_up));
+            put(&mut out, "pu_in", text(&pu_in));
+            put(&mut out, "lpu_up", text(&lpu_up));
+            put(&mut out, "lpu_name", text(&lpu_name));
+            put(&mut out, "au_disabled", Value::Bool(au_disabled));
+            put(&mut out, "gen_count", Value::Int(found_gen.len() as i64));
+            put(&mut out, "gen_suffix", Value::Bool(gen_suffix));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
