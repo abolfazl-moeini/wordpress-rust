@@ -409,6 +409,17 @@ def cases(native, root, local, binary, config, selected):
             {'path': '/', 'ops': SCRIPT_LOADER_HOOK_OPS, 'the_post': False},
         ]
         out.append(_run(native, root, local, binary, config, 'theme:tags-script-loader-hooks', SCRIPT_LOADER_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-xmlrpc-hooks':
+        import instance
+        admin_pw = json.loads((instance.SHARED / 'credentials.json').read_text())['admin_password']
+        ops = [
+            _op('wprs_xmlrpc_server_hooks', {'op': 'xr_enable_and_defaults', 'pw': admin_pw}),
+            _op('wprs_xmlrpc_server_hooks', {'op': 'xr_comments_and_media', 'pw': admin_pw}),
+            _op('wprs_xmlrpc_server_hooks', {'op': 'xr_posts_and_terms_success', 'pw': admin_pw}),
+            _op('wprs_xmlrpc_server_hooks', {'op': 'xr_pingback_hooks', 'pw': admin_pw}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-xmlrpc-hooks', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

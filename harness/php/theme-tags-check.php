@@ -4561,6 +4561,282 @@ function wprs_script_loader_hooks($sc) {
     throw new RuntimeException('unknown script_loader_hooks op: ' . $op);
 }
 
+function wprs_xmlrpc_server_hooks($sc) {
+    require_once ABSPATH . WPINC . '/class-IXR.php';
+    require_once ABSPATH . WPINC . '/class-wp-xmlrpc-server.php';
+    $op = $sc['op'] ?? '';
+    $pw = (string) ($sc['pw'] ?? '');
+
+    if ('xr_enable_and_defaults' === $op) {
+        $cb_zero = static function () { return 0; };
+        add_filter('pre_option_enable_xmlrpc', $cb_zero, 20, 2);
+        $srv_pre = new wp_xmlrpc_server();
+        remove_filter('pre_option_enable_xmlrpc', $cb_zero, 20);
+        $srv_pre->login('wprs_admin', $pw);
+        $pre_disabled_code = $srv_pre->error ? (int) $srv_pre->error->code : 0;
+
+        add_filter('option_enable_xmlrpc', $cb_zero, 20, 1);
+        $srv_opt = new wp_xmlrpc_server();
+        remove_filter('option_enable_xmlrpc', $cb_zero, 20);
+        $srv_opt->login('wprs_admin', $pw);
+        $opt_disabled_code = $srv_opt->error ? (int) $srv_opt->error->code : 0;
+
+        add_filter('xmlrpc_enabled', '__return_false', 20);
+        $srv_en = new wp_xmlrpc_server();
+        remove_filter('xmlrpc_enabled', '__return_false', 20);
+        $srv_en->login('wprs_admin', $pw);
+        $en_disabled_code = $srv_en->error ? (int) $srv_en->error->code : 0;
+
+        $srv = new wp_xmlrpc_server();
+        $calls_seen = [];
+        $cb_call = static function ($m) use (&$calls_seen) { $calls_seen[] = (string) $m; };
+        add_action('xmlrpc_call', $cb_call, 20, 2);
+
+        $cb_tf = static function () { return [['key' => 'wprs', 'label' => 'WPRS']]; };
+        add_filter('xmlrpc_text_filters', $cb_tf, 20, 1);
+        $tf_out = $srv->mt_supportedTextFilters([]);
+        remove_filter('xmlrpc_text_filters', $cb_tf, 20);
+        $tf_first_key = (string) ($tf_out[0]['key'] ?? '');
+
+        $cb_post_f = static function () { return ['post']; };
+        add_filter('xmlrpc_default_post_fields', $cb_post_f, 20, 2);
+        $post_res = $srv->wp_getPost([1, 'wprs_admin', $pw, 5]);
+        remove_filter('xmlrpc_default_post_fields', $cb_post_f, 20);
+        $post_keys = is_array($post_res) ? array_keys($post_res) : [];
+
+        $rev_method_seen = '';
+        $cb_rev_f = static function ($fields, $method) use (&$rev_method_seen) {
+            $rev_method_seen = (string) $method;
+            return ['post'];
+        };
+        add_filter('xmlrpc_default_revision_fields', $cb_rev_f, 20, 2);
+        $srv->wp_getRevisions([1, 'wprs_admin', $pw, 5]);
+        remove_filter('xmlrpc_default_revision_fields', $cb_rev_f, 20);
+
+        $cb_labels = static function () { return ['labels']; };
+        add_filter('xmlrpc_default_posttype_fields', $cb_labels, 20, 2);
+        $pt_res = $srv->wp_getPostType([1, 'wprs_admin', $pw, 'post']);
+        remove_filter('xmlrpc_default_posttype_fields', $cb_labels, 20);
+        $pt_has_labels = is_array($pt_res) && array_key_exists('labels', $pt_res) && !array_key_exists('cap', $pt_res);
+
+        add_filter('xmlrpc_default_taxonomy_fields', $cb_labels, 20, 2);
+        $tax_res = $srv->wp_getTaxonomy([1, 'wprs_admin', $pw, 'category']);
+        remove_filter('xmlrpc_default_taxonomy_fields', $cb_labels, 20);
+        $tax_has_labels = is_array($tax_res) && array_key_exists('labels', $tax_res) && !array_key_exists('cap', $tax_res);
+
+        $cb_uf = static function () { return ['username']; };
+        add_filter('xmlrpc_default_user_fields', $cb_uf, 20, 2);
+        $user_res = $srv->wp_getUser([1, 'wprs_admin', $pw, 1]);
+        remove_filter('xmlrpc_default_user_fields', $cb_uf, 20);
+        $user_keys = is_array($user_res) ? array_keys($user_res) : [];
+        sort($user_keys);
+
+        add_filter('xmlrpc_allow_post_type_writes', '__return_false', 20);
+        $wr_res = $srv->wp_newPost([1, 'wprs_admin', $pw, ['post_type' => 'post', 'post_title' => 'Blocked']]);
+        remove_filter('xmlrpc_allow_post_type_writes', '__return_false', 20);
+        $write_blocked_code = ($wr_res instanceof IXR_Error) ? (int) $wr_res->code : 0;
+
+        remove_action('xmlrpc_call', $cb_call, 20);
+        wp_set_current_user(0);
+
+        return [
+            'pre_disabled_code' => $pre_disabled_code,
+            'opt_disabled_code' => $opt_disabled_code,
+            'en_disabled_code' => $en_disabled_code,
+            'tf_first_key' => $tf_first_key,
+            'post_has_title' => in_array('post_title', $post_keys, true),
+            'post_has_terms' => in_array('terms', $post_keys, true),
+            'rev_method_seen' => $rev_method_seen,
+            'pt_has_labels' => $pt_has_labels,
+            'tax_has_labels' => $tax_has_labels,
+            'user_keys' => $user_keys,
+            'write_blocked_code' => $write_blocked_code,
+            'calls_seen' => $calls_seen,
+        ];
+    }
+
+    if ('xr_comments_and_media' === $op) {
+        $srv = new wp_xmlrpc_server();
+
+        $anon_seen = 0;
+        $cb_anon = static function () use (&$anon_seen) { $anon_seen++; return false; };
+        add_filter('xmlrpc_allow_anonymous_comments', $cb_anon, 20, 1);
+        $anon_res = $srv->wp_newComment([1, '', '', 5, ['content' => 'anon']]);
+        remove_filter('xmlrpc_allow_anonymous_comments', $cb_anon, 20);
+        $anon_code = ($anon_res instanceof IXR_Error) ? (int) $anon_res->code : 0;
+        $srv = new wp_xmlrpc_server();
+
+        $empty_seen = 0;
+        $cb_emp = static function () use (&$empty_seen) { $empty_seen++; return false; };
+        add_filter('allow_empty_comment', $cb_emp, 20, 1);
+        $emp_res = $srv->wp_newComment([1, 'wprs_admin', $pw, 5, ['content' => '']]);
+        remove_filter('allow_empty_comment', $cb_emp, 20);
+        $empty_code = ($emp_res instanceof IXR_Error) ? (int) $emp_res->code : 0;
+
+        $fired = [];
+        $cbs = [];
+        foreach (['xmlrpc_call_success_wp_newComment', 'xmlrpc_call_success_wp_editComment', 'xmlrpc_call_success_wp_deleteComment'] as $h) {
+            $cb = static function () use (&$fired, $h) { $fired[] = $h; };
+            $cbs[$h] = $cb;
+            add_action($h, $cb, 20, 2);
+        }
+        $cid = 0;
+        try {
+            $new_c = $srv->wp_newComment([1, 'wprs_admin', $pw, 5, ['content' => 'XMLRPC hook test comment']]);
+            if (!($new_c instanceof IXR_Error)) {
+                $cid = (int) $new_c;
+            }
+            $edited = ($cid > 0 && true === $srv->wp_editComment([1, 'wprs_admin', $pw, $cid, ['content' => 'XMLRPC hook test edited', 'status' => 'approve']]));
+            $deleted = ($cid > 0 && true === $srv->wp_deleteComment([1, 'wprs_admin', $pw, $cid]));
+        } finally {
+            foreach ($cbs as $h => $cb) { remove_action($h, $cb, 20); }
+            if ($cid > 1) { wp_delete_comment($cid, true); }
+        }
+
+        $png = hex2bin('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc000000301010018dd8db00000000049454e44ae426082');
+        $cb_pue = static function () { return 'Blocked upload'; };
+        add_filter('pre_upload_error', $cb_pue, 20, 1);
+        $blk_res = $srv->mw_newMediaObject([1, 'wprs_admin', $pw, ['name' => 'wprs-xr-test.png', 'type' => 'image/png', 'bits' => $png]]);
+        remove_filter('pre_upload_error', $cb_pue, 20);
+        $upload_blocked = ($blk_res instanceof IXR_Error) ? ($blk_res->code . ':' . $blk_res->message) : '';
+
+        $media_fired = false;
+        $cb_nmo = static function ($id) use (&$media_fired) { $media_fired = ((int) $id > 0); };
+        add_action('xmlrpc_call_success_mw_newMediaObject', $cb_nmo, 20, 2);
+        $aid = 0;
+        try {
+            $m_res = $srv->mw_newMediaObject([1, 'wprs_admin', $pw, ['name' => 'wprs-xr-ok.png', 'type' => 'image/png', 'bits' => $png]]);
+            $aid = is_array($m_res) ? (int) ($m_res['id'] ?? 0) : 0;
+        } finally {
+            remove_action('xmlrpc_call_success_mw_newMediaObject', $cb_nmo, 20);
+            if ($aid > 0) { wp_delete_attachment($aid, true); }
+        }
+        wp_set_current_user(0);
+
+        return [
+            'anon_seen' => $anon_seen,
+            'anon_code' => $anon_code,
+            'empty_seen' => $empty_seen,
+            'empty_code' => $empty_code,
+            'comment_hooks' => $fired,
+            'edited' => $edited,
+            'deleted' => $deleted,
+            'upload_blocked' => $upload_blocked,
+            'media_fired' => $media_fired,
+            'media_ok' => ($aid > 0),
+        ];
+    }
+
+    if ('xr_posts_and_terms_success' === $op) {
+        $srv = new wp_xmlrpc_server();
+        $fired = [];
+        $hooks = [
+            'xmlrpc_call_success_mw_newPost',
+            'xmlrpc_call_success_mw_editPost',
+            'xmlrpc_call_success_blogger_newPost',
+            'xmlrpc_call_success_blogger_editPost',
+            'xmlrpc_call_success_blogger_deletePost',
+            'xmlrpc_call_success_wp_deletePage',
+            'xmlrpc_call_success_wp_newCategory',
+            'xmlrpc_call_success_wp_deleteCategory',
+        ];
+        $cbs = [];
+        foreach ($hooks as $h) {
+            $cb = static function () use (&$fired, $h) { $fired[] = $h; };
+            $cbs[$h] = $cb;
+            add_action($h, $cb, 20, 2);
+        }
+        $mw_pid = 0; $bl_pid = 0; $pg_pid = 0; $cat_id = 0;
+        try {
+            $mw_res = $srv->mw_newPost([1, 'wprs_admin', $pw, ['title' => 'MW Hook Post', 'description' => 'MW Body'], false]);
+            if (!($mw_res instanceof IXR_Error)) {
+                $mw_pid = (int) $mw_res;
+                $srv->mw_editPost([$mw_pid, 'wprs_admin', $pw, ['title' => 'MW Hook Post Edited', 'description' => 'MW Body 2'], false]);
+                if ($mw_pid > 1) { wp_delete_post($mw_pid, true); }
+            }
+
+            $bl_res = $srv->blogger_newPost(['appkey', 1, 'wprs_admin', $pw, '<title>Blogger Hook</title>Body', false]);
+            if (!($bl_res instanceof IXR_Error)) {
+                $bl_pid = (int) $bl_res;
+                $srv->blogger_editPost(['appkey', $bl_pid, 'wprs_admin', $pw, '<title>Blogger Hook 2</title>Body 2', false]);
+                $srv->blogger_deletePost(['appkey', $bl_pid, 'wprs_admin', $pw, false]);
+                if ($bl_pid > 1) { wp_delete_post($bl_pid, true); }
+            }
+
+            $pg_res = $srv->wp_newPost([1, 'wprs_admin', $pw, ['post_type' => 'page', 'post_status' => 'draft', 'post_title' => 'Temp Page Hook']]);
+            if (!($pg_res instanceof IXR_Error)) {
+                $pg_pid = (int) $pg_res;
+                $srv->wp_deletePage([1, 'wprs_admin', $pw, $pg_pid]);
+                if ($pg_pid > 1) { wp_delete_post($pg_pid, true); }
+            }
+
+            $cat_res = $srv->wp_newCategory([1, 'wprs_admin', $pw, ['name' => 'WPRS Hook Temp Cat', 'slug' => 'wprs-hook-temp-cat']]);
+            if (!($cat_res instanceof IXR_Error)) {
+                $cat_id = (int) $cat_res;
+                if ($cat_id > 1) { $srv->wp_deleteCategory([1, 'wprs_admin', $pw, $cat_id]); }
+            }
+        } finally {
+            foreach ($cbs as $h => $cb) { remove_action($h, $cb, 20); }
+            wp_set_current_user(0);
+        }
+        return [
+            'fired' => $fired,
+            'ids_positive' => ($mw_pid > 0 && $bl_pid > 0 && $pg_pid > 0 && $cat_id > 0),
+        ];
+    }
+
+    if ('xr_pingback_hooks' === $op) {
+        $srv = new wp_xmlrpc_server();
+        $target = rtrim((string) get_option('home'), '/') . '/?p=5';
+        $source = 'https://pb-source.example/article';
+
+        $src_uri_seen = '';
+        $cb_su = static function ($uri) use (&$src_uri_seen) { $src_uri_seen = (string) $uri; return $uri; };
+        $ua_seen = false;
+        $cb_ua = static function ($ua) use (&$ua_seen) { $ua_seen = str_starts_with((string) $ua, 'WordPress/'); return $ua . '; WPRS'; };
+        $target_html = '<html><head><title>PB Source Title</title></head><body><p>Linking to <a href="' . $target . '">Target Post</a> now.</p></body></html>';
+        $cb_http = static function () use ($target_html) {
+            return [
+                'headers' => [],
+                'body' => $target_html,
+                'response' => ['code' => 200, 'message' => 'OK'],
+                'cookies' => [],
+                'filename' => null,
+            ];
+        };
+        $prs_seen = false;
+        $cb_prs = static function ($body) use (&$prs_seen) { $prs_seen = str_contains((string) $body, 'PB Source Title'); return $body; };
+        $pb_cid = 0;
+        $cb_pbp = static function ($cid) use (&$pb_cid) { $pb_cid = (int) $cid; };
+
+        add_filter('pingback_ping_source_uri', $cb_su, 20, 2);
+        add_filter('http_headers_useragent', $cb_ua, 20, 2);
+        add_filter('pre_http_request', $cb_http, 20, 3);
+        add_filter('pre_remote_source', $cb_prs, 20, 2);
+        add_action('pingback_post', $cb_pbp, 20, 1);
+        try {
+            $pb_res = $srv->pingback_ping([$source, $target]);
+        } finally {
+            remove_filter('pingback_ping_source_uri', $cb_su, 20);
+            remove_filter('http_headers_useragent', $cb_ua, 20);
+            remove_filter('pre_http_request', $cb_http, 20);
+            remove_filter('pre_remote_source', $cb_prs, 20);
+            remove_action('pingback_post', $cb_pbp, 20);
+            if ($pb_cid > 0) { wp_delete_comment($pb_cid, true); }
+        }
+        $pb_msg = ($pb_res instanceof IXR_Error) ? ('FAULT:' . $pb_res->code . ':' . $pb_res->message) : (string) $pb_res;
+        return [
+            'src_uri_seen' => $src_uri_seen,
+            'ua_seen' => $ua_seen,
+            'prs_seen' => $prs_seen,
+            'pb_cid_positive' => ($pb_cid > 0),
+            'pb_msg' => $pb_msg,
+        ];
+    }
+
+    throw new RuntimeException('unknown xmlrpc_server_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

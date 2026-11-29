@@ -8,7 +8,7 @@ use crate::Ctx;
 use wprs_auth::capabilities::{current_user_can, get_userdata};
 use wprs_auth::roles::get_role;
 use wprs_formatting::deep::wp_unslash;
-use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_hooks::{apply_filters, do_action};
 use wprs_model::ModelError;
 use wprs_model::user::{UserUpdate, update_user};
 use wprs_php::{Key, PhpArray, Value};
@@ -88,13 +88,6 @@ fn load_user_record(ctx: &mut Ctx, user_id: i64) -> Result<Option<UserRecord>, S
 }
 
 fn default_user_fields(ctx: &mut Ctx, method: &str) -> Result<PhpArray, String> {
-    if ctx
-        .hooks()
-        .has("xmlrpc_default_user_fields", None, None)
-        .to_bool()
-    {
-        return Err("xmlrpc_default_user_fields callbacks".into());
-    }
     let mut def = PhpArray::new();
     def.insert(Key::Int(0), text("all"));
     let filtered = apply_filters(

@@ -32,6 +32,8 @@ mod post_template_hooks;
 mod script_loader_hooks;
 #[path = "theme_hooks.rs"]
 mod theme_hooks;
+#[path = "xmlrpc_server_hooks.rs"]
+mod xmlrpc_server_hooks;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -264,6 +266,9 @@ fn call(
         }
         "wprs_script_loader_hooks" => {
             script_loader_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_xmlrpc_server_hooks" => {
+            xmlrpc_server_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
