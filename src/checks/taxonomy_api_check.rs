@@ -23706,6 +23706,119 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "dashboard_hooks_ops" => {
+            use crate::admin::dashboard_hooks_api::{
+                wp_dashboard_right_now_hooks, wp_dashboard_setup_hooks, wp_dashboard_widget_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "activity_box_end",
+                "browse-happy-notice",
+                "comment_row_actions",
+                "dashboard_glance_items",
+                "dashboard_primary_feed",
+                "dashboard_primary_link",
+                "dashboard_primary_title",
+                "dashboard_recent_drafts_query_args",
+                "dashboard_recent_posts_query_args",
+                "dashboard_secondary_feed",
+                "dashboard_secondary_items",
+                "dashboard_secondary_link",
+                "dashboard_secondary_title",
+                "do_meta_boxes",
+                "enter_title_here",
+                "mu_activity_box_end",
+                "mu_rightnow_end",
+                "privacy_on_link_text",
+                "privacy_on_link_title",
+                "rightnow_end",
+                "wp_dashboard_setup",
+                "wp_dashboard_widgets",
+                "wp_network_dashboard_setup",
+                "wp_network_dashboard_widgets",
+                "wp_user_dashboard_setup",
+                "wp_user_dashboard_widgets",
+                "wpmuadminresult",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_db_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let _ = wp_dashboard_setup_hooks(ctx, "dashboard");
+            let rn = wp_dashboard_right_now_hooks(ctx);
+            let wg = wp_dashboard_widget_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "privacy_text",
+                rn.get_bytes(b"privacy_text")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "title_ph",
+                wg.get_bytes(b"title_placeholder")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "primary_title",
+                wg.get_bytes(b"primary_title")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "secondary_title",
+                wg.get_bytes(b"secondary_title")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "secondary_items",
+                wg.get_bytes(b"secondary_items")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

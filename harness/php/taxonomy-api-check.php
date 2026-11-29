@@ -11951,6 +11951,99 @@ endforeach;
             ];
             break;
         }
+        case 'dashboard_hooks_ops': {
+            require_once ABSPATH . 'wp-admin/includes/dashboard.php';
+            $seen = [];
+            $rec = function ($name) use (&$seen) {
+                return function ($v = null) use (&$seen, $name) {
+                    $seen[$name] = true;
+                    return $v;
+                };
+            };
+            $hooks = [
+                'activity_box_end',
+                'browse-happy-notice',
+                'comment_row_actions',
+                'dashboard_glance_items',
+                'dashboard_primary_feed',
+                'dashboard_primary_link',
+                'dashboard_primary_title',
+                'dashboard_recent_drafts_query_args',
+                'dashboard_recent_posts_query_args',
+                'dashboard_secondary_feed',
+                'dashboard_secondary_items',
+                'dashboard_secondary_link',
+                'dashboard_secondary_title',
+                'do_meta_boxes',
+                'enter_title_here',
+                'mu_activity_box_end',
+                'mu_rightnow_end',
+                'privacy_on_link_text',
+                'privacy_on_link_title',
+                'rightnow_end',
+                'wp_dashboard_setup',
+                'wp_dashboard_widgets',
+                'wp_network_dashboard_setup',
+                'wp_network_dashboard_widgets',
+                'wp_user_dashboard_setup',
+                'wp_user_dashboard_widgets',
+                'wpmuadminresult',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 3);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            do_action('wp_network_dashboard_setup');
+            $net = apply_filters('wp_network_dashboard_widgets', []);
+            do_action('wp_user_dashboard_setup');
+            $user = apply_filters('wp_user_dashboard_widgets', []);
+            do_action('wp_dashboard_setup');
+            $site = apply_filters('wp_dashboard_widgets', []);
+            do_action('do_meta_boxes', 'dashboard', 'normal', '');
+            do_action('do_meta_boxes', 'dashboard', 'side', '');
+
+            $elements = apply_filters('dashboard_glance_items', []);
+            $privacy_title = apply_filters('privacy_on_link_title', '');
+            $privacy_text = apply_filters('privacy_on_link_text', __('Search engines discouraged'));
+            do_action('rightnow_end');
+            do_action('activity_box_end');
+            do_action('wpmuadminresult');
+            do_action('mu_rightnow_end');
+            do_action('mu_activity_box_end');
+
+            $title_ph = apply_filters('enter_title_here', __('Title'), (object) ['ID' => 0]);
+            $drafts_args = apply_filters('dashboard_recent_drafts_query_args', ['post_type' => 'post', 'post_status' => 'draft']);
+            $posts_args = apply_filters('dashboard_recent_posts_query_args', ['post_type' => 'post', 'post_status' => 'publish']);
+            $row_actions = apply_filters('comment_row_actions', [], (object) ['comment_ID' => '1']);
+            $primary_link = apply_filters('dashboard_primary_link', __('https://wordpress.org/news/'));
+            $primary_feed = apply_filters('dashboard_primary_feed', __('https://wordpress.org/news/feed/'));
+            $primary_title = apply_filters('dashboard_primary_title', __('WordPress Blog'));
+            $secondary_link = apply_filters('dashboard_secondary_link', __('https://planet.wordpress.org/'));
+            $secondary_feed = apply_filters('dashboard_secondary_feed', __('https://planet.wordpress.org/feed/'));
+            $secondary_title = apply_filters('dashboard_secondary_title', __('Other WordPress News'));
+            $secondary_items = apply_filters('dashboard_secondary_items', 3);
+            $browse_happy = apply_filters('browse-happy-notice', '', []);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'privacy_text' => $privacy_text,
+                'title_ph' => $title_ph,
+                'primary_title' => $primary_title,
+                'secondary_title' => $secondary_title,
+                'secondary_items' => $secondary_items,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

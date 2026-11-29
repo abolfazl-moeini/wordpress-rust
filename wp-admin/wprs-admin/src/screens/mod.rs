@@ -32,6 +32,7 @@ pub(crate) mod customize_selective_refresh;
 pub(crate) mod customize_settings_api;
 pub(crate) mod customize_widgets_api;
 pub(crate) mod dashboard;
+pub(crate) mod dashboard_hooks_api;
 pub(crate) mod dashboard_screen_api;
 mod edit;
 mod edit_form_attachment;
