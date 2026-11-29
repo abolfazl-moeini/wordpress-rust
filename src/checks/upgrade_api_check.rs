@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use wprs_admin::admin_extras as adm_ex;
+use wprs_admin::comments_users_list_tables as adm_cult;
 use wprs_admin::community_credits as adm_cc;
 use wprs_admin::dashboard_api as adm_dash;
 use wprs_admin::menu as adm_menu;
@@ -9160,6 +9161,324 @@ fn run(
                 out.insert(k("ddl_plain"), sv(&ddl_plain));
                 out.insert(k("add_dep_empty"), sv(&add_dep_empty));
                 out.insert(k("add_depby_empty"), sv(&add_depby_empty));
+                out.insert(k("events"), str_arr(&uniq_events));
+                Value::Array(out)
+            }
+            "comments_users_list_tables_all" => {
+                let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+                let mut reg = Registry::<Ctx>::default();
+                let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+
+                let push_id_filter =
+                    |reg: &mut Registry<Ctx>, hook: &'static str, tag: &'static str| {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            hook,
+                            tag,
+                            10,
+                            Callback {
+                                accepted_args: 2,
+                                function: Arc::new(move |_ctx, fargs| {
+                                    ev.lock().unwrap().push(hook.to_owned());
+                                    fargs.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    };
+
+                push_id_filter(&mut reg, "comments_list_table_query_args", "cu_cqa");
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "comments_per_page",
+                        "cu_cpp",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let st = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("comments_per_page:{st}"));
+                                Value::Int(20)
+                            }),
+                        },
+                    );
+                }
+                push_id_filter(&mut reg, "comment_status_links", "cu_csl");
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "restrict_manage_comments",
+                        "cu_rmc",
+                        10,
+                        Callback {
+                            accepted_args: 0,
+                            function: Arc::new(move |_ctx, _| {
+                                ev.lock()
+                                    .unwrap()
+                                    .push("restrict_manage_comments".to_owned());
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "manage_comments_nav",
+                        "cu_mcn",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let st = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let w = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("manage_comments_nav:{st}:{w}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                push_id_filter(&mut reg, "admin_comment_types_dropdown", "cu_ctd");
+                push_id_filter(&mut reg, "comment_row_actions", "cu_cra");
+                push_id_filter(&mut reg, "comment_edit_pre", "cu_cep");
+                push_id_filter(&mut reg, "comment_email", "cu_ce");
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "manage_comments_custom_column",
+                        "cu_mcc",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let col = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("manage_comments_custom_column:{col}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+
+                push_id_filter(&mut reg, "users_list_table_query_args", "cu_uqa");
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "restrict_manage_users",
+                        "cu_rmu",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let w = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("restrict_manage_users:{w}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "manage_users_extra_tablenav",
+                        "cu_muet",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let w = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("manage_users_extra_tablenav:{w}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                push_id_filter(&mut reg, "user_row_actions", "cu_ura");
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "manage_users_custom_column",
+                        "cu_mucc",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let col = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("manage_users_custom_column:{col}"));
+                                Value::String(b"custom-u".to_vec())
+                            }),
+                        },
+                    );
+                }
+                push_id_filter(&mut reg, "get_role_list", "cu_grl");
+
+                let prev_hooks =
+                    std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                let siteurl = String::from_utf8_lossy(
+                    &wprs_options::get(&mut ctx, "siteurl", None)?.to_string_bytes(),
+                )
+                .trim_end_matches('/')
+                .to_owned();
+                let admin_base = format!("{siteurl}/wp-admin");
+
+                // --- WP_Comments_List_Table ---
+                let mut ctbl = adm_cult::WpCommentsListTable::new(adm_cult::CommentsTableConfig {
+                    admin_base_url: admin_base.clone(),
+                    extra_columns: vec![("wprs_cc".to_owned(), "WPRS CC".to_owned())],
+                    ..Default::default()
+                });
+                let c_ajax = ctbl.ajax_user_can();
+                let c_avatar = ctbl.floated_admin_avatar("Alice", "<img class='avatar' />");
+                let c_avatar_ok = c_avatar.ends_with(" Alice");
+                let c_cols: Vec<String> =
+                    adm_cult::WpCommentsListTable::new(adm_cult::CommentsTableConfig::default())
+                        .get_columns()
+                        .into_iter()
+                        .map(|(ck, _)| ck)
+                        .collect();
+                let c_sortable = ctbl.get_sortable_columns();
+                let c_primary = ctbl.get_default_primary_column_name();
+                ctbl.prepare_items(&mut ctx)?;
+                let c_views = ctbl.get_views(&mut ctx, &std::collections::BTreeMap::new());
+                let c_views_keys: Vec<String> = c_views
+                    .iter()
+                    .map(|(ck, _)| match ck {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    })
+                    .collect();
+                let c_bulk_keys: Vec<String> = ctbl
+                    .get_bulk_actions()
+                    .into_iter()
+                    .map(|(bk, _)| bk)
+                    .collect();
+                let c_no_items = ctbl.no_items();
+                ctbl.cfg.delete_all_requested = true;
+                let c_cur_act = ctbl.current_action().unwrap_or_default();
+                ctbl.cfg.delete_all_requested = false;
+                let c_disp_html = ctbl.display(&mut ctx, &["comment".to_owned()]);
+                let c_disp_ok = c_disp_html.contains("id=\"the-comment-list\"")
+                    && c_disp_html.contains("id=\"the-extra-comment-list\"")
+                    && c_disp_html.contains("id=\"filter-by-comment-type\"");
+
+                // --- WP_Users_List_Table ---
+                let mut utbl = adm_cult::WpUsersListTable::new(adm_cult::UsersTableConfig {
+                    extra_columns: vec![("wprs_uc".to_owned(), "WPRS UC".to_owned())],
+                    ..Default::default()
+                });
+                let u_ajax = utbl.ajax_user_can();
+                let u_cols: Vec<String> =
+                    adm_cult::WpUsersListTable::new(adm_cult::UsersTableConfig::default())
+                        .get_columns()
+                        .into_iter()
+                        .map(|(uk, _)| uk)
+                        .collect();
+                let u_sortable = utbl.get_sortable_columns();
+                let u_primary = utbl.get_default_primary_column_name();
+                utbl.prepare_items(&mut ctx)?;
+                let u_views: Vec<String> = utbl
+                    .get_views(&mut ctx, utbl.total_items, None)?
+                    .into_iter()
+                    .map(|(rk, _)| rk)
+                    .collect();
+                let u_bulk: Vec<String> = utbl
+                    .get_bulk_actions()
+                    .into_iter()
+                    .map(|(bk, _)| bk)
+                    .collect();
+                let u_no_items = utbl.no_items();
+                let u_extra_top = utbl.extra_tablenav(&mut ctx, "top");
+                let u_extra_ok = u_extra_top.contains("id=\"new_role\"");
+                utbl.cfg.changeit_requested = true;
+                let u_cur_act = utbl.current_action().unwrap_or_default();
+                utbl.cfg.changeit_requested = false;
+                let u_rows_html = utbl.display_rows(&mut ctx, &std::collections::HashMap::new());
+                let u_rows_ok =
+                    u_rows_html.contains("id='user-1'") && u_rows_html.contains("custom-u");
+
+                ctx.hooks = prev_hooks;
+
+                let str_arr = |items: &[String]| {
+                    let mut a = PhpArray::new();
+                    for (i, s) in items.iter().enumerate() {
+                        a.insert(Key::Int(i as i64), sv(s));
+                    }
+                    Value::Array(a)
+                };
+                let mut uniq_events: Vec<String> = Vec::new();
+                for e in events.lock().unwrap().iter() {
+                    if !uniq_events.contains(e) {
+                        uniq_events.push(e.clone());
+                    }
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(k("c_ajax"), Value::Bool(c_ajax));
+                out.insert(k("c_avatar_ok"), Value::Bool(c_avatar_ok));
+                out.insert(k("c_cols"), str_arr(&c_cols));
+                out.insert(k("c_sortable"), str_arr(&c_sortable));
+                out.insert(k("c_primary"), sv(c_primary));
+                out.insert(k("c_views_keys"), str_arr(&c_views_keys));
+                out.insert(k("c_bulk_keys"), str_arr(&c_bulk_keys));
+                out.insert(k("c_no_items"), sv(c_no_items));
+                out.insert(k("c_cur_act"), sv(&c_cur_act));
+                out.insert(k("c_disp_ok"), Value::Bool(c_disp_ok));
+                out.insert(k("u_ajax"), Value::Bool(u_ajax));
+                out.insert(k("u_cols"), str_arr(&u_cols));
+                out.insert(k("u_sortable"), str_arr(&u_sortable));
+                out.insert(k("u_primary"), sv(u_primary));
+                out.insert(k("u_views"), str_arr(&u_views));
+                out.insert(k("u_bulk"), str_arr(&u_bulk));
+                out.insert(k("u_no_items"), sv(u_no_items));
+                out.insert(k("u_extra_ok"), Value::Bool(u_extra_ok));
+                out.insert(k("u_cur_act"), sv(&u_cur_act));
+                out.insert(k("u_rows_ok"), Value::Bool(u_rows_ok));
                 out.insert(k("events"), str_arr(&uniq_events));
                 Value::Array(out)
             }

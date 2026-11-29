@@ -1402,6 +1402,14 @@ def plugins_list_table_payload():
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def comments_users_list_tables_payload():
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'comments_users_list_tables_all', 'args': []},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1430,4 +1438,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:dashboard-api', native, root, local, binary, config, selected, dashboard_api_payload()))
     out.extend(run_suite('upgrade-api:post-admin', native, root, local, binary, config, selected, post_admin_payload()))
     out.extend(run_suite('upgrade-api:plugins-list-table', native, root, local, binary, config, selected, plugins_list_table_payload()))
+    out.extend(run_suite('upgrade-api:comments-users-list-tables', native, root, local, binary, config, selected, comments_users_list_tables_payload()))
     return out

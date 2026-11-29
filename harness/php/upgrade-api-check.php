@@ -4504,6 +4504,165 @@ try {
                     remove_filter('plugins_auto_update_enabled', '__return_true', 999);
                 }
                 break;
+            case 'comments_users_list_tables_all':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-comments-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-users-list-table.php';
+                $events = [];
+                $cb_cqa = static function ($args) use (&$events) { $events[] = 'comments_list_table_query_args'; return $args; };
+                $cb_cpp = static function ($n, $st) use (&$events) { $events[] = "comments_per_page:{$st}"; return 20; };
+                $cb_csl = static function ($links) use (&$events) { $events[] = 'comment_status_links'; return $links; };
+                $cb_rmc = static function () use (&$events) { $events[] = 'restrict_manage_comments'; };
+                $cb_mcn = static function ($st, $w) use (&$events) { $events[] = "manage_comments_nav:{$st}:{$w}"; };
+                $cb_ctd = static function ($types) use (&$events) { $events[] = 'admin_comment_types_dropdown'; return $types; };
+                $cb_cra = static function ($acts, $c) use (&$events) { $events[] = 'comment_row_actions'; return $acts; };
+                $cb_cep = static function ($c) use (&$events) { $events[] = 'comment_edit_pre'; return $c; };
+                $cb_ce = static function ($e, $c) use (&$events) { $events[] = 'comment_email'; return $e; };
+                $cb_mcc = static function ($col, $cid) use (&$events) { $events[] = "manage_comments_custom_column:{$col}"; };
+                $cb_ccols = static function ($cols) { $cols['wprs_cc'] = 'WPRS CC'; return $cols; };
+
+                $cb_uqa = static function ($args) use (&$events) { $events[] = 'users_list_table_query_args'; return $args; };
+                $cb_rmu = static function ($w) use (&$events) { $events[] = "restrict_manage_users:{$w}"; };
+                $cb_muet = static function ($w) use (&$events) { $events[] = "manage_users_extra_tablenav:{$w}"; };
+                $cb_ura = static function ($acts, $u) use (&$events) { $events[] = 'user_row_actions'; return $acts; };
+                $cb_mucc = static function ($out, $col, $uid) use (&$events) { $events[] = "manage_users_custom_column:{$col}"; return 'custom-u'; };
+                $cb_grl = static function ($roles, $u) use (&$events) { $events[] = 'get_role_list'; return $roles; };
+                $cb_ucols = static function ($cols) { $cols['wprs_uc'] = 'WPRS UC'; return $cols; };
+
+                add_filter('comments_list_table_query_args', $cb_cqa, 10);
+                add_filter('comments_per_page', $cb_cpp, 10, 2);
+                add_filter('comment_status_links', $cb_csl, 10);
+                add_action('restrict_manage_comments', $cb_rmc, 10);
+                add_action('manage_comments_nav', $cb_mcn, 10, 2);
+                add_filter('admin_comment_types_dropdown', $cb_ctd, 10);
+                add_filter('comment_row_actions', $cb_cra, 10, 2);
+                add_filter('comment_edit_pre', $cb_cep, 10);
+                add_filter('comment_email', $cb_ce, 10, 2);
+                add_action('manage_comments_custom_column', $cb_mcc, 10, 2);
+                add_filter('manage_edit-comments_columns', $cb_ccols, 10);
+
+                add_filter('users_list_table_query_args', $cb_uqa, 10);
+                add_action('restrict_manage_users', $cb_rmu, 10);
+                add_action('manage_users_extra_tablenav', $cb_muet, 10);
+                add_filter('user_row_actions', $cb_ura, 10, 2);
+                add_filter('manage_users_custom_column', $cb_mucc, 10, 3);
+                add_filter('get_role_list', $cb_grl, 10, 2);
+                add_filter('manage_users_columns', $cb_ucols, 10);
+
+                $prev_scr = $GLOBALS['current_screen'] ?? null;
+                $prev_req = $_REQUEST;
+                $prev_req_uri = $_SERVER['REQUEST_URI'] ?? null;
+                $_SERVER['REQUEST_URI'] = '/wp-admin/users.php';
+                try {
+                    // --- WP_Comments_List_Table ---
+                    set_current_screen('edit-comments');
+                    $_REQUEST = [];
+                    $ctbl = new class(['screen' => get_current_screen()]) extends WP_Comments_List_Table {
+                        public function pub_views() { return $this->get_views(); }
+                        public function pub_bulk() { return $this->get_bulk_actions(); }
+                        public function pub_sortable() { return array_keys($this->get_sortable_columns()); }
+                        public function pub_primary() { return $this->get_default_primary_column_name(); }
+                    };
+                    $c_ajax = $ctbl->ajax_user_can();
+                    $c_avatar = $ctbl->floated_admin_avatar('Alice', 1);
+                    $c_avatar_ok = str_ends_with($c_avatar, ' Alice');
+                    $c_cols = array_keys($ctbl->get_columns());
+                    $c_sortable = $ctbl->pub_sortable();
+                    $c_primary = $ctbl->pub_primary();
+                    $ctbl->prepare_items();
+                    $c_views_keys = array_keys($ctbl->pub_views());
+                    $c_bulk_keys = array_keys($ctbl->pub_bulk());
+                    ob_start();
+                    $ctbl->no_items();
+                    $c_no_items = ob_get_clean();
+                    $_REQUEST['delete_all'] = '1';
+                    $c_cur_act = $ctbl->current_action();
+                    unset($_REQUEST['delete_all']);
+                    ob_start();
+                    $ctbl->display();
+                    $c_disp_html = ob_get_clean();
+                    $c_disp_ok = str_contains($c_disp_html, 'id="the-comment-list"')
+                        && str_contains($c_disp_html, 'id="the-extra-comment-list"')
+                        && str_contains($c_disp_html, 'id="filter-by-comment-type"');
+
+                    // --- WP_Users_List_Table ---
+                    set_current_screen('users');
+                    $_REQUEST = [];
+                    $utbl = new class(['screen' => get_current_screen()]) extends WP_Users_List_Table {
+                        public function pub_views() { return array_keys($this->get_views()); }
+                        public function pub_bulk() { return array_keys($this->get_bulk_actions()); }
+                        public function pub_extra($w) { ob_start(); $this->extra_tablenav($w); return ob_get_clean(); }
+                        public function pub_sortable() { return array_keys($this->get_sortable_columns()); }
+                        public function pub_primary() { return $this->get_default_primary_column_name(); }
+                    };
+                    $u_ajax = $utbl->ajax_user_can();
+                    $u_cols = array_keys($utbl->get_columns());
+                    $u_sortable = $utbl->pub_sortable();
+                    $u_primary = $utbl->pub_primary();
+                    $utbl->prepare_items();
+                    $u_views = $utbl->pub_views();
+                    $u_bulk = $utbl->pub_bulk();
+                    ob_start();
+                    $utbl->no_items();
+                    $u_no_items = ob_get_clean();
+                    $u_extra_top = $utbl->pub_extra('top');
+                    $u_extra_ok = str_contains($u_extra_top, 'id="new_role"');
+                    $_REQUEST['changeit'] = '1';
+                    $u_cur_act = $utbl->current_action();
+                    unset($_REQUEST['changeit']);
+                    ob_start();
+                    $utbl->display_rows();
+                    $u_rows_html = ob_get_clean();
+                    $u_rows_ok = str_contains($u_rows_html, "id='user-1'")
+                        && str_contains($u_rows_html, 'custom-u');
+
+                    $val = [
+                        'c_ajax' => $c_ajax,
+                        'c_avatar_ok' => $c_avatar_ok,
+                        'c_cols' => $c_cols,
+                        'c_sortable' => $c_sortable,
+                        'c_primary' => $c_primary,
+                        'c_views_keys' => $c_views_keys,
+                        'c_bulk_keys' => $c_bulk_keys,
+                        'c_no_items' => $c_no_items,
+                        'c_cur_act' => $c_cur_act,
+                        'c_disp_ok' => $c_disp_ok,
+                        'u_ajax' => $u_ajax,
+                        'u_cols' => $u_cols,
+                        'u_sortable' => $u_sortable,
+                        'u_primary' => $u_primary,
+                        'u_views' => $u_views,
+                        'u_bulk' => $u_bulk,
+                        'u_no_items' => $u_no_items,
+                        'u_extra_ok' => $u_extra_ok,
+                        'u_cur_act' => $u_cur_act,
+                        'u_rows_ok' => $u_rows_ok,
+                        'events' => array_values(array_unique($events)),
+                    ];
+                } finally {
+                    $GLOBALS['current_screen'] = $prev_scr;
+                    $_REQUEST = $prev_req;
+                    if ($prev_req_uri === null) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $prev_req_uri; }
+                    remove_filter('comments_list_table_query_args', $cb_cqa, 10);
+                    remove_filter('comments_per_page', $cb_cpp, 10);
+                    remove_filter('comment_status_links', $cb_csl, 10);
+                    remove_action('restrict_manage_comments', $cb_rmc, 10);
+                    remove_action('manage_comments_nav', $cb_mcn, 10);
+                    remove_filter('admin_comment_types_dropdown', $cb_ctd, 10);
+                    remove_filter('comment_row_actions', $cb_cra, 10);
+                    remove_filter('comment_edit_pre', $cb_cep, 10);
+                    remove_filter('comment_email', $cb_ce, 10);
+                    remove_action('manage_comments_custom_column', $cb_mcc, 10);
+                    remove_filter('manage_edit-comments_columns', $cb_ccols, 10);
+                    remove_filter('users_list_table_query_args', $cb_uqa, 10);
+                    remove_action('restrict_manage_users', $cb_rmu, 10);
+                    remove_action('manage_users_extra_tablenav', $cb_muet, 10);
+                    remove_filter('user_row_actions', $cb_ura, 10);
+                    remove_filter('manage_users_custom_column', $cb_mucc, 10);
+                    remove_filter('get_role_list', $cb_grl, 10);
+                    remove_filter('manage_users_columns', $cb_ucols, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;
