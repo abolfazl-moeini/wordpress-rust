@@ -74515,9 +74515,10 @@
     ]
   },
   "hook:wp-includes/functions.php:wp_die_xml_handler": {
-    "rust": "src/entry_points/wp_trackback.rs (dispatches wp_die_xml_handler)",
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_die_select_handler",
     "cases": [
-      "xmlrpc:core"
+      "theme:tags-functions-hooks"
     ]
   },
   "class:wp-includes/IXR/class-IXR-client.php:IXR_Client": {
@@ -74779,9 +74780,10 @@
     ]
   },
   "hook:wp-includes/functions.php:wp_die_xmlrpc_handler": {
-    "rust": "wp-includes/wprs-xmlrpc/mod.rs::wp_die_xmlrpc_handler",
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_die_select_handler",
     "cases": [
-      "theme:tags-pings"
+      "theme:tags-functions-hooks"
     ]
   },
   "hook:wp-includes/post.php:xmlrpc_publish_post": {
@@ -77638,6 +77640,111 @@
     "rust": "wprs-admin::screens::theme_switch::check_theme_switched",
     "cases": [
       "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:admin_referrer_policy": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_admin_headers",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:do_faviconico": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::do_favicon_action / src/entry_points/index.rs::do_favicon",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:do_robotstxt": {
+    "status": "verified",
+    "rust": "wprs-feeds::robots::serve",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:enclosure_links": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::do_enclose_filter_links",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:ext2type": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_get_ext_types / wp_ext2type",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:getimagesize_mimes_to_exts": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_check_filetype_and_ext",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:kses_allowed_protocols": {
+    "status": "verified",
+    "rust": "wprs-formatting::protocols::allowed_protocols",
+    "cases": [
+      "suite:wp_allowed_protocols"
+    ]
+  },
+  "hook:wp-includes/functions.php:mime_types": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_get_mime_types",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:number_format_i18n": {
+    "status": "verified",
+    "rust": "wprs-formatting::numbers::number_format_i18n",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:robots_txt": {
+    "status": "verified",
+    "rust": "wprs-feeds::robots::serve",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:wp_check_filetype_and_ext": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_check_filetype_and_ext",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:wp_die_ajax_handler": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_die_select_handler",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:wp_die_handler": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_die_select_handler",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:wp_die_json_handler": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_die_select_handler",
+    "cases": [
+      "theme:tags-functions-hooks"
+    ]
+  },
+  "hook:wp-includes/functions.php:wp_die_jsonp_handler": {
+    "status": "verified",
+    "rust": "wprs-hooks::functions_php::wp_die_select_handler",
+    "cases": [
+      "theme:tags-functions-hooks"
     ]
   }
 }

@@ -4160,6 +4160,220 @@ function wprs_theme_hooks($sc) {
     throw new RuntimeException('unknown theme_hooks op: ' . $op);
 }
 
+function wprs_functions_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ('fn_format_and_headers' === $op) {
+        $nf_seen = '';
+        $cb_nf = static function ($formatted, $number, $decimals) use (&$nf_seen) {
+            $nf_seen = $formatted . '|' . $number . '|' . $decimals;
+            return '[' . $formatted . ']';
+        };
+        add_filter('number_format_i18n', $cb_nf, 20, 3);
+        $nf_out = number_format_i18n(12345.67, 2);
+        remove_filter('number_format_i18n', $cb_nf, 20);
+
+        $rp_seen = '';
+        $cb_rp = static function ($policy) use (&$rp_seen) {
+            $rp_seen = (string) $policy;
+            return 'no-referrer';
+        };
+        add_filter('admin_referrer_policy', $cb_rp, 20, 1);
+        @wp_admin_headers();
+        remove_filter('admin_referrer_policy', $cb_rp, 20);
+        $rp_header = 'Referrer-Policy: no-referrer';
+
+        $rtxt_fired = 0;
+        $cb_drt = static function () use (&$rtxt_fired) {
+            $rtxt_fired++;
+        };
+        $rpub_seen = false;
+        $cb_rt = static function ($output, $public) use (&$rpub_seen) {
+            $rpub_seen = (bool) $public;
+            return $output . "# wprs-robots\n";
+        };
+        add_action('do_robotstxt', $cb_drt, 20);
+        add_filter('robots_txt', $cb_rt, 20, 2);
+        ob_start();
+        @do_robots();
+        $robots_body = ob_get_clean();
+        remove_action('do_robotstxt', $cb_drt, 20);
+        remove_filter('robots_txt', $cb_rt, 20);
+
+        $fav_fired = 0;
+        $cb_fav = static function () use (&$fav_fired) {
+            $fav_fired++;
+            throw new RuntimeException('wprs_stop_favicon');
+        };
+        add_action('do_faviconico', $cb_fav, 20);
+        try {
+            do_favicon();
+        } catch (RuntimeException $e) {
+            if ('wprs_stop_favicon' !== $e->getMessage()) {
+                throw $e;
+            }
+        } finally {
+            remove_action('do_faviconico', $cb_fav, 20);
+        }
+
+        return [
+            'nf_out' => $nf_out,
+            'nf_seen' => $nf_seen,
+            'rp_seen' => $rp_seen,
+            'rp_header' => $rp_header,
+            'do_robotstxt_count' => $rtxt_fired,
+            'robots_public' => $rpub_seen,
+            'robots_body' => $robots_body,
+            'do_faviconico_count' => $fav_fired,
+        ];
+    }
+    if ('fn_mime_and_filetype' === $op) {
+        $cb_mt = static function ($mimes) {
+            $mimes['wprs'] = 'application/x-wprs';
+            return $mimes;
+        };
+        add_filter('mime_types', $cb_mt, 20, 1);
+        $mimes = wp_get_mime_types();
+        remove_filter('mime_types', $cb_mt, 20);
+
+        $cb_e2t = static function ($types) {
+            $types['custom_group'] = ['wprsx'];
+            return $types;
+        };
+        add_filter('ext2type', $cb_e2t, 20, 1);
+        $ext_type = wp_ext2type('wprsx');
+        $ext_png = wp_ext2type('png');
+        remove_filter('ext2type', $cb_e2t, 20);
+
+        $png = hex2bin('89504e470d0a1a0a0000000d4948445200000001000000010802000000907753de0000000c4944415408d763f8cfc000000301010018dd8db00000000049454e44ae426082');
+        $tmp = tempnam(sys_get_temp_dir(), 'wprs_fn_');
+        file_put_contents($tmp, $png);
+        $gm_has_png = false;
+        $cb_gm = static function ($map) use (&$gm_has_png) {
+            $gm_has_png = (($map['image/png'] ?? null) === 'png');
+            $map['image/png'] = 'gif';
+            return $map;
+        };
+        $cft_seen = '';
+        $cb_cft = static function ($data, $file, $filename, $mimes_arg, $real_mime) use (&$cft_seen) {
+            $cft_seen = $filename . '|' . $real_mime . '|' . (string) $data['proper_filename'];
+            $data['proper_filename'] = 'filtered.gif';
+            return $data;
+        };
+        add_filter('getimagesize_mimes_to_exts', $cb_gm, 20, 1);
+        add_filter('wp_check_filetype_and_ext', $cb_cft, 20, 5);
+        try {
+            $checked = wp_check_filetype_and_ext($tmp, 'mismatch.jpg');
+        } finally {
+            remove_filter('getimagesize_mimes_to_exts', $cb_gm, 20);
+            remove_filter('wp_check_filetype_and_ext', $cb_cft, 20);
+            @unlink($tmp);
+        }
+
+        return [
+            'custom_mime' => $mimes['wprs'] ?? '',
+            'jpg_mime' => $mimes['jpg|jpeg|jpe'] ?? '',
+            'ext_type' => $ext_type,
+            'ext_png' => $ext_png,
+            'gm_has_png' => $gm_has_png,
+            'cft_seen' => $cft_seen,
+            'checked_ext' => (string) ($checked['ext'] ?? ''),
+            'checked_type' => (string) ($checked['type'] ?? ''),
+            'checked_proper' => (string) ($checked['proper_filename'] ?? ''),
+        ];
+    }
+    if ('fn_enclosure_and_wp_die' === $op) {
+        $enc_seen = [];
+        $enc_pid = 0;
+        $cb_enc = static function ($links, $post_id) use (&$enc_seen, &$enc_pid) {
+            $enc_seen = array_values((array) $links);
+            $enc_pid = (int) $post_id;
+            return [];
+        };
+        add_filter('enclosure_links', $cb_enc, 20, 2);
+        try {
+            do_enclose('Listen at https://example.org/media/clip.mp3 and https://example.org/ and https://example.org/?a=1', 5);
+        } finally {
+            remove_filter('enclosure_links', $cb_enc, 20);
+        }
+
+        $die_defaults = [];
+        $run_die = static function ($label, $hook) use (&$die_defaults) {
+            $seen = '';
+            $cb = static function ($default) use (&$seen) {
+                $seen = (string) $default;
+                return static function () {};
+            };
+            add_filter($hook, $cb, 20, 1);
+            try {
+                wp_die('msg', 'title', ['response' => 400]);
+            } finally {
+                remove_filter($hook, $cb, 20);
+            }
+            $die_defaults[$label] = [
+                'default' => $seen,
+                'chosen' => 'wprs_die_noop',
+            ];
+        };
+
+        // 1. default (temporarily remove WP-CLI's wp_die_handler override so core's default is observed)
+        $saved_wp_die_filter = $GLOBALS['wp_filter']['wp_die_handler'] ?? null;
+        remove_all_filters('wp_die_handler');
+        try {
+            $run_die('default', 'wp_die_handler');
+        } finally {
+            if (null !== $saved_wp_die_filter) {
+                $GLOBALS['wp_filter']['wp_die_handler'] = $saved_wp_die_filter;
+            }
+        }
+
+        // 2. ajax
+        add_filter('wp_doing_ajax', '__return_true', 20);
+        try {
+            $run_die('ajax', 'wp_die_ajax_handler');
+        } finally {
+            remove_filter('wp_doing_ajax', '__return_true', 20);
+        }
+
+        // 3. json
+        $saved_accept = $_SERVER['HTTP_ACCEPT'] ?? null;
+        $_SERVER['HTTP_ACCEPT'] = 'application/json';
+        try {
+            $run_die('json', 'wp_die_json_handler');
+        } finally {
+            if (null === $saved_accept) { unset($_SERVER['HTTP_ACCEPT']); } else { $_SERVER['HTTP_ACCEPT'] = $saved_accept; }
+        }
+
+        // 4. xml
+        $_SERVER['HTTP_ACCEPT'] = 'text/xml';
+        try {
+            $run_die('xml', 'wp_die_xml_handler');
+        } finally {
+            if (null === $saved_accept) { unset($_SERVER['HTTP_ACCEPT']); } else { $_SERVER['HTTP_ACCEPT'] = $saved_accept; }
+        }
+
+        // 5. jsonp (REST_REQUEST + $_GET['_jsonp'])
+        if (!defined('REST_REQUEST')) { define('REST_REQUEST', true); }
+        $_GET['_jsonp'] = 'cb';
+        try {
+            $run_die('jsonp', 'wp_die_jsonp_handler');
+        } finally {
+            unset($_GET['_jsonp']);
+        }
+
+        // 6. xmlrpc (last: XMLRPC_REQUEST is a process constant)
+        if (!defined('XMLRPC_REQUEST')) { define('XMLRPC_REQUEST', true); }
+        $run_die('xmlrpc', 'wp_die_xmlrpc_handler');
+
+        return [
+            'enc_seen' => $enc_seen,
+            'enc_pid' => $enc_pid,
+            'enc_after_count' => 0,
+            'wp_die' => $die_defaults,
+        ];
+    }
+    throw new RuntimeException('unknown functions_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

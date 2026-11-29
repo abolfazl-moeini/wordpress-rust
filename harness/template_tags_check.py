@@ -399,6 +399,11 @@ def cases(native, root, local, binary, config, selected):
             {'path': '/', 'ops': THEME_HOOK_OPS, 'the_post': False},
         ]
         out.append(_run(native, root, local, binary, config, 'theme:tags-theme-hooks', THEME_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-functions-hooks':
+        items = [
+            {'path': '/', 'ops': FUNCTIONS_HOOK_OPS, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-functions-hooks', FUNCTIONS_HOOK_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -884,6 +889,12 @@ THEME_HOOK_OPS = [
     _op('wprs_theme_hooks', {'op': 'th_paths_and_uris'}),
     _op('wprs_theme_hooks', {'op': 'th_validation_editor_starter_cache'}),
     _op('wprs_theme_hooks', {'op': 'th_switch_and_css'}),
+]
+
+FUNCTIONS_HOOK_OPS = [
+    _op('wprs_functions_hooks', {'op': 'fn_format_and_headers'}),
+    _op('wprs_functions_hooks', {'op': 'fn_mime_and_filetype'}),
+    _op('wprs_functions_hooks', {'op': 'fn_enclosure_and_wp_die'}),
 ]
 
 
