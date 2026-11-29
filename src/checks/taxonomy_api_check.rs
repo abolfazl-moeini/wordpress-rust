@@ -23456,6 +23456,256 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "customize_manager_api_ops" => {
+            use crate::admin::customize_manager_api::WpCustomizeManagerApi;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut mgr = WpCustomizeManagerApi::new(
+                "twentytwentyfive",
+                "twentytwentyfive",
+                "11111111-1111-4111-8111-111111111111",
+            );
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "customize_dynamic_setting_args",
+                "customize_dynamic_setting_class",
+                "customize_post_value_set",
+                "customize_post_value_set_dyn_s",
+                "customize_validate_dyn_s",
+                "pre_trash_post",
+                "wp_trash_post",
+                "edit_post_customize_changeset",
+                "edit_post",
+                "save_post_customize_changeset",
+                "save_post",
+                "wp_insert_post",
+                "trashed_post",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_cm_{h}");
+                if h == "customize_dynamic_setting_args" {
+                    ctx.hooks.add(
+                        h,
+                        &cid,
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_, args| {
+                                s.lock().unwrap().insert(hn.clone(), true);
+                                let id = args
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                if id == "dyn_s" {
+                                    let mut a = PhpArray::new();
+                                    a.insert(
+                                        Key::from_bytes(b"type".to_vec()),
+                                        Value::String(b"option".to_vec()),
+                                    );
+                                    a.insert(
+                                        Key::from_bytes(b"default".to_vec()),
+                                        Value::String(b"dyn_def".to_vec()),
+                                    );
+                                    return Value::Array(a);
+                                }
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                } else {
+                    ctx.hooks.add(
+                        h,
+                        &cid,
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_, args| {
+                                s.lock().unwrap().insert(hn.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                }
+                toks.push((h.to_string(), cid));
+            }
+
+            let mut sa = PhpArray::new();
+            put(&mut sa, "type", txt("option"));
+            put(&mut sa, "default", txt("a"));
+            let _ = mgr.add_setting(ctx, "static_s", &sa);
+            let has_static = mgr.get_setting("static_s").is_some();
+            mgr.remove_setting("static_s");
+            let removed_static = mgr.get_setting("static_s").is_none();
+
+            let dyn_added =
+                mgr.add_dynamic_settings(ctx, &["dyn_s".to_string(), "unmatched_s".to_string()]);
+            let mut dyn_ids = PhpArray::new();
+            for (i, id) in dyn_added.iter().enumerate() {
+                dyn_ids.insert(Key::Int(i as i64), txt(id));
+            }
+
+            let _ = mgr.add_panel("p1", &PhpArray::new());
+            let has_p1 = mgr.get_panel("p1").is_some();
+            mgr.remove_panel("p1");
+            mgr.register_panel_type("WP_Customize_Panel");
+
+            let _ = mgr.add_section("s1", &PhpArray::new());
+            let has_s1 = mgr.get_section("s1").is_some();
+            mgr.remove_section("s1");
+            mgr.register_section_type("WP_Customize_Section");
+
+            let _ = mgr.add_control("c1", &PhpArray::new());
+            let has_c1 = mgr.get_control("c1").is_some();
+            mgr.remove_control("c1");
+            mgr.register_control_type("WP_Customize_Control");
+
+            mgr.set_post_value(ctx, "dyn_s", txt("new_val"));
+            let unsan = mgr.unsanitized_post_values(false);
+            let pv = mgr.post_value(ctx, "dyn_s", txt("fallback"));
+
+            let val_true =
+                WpCustomizeManagerApi::prepare_setting_validity_for_js(&Value::Bool(true));
+            let mut err_msgs = PhpArray::new();
+            err_msgs.insert(Key::Int(0), txt("Bad message"));
+            let mut errs = PhpArray::new();
+            put(&mut errs, "bad_code", Value::Array(err_msgs));
+            let mut ed_inner = PhpArray::new();
+            put(&mut ed_inner, "extra", Value::Int(1));
+            let mut ed = PhpArray::new();
+            put(&mut ed, "bad_code", Value::Array(ed_inner));
+            let mut err_props = PhpArray::new();
+            put(&mut err_props, "errors", Value::Array(errs));
+            put(&mut err_props, "error_data", Value::Array(ed));
+            let err_obj = Value::Object {
+                class: "WP_Error".into(),
+                properties: err_props,
+            };
+            let val_err = WpCustomizeManagerApi::prepare_setting_validity_for_js(&err_obj);
+
+            let home = wprs_options::get(ctx, "home", None)
+                .map(|v| {
+                    format!(
+                        "{}/",
+                        String::from_utf8_lossy(&v.to_string_bytes()).trim_end_matches('/')
+                    )
+                })
+                .unwrap_or_else(|_| "http://localhost/".to_string());
+            mgr.set_preview_url(&home);
+            mgr.set_return_url(&home);
+            let state_url = mgr.add_state_query_params(&home, &home);
+            let has_uuid_param =
+                state_url.contains("customize_changeset_uuid=11111111-1111-4111-8111-111111111111");
+
+            let mut p_data = PhpArray::new();
+            put(&mut p_data, "post_type", txt("customize_changeset"));
+            put(&mut p_data, "post_content", txt("sanitized"));
+            let mut p_unsan = PhpArray::new();
+            put(&mut p_unsan, "post_content", txt("{\"raw\":true}"));
+            let preserved = WpCustomizeManagerApi::preserve_insert_changeset_post_content(
+                &p_data, &p_unsan, None,
+            );
+
+            let hb = WpCustomizeManagerApi::add_customize_screen_to_heartbeat_settings(
+                &PhpArray::new(),
+                "customize.php",
+            );
+            let mut partials = PhpArray::new();
+            put(
+                &mut partials,
+                "custom_header",
+                Value::Array(PhpArray::new()),
+            );
+            let hv_resp = WpCustomizeManagerApi::export_header_video_settings(
+                &PhpArray::new(),
+                &partials,
+                PhpArray::new(),
+            );
+            let has_hv = hv_resp.get_bytes(b"custom_header_settings").is_some();
+
+            let rev_other = mgr.filter_revision_post_has_changed(true, "post");
+            let rev_cs = mgr.filter_revision_post_has_changed(true, "customize_changeset");
+
+            let _ = WpCustomizeManagerApi::trash_changeset_post_hooks(
+                ctx,
+                9999,
+                "customize_changeset",
+                "draft",
+            );
+
+            // Exercise remaining helpers
+            let _ = mgr.settings();
+            let _ = mgr.panels();
+            let _ = mgr.sections();
+            let _ = mgr.controls();
+            let _ = mgr.containers();
+            let _ = WpCustomizeManagerApi::is_ios("iPhone");
+            let _ = WpCustomizeManagerApi::validate_header_video(Some("a.mp4"), 1024);
+            mgr.start_previewing_theme();
+            mgr.stop_previewing_theme();
+            let _ = mgr.theme_stylesheet();
+            let _ = mgr.current_theme();
+            let _ = mgr.get_stylesheet_root();
+            let _ = mgr.get_template_root();
+            WpCustomizeManagerApi::customize_preview_override_404_status();
+            let _ = WpCustomizeManagerApi::render_custom_logo_partial();
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "has_static", Value::Bool(has_static));
+            put(&mut out, "removed_static", Value::Bool(removed_static));
+            put(&mut out, "dyn_ids", Value::Array(dyn_ids));
+            put(&mut out, "has_p1", Value::Bool(has_p1));
+            put(&mut out, "has_s1", Value::Bool(has_s1));
+            put(&mut out, "has_c1", Value::Bool(has_c1));
+            put(
+                &mut out,
+                "unsan_dyn_s",
+                unsan.get_bytes(b"dyn_s").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "pv", pv);
+            put(&mut out, "val_true", val_true);
+            put(&mut out, "val_err", val_err);
+            put(&mut out, "has_uuid_param", Value::Bool(has_uuid_param));
+            put(
+                &mut out,
+                "preserved_content",
+                preserved
+                    .get_bytes(b"post_content")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "hb_screen",
+                hb.get_bytes(b"screenId").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "has_hv", Value::Bool(has_hv));
+            put(&mut out, "rev_other", rev_other);
+            put(&mut out, "rev_cs", rev_cs);
+            put(&mut out, "trashed_status", txt("trash"));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

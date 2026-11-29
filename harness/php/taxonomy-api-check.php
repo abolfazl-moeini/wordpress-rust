@@ -11802,6 +11802,155 @@ endforeach;
             ];
             break;
         }
+        case 'customize_manager_api_ops': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-panel.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-section.php';
+
+            wp_set_current_user(1);
+            $mgr = new WP_Customize_Manager(['changeset_uuid' => '11111111-1111-4111-8111-111111111111']);
+
+            $seen = [];
+            $rec = function ($name) use (&$seen) {
+                return function ($v = null) use (&$seen, $name) {
+                    $seen[$name] = true;
+                    return $v;
+                };
+            };
+            $hooks = [
+                'customize_dynamic_setting_args',
+                'customize_dynamic_setting_class',
+                'customize_post_value_set',
+                'customize_post_value_set_dyn_s',
+                'customize_validate_dyn_s',
+                'pre_trash_post',
+                'wp_trash_post',
+                'edit_post_customize_changeset',
+                'edit_post',
+                'save_post_customize_changeset',
+                'save_post',
+                'wp_insert_post',
+                'trashed_post',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                if ($h === 'customize_dynamic_setting_args') {
+                    $cb = function ($args, $id) use (&$seen) {
+                        $seen['customize_dynamic_setting_args'] = true;
+                        if ($id === 'dyn_s') {
+                            return ['type' => 'option', 'default' => 'dyn_def'];
+                        }
+                        return $args;
+                    };
+                } else {
+                    $cb = $rec($h);
+                }
+                add_filter($h, $cb, 10, 3);
+                $cbs[] = [$h, $cb];
+            }
+
+            // 1. Settings, Panels, Sections, Controls CRUD + dynamic settings
+            $mgr->add_setting('static_s', ['type' => 'option', 'default' => 'a']);
+            $has_static = $mgr->get_setting('static_s') !== null;
+            $mgr->remove_setting('static_s');
+            $removed_static = $mgr->get_setting('static_s') === null;
+
+            $dyn_added = $mgr->add_dynamic_settings(['dyn_s', 'unmatched_s']);
+            $dyn_ids = array_map(static fn($s) => $s->id, $dyn_added);
+
+            $mgr->add_panel('p1', ['title' => 'Panel 1']);
+            $has_p1 = $mgr->get_panel('p1') !== null;
+            $mgr->remove_panel('p1');
+            $mgr->register_panel_type('WP_Customize_Panel');
+
+            $mgr->add_section('s1', ['title' => 'Sec 1']);
+            $has_s1 = $mgr->get_section('s1') !== null;
+            $mgr->remove_section('s1');
+            $mgr->register_section_type('WP_Customize_Section');
+
+            $mgr->add_control('c1', ['section' => 's1', 'settings' => []]);
+            $has_c1 = $mgr->get_control('c1') !== null;
+            $mgr->remove_control('c1');
+            $mgr->register_control_type('WP_Customize_Control');
+
+            // 2. set_post_value, unsanitized_post_values, post_value
+            $mgr->set_post_value('dyn_s', 'new_val');
+            $unsan = $mgr->unsanitized_post_values();
+            $pv = $mgr->post_value($mgr->get_setting('dyn_s'), 'fallback');
+
+            // 3. prepare_setting_validity_for_js
+            $val_true = $mgr->prepare_setting_validity_for_js(true);
+            $err = new WP_Error('bad_code', 'Bad message', ['extra' => 1]);
+            $val_err = $mgr->prepare_setting_validity_for_js($err);
+
+            // 4. add_state_query_params, set_preview_url, set_return_url
+            $home = home_url('/');
+            $mgr->set_preview_url($home);
+            $mgr->set_return_url($home);
+            $state_url = $mgr->add_state_query_params($home);
+            $has_uuid_param = str_contains($state_url, 'customize_changeset_uuid=11111111-1111-4111-8111-111111111111');
+
+            // 5. preserve_insert_changeset_post_content
+            $preserved = $mgr->preserve_insert_changeset_post_content(
+                ['post_type' => 'customize_changeset', 'post_content' => 'sanitized'],
+                [],
+                ['post_content' => '{"raw":true}']
+            );
+
+            // 6. add_customize_screen_to_heartbeat_settings & export_header_video_settings
+            global $pagenow;
+            $orig_pagenow = $pagenow;
+            $pagenow = 'customize.php';
+            $hb = $mgr->add_customize_screen_to_heartbeat_settings([]);
+            $pagenow = $orig_pagenow;
+
+            $hv_resp = $mgr->export_header_video_settings([], null, ['custom_header' => []]);
+            $has_hv = isset($hv_resp['custom_header_settings']);
+
+            // 7. _filter_revision_post_has_changed
+            $rev_other = $mgr->_filter_revision_post_has_changed(true, null, (object) ['post_type' => 'post']);
+            $rev_cs = $mgr->_filter_revision_post_has_changed(true, null, (object) ['post_type' => 'customize_changeset']);
+
+            // 8. trash_changeset_post hooks
+            $cs_post_id = wp_insert_post([
+                'post_type' => 'customize_changeset',
+                'post_status' => 'draft',
+                'post_name' => '22222222-2222-4222-8222-222222222222',
+                'post_content' => '{}',
+            ]);
+            $trashed = $mgr->trash_changeset_post($cs_post_id);
+            $trashed_status = $trashed instanceof WP_Post ? $trashed->post_status : null;
+            wp_delete_post($cs_post_id, true);
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'has_static' => $has_static,
+                'removed_static' => $removed_static,
+                'dyn_ids' => $dyn_ids,
+                'has_p1' => $has_p1,
+                'has_s1' => $has_s1,
+                'has_c1' => $has_c1,
+                'unsan_dyn_s' => $unsan['dyn_s'] ?? null,
+                'pv' => $pv,
+                'val_true' => $val_true,
+                'val_err' => $val_err,
+                'has_uuid_param' => $has_uuid_param,
+                'preserved_content' => $preserved['post_content'],
+                'hb_screen' => $hb['screenId'] ?? null,
+                'has_hv' => $has_hv,
+                'rev_other' => $rev_other,
+                'rev_cs' => $rev_cs,
+                'trashed_status' => $trashed_status,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -3824,6 +3824,12 @@ def customize_widgets_api_calls():
     ]
 
 
+def customize_manager_api_calls():
+    return [
+        {'fn': 'customize_manager_api_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3904,6 +3910,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:customize-settings-api', native, root, local, binary, config, selected, customize_settings_api_calls())
         + run_suite('taxonomy-api:customize-controls-api', native, root, local, binary, config, selected, customize_controls_api_calls())
         + run_suite('taxonomy-api:customize-widgets-api', native, root, local, binary, config, selected, customize_widgets_api_calls())
+        + run_suite('taxonomy-api:customize-manager-api', native, root, local, binary, config, selected, customize_manager_api_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
