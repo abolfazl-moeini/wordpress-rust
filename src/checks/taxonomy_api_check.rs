@@ -25133,6 +25133,154 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "blocks_cron_editor_remaining_hooks_ops" => {
+            use crate::admin::blocks_cron_editor_hooks_api::{
+                wp_admin_header_remaining_hooks, wp_block_editor_remaining_hooks,
+                wp_blocks_remaining_hooks, wp_cron_remaining_hooks,
+                wp_edit_form_advanced_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // blocks.php (14)
+                "block_parser_class",
+                "block_type_metadata",
+                "block_type_metadata_settings",
+                "hooked_block_core/spacer",
+                "excerpt_allowed_blocks",
+                "excerpt_allowed_wrapper_blocks",
+                "hooked_block",
+                "hooked_block_types",
+                "pre_render_block",
+                "query_loop_block_query_vars",
+                "render_block_context",
+                "render_block_data",
+                "the_content",
+                // cron.php (13)
+                "cron_request",
+                "cron_schedules",
+                "get_schedule",
+                "https_local_ssl_verify",
+                "pre_clear_scheduled_hook",
+                "pre_get_ready_cron_jobs",
+                "pre_get_scheduled_event",
+                "pre_reschedule_event",
+                "pre_schedule_event",
+                "pre_unschedule_event",
+                "pre_unschedule_hook",
+                "schedule_event",
+                "wp_next_scheduled",
+                // edit-form-advanced.php (13)
+                "dbx_post_sidebar",
+                "edit_form_advanced",
+                "edit_form_after_editor",
+                "edit_form_after_title",
+                "edit_form_before_permalink",
+                "edit_form_top",
+                "edit_page_form",
+                "enter_title_here",
+                "post_edit_form_tag",
+                "post_updated_messages",
+                "submitpage_box",
+                "submitpost_box",
+                "wp_editor_expand",
+                // admin-header.php (13)
+                "admin_enqueue_scripts",
+                "admin_head",
+                "admin_notices",
+                "admin_print_scripts",
+                "admin_print_styles",
+                "admin_title",
+                "all_admin_notices",
+                "admin_head-index.php",
+                "admin_print_scripts-index.php",
+                "admin_print_styles-index.php",
+                "in_admin_header",
+                "network_admin_notices",
+                "user_admin_notices",
+                // block-editor.php (11)
+                "allowed_block_types",
+                "allowed_block_types_all",
+                "block_categories",
+                "block_categories_all",
+                "block_editor_preload_paths",
+                "block_editor_rest_api_preload_paths",
+                "block_editor_settings",
+                "block_editor_settings_all",
+                "enqueue_block_assets",
+                "image_size_names_choose",
+                "widget_types_to_hide_from_legacy_widget_block",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("bce_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let blk = wp_blocks_remaining_hooks(ctx);
+            let crn = wp_cron_remaining_hooks(ctx);
+            let efa = wp_edit_form_advanced_remaining_hooks(ctx);
+            let ah = wp_admin_header_remaining_hooks(ctx, "index.php");
+            let be = wp_block_editor_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "parser_cls",
+                blk.get_bytes(b"parser_cls").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "get_sched",
+                crn.get_bytes(b"get_sched").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "title_here",
+                efa.get_bytes(b"title_here").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "admin_title",
+                ah.get_bytes(b"admin_title").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "allowed",
+                be.get_bytes(b"allowed").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

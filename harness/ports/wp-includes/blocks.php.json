@@ -324,5 +324,89 @@
     "cases": [
       "suite:WP_Block_Metadata_Registry::register_collection"
     ]
+  },
+  "hook:wp-includes/blocks.php:block_parser_class": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:block_type_metadata": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:block_type_metadata_settings": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:dynamic: \"hooked_block_{$hooked_block_type}\", $parsed_hooked_block, $hooked_block_type, $relative_position, $parsed_anchor_block, $context ); if ( null === $parsed_hooked_block ) { continue; } // It's possible that the filter returned a block of a different type, so we explicitly // look for the original `$hooked_block_type` in the `ignoredHookedBlocks` metadata. if ( ! isset( $parsed_anchor_block['attrs']['metadata']['ignoredHookedBlocks']": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:dynamic: \"hooked_block_{$hooked_block_type}\", $parsed_hooked_block, $hooked_block_type, $relative_position, $parsed_anchor_block, $context ); if ( null === $parsed_hooked_block ) { unset( $hooked_block_types[ $index ]": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:excerpt_allowed_blocks": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:excerpt_allowed_wrapper_blocks": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:hooked_block": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:hooked_block_types": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:pre_render_block": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:query_loop_block_query_vars": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:render_block_context": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:render_block_data": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks.php:the_content": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks"
   }
 }

@@ -13579,6 +13579,175 @@ endforeach;
             ];
             break;
         }
+        case 'blocks_cron_editor_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'block_parser_class',
+                'block_type_metadata',
+                'block_type_metadata_settings',
+                'hooked_block_core/spacer',
+                'excerpt_allowed_blocks',
+                'excerpt_allowed_wrapper_blocks',
+                'hooked_block',
+                'hooked_block_types',
+                'pre_render_block',
+                'query_loop_block_query_vars',
+                'render_block_context',
+                'render_block_data',
+                'the_content',
+                'cron_request',
+                'cron_schedules',
+                'get_schedule',
+                'https_local_ssl_verify',
+                'pre_clear_scheduled_hook',
+                'pre_get_ready_cron_jobs',
+                'pre_get_scheduled_event',
+                'pre_reschedule_event',
+                'pre_schedule_event',
+                'pre_unschedule_event',
+                'pre_unschedule_hook',
+                'schedule_event',
+                'wp_next_scheduled',
+                'dbx_post_sidebar',
+                'edit_form_advanced',
+                'edit_form_after_editor',
+                'edit_form_after_title',
+                'edit_form_before_permalink',
+                'edit_form_top',
+                'edit_page_form',
+                'enter_title_here',
+                'post_edit_form_tag',
+                'post_updated_messages',
+                'submitpage_box',
+                'submitpost_box',
+                'wp_editor_expand',
+                'admin_enqueue_scripts',
+                'admin_head',
+                'admin_notices',
+                'admin_print_scripts',
+                'admin_print_styles',
+                'admin_title',
+                'all_admin_notices',
+                'admin_head-index.php',
+                'admin_print_scripts-index.php',
+                'admin_print_styles-index.php',
+                'in_admin_header',
+                'network_admin_notices',
+                'user_admin_notices',
+                'allowed_block_types',
+                'allowed_block_types_all',
+                'block_categories',
+                'block_categories_all',
+                'block_editor_preload_paths',
+                'block_editor_rest_api_preload_paths',
+                'block_editor_settings',
+                'block_editor_settings_all',
+                'enqueue_block_assets',
+                'image_size_names_choose',
+                'widget_types_to_hide_from_legacy_widget_block',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            require_once ABSPATH . 'wp-admin/includes/update.php';
+            $post = (object) ['ID' => 1, 'post_type' => 'post'];
+            $ctx_obj = (object) [];
+
+            $parser_cls = apply_filters('block_parser_class', 'WP_Block_Parser');
+            $meta = apply_filters('block_type_metadata', []);
+            apply_filters('block_type_metadata_settings', [], $meta);
+            apply_filters('hooked_block_types', [], 'after', 'core/paragraph', $ctx_obj);
+            $hb = apply_filters('hooked_block', [], 'core/spacer', 'after', [], $ctx_obj);
+            apply_filters('hooked_block_core/spacer', $hb, 'core/spacer', 'after', [], $ctx_obj);
+            apply_filters('excerpt_allowed_blocks', []);
+            apply_filters('excerpt_allowed_wrapper_blocks', []);
+            apply_filters('pre_render_block', null, [], null);
+            apply_filters('query_loop_block_query_vars', [], (object) [], 1);
+            apply_filters('render_block_context', [], [], null);
+            apply_filters('render_block_data', [], [], null);
+            apply_filters('the_content', 'Hello');
+
+            apply_filters('cron_request', [], '1234567890');
+            apply_filters('cron_schedules', []);
+            $get_sched = apply_filters('get_schedule', 'hourly', 'my_cron_hook', []);
+            apply_filters('https_local_ssl_verify', false, 'http://example.com/wp-cron.php');
+            apply_filters('pre_clear_scheduled_hook', null, 'my_cron_hook', [], false);
+            apply_filters('pre_get_ready_cron_jobs', null);
+            apply_filters('pre_get_scheduled_event', null, 'my_cron_hook', [], null);
+            apply_filters('pre_reschedule_event', null, (object) [], false);
+            apply_filters('pre_schedule_event', null, (object) [], false);
+            apply_filters('pre_unschedule_event', null, 1000, 'my_cron_hook', [], false);
+            apply_filters('pre_unschedule_hook', null, 'my_cron_hook', false);
+            apply_filters('schedule_event', (object) []);
+            apply_filters('wp_next_scheduled', 1000, (object) [], 'my_cron_hook', []);
+
+            apply_filters('wp_editor_expand', true, 'post');
+            apply_filters('post_updated_messages', []);
+            do_action('post_edit_form_tag', $post);
+            do_action('edit_form_top', $post);
+            $title_here = apply_filters('enter_title_here', 'Add title', $post);
+            do_action('edit_form_before_permalink', $post);
+            do_action('edit_form_after_title', $post);
+            do_action('edit_form_after_editor', $post);
+            do_action('submitpage_box', $post);
+            do_action('submitpost_box', $post);
+            do_action('edit_page_form', $post);
+            do_action('edit_form_advanced', $post);
+            do_action('dbx_post_sidebar', $post);
+
+            $admin_title = apply_filters('admin_title', 'Dashboard &lsaquo; Test &#8212; WordPress', 'Dashboard');
+            do_action('admin_enqueue_scripts', 'index.php');
+            do_action('admin_print_styles-index.php');
+            do_action('admin_print_styles');
+            do_action('admin_print_scripts-index.php');
+            do_action('admin_print_scripts');
+            do_action('admin_head-index.php');
+            do_action('admin_head');
+            do_action('in_admin_header');
+            do_action('network_admin_notices');
+            do_action('user_admin_notices');
+            do_action('admin_notices');
+            do_action('all_admin_notices');
+
+            $ca = apply_filters('block_categories_all', [], $ctx_obj);
+            apply_filters('block_categories', $ca, $post);
+            $aa = apply_filters('allowed_block_types_all', true, $ctx_obj);
+            $allowed = apply_filters('allowed_block_types', $aa, $post);
+            do_action('enqueue_block_assets');
+            apply_filters('image_size_names_choose', []);
+            apply_filters('widget_types_to_hide_from_legacy_widget_block', []);
+            $sa = apply_filters('block_editor_settings_all', [], $ctx_obj);
+            apply_filters('block_editor_settings', $sa, $post);
+            $pa = apply_filters('block_editor_rest_api_preload_paths', [], $ctx_obj);
+            apply_filters('block_editor_preload_paths', $pa, $post);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'parser_cls' => $parser_cls,
+                'get_sched' => $get_sched,
+                'title_here' => $title_here,
+                'admin_title' => $admin_title,
+                'allowed' => $allowed,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
