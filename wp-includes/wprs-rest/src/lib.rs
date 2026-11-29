@@ -42,6 +42,7 @@ pub mod post_meta;
 #[path = "wp_rest_request/core.rs"]
 pub mod request;
 pub mod response;
+pub mod rest_hooks;
 #[path = "rest_api/helpers.rs"]
 pub mod rest_misc;
 #[path = "revision/api.rs"]

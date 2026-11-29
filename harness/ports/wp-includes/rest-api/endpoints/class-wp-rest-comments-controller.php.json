@@ -12,6 +12,78 @@
       "http:rest-comments-orderby-include"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:allow_empty_comment": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (allow_empty_comment)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:comment_text": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (comment_text)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_after_insert_comment": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_after_insert_comment)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_allow_anonymous_comments": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_allow_anonymous_comments)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_comment_collection_params": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_comment_collection_params)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_comment_query": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_comment_query)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_comment_trashable": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_comment_trashable)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_delete_comment": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_delete_comment)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_insert_comment": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_insert_comment)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_pre_insert_comment": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_pre_insert_comment)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_prepare_comment": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_prepare_comment)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_preprocess_comment": {
+    "rust": "wprs-rest::rest_hooks::rest_comments_controller_hooks (rest_preprocess_comment)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::check_read_permission": {
     "rust": "wp-includes/wprs-rest/src/comments.rs::check_read_permission",
     "cases": [

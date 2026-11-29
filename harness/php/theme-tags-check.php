@@ -6713,6 +6713,314 @@ function wprs_comment_php_hooks($sc) {
     throw new RuntimeException('unknown comment_php_hooks op: ' . $op);
 }
 
+function wprs_rest_api_hooks($sc) {
+    $op = (string) ($sc['op'] ?? '');
+
+    if ($op === 'rest_server_and_api_hooks') {
+        $fired = [];
+        $cbs = [];
+        $passthrough = [
+            ['rest_enabled', 1], ['rest_pre_dispatch', 3], ['rest_request_before_callbacks', 3],
+            ['rest_dispatch_request', 4], ['rest_request_after_callbacks', 3], ['rest_post_dispatch', 3],
+            ['rest_pre_serve_request', 4], ['rest_pre_echo_response', 3], ['rest_index', 2],
+            ['rest_namespace_index', 2], ['wp_rest_server_class', 1], ['rest_api_init', 1],
+            ['wp_rest_search_handlers', 1],
+        ];
+        foreach ($passthrough as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+        $expose_seen = [];
+        $allow_seen = [];
+        $cb_exp = static function ($headers) use (&$fired, &$expose_seen) {
+            $fired[] = 'rest_exposed_cors_headers';
+            $headers[] = 'X-WPRS-Exposed';
+            $expose_seen = $headers;
+            return $headers;
+        };
+        $cb_all = static function ($headers) use (&$fired, &$allow_seen) {
+            $fired[] = 'rest_allowed_cors_headers';
+            $headers[] = 'X-WPRS-Allowed';
+            $allow_seen = $headers;
+            return $headers;
+        };
+        $cb_big = static function () use (&$fired) {
+            $fired[] = 'big_image_size_threshold';
+            return 2048;
+        };
+        $cb_sm = static function () use (&$fired) {
+            $fired[] = 'image_strip_meta';
+            return false;
+        };
+        $cb_bd = static function () use (&$fired) {
+            $fired[] = 'image_max_bit_depth';
+            return 8;
+        };
+        $cb_qrr = static function () use (&$fired) {
+            $fired[] = 'rest_queried_resource_route';
+            return '/wp/v2/posts/5';
+        };
+        $cb_dep_no = '__return_false';
+        $cb_csmp = '__return_true';
+
+        add_filter('rest_exposed_cors_headers', $cb_exp, 10, 2);
+        add_filter('rest_allowed_cors_headers', $cb_all, 10, 2);
+        add_filter('big_image_size_threshold', $cb_big, 10, 4);
+        add_filter('image_strip_meta', $cb_sm, 10, 1);
+        add_filter('image_max_bit_depth', $cb_bd, 10, 2);
+        add_filter('rest_queried_resource_route', $cb_qrr, 10, 1);
+        add_filter('deprecated_hook_trigger_error', $cb_dep_no, 10, 0);
+        add_filter('wp_client_side_media_processing_enabled', $cb_csmp, 10, 0);
+
+        $saved_srv = $GLOBALS['wp_rest_server'] ?? null;
+        $GLOBALS['wp_rest_server'] = null;
+        wp_set_current_user(1);
+        try {
+            $server = rest_get_server();
+            $server_class = get_class($server);
+            $handlers = apply_filters('wp_rest_search_handlers', ['post', 'term', 'post-format']);
+            $handler_count = count($handlers);
+
+            ob_start();
+            try {
+                $server->serve_request('/wp/v2/types');
+            } finally {
+                ob_end_clean();
+            }
+
+            $idx = $server->get_index(new WP_REST_Request('GET', '/'));
+            $idx_data = $idx->get_data();
+            $ns_req = new WP_REST_Request('GET', '/wp/v2');
+            $ns_req->set_param('namespace', 'wp/v2');
+            $server->get_namespace_index($ns_req);
+            rest_preload_api_request([], '/wp/v2/types');
+            $queried_route = (string) rest_get_queried_resource_route();
+        } finally {
+            wp_set_current_user(0);
+            $GLOBALS['wp_rest_server'] = $saved_srv;
+            foreach ($cbs as $h => $cb) {
+                remove_filter($h, $cb, 10);
+            }
+            remove_filter('rest_exposed_cors_headers', $cb_exp, 10);
+            remove_filter('rest_allowed_cors_headers', $cb_all, 10);
+            remove_filter('big_image_size_threshold', $cb_big, 10);
+            remove_filter('image_strip_meta', $cb_sm, 10);
+            remove_filter('image_max_bit_depth', $cb_bd, 10);
+            remove_filter('rest_queried_resource_route', $cb_qrr, 10);
+            remove_filter('deprecated_hook_trigger_error', $cb_dep_no, 10);
+            remove_filter('wp_client_side_media_processing_enabled', $cb_csmp, 10);
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'expose_has_custom' => in_array('X-WPRS-Exposed', $expose_seen, true),
+            'allow_has_custom' => in_array('X-WPRS-Allowed', $allow_seen, true),
+            'image_size_threshold' => (int) ($idx_data['image_size_threshold'] ?? 0),
+            'image_strip_meta' => (bool) ($idx_data['image_strip_meta'] ?? true),
+            'image_max_bit_depth' => (int) ($idx_data['image_max_bit_depth'] ?? 0),
+            'server_class' => $server_class,
+            'handler_count' => $handler_count,
+            'queried_route' => $queried_route,
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'rest_comments_controller_hooks') {
+        global $wpdb;
+        $fired = [];
+        $cbs = [];
+        foreach ([
+            ['rest_comment_collection_params', 1],
+            ['rest_comment_query', 2],
+            ['rest_allow_anonymous_comments', 2],
+            ['rest_preprocess_comment', 2],
+            ['allow_empty_comment', 2],
+            ['rest_pre_insert_comment', 2],
+            ['rest_insert_comment', 3],
+            ['rest_after_insert_comment', 3],
+            ['comment_text', 3],
+            ['rest_prepare_comment', 3],
+            ['rest_comment_trashable', 2],
+            ['rest_delete_comment', 3],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+        $cb_no_notify = '__return_false';
+        $cb_no_flood = '__return_false';
+        add_filter('notify_moderator', $cb_no_notify, 20);
+        add_filter('notify_post_author', $cb_no_notify, 20);
+        add_filter('wp_is_comment_flood', $cb_no_flood, 20);
+
+        $orig_count = (int) get_post(5)->comment_count;
+        $orig_ai = (int) $wpdb->get_var("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$wpdb->comments}'");
+        $orig_meta_ai = (int) $wpdb->get_var("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$wpdb->commentmeta}'");
+        $cid = 0;
+
+        try {
+            $ctrl = new WP_REST_Comments_Controller();
+            $ctrl->get_collection_params();
+            rest_do_request(new WP_REST_Request('GET', '/wp/v2/comments'));
+
+            wp_set_current_user(0);
+            $anon_perm = $ctrl->create_item_permissions_check(new WP_REST_Request('POST', '/wp/v2/comments'));
+            $allow_anon = !is_wp_error($anon_perm) && (bool) $anon_perm;
+
+            wp_set_current_user(1);
+            $creq = new WP_REST_Request('POST', '/wp/v2/comments');
+            $creq->set_param('post', 5);
+            $creq->set_param('content', 'REST hook test comment');
+            $cresp = rest_do_request($creq);
+            $allow_empty = false;
+            $trashable = true;
+            if (!is_wp_error($cresp) && $cresp->get_status() < 400) {
+                $cdata = $cresp->get_data();
+                $cid = (int) ($cdata['id'] ?? 0);
+                if ($cid > 0) {
+                    $dreq = new WP_REST_Request('DELETE', '/wp/v2/comments/' . $cid);
+                    $dreq->set_param('force', false);
+                    rest_do_request($dreq);
+                    wp_delete_comment($cid, true);
+                }
+            }
+        } finally {
+            wp_set_current_user(0);
+            foreach ($cbs as $h => $cb) {
+                remove_filter($h, $cb, 10);
+            }
+            remove_filter('notify_moderator', $cb_no_notify, 20);
+            remove_filter('notify_post_author', $cb_no_notify, 20);
+            remove_filter('wp_is_comment_flood', $cb_no_flood, 20);
+            if ($cid > 0) {
+                $wpdb->delete($wpdb->commentmeta, ['comment_id' => $cid]);
+                $wpdb->delete($wpdb->comments, ['comment_ID' => $cid]);
+            }
+            $wpdb->update($wpdb->posts, ['comment_count' => $orig_count], ['ID' => 5]);
+            if ($orig_ai > 0) {
+                $wpdb->query("ALTER TABLE {$wpdb->comments} AUTO_INCREMENT = {$orig_ai}");
+            }
+            if ($orig_meta_ai > 0) {
+                $wpdb->query("ALTER TABLE {$wpdb->commentmeta} AUTO_INCREMENT = {$orig_meta_ai}");
+            }
+            clean_post_cache(5);
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'allow_anon' => $allow_anon,
+            'allow_empty' => $allow_empty,
+            'trashable' => $trashable,
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'rest_users_and_posts_controller_hooks') {
+        global $wpdb;
+        $fired = [];
+        $cbs = [];
+        $bh_seen = [];
+        foreach ([
+            ['rest_user_collection_params', 1],
+            ['rest_user_query', 2],
+            ['rest_pre_insert_user', 2],
+            ['rest_insert_user', 3],
+            ['rest_after_insert_user', 3],
+            ['rest_prepare_user', 3],
+            ['rest_delete_user', 3],
+            ['rest_block_hooks_post_types', 3],
+            ['the_content', 1],
+            ['get_the_excerpt', 2],
+            ['the_excerpt', 1],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, &$bh_seen, $h) {
+                $fired[] = $h;
+                if ($h === 'rest_block_hooks_post_types') {
+                    $arr = is_array($v) ? $v : [];
+                    $arr[] = 'post';
+                    $bh_seen = $arr;
+                    return $arr;
+                }
+                if ($h === 'the_excerpt') {
+                    return ((string) $v) . ' [EX]';
+                }
+                return $v;
+            };
+            add_filter($h, $cb, 20, $n);
+            $cbs[$h] = $cb;
+        }
+        $cb_nomail = '__return_true';
+        add_filter('pre_wp_mail', $cb_nomail, 10, 2);
+
+        $orig_u_ai = (int) $wpdb->get_var("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$wpdb->users}'");
+        $orig_um_ai = (int) $wpdb->get_var("SELECT AUTO_INCREMENT FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = '{$wpdb->usermeta}'");
+        $uid = 0;
+
+        wp_set_current_user(1);
+        try {
+            $uctrl = new WP_REST_Users_Controller();
+            $uctrl->get_collection_params();
+            rest_do_request(new WP_REST_Request('GET', '/wp/v2/users'));
+
+            $ureq = new WP_REST_Request('POST', '/wp/v2/users');
+            $ureq->set_param('username', 'wprs_rest_hook_tmp');
+            $ureq->set_param('email', 'wprs_rest_hook_tmp@example.com');
+            $ureq->set_param('password', 'WprsTestPass!123');
+            $uresp = rest_do_request($ureq);
+            if (!is_wp_error($uresp) && $uresp->get_status() < 400) {
+                $udata = $uresp->get_data();
+                $uid = (int) ($udata['id'] ?? 0);
+                if ($uid > 0) {
+                    $udreq = new WP_REST_Request('DELETE', '/wp/v2/users/' . $uid);
+                    $udreq->set_param('force', true);
+                    $udreq->set_param('reassign', 1);
+                    rest_do_request($udreq);
+                }
+            }
+
+            $presp = rest_do_request(new WP_REST_Request('GET', '/wp/v2/posts/5'));
+            $pdata = $presp->get_data();
+            $excerpt_rendered = (string) ($pdata['excerpt']['rendered'] ?? '');
+        } finally {
+            wp_set_current_user(0);
+            foreach ($cbs as $h => $cb) {
+                remove_filter($h, $cb, 20);
+            }
+            remove_filter('pre_wp_mail', $cb_nomail, 10);
+            if ($uid > 0) {
+                $wpdb->delete($wpdb->usermeta, ['user_id' => $uid]);
+                $wpdb->delete($wpdb->users, ['ID' => $uid]);
+            }
+            if ($orig_u_ai > 0) {
+                $wpdb->query("ALTER TABLE {$wpdb->users} AUTO_INCREMENT = {$orig_u_ai}");
+            }
+            if ($orig_um_ai > 0) {
+                $wpdb->query("ALTER TABLE {$wpdb->usermeta} AUTO_INCREMENT = {$orig_um_ai}");
+            }
+            clean_user_cache($uid);
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'bh_has_post' => in_array('post', $bh_seen, true),
+            'excerpt_tagged' => str_ends_with($excerpt_rendered, ' [EX]'),
+            'fired' => $uniq,
+        ];
+    }
+
+    throw new RuntimeException('unknown rest_api_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

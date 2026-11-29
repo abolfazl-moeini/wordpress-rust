@@ -12,6 +12,12 @@
       "http:rest-admin-post"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:get_the_excerpt": {
+    "rust": "wprs-rest::rest_hooks::rest_posts_controller_hooks (get_the_excerpt)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:get_the_guid": {
     "rust": "wp-includes/wprs-rest/src/revisions.rs (dispatches get_the_guid)",
     "cases": [
@@ -19,6 +25,24 @@
       "http:rest-index",
       "http:rest-posts",
       "http:rest-users"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:rest_block_hooks_post_types": {
+    "rust": "wprs-rest::rest_hooks::rest_posts_controller_hooks (rest_block_hooks_post_types)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:the_content": {
+    "rust": "wprs-rest::rest_hooks::rest_posts_controller_hooks (the_content)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:the_excerpt": {
+    "rust": "wprs-rest::rest_hooks::rest_posts_controller_hooks (the_excerpt)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::can_access_password_content": {

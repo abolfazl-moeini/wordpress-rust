@@ -23,6 +23,48 @@
       "rest:user-create:preferences"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_after_insert_user": {
+    "rust": "wprs-rest::rest_hooks::rest_users_controller_hooks (rest_after_insert_user)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_delete_user": {
+    "rust": "wprs-rest::rest_hooks::rest_users_controller_hooks (rest_delete_user)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_insert_user": {
+    "rust": "wprs-rest::rest_hooks::rest_users_controller_hooks (rest_insert_user)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_pre_insert_user": {
+    "rust": "wprs-rest::rest_hooks::rest_users_controller_hooks (rest_pre_insert_user)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_prepare_user": {
+    "rust": "wprs-rest::rest_hooks::rest_users_controller_hooks (rest_prepare_user)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_user_collection_params": {
+    "rust": "wprs-rest::rest_hooks::rest_users_controller_hooks (rest_user_collection_params)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_user_query": {
+    "rust": "wprs-rest::rest_hooks::rest_users_controller_hooks (rest_user_query)",
+    "cases": [
+      "theme:tags-rest-api-hooks"
+    ]
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::delete_item_permissions_check": {
     "rust": "wprs-rest::users::write_permission",
     "cases": [
