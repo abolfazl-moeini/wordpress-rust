@@ -4277,6 +4277,233 @@ try {
                     remove_filter('wp_post_revision_meta_keys', $cb_rmk, 10);
                 }
                 break;
+            case 'plugins_list_table_all':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-plugins-list-table.php';
+                $events = [];
+                $fake_plugins = [
+                    'zeta/zeta.php' => [
+                        'Name' => 'Zeta Plugin',
+                        'Title' => 'Zeta Plugin',
+                        'Description' => 'Zeta desc',
+                        'Author' => 'Zed',
+                        'AuthorURI' => '',
+                        'PluginURI' => '',
+                        'Version' => '2.0',
+                        'TextDomain' => 'zeta',
+                        'DomainPath' => '',
+                        'Network' => false,
+                        'RequiresWP' => '',
+                        'RequiresPHP' => '',
+                        'UpdateURI' => '',
+                        'RequiresPlugins' => '',
+                    ],
+                    'alpha/alpha.php' => [
+                        'Name' => 'Alpha Plugin',
+                        'Title' => 'Alpha Plugin',
+                        'Description' => 'Alpha desc',
+                        'Author' => 'Alice',
+                        'AuthorURI' => '',
+                        'PluginURI' => '',
+                        'Version' => '1.0',
+                        'TextDomain' => 'alpha',
+                        'DomainPath' => '',
+                        'Network' => false,
+                        'RequiresWP' => '',
+                        'RequiresPHP' => '',
+                        'UpdateURI' => '',
+                        'RequiresPlugins' => '',
+                    ],
+                ];
+                $cb_all = static function ($p) use (&$events, $fake_plugins) {
+                    $events[] = 'all_plugins';
+                    return $fake_plugins;
+                };
+                $cb_adv = static function ($show, $type) use (&$events) {
+                    $events[] = "show_advanced_plugins:{$type}";
+                    return $show;
+                };
+                $cb_net = static function ($show) use (&$events) {
+                    $events[] = 'show_network_active_plugins';
+                    return $show;
+                };
+                $cb_list = static function ($p) use (&$events) {
+                    $events[] = 'plugins_list';
+                    $p['custom_bucket'] = ['alpha/alpha.php' => $p['all']['alpha/alpha.php']];
+                    return $p;
+                };
+                $cb_st_txt = static function ($t, $c, $type) use (&$events) {
+                    $events[] = "plugins_list_status_text:{$type}";
+                    return 'Custom Bucket';
+                };
+                $cb_pal = static function ($acts, $pf, $pd, $ctx) use (&$events) {
+                    $events[] = "plugin_action_links:{$pf}";
+                    $acts['wprs_act'] = '<a href="#">Act</a>';
+                    return $acts;
+                };
+                $cb_npal = static function ($acts, $pf, $pd, $ctx) use (&$events) {
+                    $events[] = "network_admin_plugin_action_links:{$pf}";
+                    return $acts;
+                };
+                $cb_prm = static function ($meta, $pf, $pd, $st) use (&$events) {
+                    $events[] = "plugin_row_meta:{$pf}";
+                    return $meta;
+                };
+                $cb_aprm = static function ($pf, $pd) use (&$events) {
+                    $events[] = "after_plugin_row_meta:{$pf}";
+                };
+                $cb_pau = static function ($html, $pf, $pd) use (&$events) {
+                    $events[] = "plugin_auto_update_setting_html:{$pf}";
+                    return $html;
+                };
+                $cb_mcc = static function ($col, $pf, $pd) use (&$events) {
+                    $events[] = "manage_plugins_custom_column:{$col}:{$pf}";
+                };
+                $cb_apr = static function ($pf, $pd, $st) use (&$events) {
+                    $events[] = "after_plugin_row:{$pf}";
+                };
+                $cb_cols = static function ($cols) {
+                    $cols['wprs_col'] = 'WPRS Col';
+                    return $cols;
+                };
+
+                add_filter('all_plugins', $cb_all, 10);
+                add_filter('show_advanced_plugins', $cb_adv, 10, 2);
+                add_filter('show_network_active_plugins', $cb_net, 10);
+                add_filter('plugins_list', $cb_list, 10);
+                add_filter('plugins_list_status_text', $cb_st_txt, 10, 3);
+                add_filter('plugin_action_links', $cb_pal, 10, 4);
+                add_filter('network_admin_plugin_action_links', $cb_npal, 10, 4);
+                add_filter('plugin_row_meta', $cb_prm, 10, 4);
+                add_action('after_plugin_row_meta', $cb_aprm, 10, 2);
+                add_filter('plugin_auto_update_setting_html', $cb_pau, 10, 3);
+                add_action('manage_plugins_custom_column', $cb_mcc, 10, 3);
+                add_action('after_plugin_row', $cb_apr, 10, 3);
+                add_filter('manage_plugins_columns', $cb_cols, 10);
+                add_filter('plugins_auto_update_enabled', '__return_true', 999);
+
+                $prev_scr = $GLOBALS['current_screen'] ?? null;
+                $prev_req = $_REQUEST;
+                $prev_post_super = $_POST;
+                $prev_s = $GLOBALS['s'] ?? null;
+                $prev_status = $GLOBALS['status'] ?? null;
+                $prev_orderby = $GLOBALS['orderby'] ?? null;
+                $prev_order = $GLOBALS['order'] ?? null;
+                try {
+                    set_current_screen('plugins');
+                    $_REQUEST = [];
+                    $_POST = [];
+                    $GLOBALS['s'] = '';
+                    $tbl = new class(['screen' => get_current_screen()]) extends WP_Plugins_List_Table {
+                        public function pub_classes() { return $this->get_table_classes(); }
+                        public function pub_sortable() { return $this->get_sortable_columns(); }
+                        public function pub_views() { return $this->get_views(); }
+                        public function pub_bulk() { return $this->get_bulk_actions(); }
+                        public function pub_extra($w) { ob_start(); $this->extra_tablenav($w); return ob_get_clean(); }
+                        public function pub_primary() { return $this->get_primary_column_name(); }
+                        public function pub_view_link($n, $s) { return $this->get_view_details_link($n, $s); }
+                        public function pub_dep_link($n, $s) { return $this->get_dependency_view_details_link($n, $s); }
+                        public function pub_add_deps($d) { ob_start(); $this->add_dependencies_to_dependent_plugin_row($d); return ob_get_clean(); }
+                        public function pub_add_dependents($d) { ob_start(); $this->add_dependents_to_dependency_plugin_row($d); return ob_get_clean(); }
+                    };
+                    $classes = $tbl->pub_classes();
+                    $ajax_ok = $tbl->ajax_user_can();
+                    $primary = $tbl->pub_primary();
+                    $sortable = $tbl->pub_sortable();
+                    $cols = array_keys($tbl->get_columns());
+                    $tbl->prepare_items();
+                    $ordered_keys = array_keys($tbl->items);
+                    $GLOBALS['s'] = 'alpha';
+                    $search_match = $tbl->_search_callback($fake_plugins['alpha/alpha.php']);
+                    $search_miss = $tbl->_search_callback($fake_plugins['zeta/zeta.php']);
+                    $GLOBALS['s'] = '';
+                    $views = $tbl->pub_views();
+                    $has_custom_view = isset($views['custom_bucket']) && str_contains($views['custom_bucket'], 'Custom Bucket');
+                    $bulk_keys = array_keys($tbl->pub_bulk());
+                    ob_start();
+                    $tbl->bulk_actions('top');
+                    $bulk_html = ob_get_clean();
+                    $bulk_has_sel = str_contains($bulk_html, 'id="bulk-action-selector-top"');
+                    ob_start();
+                    $tbl->search_box('Search Installed Plugins', 'plugin');
+                    $sbox_html = ob_get_clean();
+                    $sbox_ok = str_contains($sbox_html, 'id="plugin-search-input"');
+                    ob_start();
+                    $tbl->no_items();
+                    $no_items_txt = ob_get_clean();
+                    $GLOBALS['status'] = 'recently_activated';
+                    $extra_ra = $tbl->pub_extra('top');
+                    $GLOBALS['status'] = 'all';
+                    $_POST['clear-recent-list'] = '1';
+                    $cur_act = $tbl->current_action();
+                    unset($_POST['clear-recent-list']);
+
+                    ob_start();
+                    $tbl->display_rows();
+                    $rows_html = ob_get_clean();
+                    $rows_ok = str_contains($rows_html, 'data-plugin="alpha/alpha.php"')
+                        && str_contains($rows_html, 'data-plugin="zeta/zeta.php"')
+                        && str_contains($rows_html, 'wprs_act');
+
+                    // Also exercise network_admin_plugin_action_links on network screen
+                    set_current_screen('plugins-network');
+                    $ntbl = new WP_Plugins_List_Table(['screen' => get_current_screen()]);
+                    ob_start();
+                    $ntbl->single_row(['alpha/alpha.php', $fake_plugins['alpha/alpha.php']]);
+                    ob_end_clean();
+
+                    $vdl = $tbl->pub_view_link('Alpha Plugin', 'alpha');
+                    $ddl_plain = $tbl->pub_dep_link('Alpha', 'alpha');
+                    $add_dep_empty = $tbl->pub_add_deps('alpha/alpha.php');
+                    $add_depby_empty = $tbl->pub_add_dependents('alpha/alpha.php');
+
+                    $val = [
+                        'classes' => $classes,
+                        'ajax_ok' => $ajax_ok,
+                        'primary' => $primary,
+                        'sortable' => $sortable,
+                        'cols' => $cols,
+                        'ordered_keys' => $ordered_keys,
+                        'search_match' => $search_match,
+                        'search_miss' => $search_miss,
+                        'has_custom_view' => $has_custom_view,
+                        'bulk_keys' => $bulk_keys,
+                        'bulk_has_sel' => $bulk_has_sel,
+                        'sbox_ok' => $sbox_ok,
+                        'no_items_txt' => $no_items_txt,
+                        'extra_ra_ok' => str_contains($extra_ra, 'clear-recent-list'),
+                        'cur_act' => $cur_act,
+                        'rows_ok' => $rows_ok,
+                        'vdl' => $vdl,
+                        'ddl_plain' => $ddl_plain,
+                        'add_dep_empty' => $add_dep_empty,
+                        'add_depby_empty' => $add_depby_empty,
+                        'events' => array_values(array_unique($events)),
+                    ];
+                } finally {
+                    $GLOBALS['current_screen'] = $prev_scr;
+                    $_REQUEST = $prev_req;
+                    $_POST = $prev_post_super;
+                    $GLOBALS['s'] = $prev_s;
+                    $GLOBALS['status'] = $prev_status;
+                    $GLOBALS['orderby'] = $prev_orderby;
+                    $GLOBALS['order'] = $prev_order;
+                    remove_filter('all_plugins', $cb_all, 10);
+                    remove_filter('show_advanced_plugins', $cb_adv, 10);
+                    remove_filter('show_network_active_plugins', $cb_net, 10);
+                    remove_filter('plugins_list', $cb_list, 10);
+                    remove_filter('plugins_list_status_text', $cb_st_txt, 10);
+                    remove_filter('plugin_action_links', $cb_pal, 10);
+                    remove_filter('network_admin_plugin_action_links', $cb_npal, 10);
+                    remove_filter('plugin_row_meta', $cb_prm, 10);
+                    remove_action('after_plugin_row_meta', $cb_aprm, 10);
+                    remove_filter('plugin_auto_update_setting_html', $cb_pau, 10);
+                    remove_action('manage_plugins_custom_column', $cb_mcc, 10);
+                    remove_action('after_plugin_row', $cb_apr, 10);
+                    remove_filter('manage_plugins_columns', $cb_cols, 10);
+                    remove_filter('plugins_auto_update_enabled', '__return_true', 999);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

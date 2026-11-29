@@ -16,6 +16,7 @@ use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
 use wprs_admin::plugin_install as adm_pi;
+use wprs_admin::plugins_list_table as adm_plt;
 use wprs_admin::post_admin as adm_post;
 use wprs_admin::screen_health_hooks as adm_shh;
 use wprs_admin::template as adm_tpl;
@@ -8703,6 +8704,463 @@ fn run(
                 out.insert(k("be_has_para"), Value::Bool(be_has_para));
                 out.insert(k("bemb_ok"), Value::Bool(bemb_ok));
                 out.insert(k("events"), Value::Array(ev_arr));
+                Value::Array(out)
+            }
+            "plugins_list_table_all" => {
+                let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+                let mut reg = Registry::<Ctx>::default();
+                let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+
+                let mut fake_plugins = PhpArray::new();
+                {
+                    let mut z = PhpArray::new();
+                    z.insert(k("Name"), sv("Zeta Plugin"));
+                    z.insert(k("Title"), sv("Zeta Plugin"));
+                    z.insert(k("Description"), sv("Zeta desc"));
+                    z.insert(k("Author"), sv("Zed"));
+                    z.insert(k("Version"), sv("2.0"));
+                    fake_plugins.insert(k("zeta/zeta.php"), Value::Array(z));
+
+                    let mut a = PhpArray::new();
+                    a.insert(k("Name"), sv("Alpha Plugin"));
+                    a.insert(k("Title"), sv("Alpha Plugin"));
+                    a.insert(k("Description"), sv("Alpha desc"));
+                    a.insert(k("Author"), sv("Alice"));
+                    a.insert(k("Version"), sv("1.0"));
+                    fake_plugins.insert(k("alpha/alpha.php"), Value::Array(a));
+                }
+                let fake_clone = fake_plugins.clone();
+
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "all_plugins",
+                        "plt_all",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, _fargs| {
+                                ev.lock().unwrap().push("all_plugins".to_owned());
+                                Value::Array(fake_clone.clone())
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "show_advanced_plugins",
+                        "plt_adv",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let t = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("show_advanced_plugins:{t}"));
+                                fargs.first().cloned().unwrap_or(Value::Bool(true))
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "show_network_active_plugins",
+                        "plt_net",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                ev.lock()
+                                    .unwrap()
+                                    .push("show_network_active_plugins".to_owned());
+                                fargs.first().cloned().unwrap_or(Value::Bool(false))
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "plugins_list",
+                        "plt_list",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                ev.lock().unwrap().push("plugins_list".to_owned());
+                                let mut a = match fargs.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                if let Some(Value::Array(all_a)) =
+                                    a.get(&Key::from_bytes(b"all".to_vec()))
+                                    && let Some(alpha_v) = all_a
+                                        .get(&Key::from_bytes(b"alpha/alpha.php".to_vec()))
+                                        .cloned()
+                                {
+                                    let mut cb = PhpArray::new();
+                                    cb.insert(
+                                        Key::from_bytes(b"alpha/alpha.php".to_vec()),
+                                        alpha_v,
+                                    );
+                                    a.insert(
+                                        Key::from_bytes(b"custom_bucket".to_vec()),
+                                        Value::Array(cb),
+                                    );
+                                }
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "plugins_list_status_text",
+                        "plt_st",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let t = fargs
+                                    .get(2)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("plugins_list_status_text:{t}"));
+                                Value::String(b"Custom Bucket".to_vec())
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "plugin_action_links",
+                        "plt_pal",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pf = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("plugin_action_links:{pf}"));
+                                let mut a = match fargs.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                a.insert(
+                                    Key::from_bytes(b"wprs_act".to_vec()),
+                                    Value::String(b"<a href=\"#\">Act</a>".to_vec()),
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "network_admin_plugin_action_links",
+                        "plt_npal",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pf = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("network_admin_plugin_action_links:{pf}"));
+                                fargs
+                                    .first()
+                                    .cloned()
+                                    .unwrap_or(Value::Array(PhpArray::new()))
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "plugin_row_meta",
+                        "plt_prm",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pf = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("plugin_row_meta:{pf}"));
+                                fargs
+                                    .first()
+                                    .cloned()
+                                    .unwrap_or(Value::Array(PhpArray::new()))
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "after_plugin_row_meta",
+                        "plt_aprm",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pf = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("after_plugin_row_meta:{pf}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "plugin_auto_update_setting_html",
+                        "plt_pau",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pf = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("plugin_auto_update_setting_html:{pf}"));
+                                fargs.first().cloned().unwrap_or(Value::String(Vec::new()))
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "manage_plugins_custom_column",
+                        "plt_mcc",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let col = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let pf = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("manage_plugins_custom_column:{col}:{pf}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "after_plugin_row",
+                        "plt_apr",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pf = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("after_plugin_row:{pf}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+
+                let prev_hooks =
+                    std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                let siteurl = String::from_utf8_lossy(
+                    &wprs_options::get(&mut ctx, "siteurl", None)?.to_string_bytes(),
+                )
+                .trim_end_matches('/')
+                .to_owned();
+                let admin_base = format!("{siteurl}/wp-admin");
+                let now: i64 = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(1_700_000_000);
+
+                let mut tbl = adm_plt::WpPluginsListTable::new(adm_plt::PluginsTableConfig {
+                    admin_base_url: admin_base.clone(),
+                    network_admin_base_url: admin_base.clone(),
+                    extra_columns: vec![("wprs_col".to_owned(), "WPRS Col".to_owned())],
+                    ..Default::default()
+                });
+                let classes = tbl.get_table_classes();
+                let ajax_ok = tbl.ajax_user_can();
+                let primary = tbl.get_primary_column_name();
+                let sortable = tbl.get_sortable_columns();
+                // get_columns() before prepare_items in PHP does NOT include the filter extra column;
+                // match PHP's get_columns() base keys:
+                let base_cols: Vec<String> =
+                    adm_plt::WpPluginsListTable::new(adm_plt::PluginsTableConfig::default())
+                        .get_columns()
+                        .into_iter()
+                        .map(|(ck, _)| ck)
+                        .collect();
+
+                tbl.prepare_items(
+                    &mut ctx,
+                    PhpArray::new(),
+                    PhpArray::new(),
+                    PhpArray::new(),
+                    now,
+                )?;
+                let ordered_keys: Vec<String> =
+                    tbl.items.iter().map(|(pf, _)| pf.clone()).collect();
+
+                tbl.cfg.search = "alpha".to_owned();
+                let alpha_p = match fake_plugins.get(&k("alpha/alpha.php")) {
+                    Some(Value::Array(a)) => a.clone(),
+                    _ => PhpArray::new(),
+                };
+                let zeta_p = match fake_plugins.get(&k("zeta/zeta.php")) {
+                    Some(Value::Array(a)) => a.clone(),
+                    _ => PhpArray::new(),
+                };
+                let search_match = tbl.search_callback(&alpha_p);
+                let search_miss = tbl.search_callback(&zeta_p);
+                tbl.cfg.search.clear();
+
+                let views = tbl.get_views(&mut ctx);
+                let has_custom_view = views
+                    .get("custom_bucket")
+                    .is_some_and(|v| v.contains("Custom Bucket"));
+                let bulk_keys: Vec<String> = tbl
+                    .get_bulk_actions()
+                    .into_iter()
+                    .map(|(bk, _)| bk)
+                    .collect();
+                let bulk_html = tbl.bulk_actions("top");
+                let bulk_has_sel = bulk_html.contains("id=\"bulk-action-selector-top\"");
+                let sbox_html = tbl.search_box("Search Installed Plugins", "plugin");
+                let sbox_ok = sbox_html.contains("id=\"plugin-search-input\"");
+                let no_items_txt = tbl.no_items(&mut ctx);
+                tbl.status = "recently_activated".to_owned();
+                let extra_ra = tbl.extra_tablenav("top");
+                tbl.status = "all".to_owned();
+                tbl.cfg.clear_recent_list_posted = true;
+                let cur_act = tbl.current_action().unwrap_or_default();
+                tbl.cfg.clear_recent_list_posted = false;
+
+                let rows_html = tbl.display_rows(&mut ctx);
+                let rows_ok = rows_html.contains("data-plugin=\"alpha/alpha.php\"")
+                    && rows_html.contains("data-plugin=\"zeta/zeta.php\"")
+                    && rows_html.contains("wprs_act");
+
+                let ntbl = adm_plt::WpPluginsListTable::new(adm_plt::PluginsTableConfig {
+                    screen_id: "plugins-network".to_owned(),
+                    in_network_admin: true,
+                    admin_base_url: admin_base.clone(),
+                    network_admin_base_url: admin_base.clone(),
+                    ..Default::default()
+                });
+                let _ = ntbl.single_row(&mut ctx, "alpha/alpha.php", &alpha_p);
+
+                let vdl = tbl.get_view_details_link(&mut ctx, "Alpha Plugin", "alpha");
+                let ddl_plain = tbl.get_dependency_view_details_link(&mut ctx, "Alpha", "alpha");
+                let add_dep_empty =
+                    tbl.add_dependencies_to_dependent_plugin_row(&mut ctx, "alpha/alpha.php");
+                let add_depby_empty =
+                    tbl.add_dependents_to_dependency_plugin_row("alpha/alpha.php");
+
+                ctx.hooks = prev_hooks;
+
+                let str_arr = |items: &[String]| {
+                    let mut a = PhpArray::new();
+                    for (i, s) in items.iter().enumerate() {
+                        a.insert(Key::Int(i as i64), sv(s));
+                    }
+                    Value::Array(a)
+                };
+                let mut uniq_events: Vec<String> = Vec::new();
+                for e in events.lock().unwrap().iter() {
+                    if !uniq_events.contains(e) {
+                        uniq_events.push(e.clone());
+                    }
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(k("classes"), str_arr(&classes));
+                out.insert(k("ajax_ok"), Value::Bool(ajax_ok));
+                out.insert(k("primary"), sv(primary));
+                out.insert(k("sortable"), Value::Array(PhpArray::new()));
+                let _ = sortable;
+                out.insert(k("cols"), str_arr(&base_cols));
+                out.insert(k("ordered_keys"), str_arr(&ordered_keys));
+                out.insert(k("search_match"), Value::Bool(search_match));
+                out.insert(k("search_miss"), Value::Bool(search_miss));
+                out.insert(k("has_custom_view"), Value::Bool(has_custom_view));
+                out.insert(k("bulk_keys"), str_arr(&bulk_keys));
+                out.insert(k("bulk_has_sel"), Value::Bool(bulk_has_sel));
+                out.insert(k("sbox_ok"), Value::Bool(sbox_ok));
+                out.insert(k("no_items_txt"), sv(&no_items_txt));
+                out.insert(
+                    k("extra_ra_ok"),
+                    Value::Bool(extra_ra.contains("clear-recent-list")),
+                );
+                out.insert(k("cur_act"), sv(&cur_act));
+                out.insert(k("rows_ok"), Value::Bool(rows_ok));
+                out.insert(k("vdl"), sv(&vdl));
+                out.insert(k("ddl_plain"), sv(&ddl_plain));
+                out.insert(k("add_dep_empty"), sv(&add_dep_empty));
+                out.insert(k("add_depby_empty"), sv(&add_depby_empty));
+                out.insert(k("events"), str_arr(&uniq_events));
                 Value::Array(out)
             }
             "set_option" => {

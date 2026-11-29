@@ -1394,6 +1394,14 @@ def post_admin_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def plugins_list_table_payload():
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'plugins_list_table_all', 'args': []},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1421,4 +1429,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:meta-boxes', native, root, local, binary, config, selected, meta_boxes_payload()))
     out.extend(run_suite('upgrade-api:dashboard-api', native, root, local, binary, config, selected, dashboard_api_payload()))
     out.extend(run_suite('upgrade-api:post-admin', native, root, local, binary, config, selected, post_admin_payload()))
+    out.extend(run_suite('upgrade-api:plugins-list-table', native, root, local, binary, config, selected, plugins_list_table_payload()))
     return out
