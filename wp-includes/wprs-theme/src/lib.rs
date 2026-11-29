@@ -32,7 +32,9 @@ mod canonical;
 pub mod canvas;
 #[path = "blocks/categories.rs"]
 mod categories;
+pub mod class_wp_admin_bar;
 pub mod class_wp_classic_to_block_menu_converter;
+pub mod class_wp_font_face_resolver;
 pub mod class_wp_navigation_fallback;
 pub mod classic;
 #[path = "feed_rss2_comments.rs"]

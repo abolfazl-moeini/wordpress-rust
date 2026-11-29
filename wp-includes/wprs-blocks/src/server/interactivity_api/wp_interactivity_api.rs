@@ -1281,6 +1281,51 @@ impl InteractivityApi {
         tag_stack.pop();
     }
 
+    /// `print_client_interactivity_data()` (deprecated 6.7.0).
+    pub fn print_client_interactivity_data<C: HookContext>(&self, ctx: &mut C) {
+        wprs_hooks::do_action(
+            ctx,
+            "deprecated_function_run",
+            &[
+                Value::String(b"WP_Interactivity_API::print_client_interactivity_data".to_vec()),
+                Value::String(Vec::new()),
+                Value::String(b"6.7.0".to_vec()),
+            ],
+        );
+    }
+
+    /// `register_script_modules()` (deprecated 6.7.0).
+    pub fn register_script_modules<C: HookContext>(&self, ctx: &mut C) {
+        wprs_hooks::do_action(
+            ctx,
+            "deprecated_function_run",
+            &[
+                Value::String(b"WP_Interactivity_API::register_script_modules".to_vec()),
+                Value::String(b"wp_default_script_modules".to_vec()),
+                Value::String(b"6.7.0".to_vec()),
+            ],
+        );
+    }
+
+    /// `print_router_loading_and_screen_reader_markup()` (deprecated 6.7.0).
+    pub fn print_router_loading_and_screen_reader_markup<C: HookContext>(
+        &self,
+        ctx: &mut C,
+    ) -> &'static str {
+        wprs_hooks::do_action(
+            ctx,
+            "deprecated_function_run",
+            &[
+                Value::String(
+                    b"WP_Interactivity_API::print_router_loading_and_screen_reader_markup".to_vec(),
+                ),
+                Value::String(b"WP_Interactivity_API::print_router_markup".to_vec()),
+                Value::String(b"6.7.0".to_vec()),
+            ],
+        );
+        Self::print_router_markup()
+    }
+
     /// `print_router_markup()`: what it echoes.
     pub fn print_router_markup() -> &'static str {
         ROUTER_MARKUP

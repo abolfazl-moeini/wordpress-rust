@@ -1,8 +1,26 @@
 {
+  "class:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver": {
+    "rust": "wp-includes/wprs-theme/src/class_wp_font_face_resolver.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::convert_font_face_properties": {
     "rust": "src/fonts.rs::FontFaceResolver::convert_font_face_properties",
     "cases": [
       "suite:WP_Font_Face_Resolver::parse_settings"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::get_fonts_from_style_variations": {
+    "rust": "wp-includes/wprs-theme/src/class_wp_font_face_resolver.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::get_fonts_from_theme_json": {
+    "rust": "wp-includes/wprs-theme/src/class_wp_font_face_resolver.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::maybe_parse_name_from_comma_separated_list": {

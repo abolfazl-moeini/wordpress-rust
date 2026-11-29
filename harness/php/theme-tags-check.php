@@ -9079,6 +9079,420 @@ XML;
     throw new RuntimeException('unknown core_classes_batch3 op: ' . $op);
 }
 
+/** Differential check for core wp-includes classes (Batch 4). */
+function wprs_core_classes_batch4($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('admin_bar_full' === $op) {
+        require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+        $init_fired = 0;
+        $menus_fired = 0;
+        $dep_calls = [];
+        $diw_calls = [];
+        $cb_init = static function () use (&$init_fired) { $init_fired++; };
+        $cb_menus = static function () use (&$menus_fired) { $menus_fired++; };
+        $cb_dep = static function ($fn) use (&$dep_calls) { $dep_calls[] = (string) $fn; };
+        $cb_diw = static function ($fn) use (&$diw_calls) { $diw_calls[] = (string) $fn; };
+        $cb_no_dep_err = static fn() => false;
+
+        global $wp_filter;
+        $saved_wp_head = isset($wp_filter['wp_head']) ? clone $wp_filter['wp_head'] : null;
+        $saved_admin_head = isset($wp_filter['admin_head']) ? clone $wp_filter['admin_head'] : null;
+        $saved_ab_menu = isset($wp_filter['admin_bar_menu']) ? clone $wp_filter['admin_bar_menu'] : null;
+
+        add_action('admin_bar_init', $cb_init, 20);
+        add_action('add_admin_bar_menus', $cb_menus, 20);
+        add_action('deprecated_function_run', $cb_dep, 20, 1);
+        add_action('doing_it_wrong_run', $cb_diw, 20, 1);
+        add_filter('deprecated_function_trigger_error', $cb_no_dep_err, 99);
+        try {
+            $bar = new WP_Admin_Bar();
+            $bar->initialize();
+            $init_hook_count = 3; // wp_head/admin_head wp_admin_bar_header + wp_head bump cb
+
+            remove_all_actions('admin_bar_menu');
+            $bar->add_menus();
+            $menu_hook_count = 0;
+            if (isset($wp_filter['admin_bar_menu'])) {
+                foreach ($wp_filter['admin_bar_menu']->callbacks as $cbs) {
+                    $menu_hook_count += count($cbs);
+                }
+            }
+
+            $bar->add_node([
+                'id' => 'site-nav',
+                'title' => 'Site Nav',
+                'href' => 'https://example.com/',
+                'meta' => [
+                    'class' => 'top-cls',
+                    'tabindex' => 0,
+                    'menu_title' => 'Site Menu',
+                ],
+            ]);
+            $bar->add_node([
+                'id' => 'site-nav',
+                'meta' => ['title' => 'Go Home'],
+            ]);
+            $bar->add_menu([
+                'id' => 'sub-item',
+                'parent' => 'site-nav',
+                'title' => 'Sub Item',
+                'href' => 'https://example.com/sub',
+                'meta' => ['target' => '_blank', 'rel' => 'noopener'],
+            ]);
+            $bar->add_node([
+                'id' => 'sub-leaf',
+                'parent' => 'sub-item',
+                'title' => 'Leaf',
+                'meta' => ['html' => "<span class='extra'>!</span>"],
+            ]);
+            $bar->add_group([
+                'id' => 'grp-outer',
+                'meta' => ['class' => 'outer-cls'],
+            ]);
+            $bar->add_group([
+                'id' => 'grp-inner',
+                'parent' => 'grp-outer',
+            ]);
+            $bar->add_node([
+                'id' => 'grp-child',
+                'parent' => 'grp-inner',
+                'title' => 'In Group',
+                'href' => 'https://example.com/g',
+            ]);
+            $bar->add_menu(['id' => 'temp-a', 'title' => 'Temp A']);
+            $bar->remove_menu('temp-a');
+            $bar->add_node(['id' => 'temp-b', 'title' => 'Temp B']);
+            $bar->remove_node('temp-b');
+            $bar->add_node(['id' => '', 'title' => 'Auto Slug']);
+
+            $all_nodes = $bar->get_nodes();
+            $before_count = is_array($all_nodes) ? count($all_nodes) : 0;
+            $mn = $bar->get_node('site-nav');
+            $merged_check = $mn ? [
+                $mn->title,
+                $mn->href,
+                $mn->meta['title'] ?? null,
+                $mn->meta['class'] ?? null,
+            ] : null;
+            $has_auto_slug = (null !== $bar->get_node('auto-slug'));
+            $has_removed = (null !== $bar->get_node('temp-a') || null !== $bar->get_node('temp-b'));
+
+            ob_start();
+            $bar->render();
+            $rendered = trim(ob_get_clean());
+
+            $after_bind_null = [null === $bar->get_node('site-nav'), null === $bar->get_nodes()];
+
+            // Extract bound grp-child node via reflection to test recursive_render
+            $rp = new ReflectionProperty($bar, 'nodes');
+            $rp->setAccessible(true);
+            $raw_nodes = $rp->getValue($bar);
+            ob_start();
+            $bar->recursive_render('grp-child', $raw_nodes['grp-child']);
+            $rec_html = ob_get_clean();
+        } finally {
+            remove_action('admin_bar_init', $cb_init, 20);
+            remove_action('add_admin_bar_menus', $cb_menus, 20);
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_action('doing_it_wrong_run', $cb_diw, 20);
+            remove_filter('deprecated_function_trigger_error', $cb_no_dep_err, 99);
+            if (null === $saved_wp_head) { unset($wp_filter['wp_head']); } else { $wp_filter['wp_head'] = $saved_wp_head; }
+            if (null === $saved_admin_head) { unset($wp_filter['admin_head']); } else { $wp_filter['admin_head'] = $saved_admin_head; }
+            if (null === $saved_ab_menu) { unset($wp_filter['admin_bar_menu']); } else { $wp_filter['admin_bar_menu'] = $saved_ab_menu; }
+            wp_dequeue_script('admin-bar');
+            wp_dequeue_style('admin-bar');
+        }
+
+        return [
+            'init_fired' => $init_fired,
+            'menus_fired' => $menus_fired,
+            'init_hook_count' => $init_hook_count,
+            'menu_hook_count' => $menu_hook_count,
+            'before_count' => $before_count,
+            'merged' => $merged_check,
+            'has_auto_slug' => $has_auto_slug,
+            'has_removed' => $has_removed,
+            'after_bind_null' => $after_bind_null,
+            'rendered' => $rendered,
+            'rec_html' => $rec_html,
+            'dep_calls' => $dep_calls,
+            'diw_calls' => $diw_calls,
+        ];
+    }
+
+    if ('font_face_and_interactivity' === $op) {
+        $theme_fonts = WP_Font_Face_Resolver::get_fonts_from_theme_json();
+        $var_fonts = WP_Font_Face_Resolver::get_fonts_from_style_variations();
+        $summarize = static function ($arr) {
+            $out = [];
+            foreach ($arr as $faces) {
+                $first = is_array($faces) && isset($faces[0]['font-family']) ? (string) $faces[0]['font-family'] : '';
+                $out[] = [$first, is_array($faces) ? count($faces) : 0];
+            }
+            return $out;
+        };
+        $theme_summary = $summarize($theme_fonts);
+        $var_summary = $summarize($var_fonts);
+
+        $dep_calls = [];
+        $cb_dep = static function ($fn, $rep, $ver) use (&$dep_calls) {
+            $dep_calls[] = [(string) $fn, (string) $rep, (string) $ver];
+        };
+        $cb_no_dep_err = static fn() => false;
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+        add_filter('deprecated_function_trigger_error', $cb_no_dep_err, 99);
+        try {
+            $api = new WP_Interactivity_API();
+            $api->print_client_interactivity_data();
+            $api->register_script_modules();
+            ob_start();
+            $api->print_router_loading_and_screen_reader_markup();
+            $legacy_markup = ob_get_clean();
+
+            $processed_router = $api->process_directives(
+                '<div data-wp-interactive="myPlugin" data-wp-router-region="main">Hello</div>'
+            );
+            $router_state = $api->state('core/router');
+            $router_has_url = !empty($router_state['url']);
+
+            $rp = new ReflectionProperty($api, 'has_processed_router_region');
+            $rp->setAccessible(true);
+            $router_flag = (bool) $rp->getValue($api);
+
+            remove_action('wp_footer', [$api, 'print_router_markup']);
+            wp_dequeue_style('wp-interactivity-router-animations');
+            wp_deregister_style('wp-interactivity-router-animations');
+        } finally {
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', $cb_no_dep_err, 99);
+        }
+
+        return [
+            'theme_fonts' => $theme_summary,
+            'var_fonts_count' => count($var_summary),
+            'var_fonts_first' => $var_summary[0] ?? null,
+            'ia_dep_calls' => $dep_calls,
+            'ia_legacy_markup' => $legacy_markup,
+            'ia_router_processed' => $processed_router,
+            'ia_router_flag' => $router_flag,
+            'ia_router_has_url' => $router_has_url,
+        ];
+    }
+
+    if ('widgets_batch4' === $op) {
+        $dep_calls = [];
+        $cb_dep = static function ($fn) use (&$dep_calls) { $dep_calls[] = (string) $fn; };
+        $cb_no_dep_err = static fn() => false;
+        add_action('deprecated_function_run', $cb_dep, 20, 1);
+        add_filter('deprecated_function_trigger_error', $cb_no_dep_err, 99);
+        try {
+            // 1. WP_Widget_Custom_HTML
+            $ch = new WP_Widget_Custom_HTML();
+            $ch_r1 = 0;
+            $ch_r2 = 0;
+            $hooks_to_check = ['admin_print_scripts-widgets.php', 'admin_footer-widgets.php', 'admin_head-widgets.php'];
+            global $wp_filter;
+            $saved_w_hooks = [];
+            foreach ($hooks_to_check as $hk) {
+                $saved_w_hooks[$hk] = isset($wp_filter[$hk]) ? clone $wp_filter[$hk] : null;
+                remove_all_actions($hk);
+            }
+            $ch->_register_one(2);
+            foreach ($hooks_to_check as $hk) {
+                if (isset($wp_filter[$hk])) {
+                    foreach ($wp_filter[$hk]->callbacks as $cbs) { $ch_r1 += count($cbs); }
+                }
+            }
+            $before2 = $ch_r1;
+            $ch->_register_one(3);
+            $after2 = 0;
+            foreach ($hooks_to_check as $hk) {
+                if (isset($wp_filter[$hk])) {
+                    foreach ($wp_filter[$hk]->callbacks as $cbs) { $after2 += count($cbs); }
+                }
+            }
+            $ch_r2 = $after2 - $before2;
+            foreach ($hooks_to_check as $hk) {
+                if (null === $saved_w_hooks[$hk]) { unset($wp_filter[$hk]); } else { $wp_filter[$hk] = $saved_w_hooks[$hk]; }
+            }
+
+            // enqueue_admin_scripts
+            $ch_scripts = wp_scripts();
+            $ch_was_reg = isset($ch_scripts->registered['custom-html-widgets']);
+            if (!$ch_was_reg) {
+                wp_register_script('custom-html-widgets', '/wprs-dummy-ch.js');
+            }
+            $ch->enqueue_admin_scripts();
+            $ch_after = $ch_scripts->get_data('custom-html-widgets', 'after');
+            $ch_inline_count = is_array($ch_after) ? count(array_filter($ch_after, 'strlen')) : 0;
+            wp_dequeue_script('custom-html-widgets');
+            if (!$ch_was_reg) {
+                wp_deregister_script('custom-html-widgets');
+            } elseif (isset($ch_scripts->registered['custom-html-widgets'])) {
+                $ch_scripts->registered['custom-html-widgets']->extra['after'] = [];
+            }
+
+            // add_help_text
+            require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+            $saved_screen = $GLOBALS['current_screen'] ?? null;
+            $scr = WP_Screen::get('widgets');
+            $GLOBALS['current_screen'] = $scr;
+            WP_Widget_Custom_HTML::add_help_text();
+            $tab = $scr->get_help_tab('custom_html_widget');
+            $ch_help = [$tab['id'] ?? '', $tab['title'] ?? '', $tab['content'] ?? ''];
+            $scr->remove_help_tab('custom_html_widget');
+            $GLOBALS['current_screen'] = $saved_screen;
+
+            // 2. WP_Widget_Recent_Comments
+            $rc = new WP_Widget_Recent_Comments();
+            $saved_ts = $GLOBALS['_wp_theme_features']['widgets'] ?? null;
+            $GLOBALS['_wp_theme_features']['widgets'] = true;
+            ob_start();
+            $rc->recent_comments_style();
+            $rc_on = ob_get_clean();
+            $cb_rc_off = static fn() => false;
+            add_filter('show_recent_comments_widget_style', $cb_rc_off, 20);
+            ob_start();
+            $rc->recent_comments_style();
+            $rc_off = ob_get_clean();
+            remove_filter('show_recent_comments_widget_style', $cb_rc_off, 20);
+            if (null === $saved_ts) { unset($GLOBALS['_wp_theme_features']['widgets']); } else { $GLOBALS['_wp_theme_features']['widgets'] = $saved_ts; }
+            $rc->flush_widget_cache();
+
+            // 3. WP_Widget_RSS::widget
+            $rss_w = new WP_Widget_RSS();
+            $w_args = [
+                'before_widget' => '<div class="w">',
+                'after_widget' => '</div>',
+                'before_title' => '<h2>',
+                'after_title' => '</h2>',
+            ];
+            ob_start();
+            $rss_w->widget($w_args, ['error' => true, 'url' => 'http://example.com/feed', 'title' => '']);
+            $rss_err_out = ob_get_clean();
+
+            ob_start();
+            $rss_w->widget($w_args, ['url' => trailingslashit(home_url()), 'title' => '']);
+            $rss_self_out = ob_get_clean();
+
+            $rss_xml = '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel>'
+                . '<title>Sample Feed</title><link>http://example.com/</link><description>Feed Desc</description>'
+                . '<item><title>Item One</title><link>http://example.com/1</link><description>Body 1</description></item>'
+                . '<item><title>Item Two</title><link>http://example.com/2</link><description>Body 2</description></item>'
+                . '</channel></rss>';
+            $cb_rss_http = static fn() => [
+                'headers' => ['content-type' => 'application/rss+xml; charset=UTF-8'],
+                'body' => $rss_xml,
+                'response' => ['code' => 200, 'message' => 'OK'],
+                'cookies' => [],
+                'filename' => null,
+            ];
+            $cb_nav_fmt = static fn() => 'xhtml';
+            $cb_no_cache = static fn() => 0;
+            add_filter('pre_http_request', $cb_rss_http, 10, 3);
+            add_filter('navigation_widgets_format', $cb_nav_fmt, 20);
+            add_filter('wp_feed_cache_transient_lifetime', $cb_no_cache, 20);
+            try {
+                ob_start();
+                $rss_w->widget($w_args, ['url' => 'http://example.com/rss.xml', 'title' => '', 'items' => 2]);
+                $rss_ok_out = ob_get_clean();
+            } finally {
+                remove_filter('pre_http_request', $cb_rss_http, 10);
+                remove_filter('navigation_widgets_format', $cb_nav_fmt, 20);
+                remove_filter('wp_feed_cache_transient_lifetime', $cb_no_cache, 20);
+            }
+
+            // 4. WP_Widget_Text
+            $tx = new WP_Widget_Text();
+            $tx_hooks = ['wp_enqueue_scripts', 'admin_print_scripts-widgets.php', 'admin_footer-widgets.php'];
+            $saved_tx = [];
+            foreach ($tx_hooks as $hk) {
+                $saved_tx[$hk] = isset($wp_filter[$hk]) ? clone $wp_filter[$hk] : null;
+                remove_all_actions($hk);
+            }
+            // Force preview=true by subclassing anonymously or testing preview hook
+            $tx_prev_sub = new class extends WP_Widget_Text {
+                public function is_preview() { return true; }
+            };
+            $tx_prev_sub->_register_one(2);
+            $tx_r1 = 0;
+            foreach ($tx_hooks as $hk) {
+                if (isset($wp_filter[$hk])) {
+                    foreach ($wp_filter[$hk]->callbacks as $cbs) { $tx_r1 += count($cbs); }
+                }
+            }
+            $tx_prev_sub->_register_one(3);
+            $tx_after = 0;
+            foreach ($tx_hooks as $hk) {
+                if (isset($wp_filter[$hk])) {
+                    foreach ($wp_filter[$hk]->callbacks as $cbs) { $tx_after += count($cbs); }
+                }
+            }
+            $tx_r2 = $tx_after - $tx_r1;
+            foreach ($tx_hooks as $hk) {
+                if (null === $saved_tx[$hk]) { unset($wp_filter[$hk]); } else { $wp_filter[$hk] = $saved_tx[$hk]; }
+            }
+
+            $tx_was_reg = isset($ch_scripts->registered['text-widgets']);
+            if (!$tx_was_reg) {
+                wp_register_script('text-widgets', '/wprs-dummy-tx.js');
+            }
+            $tx->enqueue_admin_scripts();
+            $tx_after_inline = $ch_scripts->get_data('text-widgets', 'after');
+            $tx_inline_count = is_array($tx_after_inline) ? count(array_filter($tx_after_inline, 'strlen')) : 0;
+            wp_dequeue_script('text-widgets');
+            if (!$tx_was_reg) {
+                wp_deregister_script('text-widgets');
+            } elseif (isset($ch_scripts->registered['text-widgets'])) {
+                $ch_scripts->registered['text-widgets']->extra['after'] = [];
+            }
+
+            $tx->enqueue_preview_scripts();
+            $tx_prev_has_playlist = wp_script_is('wp-playlist', 'enqueued');
+            $tx_prev_has_media = wp_style_is('wp-mediaelement', 'enqueued');
+            wp_dequeue_script('wp-playlist');
+            wp_dequeue_style('wp-mediaelement');
+
+            $tx_legacy = [
+                $tx->is_legacy_instance(['visual' => true]),
+                $tx->is_legacy_instance(['visual' => false]),
+                $tx->is_legacy_instance(['filter' => 'content']),
+                $tx->is_legacy_instance(['text' => '']),
+                $tx->is_legacy_instance(['text' => "Line 1\nLine 2"]),
+                $tx->is_legacy_instance(['text' => "Line 1\nLine 2", 'filter' => true]),
+                $tx->is_legacy_instance(['text' => '<!-- comment -->hi']),
+                $tx->is_legacy_instance(['text' => '<strong>Bold</strong> and <a href="https://example.com">link</a>']),
+                $tx->is_legacy_instance(['text' => '<div class="custom">hi</div>']),
+                $tx->is_legacy_instance(['text' => '<a href="https://example.com" target="_blank">link</a>']),
+                $tx->is_legacy_instance(['text' => '<strong></strong>']),
+            ];
+        } finally {
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', $cb_no_dep_err, 99);
+        }
+
+        return [
+            'ch_reg_counts' => [$ch_r1, $ch_r2],
+            'ch_script' => ['custom-html-widgets', $ch_inline_count],
+            'ch_help' => $ch_help,
+            'rc_styles' => [$rc_on, $rc_off],
+            'rss_err_self' => [$rss_err_out, $rss_self_out],
+            'rss_ok' => $rss_ok_out,
+            'tx_reg_counts' => [$tx_r1, $tx_r2],
+            'tx_script' => ['text-widgets', $tx_inline_count],
+            'tx_prev' => [
+                $tx_prev_has_playlist ? ['wp-playlist'] : [],
+                $tx_prev_has_media ? ['wp-mediaelement'] : [],
+            ],
+            'tx_legacy' => $tx_legacy,
+            'dep_calls' => $dep_calls,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch4 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

@@ -1,4 +1,10 @@
 {
+  "class:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
   "hook:wp-includes/widgets/class-wp-widget-rss.php:navigation_widgets_format": {
     "rust": "wprs-model::widget_hooks::widget_rss_hooks (navigation_widgets_format)",
     "cases": [
@@ -33,6 +39,12 @@
     "rust": "wprs_model::core_widgets::rss_widget_update",
     "cases": [
       "suite:WP_Widget_RSS::update"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS::widget": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
     ]
   }
 }

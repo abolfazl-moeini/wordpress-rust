@@ -1,4 +1,10 @@
 {
+  "class:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
   "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:navigation_widgets_format": {
     "rust": "wprs-model::widget_hooks::widget_recent_comments_hooks (navigation_widgets_format)",
     "cases": [
@@ -29,10 +35,22 @@
       "suite:WP_Widget_Recent_Comments::__construct"
     ]
   },
+  "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::flush_widget_cache": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::form": {
     "rust": "wprs_theme::classic::widget_forms::form",
     "cases": [
       "theme:tags-core-widgets"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::recent_comments_style": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::update": {

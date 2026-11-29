@@ -1,4 +1,10 @@
 {
+  "class:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
   "hook:wp-includes/widgets/class-wp-widget-text.php:the_editor_content": {
     "rust": "wprs-model::widget_hooks::widget_text_hooks (the_editor_content)",
     "cases": [
@@ -35,6 +41,24 @@
       "suite:WP_Widget_Media::__construct"
     ]
   },
+  "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::_register_one": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::enqueue_admin_scripts": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::enqueue_preview_scripts": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
+    ]
+  },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::form": {
     "rust": "wprs-theme::classic::widget_forms::text_form (markup text without a visual flag refuses: DOM inspection not ported)",
     "cases": [
@@ -49,6 +73,12 @@
     "rust": "src/media_widget_helpers.rs::inject_video_max_width_style",
     "cases": [
       "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::is_legacy_instance": {
+    "rust": "wp-includes/wprs-theme/src/classic/widget_extras.rs",
+    "cases": [
+      "theme:tags-core-classes-batch4"
     ]
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::render_control_template_scripts": {

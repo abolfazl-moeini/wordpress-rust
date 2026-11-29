@@ -30,6 +30,7 @@ pub mod post_template;
 pub mod site;
 pub mod supports;
 pub mod tags;
+pub mod widget_extras;
 pub mod widget_forms;
 pub mod widgets;
 
