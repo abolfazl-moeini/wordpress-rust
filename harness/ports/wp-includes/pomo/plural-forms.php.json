@@ -1,32 +1,37 @@
 {
   "class:wp-includes/pomo/plural-forms.php:Plural_Forms": {
-    "rust": "wprs_formatting::pomo::plural_forms::PluralForms",
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
-      "suite:Plural_Forms::execute"
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
     ]
   },
   "method:wp-includes/pomo/plural-forms.php:Plural_Forms::__construct": {
-    "rust": "wprs_formatting::pomo::plural_forms::PluralForms::new",
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
-      "suite:Plural_Forms::execute"
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
     ]
   },
   "method:wp-includes/pomo/plural-forms.php:Plural_Forms::execute": {
-    "rust": "wprs_formatting::pomo::plural_forms::PluralForms::execute",
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
-      "suite:Plural_Forms::execute"
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
     ]
   },
   "method:wp-includes/pomo/plural-forms.php:Plural_Forms::get": {
-    "rust": "wprs_formatting::pomo::plural_forms::PluralForms::get",
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
-      "suite:Plural_Forms::execute"
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
     ]
   },
   "method:wp-includes/pomo/plural-forms.php:Plural_Forms::parse": {
-    "rust": "wprs_formatting::pomo::plural_forms::PluralForms::parse",
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
     "cases": [
-      "suite:Plural_Forms::execute"
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
     ]
   }
 }

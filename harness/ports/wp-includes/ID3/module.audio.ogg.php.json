@@ -1,15 +1,17 @@
 {
   "class:wp-includes/ID3/module.audio.ogg.php:getid3_ogg": {
-    "rust": "wprs_media::getid3_av::GetId3Ogg",
     "cases": [
-      "suite:getid3_ogg::Analyze"
-    ]
+      "suite:getid3_ogg::Analyze",
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::Analyze": {
-    "rust": "wprs_media::getid3_av::GetId3Ogg",
     "cases": [
-      "suite:getid3_ogg::Analyze"
-    ]
+      "suite:getid3_ogg::Analyze",
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::OggPageSegmentLength": {
     "rust": "wprs_media::getid3_modules::ogg_page_segment_length",
@@ -18,28 +20,32 @@
     ]
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseOggPageHeader": {
-    "rust": "wprs_media::getid3_av::GetId3Ogg",
     "cases": [
-      "suite:getid3_ogg::Analyze"
-    ]
+      "suite:getid3_ogg::Analyze",
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseOpusPageHeader": {
-    "rust": "wprs_media::getid3_av::GetId3Ogg",
     "cases": [
-      "suite:getid3_ogg::Analyze"
-    ]
+      "suite:getid3_ogg::Analyze",
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseVorbisComments": {
-    "rust": "wprs_media::getid3_av::GetId3Ogg",
     "cases": [
-      "suite:getid3_ogg::Analyze"
-    ]
+      "suite:getid3_ogg::Analyze",
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseVorbisPageHeader": {
-    "rust": "wprs_media::getid3_av::GetId3Ogg",
     "cases": [
-      "suite:getid3_ogg::Analyze"
-    ]
+      "suite:getid3_ogg::Analyze",
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::SpeexBandModeLookup": {
     "rust": "wprs_media::getid3_modules::ogg_speex_band_mode_lookup",

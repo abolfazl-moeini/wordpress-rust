@@ -1,44 +1,51 @@
 {
   "class:wp-includes/php-ai-client/third-party/Psr/Http/Message/UploadedFileInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\UploadedFileInterface": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
+      "taxonomy-api:psr-interfaces"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/UploadedFileInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\UploadedFileInterface::getClientFilename": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
+      "taxonomy-api:psr-interfaces"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/UploadedFileInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\UploadedFileInterface::getClientMediaType": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
+      "taxonomy-api:psr-interfaces"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/UploadedFileInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\UploadedFileInterface::getError": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
+      "taxonomy-api:psr-interfaces"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/UploadedFileInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\UploadedFileInterface::getSize": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
+      "taxonomy-api:psr-interfaces"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/UploadedFileInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\UploadedFileInterface::getStream": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
+      "taxonomy-api:psr-interfaces"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/UploadedFileInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\UploadedFileInterface::moveTo": {
-    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
+      "taxonomy-api:psr-interfaces"
     ]
   }
 }

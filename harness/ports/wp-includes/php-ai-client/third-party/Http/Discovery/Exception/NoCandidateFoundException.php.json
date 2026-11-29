@@ -1,20 +1,23 @@
 {
   "class:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::no_candidate_found_message",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException::__construct": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::no_candidate_found_message",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException::stringify": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::no_candidate_found_message",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   }
 }

@@ -1,8 +1,9 @@
 {
   "class:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2": {
-    "rust": "wprs_media::getid3_core::GetId3Id3v2",
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
-      "suite:getid3_id3v2::Analyze"
+      "suite:getid3_id3v2::Analyze",
+      "taxonomy-api:getid3-modules"
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::APICPictureTypeLookup": {
@@ -12,9 +13,10 @@
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::Analyze": {
-    "rust": "wprs_media::getid3_core::GetId3Id3v2",
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
-      "suite:getid3_id3v2::Analyze"
+      "suite:getid3_id3v2::Analyze",
+      "taxonomy-api:getid3-modules"
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::COMRReceivedAsLookup": {
@@ -24,9 +26,10 @@
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::DeUnsynchronise": {
-    "rust": "wprs_media::getid3_core::GetId3Id3v2",
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
-      "suite:getid3_id3v2::Analyze"
+      "suite:getid3_id3v2::Analyze",
+      "taxonomy-api:getid3-modules"
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::ETCOEventLookup": {
@@ -132,15 +135,17 @@
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::ParseID3v2Frame": {
-    "rust": "wprs_media::getid3_core::GetId3Id3v2",
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
-      "suite:getid3_id3v2::Analyze"
+      "suite:getid3_id3v2::Analyze",
+      "taxonomy-api:getid3-modules"
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::ParseID3v2GenreString": {
-    "rust": "wprs_media::getid3_core::GetId3Id3v2",
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
-      "suite:getid3_id3v2::Analyze"
+      "suite:getid3_id3v2::Analyze",
+      "taxonomy-api:getid3-modules"
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::RVA2ChannelTypeLookup": {

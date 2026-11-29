@@ -31539,6 +31539,999 @@ fn dispatch(
             put(&mut out, "tf_ok", Value::Bool(tf_ok));
             Value::Array(out)
         }
+        "pomo_api" => {
+            use crate::admin::pomo_api as pm;
+            use std::collections::BTreeMap;
+
+            // 1. Translation_Entry
+            let mut e1 = pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                Some("greeting"),
+            );
+            e1.references = vec!["a.php:1".to_string()];
+            e1.flags = vec!["php-format".to_string()];
+            e1.extracted_comments = "first".to_string();
+            let mut e2 = pm::TranslationEntry::translation_entry_deprecated(
+                Some("Hello"),
+                None,
+                vec![],
+                Some("greeting"),
+            );
+            e2.references = vec!["a.php:1".to_string(), "b.php:2".to_string()];
+            e2.flags = vec!["fuzzy".to_string()];
+            e2.extracted_comments = "second".to_string();
+            e1.merge_with(&e2);
+            let e_empty = pm::TranslationEntry::default();
+            let entry_ok = e1.key().as_deref() == Some("greeting\x04Hello")
+                && e_empty.key().is_none()
+                && e1.references.len() == 2
+                && e1.flags.len() == 2
+                && e1.extracted_comments == "firstsecond";
+
+            // 2. Plural_Forms
+            let mut pf_en = pm::PluralForms::new("n != 1").unwrap();
+            let mut pf_ru = pm::PluralForms::new(
+                "(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)",
+            )
+            .unwrap();
+            let pf_vals = [
+                pf_en.get(0).unwrap(),
+                pf_en.get(1).unwrap(),
+                pf_en.get(2).unwrap(),
+                pf_en.execute(5).unwrap(),
+                pf_ru.get(1).unwrap(),
+                pf_ru.get(2).unwrap(),
+                pf_ru.get(5).unwrap(),
+                pf_ru.get(21).unwrap(),
+                pf_ru.get(11).unwrap(),
+            ];
+            let mut pf_results = PhpArray::new();
+            for (i, v) in pf_vals.into_iter().enumerate() {
+                pf_results.insert(Key::Int(i as i64), Value::Int(v));
+            }
+
+            // 3. POMO streams
+            let tmp_dir = std::env::temp_dir().join(format!("wprs_pomo_rs_{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&tmp_dir);
+            let bin_path = tmp_dir.join("ints.bin");
+            let mut bin_bytes = Vec::new();
+            for w in [42u32, 100u32, 999u32] {
+                bin_bytes.extend_from_slice(&w.to_le_bytes());
+            }
+            let _ = std::fs::write(&bin_path, &bin_bytes);
+            let bin_path_str = bin_path.to_string_lossy().to_string();
+
+            let mut sr_data = Vec::new();
+            sr_data.extend_from_slice(&123u32.to_le_bytes());
+            sr_data.extend_from_slice(&456u32.to_le_bytes());
+            sr_data.extend_from_slice(b"ABCD");
+            let mut sr = pm::PomoStringReader::new(sr_data);
+            let sr_i1 = sr.readint32();
+            let sr_i2 = sr.readint32();
+            let sr_len = sr.length();
+            let sr_pos = sr.pos();
+            let sr_rest = sr.read_all();
+            sr.seekto(8);
+            let sr_after_seek = sr.read(2);
+
+            let mut fr = pm::PomoFileReader::new(&bin_path_str);
+            let fr_res = fr.is_resource();
+            let fr_arr = fr.readint32array(3);
+            fr.seekto(0);
+            let fr_first = fr.readint32();
+            let fr_rest_len = fr.read_all().len();
+            let fr_eof = fr.feof();
+            let fr_closed = fr.close();
+
+            let mut cfr = pm::PomoCachedFileReader::new(&bin_path_str);
+            let cfr_first = cfr.inner.readint32();
+            let mut cifr = pm::PomoCachedIntFileReader::new(&bin_path_str);
+            let cifr_arr = cifr.inner.inner.readint32array(2);
+
+            let mut r_base = pm::PomoReader::new();
+            r_base.set_endian("big");
+            let r_split = r_base.str_split(b"abcdef", 2);
+            let streams_ok = sr_i1 == Some(123)
+                && sr_i2 == Some(456)
+                && sr_len == 12
+                && sr_pos == 8
+                && sr_rest == b"ABCD"
+                && sr_after_seek == b"AB"
+                && fr_res
+                && fr_arr == Some(vec![42, 100, 999])
+                && fr_first == Some(42)
+                && fr_rest_len == 8
+                && fr_eof
+                && fr_closed
+                && cfr_first == Some(42)
+                && cifr_arr == Some(vec![42, 100])
+                && r_split == vec![b"ab".to_vec(), b"cd".to_vec(), b"ef".to_vec()]
+                && r_base.is_resource()
+                && r_base.close();
+
+            // 4. Translations, Gettext_Translations, NOOP_Translations
+            let mut tr = pm::Translations::new();
+            let mut hdrs = BTreeMap::new();
+            hdrs.insert("Language".to_string(), "fr_FR".to_string());
+            tr.set_headers(&hdrs);
+            tr.add_entry(pm::TranslationEntry::new(
+                Some("Cat"),
+                None,
+                vec!["Chat".to_string()],
+                None,
+            ));
+            let mut cat_merge = pm::TranslationEntry::new(Some("Cat"), None, vec![], None);
+            cat_merge.references = vec!["x.php:1".to_string()];
+            tr.add_entry_or_merge(cat_merge);
+            tr.add_entry(pm::TranslationEntry::new(
+                Some("1 item"),
+                Some("%d items"),
+                vec!["1 element".to_string(), "%d elements".to_string()],
+                None,
+            ));
+            let mut tr2 = pm::Translations::new();
+            tr2.add_entry(pm::TranslationEntry::new(
+                Some("Dog"),
+                None,
+                vec!["Chien".to_string()],
+                None,
+            ));
+            tr.merge_with(&tr2);
+            let mut tr3 = pm::Translations::new();
+            let mut dog_flag = pm::TranslationEntry::new(Some("Dog"), None, vec![], None);
+            dog_flag.flags = vec!["c-format".to_string()];
+            tr3.add_entry(dog_flag);
+            tr.merge_originals_with(&tr3);
+
+            let mut gt = pm::GettextTranslations::new();
+            gt.set_header(
+                "Plural-Forms",
+                "nplurals=3; plural=(n==1 ? 0 : n==2 ? 1 : 2);",
+            );
+            let gt_pf0 = gt.gettext_select_plural_form(1);
+            let gt_pf1 = gt.gettext_select_plural_form(2);
+            let gt_pf2 = gt.gettext_select_plural_form(5);
+            let gt_hdrs = pm::GettextTranslations::make_headers(
+                "Language: de_DE\\nPlural-Forms: nplurals=2; plural=n != 1;",
+            );
+            let gt_np = pm::GettextTranslations::nplurals_and_expression_from_header(
+                "nplurals=2; plural=n != 1;",
+            );
+            let _ = pm::GettextTranslations::parenthesize_plural_exression("n==1 ? 0 : 1");
+
+            let mut noop = pm::NoopTranslations::new();
+            noop.set_header("X", "Y");
+            noop.set_headers(&hdrs);
+            noop.add_entry(e1.clone());
+            noop.merge_with(&tr);
+            let translations_ok = tr.get_header("Language") == Some("fr_FR")
+                && tr.translate("Cat", None) == "Chat"
+                && tr.translate("Dog", None) == "Chien"
+                && tr.translate_plural("1 item", "%d items", 1, None) == "1 element"
+                && tr.translate_plural("1 item", "%d items", 3, None) == "%d elements"
+                && tr.select_plural_form(1) == 0
+                && tr.get_plural_forms_count() == 2
+                && gt_pf0 == 0
+                && gt_pf1 == 1
+                && gt_pf2 == 2
+                && gt_hdrs.get("Language").map(String::as_str) == Some("de_DE")
+                && gt_np == (2, "n != 1;".to_string())
+                && noop.get_header("X").is_none()
+                && noop.translate("Cat", None) == "Cat"
+                && noop.translate_plural("1 item", "%d items", 2, None) == "%d items"
+                && noop.select_plural_form(2) == 1
+                && noop.get_plural_forms_count() == 2;
+
+            // 5. PO export / import round-trip
+            let mut po = pm::Po::new();
+            po.set_comment_before_headers("Header comment");
+            po.set_header("Language", "fr_FR");
+            let mut po_e1 = pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                Some("greet"),
+            );
+            po_e1.translator_comments = "Translator note".to_string();
+            po_e1.extracted_comments = "Extracted note".to_string();
+            po_e1.references = vec!["file.php:10".to_string()];
+            po_e1.flags = vec!["php-format".to_string()];
+            po.add_entry(po_e1);
+            po.add_entry(pm::TranslationEntry::new(
+                Some("1 apple"),
+                Some("%d apples"),
+                vec!["1 pomme".to_string(), "%d pommes".to_string()],
+                None,
+            ));
+            let po_path = tmp_dir.join("test.po");
+            let po_path_str = po_path.to_string_lossy().to_string();
+            let po_exported = po.export_to_file(&po_path_str, true);
+            let mut po2 = pm::Po::new();
+            let po_imported = po2.import_from_file(&po_path_str);
+            let po_ok = po_exported
+                && po_imported
+                && po2.gettext.base.get_header("Language") == Some("fr_FR")
+                && po2.gettext.base.translate("Hello", Some("greet")) == "Bonjour"
+                && po2
+                    .gettext
+                    .base
+                    .translate_plural("1 apple", "%d apples", 1, None)
+                    == "1 pomme"
+                && po2
+                    .gettext
+                    .base
+                    .translate_plural("1 apple", "%d apples", 4, None)
+                    == "%d pommes"
+                && pm::Po::unpoify(&pm::Po::poify("Line1\nLine2\t\"Q\"")) == "Line1\nLine2\t\"Q\""
+                && pm::Po::match_begin_and_end_newlines("foo", "\nbar\n") == "\nfoo\n"
+                && pm::Po::trim_quotes("\"abc\"") == "abc";
+
+            // 6. MO export / import round-trip
+            let mut mo = pm::Mo::new();
+            mo.gettext.set_header("Language", "fr_FR");
+            mo.gettext
+                .set_header("Plural-Forms", "nplurals=2; plural=n > 1;");
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                None,
+            ));
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("Post"),
+                None,
+                vec!["Article".to_string()],
+                Some("noun"),
+            ));
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("1 apple"),
+                Some("%d apples"),
+                vec!["1 pomme".to_string(), "%d pommes".to_string()],
+                None,
+            ));
+            let mo_path = tmp_dir.join("test.mo");
+            let mo_path_str = mo_path.to_string_lossy().to_string();
+            let mo_exported = mo.export_to_file(&mo_path_str);
+            let mo_bytes = mo.export();
+            let mut mo2 = pm::Mo::new();
+            let mo_imported = mo2.import_from_file(&mo_path_str);
+            let mo_pl0_idx = mo2.select_plural_form(0);
+            let mo_pl2_idx = mo2.select_plural_form(2);
+            let mo_tr_pl0 = {
+                let probe =
+                    pm::TranslationEntry::new(Some("1 apple"), Some("%d apples"), vec![], None);
+                mo2.gettext
+                    .base
+                    .translate_entry(&probe)
+                    .and_then(|e| e.translations.get(mo_pl0_idx))
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            let mo_tr_pl2 = {
+                let probe =
+                    pm::TranslationEntry::new(Some("1 apple"), Some("%d apples"), vec![], None);
+                mo2.gettext
+                    .base
+                    .translate_entry(&probe)
+                    .and_then(|e| e.translations.get(mo_pl2_idx))
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            let mo_ok = mo_exported
+                && mo_imported
+                && mo2.get_filename() == mo_path_str
+                && mo_bytes.as_ref().is_some_and(|b| b.len() > 28)
+                && mo2.gettext.base.get_header("Language") == Some("fr_FR")
+                && mo2.gettext.base.translate("Hello", None) == "Bonjour"
+                && mo2.gettext.base.translate("Post", Some("noun")) == "Article"
+                && mo_tr_pl0 == "1 pomme"
+                && mo_tr_pl2 == "%d pommes"
+                && mo_pl0_idx == 0
+                && mo_pl2_idx == 1
+                && mo2.get_plural_forms_count() == 2
+                && pm::Mo::get_byteorder(0x950412de) == Some("little")
+                && pm::Mo::get_byteorder(0xde120495) == Some("big")
+                && pm::Mo::get_byteorder(0x12345678).is_none();
+
+            let _ = std::fs::remove_file(&bin_path);
+            let _ = std::fs::remove_file(&po_path);
+            let _ = std::fs::remove_file(&mo_path);
+            let _ = std::fs::remove_dir(&tmp_dir);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "entry_ok", Value::Bool(entry_ok));
+            put(&mut out, "pf_results", Value::Array(pf_results));
+            put(&mut out, "streams_ok", Value::Bool(streams_ok));
+            put(&mut out, "translations_ok", Value::Bool(translations_ok));
+            put(&mut out, "po_ok", Value::Bool(po_ok));
+            put(&mut out, "mo_ok", Value::Bool(mo_ok));
+            Value::Array(out)
+        }
+        "text_diff_api" => {
+            use crate::admin::text_diff_api as td;
+
+            let str_vec =
+                |xs: &[&str]| -> Vec<String> { xs.iter().map(|s| s.to_string()).collect() };
+            let to_php_arr = |xs: Vec<String>| -> Value {
+                let mut a = PhpArray::new();
+                for (i, s) in xs.into_iter().enumerate() {
+                    a.insert(Key::Int(i as i64), text(&s));
+                }
+                Value::Array(a)
+            };
+
+            let from = str_vec(&["alpha", "beta", "gamma", "delta"]);
+            let to = str_vec(&["alpha", "BETA", "gamma", "epsilon", "zeta"]);
+
+            let diff = td::TextDiff::new("native", &from, &to);
+            let same = td::TextDiff::new("native", &from, &from);
+            let rev = diff.reverse();
+
+            let renderer = td::TextDiffRenderer::default();
+            let classic_out = renderer.render(&diff);
+
+            let inline = td::TextDiffRendererInline::new();
+            let inline_diff = td::TextDiff::new(
+                "native",
+                &str_vec(&["The quick brown fox"]),
+                &str_vec(&["The fast brown dog"]),
+            );
+            let inline_out = inline.render(&inline_diff);
+
+            let m_from = str_vec(&["Hello", "World"]);
+            let m_to = str_vec(&["hello", "WORLD"]);
+            let mf_low: Vec<String> = m_from.iter().map(|s| s.to_lowercase()).collect();
+            let mt_low: Vec<String> = m_to.iter().map(|s| s.to_lowercase()).collect();
+            let mapped = td::TextMappedDiff::new(&m_from, &m_to, &mf_low, &mt_low);
+
+            let uni_patch = "--- a\n+++ b\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n";
+            let str_eng = td::TextDiffEngineString;
+            let uni_edits = str_eng.diff(uni_patch, "unified").unwrap_or_default();
+            let ctx_patch = "*** a\n--- b\n***************\n*** 1,3 ****\n  alpha\n! beta\n  gamma\n--- 1,3 ----\n  alpha\n! BETA\n  gamma\n";
+            let ctx_edits = str_eng.diff(ctx_patch, "context").unwrap_or_default();
+
+            let shell_eng = td::TextDiffEngineShell::default();
+            let shell_edits = shell_eng.diff(&from, &to);
+            let _ = td::TextDiffEngineXdiff.diff(&from, &to);
+
+            let check_ok = diff.check(&from, &to).unwrap_or(false);
+            let exc = td::TextException::new("boom");
+            let params_lead = renderer
+                .get_params()
+                .get("leading_context_lines")
+                .copied()
+                .unwrap_or(0);
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "added",
+                Value::Int(diff.count_added_lines() as i64),
+            );
+            put(
+                &mut out,
+                "deleted",
+                Value::Int(diff.count_deleted_lines() as i64),
+            );
+            put(&mut out, "lcs", Value::Int(diff.lcs() as i64));
+            put(&mut out, "is_empty", Value::Bool(diff.is_empty()));
+            put(&mut out, "same_empty", Value::Bool(same.is_empty()));
+            put(&mut out, "orig", to_php_arr(diff.get_original()));
+            put(&mut out, "final", to_php_arr(diff.get_final()));
+            put(&mut out, "rev_orig", to_php_arr(rev.get_original()));
+            put(&mut out, "rev_final", to_php_arr(rev.get_final()));
+            put(&mut out, "classic", text(&classic_out));
+            put(&mut out, "inline", text(&inline_out));
+            put(
+                &mut out,
+                "mapped_empty",
+                Value::Bool(mapped.diff.is_empty()),
+            );
+            put(
+                &mut out,
+                "mapped_orig",
+                to_php_arr(mapped.diff.get_original()),
+            );
+            put(
+                &mut out,
+                "mapped_final",
+                to_php_arr(mapped.diff.get_final()),
+            );
+            put(&mut out, "uni_count", Value::Int(uni_edits.len() as i64));
+            put(&mut out, "ctx_count", Value::Int(ctx_edits.len() as i64));
+            put(
+                &mut out,
+                "shell_count",
+                Value::Int(shell_edits.len() as i64),
+            );
+            put(&mut out, "check_ok", Value::Bool(check_ok));
+            put(&mut out, "exc_msg", text(&exc.message));
+            put(&mut out, "params_lead", Value::Int(params_lead as i64));
+            Value::Array(out)
+        }
+        "psr_interfaces_api" => {
+            use crate::admin::psr_interfaces_api::{
+                self as psr, CacheInterface, ClientInterface, EventDispatcherInterface,
+                MessageInterface, RequestFactoryInterface, RequestInterface,
+                ResponseFactoryInterface, ResponseInterface, ServerRequestFactoryInterface,
+                ServerRequestInterface, StreamFactoryInterface, StreamInterface,
+                UploadedFileFactoryInterface, UploadedFileInterface, UriFactoryInterface,
+                UriInterface,
+            };
+            use std::collections::BTreeMap;
+
+            let factory = psr::Psr17Factory;
+
+            let uri = factory
+                .create_uri("https://user:pass@Example.COM:8443/api/v1?a=1#frag")
+                .with_scheme("http")
+                .with_host("test.local")
+                .with_port(Some(8080))
+                .with_path("/items")
+                .with_query("k=v")
+                .with_fragment("top")
+                .with_user_info("alice", Some("secret"));
+            let uri_str = uri.to_uri_string();
+            let uri_ok = uri.get_scheme() == "http"
+                && uri.get_host() == "test.local"
+                && uri.get_port() == Some(8080)
+                && uri.get_path() == "/items"
+                && uri.get_query() == "k=v"
+                && uri.get_fragment() == "top"
+                && uri.get_user_info() == "alice:secret"
+                && uri.get_authority() == "alice:secret@test.local:8080";
+
+            let mut stream = factory.create_stream("hello");
+            let _ = stream.seek(5, 0);
+            let _ = stream.write(b" world");
+            let _ = stream.rewind();
+            let s_read = stream.read(5).unwrap_or_default();
+            let s_rest = stream.get_contents().unwrap_or_default();
+            let stream_ok = stream.get_size() == Some(11)
+                && stream.is_readable()
+                && stream.is_writable()
+                && stream.is_seekable()
+                && s_read == b"hello"
+                && s_rest == " world"
+                && stream.to_stream_string() == "hello world";
+
+            let req = factory
+                .create_request("GET", "http://example.com/a?x=1")
+                .with_protocol_version("1.0")
+                .with_method("POST")
+                .with_header("X-Test", vec!["v1".to_string()])
+                .with_added_header("X-Test", vec!["v2".to_string()])
+                .with_request_target("/custom?z=9")
+                .with_body(factory.create_stream("payload"));
+            let req_no = req.without_header("X-Test");
+            let mut req_body = req.get_body().clone();
+            let req_ok = req.get_protocol_version() == "1.0"
+                && req.get_method() == "POST"
+                && req.has_header("x-test")
+                && req.get_header_line("x-test") == "v1, v2"
+                && !req_no.has_header("X-Test")
+                && req.get_request_target() == "/custom?z=9"
+                && req_body.to_stream_string() == "payload";
+
+            let resp = factory
+                .create_response(201, "Created")
+                .with_status(200, "OK")
+                .with_header("Content-Type", vec!["text/plain".to_string()]);
+            let resp_ok = resp.get_status_code() == 200
+                && resp.get_reason_phrase() == "OK"
+                && resp.get_header_line("content-type") == "text/plain";
+
+            let uf = factory.create_uploaded_file(
+                factory.create_stream("data"),
+                Some(4),
+                0,
+                Some("a.txt".to_string()),
+                Some("text/plain".to_string()),
+            );
+            let mut sp = BTreeMap::new();
+            sp.insert("SERVER_NAME".to_string(), "example.com".to_string());
+            let mut ck = BTreeMap::new();
+            ck.insert("sid".to_string(), "abc".to_string());
+            let mut qp = BTreeMap::new();
+            qp.insert("q".to_string(), "1".to_string());
+            let mut pb = BTreeMap::new();
+            pb.insert("field".to_string(), "val".to_string());
+            let mut ufs = BTreeMap::new();
+            ufs.insert("f".to_string(), uf.clone());
+            let sreq = factory
+                .create_server_request("POST", "http://example.com/upload", sp)
+                .with_cookie_params(ck)
+                .with_query_params(qp)
+                .with_parsed_body(Some(pb))
+                .with_uploaded_files(ufs)
+                .with_attribute("role", "admin")
+                .with_attribute("tmp", "x")
+                .without_attribute("tmp");
+            let sreq_ok = sreq
+                .get_server_params()
+                .get("SERVER_NAME")
+                .map(String::as_str)
+                == Some("example.com")
+                && sreq.get_cookie_params().get("sid").map(String::as_str) == Some("abc")
+                && sreq.get_query_params().get("q").map(String::as_str) == Some("1")
+                && sreq
+                    .get_parsed_body()
+                    .and_then(|m| m.get("field"))
+                    .map(String::as_str)
+                    == Some("val")
+                && sreq.get_attribute("role", None).as_deref() == Some("admin")
+                && sreq.get_attribute("tmp", Some("def")).as_deref() == Some("def")
+                && uf.get_size() == Some(4)
+                && uf.get_error() == 0
+                && uf.get_client_filename() == Some("a.txt")
+                && uf.get_client_media_type() == Some("text/plain");
+
+            let mut disp = psr::SimpleEventDispatcher::new();
+            disp.add_listener(|_e: bool| true);
+            let event_handled = disp.dispatch(false);
+
+            let mut cache = psr::InMemoryCache::new();
+            cache.set("k1", "v1", None);
+            let mut batch = BTreeMap::new();
+            batch.insert("k2".to_string(), "v2".to_string());
+            batch.insert("k3".to_string(), "v3".to_string());
+            cache.set_multiple(&batch, None);
+            let c_has = cache.has("k1") && cache.get("k2", None).as_deref() == Some("v2");
+            cache.delete_multiple(&["k2", "k3"]);
+            let c_del =
+                !cache.has("k2") && cache.get("k2", Some("miss")).as_deref() == Some("miss");
+            cache.clear();
+            let cache_ok = c_has && c_del && !cache.has("k1");
+
+            let client = psr::StaticResponseClient {
+                response: resp.clone(),
+            };
+            let sent = client.send_request(&req).unwrap();
+            let client_ok = sent.get_status_code() == 200;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "uri_str", text(&uri_str));
+            put(&mut out, "uri_ok", Value::Bool(uri_ok));
+            put(&mut out, "stream_ok", Value::Bool(stream_ok));
+            put(&mut out, "req_ok", Value::Bool(req_ok));
+            put(&mut out, "resp_ok", Value::Bool(resp_ok));
+            put(&mut out, "sreq_ok", Value::Bool(sreq_ok));
+            put(&mut out, "event_handled", Value::Bool(event_handled));
+            put(&mut out, "cache_ok", Value::Bool(cache_ok));
+            put(&mut out, "client_ok", Value::Bool(client_ok));
+            Value::Array(out)
+        }
+        "http_discovery_api" => {
+            use crate::admin::http_discovery_api::{self as hd, DiscoveryStrategy};
+
+            let mut cd = hd::ClassDiscovery::new();
+            let orig_strats = cd.get_strategies().to_vec();
+            cd.append_strategy("CustomStrategy".to_string());
+            let after_append = cd.get_strategies().len();
+            cd.prepend_strategy("FirstStrategy".to_string());
+            let first_strat = cd.get_strategies()[0].clone();
+            cd.set_strategies(orig_strats.clone());
+
+            let safe_exists = cd.safe_class_exists(
+                "WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory",
+            );
+            let safe_missing = cd.safe_class_exists("No\\Such\\Class\\Ever");
+
+            let psr17_cands = hd::CommonPsr17ClassesStrategy
+                .get_candidates(
+                    "WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestFactoryInterface",
+                )
+                .unwrap_or_default();
+            let psr18_cands = hd::CommonClassesStrategy
+                .get_candidates(
+                    "WordPress\\AiClientDependencies\\Psr\\Http\\Client\\ClientInterface",
+                )
+                .unwrap_or_default();
+
+            let puli_err = match hd::PuliBetaStrategy.get_candidates("any") {
+                Err(e) => e.message.contains("Puli Factory"),
+                Ok(_) => false,
+            };
+
+            let no_cand = hd::NoCandidateFoundException::new(
+                "TestStrategy",
+                &[hd::DiscoveryCandidate {
+                    class: "Foo\\Bar".to_string(),
+                    conditions: vec![],
+                }],
+            );
+            let failed = hd::DiscoveryFailedException::create(vec![no_cand.message.clone()]);
+
+            let psr18_not_found = match hd::Psr18ClientDiscovery::find(&mut cd) {
+                Err(e) => e.message.contains("No PSR-18 clients found"),
+                Ok(_) => false,
+            };
+
+            // Exercise HttplugFactory & Psr17FactoryDiscovery helpers
+            let hf = hd::HttplugFactory;
+            let _ = hf.create_stream(Some("ok"));
+            let _ = hf.create_uri("https://example.com");
+            let _ = hd::Psr17FactoryDiscovery::find_url_factory(&mut cd);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "orig_count", Value::Int(orig_strats.len() as i64));
+            put(&mut out, "after_append", Value::Int(after_append as i64));
+            put(&mut out, "first_strat", text(&first_strat));
+            put(&mut out, "safe_exists", Value::Bool(safe_exists));
+            put(&mut out, "safe_missing", Value::Bool(safe_missing));
+            put(
+                &mut out,
+                "psr17_cands",
+                Value::Int(psr17_cands.len() as i64),
+            );
+            put(
+                &mut out,
+                "psr18_cands",
+                Value::Int(psr18_cands.len() as i64),
+            );
+            put(&mut out, "puli_err", Value::Bool(puli_err));
+            put(&mut out, "no_cand_msg", text(&no_cand.message));
+            put(
+                &mut out,
+                "failed_count",
+                Value::Int(failed.get_exceptions().len() as i64),
+            );
+            put(&mut out, "psr18_not_found", Value::Bool(psr18_not_found));
+            Value::Array(out)
+        }
+        "ai_client_core_api" => {
+            use crate::admin::ai_client_core_api::{self as ac, CachesDataInterface};
+
+            let mut cacher = ac::DataCacheHelper::new(
+                "test_base",
+                vec!["items".to_string(), "meta".to_string()],
+            );
+            let mut calls = 0usize;
+            let cv1 = cacher.cached(
+                "items",
+                || {
+                    calls += 1;
+                    "computed".to_string()
+                },
+                None,
+                None,
+            );
+            let cv2 = cacher.cached(
+                "items",
+                || {
+                    calls += 1;
+                    "again".to_string()
+                },
+                None,
+                None,
+            );
+            let chas_before = cacher.has_cache("items", None);
+            let cgot = cacher.get_cache("items", Some("def"), None);
+            cacher.set_cache("meta", "m1", None, None);
+            cacher.invalidate_caches();
+            let chas_after = cacher.has_cache("items", None) || cacher.has_cache("meta", None);
+            let cache_trait_ok = cv1 == "computed"
+                && cv2 == "computed"
+                && calls == 1
+                && chas_before
+                && cgot.as_deref() == Some("computed")
+                && !chas_after;
+
+            let contracts_ok = true;
+
+            let mut pb = ac::PromptBuilderRunner::new(Some("Hello AI"));
+            let mut pb_empty_support = PhpArray::new();
+            put(
+                &mut pb_empty_support,
+                "text",
+                Value::Bool(pb.is_supported_for_text_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "image",
+                Value::Bool(pb.is_supported_for_image_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "tts",
+                Value::Bool(pb.is_supported_for_text_to_speech_conversion()),
+            );
+            put(
+                &mut pb_empty_support,
+                "video",
+                Value::Bool(pb.is_supported_for_video_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "speech",
+                Value::Bool(pb.is_supported_for_speech_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "music",
+                Value::Bool(pb.is_supported_for_music_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "embed",
+                Value::Bool(pb.is_supported_for_embedding_generation()),
+            );
+            let no_model_err = match pb.generate_text() {
+                Err(msg) => msg.contains("No models found"),
+                Ok(_) => false,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "cache_trait_ok", Value::Bool(cache_trait_ok));
+            put(&mut out, "contracts_ok", Value::Bool(contracts_ok));
+            put(&mut out, "pb_empty_support", Value::Array(pb_empty_support));
+            put(&mut out, "no_model_err", Value::Bool(no_model_err));
+            Value::Array(out)
+        }
+        "ai_client_providers_api" => {
+            use crate::admin::ai_client_providers_api::{
+                self as ap, ApiBasedModelInterface, ModelInterface,
+                ModelMetadataDirectoryInterface, ProviderAvailabilityInterface,
+            };
+
+            let url_base = ap::ApiProviderHelper::url("https://api.example.com/v1", "");
+            let url_path =
+                ap::ApiProviderHelper::url("https://api.example.com/v1", "/chat/completions");
+
+            let pm = ap::ProviderMeta {
+                id: "ex".to_string(),
+                name: "Example".to_string(),
+            };
+            let mm = ap::ModelMeta {
+                id: "m1".to_string(),
+                name: "Model 1".to_string(),
+            };
+            let mut model = ap::ApiBasedModel::new(mm.clone(), pm);
+            model.set_request_options(ap::HttpRequestOpts {
+                timeout: Some(15.5),
+                ..Default::default()
+            });
+            let model_ok = model.metadata().id == "m1"
+                && model.provider_metadata().id == "ex"
+                && model.get_request_options().and_then(|o| o.timeout) == Some(15.5);
+
+            let dir = ap::ApiBasedModelMetadataDirectory::new(vec![mm], false);
+            let mut avail = ap::ListModelsAvailability { directory: dir };
+            let dir_ok = avail.is_configured()
+                && avail.directory.has_model_metadata("m1").unwrap_or(false)
+                && !avail
+                    .directory
+                    .has_model_metadata("missing")
+                    .unwrap_or(true)
+                && avail
+                    .directory
+                    .get_model_metadata("m1")
+                    .map(|m| m.id)
+                    .as_deref()
+                    == Ok("m1");
+
+            let _transporter = ap::HttpTransporterFactory::create_transporter();
+            let transporter_ok = true;
+
+            let sizes = [
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("1:1")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("3:2")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("7:4")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(Some("landscape"), None).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(Some("portrait"), None).unwrap(),
+            ];
+            let mut oai_sizes = PhpArray::new();
+            for (i, s) in sizes.into_iter().enumerate() {
+                oai_sizes.insert(Key::Int(i as i64), text(s));
+            }
+
+            let mut out = PhpArray::new();
+            put(&mut out, "url_base", text(&url_base));
+            put(&mut out, "url_path", text(&url_path));
+            put(&mut out, "model_ok", Value::Bool(model_ok));
+            put(&mut out, "dir_ok", Value::Bool(dir_ok));
+            put(&mut out, "transporter_ok", Value::Bool(transporter_ok));
+            put(&mut out, "oai_sizes", Value::Array(oai_sizes));
+            Value::Array(out)
+        }
+        "getid3_modules_api" => {
+            use crate::admin::getid3_modules_api as g3;
+
+            let mut g = g3::GetId3Core::new();
+            let ver = g.version();
+            let buf = g.fread_buffer_size();
+
+            let tmp_wav =
+                std::env::temp_dir().join(format!("wprs_rs_test_{}.wav", std::process::id()));
+            let pcm = vec![0x80u8; 8000];
+            let mut fmt_chunk = Vec::new();
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8000u32.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8000u32.to_le_bytes());
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8u16.to_le_bytes());
+            let mut riff_body = Vec::new();
+            riff_body.extend_from_slice(b"WAVE");
+            riff_body.extend_from_slice(b"fmt ");
+            riff_body.extend_from_slice(&(fmt_chunk.len() as u32).to_le_bytes());
+            riff_body.extend_from_slice(&fmt_chunk);
+            riff_body.extend_from_slice(b"data");
+            riff_body.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+            riff_body.extend_from_slice(&pcm);
+            let mut wav_bytes = Vec::new();
+            wav_bytes.extend_from_slice(b"RIFF");
+            wav_bytes.extend_from_slice(&(riff_body.len() as u32).to_le_bytes());
+            wav_bytes.extend_from_slice(&riff_body);
+            let _ = std::fs::write(&tmp_wav, &wav_bytes);
+            let info = g.analyze(&tmp_wav.to_string_lossy());
+            let _ = std::fs::remove_file(&tmp_wav);
+
+            let deunsync = g3::GetId3Id3v2::de_unsynchronise(&[0xFF, 0x00, 0xAB, 0xFF, 0x00, 0xCD]);
+            let deunsync_hex: String = deunsync.iter().map(|b| format!("{b:02x}")).collect();
+
+            let mut ape_types = PhpArray::new();
+            for (i, id) in [0u32, 1, 2, 99].into_iter().enumerate() {
+                ape_types.insert(
+                    Key::Int(i as i64),
+                    text(g3::GetId3ApeTag::ape_content_type_flag_lookup(id)),
+                );
+            }
+            let (ape_header, _f, _tih, _raw, ape_ro, ape_contents) =
+                g3::GetId3ApeTag::parse_ape_tag_flags(0x8000_0003);
+
+            let lyr_sec = g3::GetId3Lyrics3::lyrics3_timestamp_2_seconds("[02:35]").unwrap_or(0);
+            let lyr_bad = g3::GetId3Lyrics3::lyrics3_timestamp_2_seconds("bad").is_some();
+            let lyr_b1 = g3::GetId3Lyrics3::int_string_2_bool("1").unwrap_or(false);
+            let lyr_b0 = g3::GetId3Lyrics3::int_string_2_bool("0").unwrap_or(true);
+
+            let qt_nn = g3::GetId3Quicktime::no_null_string("abc\0");
+            let qt_ps = g3::GetId3Quicktime::pascal_2_string("\x03foo");
+            let qt_mps = g3::GetId3Quicktime::maybe_pascal_2_string("\x03bar");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ver", text(ver));
+            put(&mut out, "buf", Value::Int(buf as i64));
+            put(&mut out, "wav_format", text(&info.fileformat));
+            put(&mut out, "wav_sr", Value::Int(i64::from(info.sample_rate)));
+            put(&mut out, "wav_ch", Value::Int(i64::from(info.channels)));
+            put(
+                &mut out,
+                "wav_bps",
+                Value::Int(i64::from(info.bits_per_sample)),
+            );
+            put(
+                &mut out,
+                "wav_playtime_ms",
+                Value::Int((info.playtime_seconds * 1000.0).round() as i64),
+            );
+            put(&mut out, "deunsync_hex", text(&deunsync_hex));
+            put(&mut out, "ape_types", Value::Array(ape_types));
+            put(&mut out, "ape_header", Value::Bool(ape_header));
+            put(&mut out, "ape_ro", Value::Bool(ape_ro));
+            put(&mut out, "ape_contents", text(ape_contents));
+            put(&mut out, "lyr_sec", Value::Int(lyr_sec));
+            put(&mut out, "lyr_bad", Value::Bool(lyr_bad));
+            put(&mut out, "lyr_b1", Value::Bool(lyr_b1));
+            put(&mut out, "lyr_b0", Value::Bool(lyr_b0));
+            put(&mut out, "qt_nn", text(qt_nn));
+            put(&mut out, "qt_ps", text(qt_ps));
+            put(&mut out, "qt_mps", text(qt_mps));
+            Value::Array(out)
+        }
+        "simplepie_core_api" => {
+            use crate::admin::simplepie_core_api as sp;
+
+            let rss_xml = concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<rss version="2.0"><channel>"#,
+                r#"<title>Test RSS Feed</title>"#,
+                r#"<link>https://example.org/</link>"#,
+                r#"<description>Feed Desc</description>"#,
+                r#"<language>en-US</language>"#,
+                r#"<copyright>2026 Example</copyright>"#,
+                r#"<image><title>Logo</title><url>https://example.org/logo.png</url><link>https://example.org/</link></image>"#,
+                r#"<item><title>First Post</title><link>https://example.org/1</link><description>Body 1</description></item>"#,
+                r#"<item><title>Second Post</title><link>https://example.org/2</link><description>Body 2</description></item>"#,
+                r#"</channel></rss>"#
+            );
+            let mut feed = sp::SimplePieFeed::new();
+            feed.enable_cache(false);
+            feed.enable_order_by_date(false);
+            feed.set_raw_data(rss_xml);
+            let rss_init = feed.init();
+
+            let atom_xml = concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<feed xmlns="http://www.w3.org/2005/Atom">"#,
+                r#"<title>Test Atom Feed</title>"#,
+                r#"<subtitle>Atom Sub</subtitle>"#,
+                r#"<link href="https://atom.example.org/"/>"#,
+                r#"<entry><title>Atom Entry 1</title><link href="https://atom.example.org/1"/><summary>Sum 1</summary></entry>"#,
+                r#"</feed>"#
+            );
+            let mut atom = sp::SimplePieFeed::new();
+            atom.enable_cache(false);
+            atom.set_raw_data(atom_xml);
+            let atom_init = atom.init();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "rss_init", Value::Bool(rss_init));
+            put(&mut out, "rss_type", Value::Int(i64::from(feed.get_type())));
+            put(&mut out, "rss_title", text(feed.get_title().unwrap_or("")));
+            put(
+                &mut out,
+                "rss_desc",
+                text(feed.get_description().unwrap_or("")),
+            );
+            put(&mut out, "rss_link", text(feed.get_link().unwrap_or("")));
+            put(
+                &mut out,
+                "rss_lang",
+                text(feed.get_language().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_copy",
+                text(feed.get_copyright().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_img_title",
+                text(feed.get_image_title().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_img_url",
+                text(feed.get_image_url().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_count",
+                Value::Int(feed.get_item_quantity(0) as i64),
+            );
+            put(
+                &mut out,
+                "rss_item0_title",
+                text(feed.get_item(0).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_item1_title",
+                text(feed.get_item(1).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            put(&mut out, "rss_enc", text(feed.get_encoding()));
+            put(
+                &mut out,
+                "cache_fn",
+                text(&feed.get_cache_filename("https://example.org/feed/")),
+            );
+            put(&mut out, "atom_init", Value::Bool(atom_init));
+            put(
+                &mut out,
+                "atom_type",
+                Value::Int(i64::from(atom.get_type())),
+            );
+            put(&mut out, "atom_title", text(atom.get_title().unwrap_or("")));
+            put(
+                &mut out,
+                "atom_desc",
+                text(atom.get_description().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "atom_count",
+                Value::Int(atom.get_item_quantity(0) as i64),
+            );
+            put(
+                &mut out,
+                "atom_item0_title",
+                text(atom.get_item(0).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

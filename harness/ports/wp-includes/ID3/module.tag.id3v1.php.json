@@ -1,14 +1,16 @@
 {
   "class:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1": {
-    "rust": "wprs_media::getid3_core::GetId3Id3v1",
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
-      "suite:getid3_id3v1::Analyze"
+      "suite:getid3_id3v1::Analyze",
+      "taxonomy-api:getid3-modules"
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::Analyze": {
-    "rust": "wprs_media::getid3_core::GetId3Id3v1",
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs",
     "cases": [
-      "suite:getid3_id3v1::Analyze"
+      "suite:getid3_id3v1::Analyze",
+      "taxonomy-api:getid3-modules"
     ]
   },
   "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::ArrayOfGenres": {

@@ -1,50 +1,58 @@
 {
   "class:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::common_classes_candidate_count",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::buzzInstantiate": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::common_classes_candidate_count",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::getCandidates": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::common_classes_candidate_count",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::getPsr18Candidates": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::common_classes_candidate_count",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::isGuzzleImplementingPsr18": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::common_classes_candidate_count",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::isPsr17FactoryInstalled": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::common_classes_candidate_count",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::isSymfonyImplementingHttpClient": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::common_classes_candidate_count",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::symfonyPsr18Instantiate": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime::common_classes_candidate_count",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   }
 }

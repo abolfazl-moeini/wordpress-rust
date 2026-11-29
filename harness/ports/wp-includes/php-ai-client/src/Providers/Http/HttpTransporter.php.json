@@ -1,56 +1,65 @@
 {
   "class:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::__construct": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::buildGuzzleOptions": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::convertFromPsr7Response": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::convertToPsr7Request": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::isGuzzleClient": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::mergeOptions": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/HttpTransporter.php:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::sendWithGuzzle": {
-    "rust": "wprs_http_client::ai_client::runtime::HttpTransporterRuntime",
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
-      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send",
+      "taxonomy-api:ai-client-providers"
     ]
   }
 }

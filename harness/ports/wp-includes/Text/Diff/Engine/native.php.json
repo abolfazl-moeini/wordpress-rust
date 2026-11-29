@@ -1,40 +1,42 @@
 {
   "class:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native": {
-    "rust": "src/admin/text_diff.rs (Text_Diff_Engine_native)",
     "cases": [
-      "admin:core",
-      "admin:core-writes"
-    ]
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_compareseq": {
-    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineNative::compareseq",
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
-      "theme:tags-core-classes-batch8"
+      "theme:tags-core-classes-batch8",
+      "taxonomy-api:text-diff"
     ]
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_diag": {
-    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineNative::diag",
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
-      "theme:tags-core-classes-batch8"
+      "theme:tags-core-classes-batch8",
+      "taxonomy-api:text-diff"
     ]
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_lcsPos": {
-    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineNative::lcs_pos",
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
-      "theme:tags-core-classes-batch8"
+      "theme:tags-core-classes-batch8",
+      "taxonomy-api:text-diff"
     ]
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_shiftBoundaries": {
-    "rust": "src/admin/text_diff.rs::shift_boundaries",
     "cases": [
-      "admin:core",
-      "admin:core-writes"
-    ]
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::diff": {
-    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineNative::diff",
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
-      "theme:tags-core-classes-batch8"
+      "theme:tags-core-classes-batch8",
+      "taxonomy-api:text-diff"
     ]
   }
 }

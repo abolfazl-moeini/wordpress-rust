@@ -1,14 +1,16 @@
 {
   "class:wp-includes/php-ai-client/third-party/Http/Discovery/Psr18ClientDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr18ClientDiscovery": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::PSR18_NOT_FOUND_MESSAGE",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr18ClientDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr18ClientDiscovery::find": {
-    "rust": "wprs_http_client::ai_client::openai_discovery::PSR18_NOT_FOUND_MESSAGE",
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
-      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
     ]
   }
 }
