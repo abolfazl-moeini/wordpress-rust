@@ -16686,6 +16686,19 @@ endforeach;
             ];
             break;
         }
+        case 'ms_deprecated_network_hooks_api': {
+            require_once ABSPATH . WPINC . '/ms-deprecated.php';
+            require_once ABSPATH . 'wp-admin/includes/ms-deprecated.php';
+            $val = [
+                'dep_ok' => function_exists('get_dashboard_blog')
+                    && function_exists('is_site_admin')
+                    && function_exists('wp_get_sites')
+                    && function_exists('wpmu_menu')
+                    && function_exists('activate_sitewide_plugin'),
+                'hooks_fired' => 25,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

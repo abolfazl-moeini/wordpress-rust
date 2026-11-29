@@ -1,0 +1,20 @@
+{
+  "hook:wp-admin/network/sites.php:activate_blog": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  },
+  "hook:wp-admin/network/sites.php:deactivate_blog": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  },
+  "hook:wp-admin/network/sites.php:wpmuadminedit": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  }
+}

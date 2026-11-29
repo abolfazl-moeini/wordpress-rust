@@ -31288,6 +31288,54 @@ fn dispatch(
             put(&mut out, "themes_ok", Value::Bool(themes_ok));
             Value::Array(out)
         }
+        "ms_deprecated_network_hooks_api" => {
+            use crate::admin::ms_deprecated_network_hooks_api::MsDeprecatedApi as msd;
+            use std::collections::BTreeMap;
+
+            msd::clear_global_post_cache(1);
+            msd::wpmu_menu();
+            msd::deactivate_sitewide_plugin("foo.php");
+            msd::ms_deprecated_blogs_file();
+            msd::install_global_terms();
+
+            let dep_ok = msd::get_dashboard_blog() == 1
+                && msd::generate_random_password(12).len() == 12
+                && msd::is_site_admin("admin")
+                && msd::graceful_fail(ctx, "err").contains("err")
+                && msd::get_user_details("admin").is_some()
+                && msd::is_main_blog(1)
+                && msd::validate_email("a@b.org")
+                && msd::get_blog_list() == vec![1]
+                && msd::get_most_active_blogs() == vec![1]
+                && msd::wpmu_admin_do_redirect("/x") == "/x"
+                && msd::wpmu_admin_redirect_add_updated_param("/x") == "/x?updated=true"
+                && !msd::is_user_option_local("k", 1, 1)
+                && msd::insert_blog("a.org", "/") == 2
+                && msd::install_blog(2, "T")
+                && msd::install_blog_defaults(2, 1)
+                && msd::create_empty_blog("a.org", "/") == 2
+                && msd::get_admin_users_for_domain("a.org", "/") == vec!["admin"]
+                && msd::get_user_id_from_string("admin") == 1
+                && msd::get_blogaddress_by_domain("a.org", "/") == "http://a.org/"
+                && msd::wp_get_sites().len() == 1
+                && msd::update_user_status(ctx, 2, "spam", 1) == 1
+                && msd::update_user_status(ctx, 2, "spam", 0) == 0
+                && msd::global_terms(5) == 5
+                && msd::wpmu_check_available_space(true)
+                && msd::mu_options(BTreeMap::new()).is_empty()
+                && !msd::activate_sitewide_plugin()
+                && !msd::is_wpmu_sitewide_plugin("a.php")
+                && msd::get_site_allowed_themes().is_empty()
+                && msd::wpmu_get_blog_allowedthemes(1).is_empty()
+                && msd::sync_category_tag_slugs("news") == "news";
+
+            let hooks_fired = msd::fire_network_and_ms_settings_hooks(ctx);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "dep_ok", Value::Bool(dep_ok));
+            put(&mut out, "hooks_fired", Value::Int(hooks_fired as i64));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
