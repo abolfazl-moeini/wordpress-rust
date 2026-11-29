@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/Text/Diff/Engine/xdiff.php:Text_Diff_Engine_xdiff": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  },
+  "method:wp-includes/Text/Diff/Engine/xdiff.php:Text_Diff_Engine_xdiff::diff": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  }
+}

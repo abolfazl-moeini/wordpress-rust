@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  },
+  "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::diff": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  },
+  "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::parseContextDiff": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  },
+  "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::parseUnifiedDiff": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  }
+}

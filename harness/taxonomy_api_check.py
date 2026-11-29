@@ -4148,6 +4148,12 @@ def pomo_calls():
     ]
 
 
+def text_diff_calls():
+    return [
+        {'fn': 'text_diff_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4282,6 +4288,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:l10n-core', native, root, local, binary, config, selected, l10n_core_calls())
         + run_suite('taxonomy-api:l10n-classes', native, root, local, binary, config, selected, l10n_classes_calls())
         + run_suite('taxonomy-api:pomo', native, root, local, binary, config, selected, pomo_calls())
+        + run_suite('taxonomy-api:text-diff', native, root, local, binary, config, selected, text_diff_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

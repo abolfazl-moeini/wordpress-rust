@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/Text/Exception.php:Text_Exception": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  }
+}

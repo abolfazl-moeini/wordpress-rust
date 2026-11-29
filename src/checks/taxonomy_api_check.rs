@@ -31849,6 +31849,108 @@ fn dispatch(
             put(&mut out, "mo_ok", Value::Bool(mo_ok));
             Value::Array(out)
         }
+        "text_diff_api" => {
+            use crate::admin::text_diff_api as td;
+
+            let str_vec =
+                |xs: &[&str]| -> Vec<String> { xs.iter().map(|s| s.to_string()).collect() };
+            let to_php_arr = |xs: Vec<String>| -> Value {
+                let mut a = PhpArray::new();
+                for (i, s) in xs.into_iter().enumerate() {
+                    a.insert(Key::Int(i as i64), text(&s));
+                }
+                Value::Array(a)
+            };
+
+            let from = str_vec(&["alpha", "beta", "gamma", "delta"]);
+            let to = str_vec(&["alpha", "BETA", "gamma", "epsilon", "zeta"]);
+
+            let diff = td::TextDiff::new("native", &from, &to);
+            let same = td::TextDiff::new("native", &from, &from);
+            let rev = diff.reverse();
+
+            let renderer = td::TextDiffRenderer::default();
+            let classic_out = renderer.render(&diff);
+
+            let inline = td::TextDiffRendererInline::new();
+            let inline_diff = td::TextDiff::new(
+                "native",
+                &str_vec(&["The quick brown fox"]),
+                &str_vec(&["The fast brown dog"]),
+            );
+            let inline_out = inline.render(&inline_diff);
+
+            let m_from = str_vec(&["Hello", "World"]);
+            let m_to = str_vec(&["hello", "WORLD"]);
+            let mf_low: Vec<String> = m_from.iter().map(|s| s.to_lowercase()).collect();
+            let mt_low: Vec<String> = m_to.iter().map(|s| s.to_lowercase()).collect();
+            let mapped = td::TextMappedDiff::new(&m_from, &m_to, &mf_low, &mt_low);
+
+            let uni_patch = "--- a\n+++ b\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n";
+            let str_eng = td::TextDiffEngineString;
+            let uni_edits = str_eng.diff(uni_patch, "unified").unwrap_or_default();
+            let ctx_patch = "*** a\n--- b\n***************\n*** 1,3 ****\n  alpha\n! beta\n  gamma\n--- 1,3 ----\n  alpha\n! BETA\n  gamma\n";
+            let ctx_edits = str_eng.diff(ctx_patch, "context").unwrap_or_default();
+
+            let shell_eng = td::TextDiffEngineShell::default();
+            let shell_edits = shell_eng.diff(&from, &to);
+            let _ = td::TextDiffEngineXdiff.diff(&from, &to);
+
+            let check_ok = diff.check(&from, &to).unwrap_or(false);
+            let exc = td::TextException::new("boom");
+            let params_lead = renderer
+                .get_params()
+                .get("leading_context_lines")
+                .copied()
+                .unwrap_or(0);
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "added",
+                Value::Int(diff.count_added_lines() as i64),
+            );
+            put(
+                &mut out,
+                "deleted",
+                Value::Int(diff.count_deleted_lines() as i64),
+            );
+            put(&mut out, "lcs", Value::Int(diff.lcs() as i64));
+            put(&mut out, "is_empty", Value::Bool(diff.is_empty()));
+            put(&mut out, "same_empty", Value::Bool(same.is_empty()));
+            put(&mut out, "orig", to_php_arr(diff.get_original()));
+            put(&mut out, "final", to_php_arr(diff.get_final()));
+            put(&mut out, "rev_orig", to_php_arr(rev.get_original()));
+            put(&mut out, "rev_final", to_php_arr(rev.get_final()));
+            put(&mut out, "classic", text(&classic_out));
+            put(&mut out, "inline", text(&inline_out));
+            put(
+                &mut out,
+                "mapped_empty",
+                Value::Bool(mapped.diff.is_empty()),
+            );
+            put(
+                &mut out,
+                "mapped_orig",
+                to_php_arr(mapped.diff.get_original()),
+            );
+            put(
+                &mut out,
+                "mapped_final",
+                to_php_arr(mapped.diff.get_final()),
+            );
+            put(&mut out, "uni_count", Value::Int(uni_edits.len() as i64));
+            put(&mut out, "ctx_count", Value::Int(ctx_edits.len() as i64));
+            put(
+                &mut out,
+                "shell_count",
+                Value::Int(shell_edits.len() as i64),
+            );
+            put(&mut out, "check_ok", Value::Bool(check_ok));
+            put(&mut out, "exc_msg", text(&exc.message));
+            put(&mut out, "params_lead", Value::Int(params_lead as i64));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -169,6 +169,7 @@ pub(crate) mod terms;
 #[path = "includes/wp_terms_list_table.rs"]
 pub(crate) mod terms_list_table;
 mod text_diff;
+pub(crate) mod text_diff_api;
 pub(crate) mod theme_api;
 mod theme_editor;
 mod theme_install;

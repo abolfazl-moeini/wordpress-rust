@@ -1,16 +1,38 @@
 {
   "class:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native": {
-    "rust": "src/admin/text_diff.rs (Text_Diff_Engine_native)",
     "cases": [
-      "admin:core",
-      "admin:core-writes"
-    ]
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_compareseq": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_diag": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_lcsPos": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
   },
   "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::_shiftBoundaries": {
-    "rust": "src/admin/text_diff.rs::shift_boundaries",
     "cases": [
-      "admin:core",
-      "admin:core-writes"
-    ]
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+  },
+  "method:wp-includes/Text/Diff/Engine/native.php:Text_Diff_Engine_native::diff": {
+    "cases": [
+      "taxonomy-api:text-diff"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
   }
 }

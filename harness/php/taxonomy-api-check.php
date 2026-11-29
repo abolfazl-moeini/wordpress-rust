@@ -16995,6 +16995,81 @@ endforeach;
             ];
             break;
         }
+        case 'text_diff_api': {
+            require_once ABSPATH . WPINC . '/Text/Exception.php';
+            require_once ABSPATH . WPINC . '/Text/Diff.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Renderer.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Renderer/inline.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Engine/native.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Engine/shell.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Engine/string.php';
+            require_once ABSPATH . WPINC . '/Text/Diff/Engine/xdiff.php';
+
+            $from = ['alpha', 'beta', 'gamma', 'delta'];
+            $to   = ['alpha', 'BETA', 'gamma', 'epsilon', 'zeta'];
+
+            $diff = new Text_Diff('native', [$from, $to]);
+            $same = new Text_Diff('native', [$from, $from]);
+            $rev  = $diff->reverse();
+
+            $renderer = new Text_Diff_Renderer();
+            $classic_out = $renderer->render($diff);
+
+            $inline = new Text_Diff_Renderer_inline();
+            $inline_out = $inline->render(new Text_Diff('native', [
+                ['The quick brown fox'],
+                ['The fast brown dog'],
+            ]));
+
+            // Text_MappedDiff (case-insensitive)
+            $m_from = ['Hello', 'World'];
+            $m_to   = ['hello', 'WORLD'];
+            $mapped = new Text_MappedDiff(
+                $m_from,
+                $m_to,
+                array_map('strtolower', $m_from),
+                array_map('strtolower', $m_to)
+            );
+
+            // Text_Diff_Engine_string (unified + context)
+            $uni_patch = "--- a\n+++ b\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n";
+            $str_eng = new Text_Diff_Engine_string();
+            $uni_edits = $str_eng->diff($uni_patch, 'unified');
+            $ctx_patch = "*** a\n--- b\n***************\n*** 1,3 ****\n  alpha\n! beta\n  gamma\n--- 1,3 ----\n  alpha\n! BETA\n  gamma\n";
+            $ctx_edits = $str_eng->diff($ctx_patch, 'context');
+
+            // Text_Diff_Engine_shell
+            $shell_eng = new Text_Diff_Engine_shell();
+            $shell_edits = $shell_eng->diff($from, $to);
+
+            // Text_Exception + _check
+            $check_ok = $diff->_check($from, $to);
+            $exc = new Text_Exception('boom');
+
+            $val = [
+                'added' => $diff->countAddedLines(),
+                'deleted' => $diff->countDeletedLines(),
+                'lcs' => $diff->lcs(),
+                'is_empty' => $diff->isEmpty(),
+                'same_empty' => $same->isEmpty(),
+                'orig' => $diff->getOriginal(),
+                'final' => $diff->getFinal(),
+                'rev_orig' => $rev->getOriginal(),
+                'rev_final' => $rev->getFinal(),
+                'classic' => $classic_out,
+                'inline' => $inline_out,
+                'mapped_empty' => $mapped->isEmpty(),
+                'mapped_orig' => $mapped->getOriginal(),
+                'mapped_final' => $mapped->getFinal(),
+                'uni_count' => count($uni_edits),
+                'ctx_count' => count($ctx_edits),
+                'shell_count' => count($shell_edits),
+                'check_ok' => $check_ok,
+                'exc_msg' => $exc->getMessage(),
+                'params_lead' => $renderer->getParams()['leading_context_lines'],
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
