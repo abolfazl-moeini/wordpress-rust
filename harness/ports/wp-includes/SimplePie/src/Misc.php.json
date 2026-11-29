@@ -1,0 +1,170 @@
+{
+  "class:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc": {
+    "rust": "wprs_http_client::simplepie::misc",
+    "cases": [
+      "suite:SimplePie\\Misc::parse_date"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::absolutize_url": {
+    "rust": "wprs_http_client::simplepie::misc::absolutize_url",
+    "cases": [
+      "suite:SimplePie\\Misc::absolutize_url"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::array_merge_recursive": {
+    "rust": "wprs_http_client::simplepie::misc::array_merge_recursive",
+    "cases": [
+      "suite:SimplePie\\Misc::array_merge_recursive"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::atom_03_construct_type": {
+    "rust": "wprs_http_client::simplepie::misc::atom_03_construct_type",
+    "cases": [
+      "suite:SimplePie\\Misc::atom_03_construct_type"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::atom_10_construct_type": {
+    "rust": "wprs_http_client::simplepie::misc::atom_10_construct_type",
+    "cases": [
+      "suite:SimplePie\\Misc::atom_10_construct_type"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::atom_10_content_construct_type": {
+    "rust": "wprs_http_client::simplepie::misc::atom_10_content_construct_type",
+    "cases": [
+      "suite:SimplePie\\Misc::atom_10_content_construct_type"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::codepoint_to_utf8": {
+    "rust": "wprs_http_client::simplepie::misc::codepoint_to_utf8",
+    "cases": [
+      "suite:SimplePie\\Misc::codepoint_to_utf8"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::compress_parse_url": {
+    "rust": "wprs_http_client::simplepie::misc::compress_parse_url",
+    "cases": [
+      "suite:SimplePie\\Misc::compress_parse_url"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::element_implode": {
+    "rust": "wprs_http_client::simplepie::misc::element_implode",
+    "cases": [
+      "suite:SimplePie\\Misc::element_implode"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::encoding": {
+    "rust": "wprs_http_client::simplepie::misc::encoding",
+    "cases": [
+      "suite:SimplePie\\Misc::encoding"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::entities_decode": {
+    "rust": "wprs_http_client::simplepie::misc",
+    "cases": [
+      "suite:SimplePie\\Misc::entities_decode"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::fix_protocol": {
+    "rust": "wprs_http_client::simplepie::misc::fix_protocol",
+    "cases": [
+      "suite:SimplePie\\Misc::fix_protocol"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::get_element": {
+    "rust": "wprs_http_client::simplepie::misc",
+    "cases": [
+      "suite:SimplePie\\Misc::get_element"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::is_isegment_nz_nc": {
+    "rust": "wprs_http_client::simplepie::misc::is_isegment_nz_nc",
+    "cases": [
+      "suite:SimplePie\\Misc::is_isegment_nz_nc"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::is_remote_uri": {
+    "rust": "wprs_http_client::simplepie::misc::is_remote_uri",
+    "cases": [
+      "suite:SimplePie\\Misc::is_remote_uri"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::normalize_url": {
+    "rust": "wprs_http_client::simplepie::misc::normalize_url",
+    "cases": [
+      "suite:SimplePie\\Misc::normalize_url"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::parse_date": {
+    "rust": "wprs_http_client::simplepie::misc",
+    "cases": [
+      "suite:SimplePie\\Misc::parse_date"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::parse_mime": {
+    "rust": "wprs_http_client::simplepie::misc::parse_mime",
+    "cases": [
+      "suite:SimplePie\\Misc::parse_mime"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::parse_str": {
+    "rust": "wprs_http_client::simplepie::misc::parse_str",
+    "cases": [
+      "suite:SimplePie\\Misc::parse_str"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::parse_url": {
+    "rust": "wprs_http_client::simplepie::misc::parse_url",
+    "cases": [
+      "suite:SimplePie\\Misc::parse_url"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::percent_encoding_normalization": {
+    "rust": "wprs_http_client::simplepie::misc::percent_encoding_normalization",
+    "cases": [
+      "suite:SimplePie\\Misc::percent_encoding_normalization"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::silence_errors": {
+    "rust": "wprs_http_client::simplepie::misc",
+    "cases": [
+      "suite:SimplePie\\Misc::silence_errors"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::space_separated_tokens": {
+    "rust": "wprs_http_client::simplepie::misc::space_separated_tokens",
+    "cases": [
+      "suite:SimplePie\\Misc::space_separated_tokens"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::strip_comments": {
+    "rust": "wprs_http_client::simplepie::misc::strip_comments",
+    "cases": [
+      "suite:SimplePie\\Misc::strip_comments"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::time_hms": {
+    "rust": "wprs_http_client::simplepie::misc::time_hms",
+    "cases": [
+      "suite:SimplePie\\Misc::time_hms"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::uncomment_rfc822": {
+    "rust": "wprs_http_client::simplepie::misc::uncomment_rfc822",
+    "cases": [
+      "suite:SimplePie\\Misc::uncomment_rfc822"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::url_remove_credentials": {
+    "rust": "wprs_http_client::simplepie::misc::url_remove_credentials",
+    "cases": [
+      "suite:SimplePie\\Misc::url_remove_credentials"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::windows_1252_to_utf8": {
+    "rust": "wprs_http_client::simplepie::misc::windows_1252_to_utf8",
+    "cases": [
+      "suite:SimplePie\\Misc::windows_1252_to_utf8"
+    ]
+  }
+}

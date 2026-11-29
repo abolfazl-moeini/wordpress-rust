@@ -1,0 +1,160 @@
+{
+  "function:wp-admin/includes/user.php:add_user": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::add_user",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "function:wp-admin/includes/user.php:admin_created_user_email": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::admin_created_user_email",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "function:wp-admin/includes/user.php:default_password_nag": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::default_password_nag",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "function:wp-admin/includes/user.php:default_password_nag_edit_user": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::default_password_nag_edit_user",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "function:wp-admin/includes/user.php:default_password_nag_handler": {
+    "rust": "src/admin/ajax.rs::default_password_nag",
+    "cases": [
+      "site-editor:administrator:heartbeat-post-lock",
+      "site-editor:anonymous:heartbeat"
+    ]
+  },
+  "function:wp-admin/includes/user.php:edit_user": {
+    "rust": "src/admin/user_edit.rs::edit_user",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  },
+  "function:wp-admin/includes/user.php:get_editable_roles": {
+    "rust": "src/admin/users.rs::editable_roles",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  },
+  "function:wp-admin/includes/user.php:get_user_to_edit": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::get_user_to_edit",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "function:wp-admin/includes/user.php:get_users_drafts": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::get_users_drafts",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "function:wp-admin/includes/user.php:use_ssl_preference": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::use_ssl_preference",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_delete_user": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::wp_delete_user",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_is_authorize_application_password_request_valid": {
+    "rust": "admin::authorize_application::validate_request",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_is_authorize_application_redirect_url_valid": {
+    "rust": "admin::authorize_application::validate_redirect_url",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_revoke_user": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::wp_revoke_user",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:check_passwords": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::edit_user (do_action)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:delete_user": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::wp_delete_user (do_action)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:deleted_user": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::wp_delete_user (do_action)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:edit_user_created_user": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::edit_user (do_action)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:editable_roles": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::get_editable_roles (apply_filters)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:get_users_drafts": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::get_users_drafts (apply_filters)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:illegal_user_logins": {
+    "rust": "wp-includes/wprs-model/src/user.rs, wp-includes/wprs-rest/src/users_create.rs (dispatches illegal_user_logins)",
+    "cases": [
+      "admin:user-writes",
+      "http:rest-comments",
+      "http:rest-index",
+      "http:rest-posts",
+      "http:rest-users",
+      "rest:user-create:preferences"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:post_types_to_delete_with_user": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::wp_delete_user (apply_filters)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:user_profile_update_errors": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::edit_user (do_action)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:wp_authorize_application_password_request_errors": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::wp_is_authorize_application_password_request_valid (do_action)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:wp_authorize_application_redirect_url_invalid_protocols": {
+    "rust": "wp-admin/wprs-admin/src/user.rs::wp_is_authorize_application_redirect_url_valid (apply_filters)",
+    "cases": [
+      "upgrade-api:user-admin"
+    ]
+  }
+}

@@ -1,0 +1,26 @@
+{
+  "function:wp-includes/blocks/index.php:register_core_block_style_handles": {
+    "rust": "wprs-blocks::registry (core block metadata, dynamic flags and style handles)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/index.php:register_core_block_types_from_metadata": {
+    "rust": "wprs-blocks::registry (core block metadata, dynamic flags and style handles)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/index.php:wp_register_core_block_metadata_collection": {
+    "rust": "wprs-blocks::registry (core block metadata, dynamic flags and style handles)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  }
+}

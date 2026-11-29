@@ -1,0 +1,8 @@
+{
+  "function:wp-includes/rss.php:init": {
+    "rust": "wp-includes/wprs-auth/src/capabilities.rs::anonymous",
+    "cases": [
+      "suite:caps"
+    ]
+  }
+}

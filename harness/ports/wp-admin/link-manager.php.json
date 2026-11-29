@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/link-manager.php:wp-admin/link-manager.php": {
+    "rust": "admin::links::manager::handle (enabled screen, search, sort, category filter, role denial and bulk delete; disabled responses via misc)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "src/admin/customize.rs (register_nav_menus nav_menu[<id>] settings)"
+  }
+}

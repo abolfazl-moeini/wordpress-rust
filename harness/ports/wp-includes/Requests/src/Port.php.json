@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/Requests/src/Port.php:WpOrg\\Requests\\Port": {
+    "rust": "wprs_http_client::requests::ssl",
+    "cases": [
+      "suite:WpOrg\\Requests\\Port::get"
+    ]
+  },
+  "method:wp-includes/Requests/src/Port.php:WpOrg\\Requests\\Port::get": {
+    "rust": "wprs_http_client::requests::ssl::port_get",
+    "cases": [
+      "suite:WpOrg\\Requests\\Port::get"
+    ]
+  }
+}

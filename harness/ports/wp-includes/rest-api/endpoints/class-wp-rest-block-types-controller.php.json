@@ -1,0 +1,9 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-block-types-controller.php:WP_REST_Block_Types_Controller": {
+    "rust": "wprs-rest::block_types",
+    "cases": [
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "block:wp-includes/blocks/term-description/block.json:core/term-description": {
+    "rust": "wprs-theme::query_loop::renderers",
+    "cases": [
+      "blocks:registry",
+      "http:category",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

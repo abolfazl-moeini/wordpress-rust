@@ -1,0 +1,50 @@
+{
+  "class:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "hook:wp-admin/includes/class-language-pack-upgrader.php:async_update_translation": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::async_upgrade (apply_filters)",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::async_upgrade": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::async_upgrade",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::bulk_upgrade": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::bulk_upgrade",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::check_package": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::check_package",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::get_name_for_update": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::get_name_for_update",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::upgrade": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::upgrade",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-language-pack-upgrader.php:Language_Pack_Upgrader::upgrade_strings": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::LanguagePackUpgrader::upgrade_strings",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/post.php:wp-admin/post.php": {
+    "rust": "src/admin/editor.rs / src/admin/screens.rs::post_php_post",
+    "cases": [
+      "admin:anonymous-entry",
+      "admin:core-writes"
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "function:wp-includes/blocks/post-terms.php:block_core_post_terms_build_variations": {
+    "rust": "src/core_block_helpers.rs",
+    "cases": [
+      "suite:styles_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/post-terms.php:register_block_core_post_terms": {
+    "rust": "wprs-blocks::registry (core block.json registration of post-terms)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/post-terms.php:render_block_core_post_terms": {
+    "rust": "wprs-theme::terms::block",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

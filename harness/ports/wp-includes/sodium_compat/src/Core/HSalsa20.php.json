@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/HSalsa20.php:ParagonIE_Sodium_Core_HSalsa20": {
+    "rust": "wprs_auth::sodium::salsa20",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_HSalsa20::hsalsa20"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/HSalsa20.php:ParagonIE_Sodium_Core_HSalsa20::hsalsa20": {
+    "rust": "wprs_auth::sodium::salsa20 (ParagonIE_Sodium_Core_HSalsa20::hsalsa20)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_HSalsa20::hsalsa20"
+    ]
+  }
+}

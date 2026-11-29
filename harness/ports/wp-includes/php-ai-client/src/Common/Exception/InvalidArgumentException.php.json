@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/src/Common/Exception/InvalidArgumentException.php:WordPress\\AiClient\\Common\\Exception\\InvalidArgumentException": {
+    "rust": "wprs_http_client::ai_client::invalid_arg",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::from"
+    ]
+  }
+}

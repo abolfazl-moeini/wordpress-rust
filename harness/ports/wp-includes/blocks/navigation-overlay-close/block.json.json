@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/navigation-overlay-close/block.json:core/navigation-overlay-close": {
+    "rust": "wprs-theme::overlay_close::renderers",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

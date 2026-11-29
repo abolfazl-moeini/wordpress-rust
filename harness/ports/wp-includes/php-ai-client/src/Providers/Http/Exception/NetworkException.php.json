@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException": {
+    "rust": "wprs_http_client::ai_client::http::network_exception_from_psr18",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException::getRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException::fromPsr18NetworkException": {
+    "rust": "wprs_http_client::ai_client::http::network_exception_from_psr18",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException::fromPsr18NetworkException"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Exception/NetworkException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException::getRequest": {
+    "rust": "wprs_http_client::ai_client::http::network_exception_from_psr18",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\NetworkException::getRequest"
+    ]
+  }
+}

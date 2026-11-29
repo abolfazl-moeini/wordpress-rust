@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/SimplePie/src/Content/Type/Sniffer.php:SimplePie\\Content\\Type\\Sniffer": {
+    "rust": "wprs_http_client::simplepie::sniffer::Sniffer",
+    "cases": [
+      "suite:SimplePie\\Content\\Type\\Sniffer::get_type"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Content/Type/Sniffer.php:SimplePie\\Content\\Type\\Sniffer::__construct": {
+    "rust": "wprs_http_client::simplepie::sniffer::Sniffer::__construct",
+    "cases": [
+      "suite:SimplePie\\Content\\Type\\Sniffer::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Content/Type/Sniffer.php:SimplePie\\Content\\Type\\Sniffer::feed_or_html": {
+    "rust": "wprs_http_client::simplepie::sniffer::Sniffer::feed_or_html",
+    "cases": [
+      "suite:SimplePie\\Content\\Type\\Sniffer::feed_or_html"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Content/Type/Sniffer.php:SimplePie\\Content\\Type\\Sniffer::get_type": {
+    "rust": "wprs_http_client::simplepie::sniffer::Sniffer::get_type",
+    "cases": [
+      "suite:SimplePie\\Content\\Type\\Sniffer::get_type"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Content/Type/Sniffer.php:SimplePie\\Content\\Type\\Sniffer::image": {
+    "rust": "wprs_http_client::simplepie::sniffer::Sniffer::image",
+    "cases": [
+      "suite:SimplePie\\Content\\Type\\Sniffer::image"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Content/Type/Sniffer.php:SimplePie\\Content\\Type\\Sniffer::text_or_binary": {
+    "rust": "wprs_http_client::simplepie::sniffer::Sniffer::text_or_binary",
+    "cases": [
+      "suite:SimplePie\\Content\\Type\\Sniffer::text_or_binary"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Content/Type/Sniffer.php:SimplePie\\Content\\Type\\Sniffer::unknown": {
+    "rust": "wprs_http_client::simplepie::sniffer::Sniffer::unknown",
+    "cases": [
+      "suite:SimplePie\\Content\\Type\\Sniffer::unknown"
+    ]
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::audioCodingModeLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_audio_coding_mode_lookup",
+    "cases": [
+      "suite:getid3_ac3::audioCodingModeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::bitrateLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_bitrate_lookup",
+    "cases": [
+      "suite:getid3_ac3::bitrateLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::blocksPerSyncFrame": {
+    "rust": "wprs_media::getid3_modules::ac3_blocks_per_sync_frame",
+    "cases": [
+      "suite:getid3_ac3::blocksPerSyncFrame"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::centerMixLevelLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_center_mix_level_lookup",
+    "cases": [
+      "suite:getid3_ac3::centerMixLevelLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::channelsEnabledLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_channels_enabled_lookup",
+    "cases": [
+      "suite:getid3_ac3::channelsEnabledLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::dolbySurroundModeLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_dolby_surround_mode_lookup",
+    "cases": [
+      "suite:getid3_ac3::dolbySurroundModeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::frameSizeLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_frame_size_lookup",
+    "cases": [
+      "suite:getid3_ac3::frameSizeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::heavyCompression": {
+    "rust": "wprs_media::getid3_modules::ac3_heavy_compression",
+    "cases": [
+      "suite:getid3_ac3::heavyCompression"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::roomTypeLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_room_type_lookup",
+    "cases": [
+      "suite:getid3_ac3::roomTypeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::sampleRateCodeLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_sample_rate_code_lookup",
+    "cases": [
+      "suite:getid3_ac3::sampleRateCodeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::sampleRateCodeLookup2": {
+    "rust": "wprs_media::getid3_modules::ac3_sample_rate_code_lookup2",
+    "cases": [
+      "suite:getid3_ac3::sampleRateCodeLookup2"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::serviceTypeLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_service_type_lookup",
+    "cases": [
+      "suite:getid3_ac3::serviceTypeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::surroundMixLevelLookup": {
+    "rust": "wprs_media::getid3_modules::ac3_surround_mix_level_lookup",
+    "cases": [
+      "suite:getid3_ac3::surroundMixLevelLookup"
+    ]
+  }
+}

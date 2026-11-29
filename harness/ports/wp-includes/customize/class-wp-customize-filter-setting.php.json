@@ -1,0 +1,9 @@
+{
+  "class:wp-includes/customize/class-wp-customize-filter-setting.php:WP_Customize_Filter_Setting": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (register_controls active_theme setting)"
+  }
+}

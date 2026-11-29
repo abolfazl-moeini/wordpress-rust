@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/SimplePie/src/Cache/CallableNameFilter.php:SimplePie\\Cache\\CallableNameFilter": {
+    "rust": "wprs_http_client::simplepie::cache::CallableNameFilter",
+    "cases": [
+      "suite:SimplePie\\Cache\\CallableNameFilter::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/CallableNameFilter.php:SimplePie\\Cache\\CallableNameFilter::__construct": {
+    "rust": "wprs_http_client::simplepie::cache::CallableNameFilter",
+    "cases": [
+      "suite:SimplePie\\Cache\\CallableNameFilter::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/CallableNameFilter.php:SimplePie\\Cache\\CallableNameFilter::filter": {
+    "rust": "wprs_http_client::simplepie::cache::CallableNameFilter",
+    "cases": [
+      "suite:SimplePie\\Cache\\CallableNameFilter::filter"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/site-health-info.php:wp-admin/site-health-info.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "src/admin/pre_admin.rs"
+  }
+}

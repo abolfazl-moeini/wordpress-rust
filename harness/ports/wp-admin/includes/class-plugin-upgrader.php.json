@@ -1,0 +1,56 @@
+{
+  "class:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::active_after": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::active_after",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::active_before": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::active_before",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::check_package": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::check_package",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::deactivate_plugin_before_upgrade": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::deactivate_plugin_before_upgrade",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::install_strings": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::install_strings",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::plugin_info": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::plugin_info",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::upgrade": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::upgrade",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  },
+  "method:wp-admin/includes/class-plugin-upgrader.php:Plugin_Upgrader::upgrade_strings": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::upgrade_strings",
+    "cases": [
+      "upgrade-api:upgrader-subclasses"
+    ]
+  }
+}

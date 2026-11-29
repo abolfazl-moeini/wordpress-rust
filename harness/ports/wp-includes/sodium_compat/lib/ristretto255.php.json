@@ -1,0 +1,92 @@
+{
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_add": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_add)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_add"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_from_hash": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_from_hash)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_from_hash"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_is_valid_point": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_is_valid_point)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_is_valid_point"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_random": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_random)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_random"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_add": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_add)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_scalar_add"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_complement": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_complement)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_scalar_complement"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_invert": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_invert)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_scalar_invert"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_mul": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_mul)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_scalar_mul"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_negate": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_negate)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_scalar_negate"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_random": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_random)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_scalar_random"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_reduce": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_reduce)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_scalar_reduce"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_sub": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_sub)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_scalar_sub"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_sub": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_sub)",
+    "cases": [
+      "suite:sodium_crypto_core_ristretto255_sub"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_scalarmult_ristretto255": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_scalarmult_ristretto255)",
+    "cases": [
+      "suite:sodium_crypto_scalarmult_ristretto255"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_scalarmult_ristretto255_base": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_scalarmult_ristretto255_base)",
+    "cases": [
+      "suite:sodium_crypto_scalarmult_ristretto255_base"
+    ]
+  }
+}

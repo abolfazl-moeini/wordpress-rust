@@ -1,0 +1,146 @@
+{
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::APICPictureTypeLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_apic_picture_type_lookup",
+    "cases": [
+      "suite:getid3_id3v2::APICPictureTypeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::COMRReceivedAsLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_comr_received_as_lookup",
+    "cases": [
+      "suite:getid3_id3v2::COMRReceivedAsLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::ETCOEventLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_etco_event_lookup",
+    "cases": [
+      "suite:getid3_id3v2::ETCOEventLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::FrameNameLongLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_frame_name_long_lookup",
+    "cases": [
+      "suite:getid3_id3v2::FrameNameLongLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::FrameNameShortLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_frame_name_short_lookup",
+    "cases": [
+      "suite:getid3_id3v2::FrameNameShortLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::ID3v22iTunesBrokenFrameName": {
+    "rust": "wprs_media::getid3_modules::id3v2_itunes_broken_frame_name",
+    "cases": [
+      "suite:getid3_id3v2::ID3v22iTunesBrokenFrameName"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::ID3v2HeaderLength": {
+    "rust": "wprs_media::getid3_modules::id3v2_header_length",
+    "cases": [
+      "suite:getid3_id3v2::ID3v2HeaderLength"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::IsANumber": {
+    "rust": "wprs_media::getid3_modules::id3v2_is_a_number",
+    "cases": [
+      "suite:getid3_id3v2::IsANumber"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::IsValidDateStampString": {
+    "rust": "wprs_media::getid3_modules::id3v2_is_valid_date_stamp_string",
+    "cases": [
+      "suite:getid3_id3v2::IsValidDateStampString"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::IsValidID3v2FrameName": {
+    "rust": "wprs_media::getid3_modules::id3v2_is_valid_frame_name",
+    "cases": [
+      "suite:getid3_id3v2::IsValidID3v2FrameName"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LanguageLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_language_lookup",
+    "cases": [
+      "suite:getid3_id3v2::LanguageLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupCurrencyCountry": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_currency_country",
+    "cases": [
+      "suite:getid3_id3v2::LookupCurrencyCountry"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupCurrencyUnits": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_currency_units",
+    "cases": [
+      "suite:getid3_id3v2::LookupCurrencyUnits"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_image_encoding",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsImageEncoding"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_image_size_size",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsImageSizeSize"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_tag_size_limits",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTagSizeLimits"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_text_encodings",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTextEncodings"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize": {
+    "rust": "wprs_media::getid3_modules::id3v2_lookup_ext_header_text_field_size",
+    "cases": [
+      "suite:getid3_id3v2::LookupExtendedHeaderRestrictionsTextFieldSize"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::MakeUTF16emptyStringEmpty": {
+    "rust": "wprs_media::getid3_modules::id3v2_make_utf16_empty_string_empty",
+    "cases": [
+      "suite:getid3_id3v2::MakeUTF16emptyStringEmpty"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::RVA2ChannelTypeLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_rva2_channel_type_lookup",
+    "cases": [
+      "suite:getid3_id3v2::RVA2ChannelTypeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::RemoveStringTerminator": {
+    "rust": "wprs_media::getid3_modules::id3v2_remove_string_terminator",
+    "cases": [
+      "suite:getid3_id3v2::RemoveStringTerminator"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::SYTLContentTypeLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_sytl_content_type_lookup",
+    "cases": [
+      "suite:getid3_id3v2::SYTLContentTypeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::TextEncodingNameLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_text_encoding_name_lookup",
+    "cases": [
+      "suite:getid3_id3v2::TextEncodingNameLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v2.php:getid3_id3v2::TextEncodingTerminatorLookup": {
+    "rust": "wprs_media::getid3_modules::id3v2_text_encoding_terminator_lookup",
+    "cases": [
+      "suite:getid3_id3v2::TextEncodingTerminatorLookup"
+    ]
+  }
+}

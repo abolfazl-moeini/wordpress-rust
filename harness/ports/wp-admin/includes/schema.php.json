@@ -1,0 +1,68 @@
+{
+  "function:wp-admin/includes/schema.php:populate_options": {
+    "rust": "wprs-admin::install::populate_options (single-site English defaults, resolved URL/theme; broader locale/theme integration remains pending)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles": {
+    "rust": "wprs-auth::roles::populate (single-site initial roles and capability state; authentication/capability resolution remains pending)",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles_160": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_historical.rs::populate_roles_160",
+    "cases": [
+      "upgrade-api:historical"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles_210": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_historical.rs::populate_roles_210",
+    "cases": [
+      "upgrade-api:historical"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles_230": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_historical.rs::populate_roles_230",
+    "cases": [
+      "upgrade-api:historical"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles_250": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_historical.rs::populate_roles_250",
+    "cases": [
+      "upgrade-api:historical"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles_260": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_historical.rs::populate_roles_260",
+    "cases": [
+      "upgrade-api:historical"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles_270": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_historical.rs::populate_roles_270",
+    "cases": [
+      "upgrade-api:historical"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles_280": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_historical.rs::populate_roles_280",
+    "cases": [
+      "upgrade-api:historical"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:populate_roles_300": {
+    "rust": "wp-admin/wprs-admin/src/upgrade_historical.rs::populate_roles_300",
+    "cases": [
+      "upgrade-api:historical"
+    ]
+  },
+  "function:wp-admin/includes/schema.php:wp_get_db_schema": {
+    "rust": "wprs-db::schema::single_site (single-site all scope only; other scopes deferred/unimplemented)",
+    "cases": [
+      "schema:single-site"
+    ]
+  }
+}

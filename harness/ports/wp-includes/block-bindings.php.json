@@ -1,0 +1,32 @@
+{
+  "function:wp-includes/block-bindings.php:get_all_registered_block_bindings_sources": {
+    "rust": "wprs_blocks::registries::get_all_registered_block_bindings_sources",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "function:wp-includes/block-bindings.php:get_block_bindings_source": {
+    "rust": "wprs_blocks::registries::get_block_bindings_source",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "function:wp-includes/block-bindings.php:get_block_bindings_supported_attributes": {
+    "rust": "wprs_blocks::registries::get_block_bindings_supported_attributes",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "function:wp-includes/block-bindings.php:register_block_bindings_source": {
+    "rust": "wprs_blocks::registries::register_block_bindings_source",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "function:wp-includes/block-bindings.php:unregister_block_bindings_source": {
+    "rust": "wprs_blocks::registries::unregister_block_bindings_source",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  }
+}

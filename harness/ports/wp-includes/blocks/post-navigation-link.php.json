@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/post-navigation-link.php:register_block_core_post_navigation_link": {
+    "rust": "wprs-blocks::registry (core block.json registration of post_navigation_link)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/post-navigation-link.php:render_block_core_post_navigation_link": {
+    "rust": "wprs-theme::post_navigation::render (no same-term)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

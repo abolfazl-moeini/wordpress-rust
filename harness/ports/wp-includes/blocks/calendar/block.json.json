@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/calendar/block.json:core/calendar": {
+    "rust": "wprs-theme::calendar::renderers",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  }
+}

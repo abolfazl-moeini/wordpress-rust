@@ -106,8 +106,6 @@ fn registered_sidebars(ctx: &mut Ctx) -> Result<PhpArray> {
 /// theme's widgets_init callback is fine.
 fn require_hooks(ctx: &mut Ctx) -> Result<()> {
     for hook in [
-        "switch_theme",
-        "after_switch_theme",
         "sidebars_widgets",
         "register_sidebar",
         "wp_register_sidebar_widget",
@@ -295,6 +293,41 @@ pub(crate) fn switch_theme(ctx: &mut Ctx, stylesheet: &str, is_admin: bool) -> R
         Value::String(b"no".to_vec()),
     );
     wprs_options::set_autoload_values(ctx, &autoload).map_err(|e| e.to_string())?;
+    let mut new_theme_props = PhpArray::new();
+    new_theme_props.insert(
+        Key::from_bytes(b"stylesheet".to_vec()),
+        Value::String(stylesheet.as_bytes().to_vec()),
+    );
+    new_theme_props.insert(
+        Key::from_bytes(b"template".to_vec()),
+        Value::String(stylesheet.as_bytes().to_vec()),
+    );
+    let new_theme_val = Value::Object {
+        class: "WP_Theme".into(),
+        properties: new_theme_props,
+    };
+    let mut old_theme_props = PhpArray::new();
+    old_theme_props.insert(
+        Key::from_bytes(b"stylesheet".to_vec()),
+        Value::String(old_stylesheet.as_bytes().to_vec()),
+    );
+    old_theme_props.insert(
+        Key::from_bytes(b"template".to_vec()),
+        Value::String(old_stylesheet.as_bytes().to_vec()),
+    );
+    let old_theme_val = Value::Object {
+        class: "WP_Theme".into(),
+        properties: old_theme_props,
+    };
+    wprs_hooks::do_action(
+        ctx,
+        "switch_theme",
+        &[
+            Value::String(name.into_bytes()),
+            new_theme_val,
+            old_theme_val,
+        ],
+    );
     Ok(())
 }
 
@@ -481,7 +514,6 @@ pub fn check_theme_switched(ctx: &mut Ctx) -> Result<()> {
         return Ok(());
     }
     for hook in [
-        "after_switch_theme",
         "sidebars_widgets",
         "flush_rewrite_rules_hard",
         "rewrite_rules_array",
@@ -491,9 +523,9 @@ pub fn check_theme_switched(ctx: &mut Ctx) -> Result<()> {
         require_unhooked(ctx, hook)?;
     }
     let old = text(&switched);
-    if compiled(ctx, &old).is_none() {
+    let Some((_, old_style, _)) = compiled(ctx, &old) else {
         return unsupported("theme switches from themes that are not compiled in");
-    }
+    };
     if opt(ctx, "theme_switched_via_customizer")?.to_bool() {
         return unsupported("theme switches from the Customizer");
     }
@@ -504,6 +536,25 @@ pub fn check_theme_switched(ctx: &mut Ctx) -> Result<()> {
     menus_changed(ctx)?;
     // _wp_sidebars_changed(): retrieve_widgets( true ).
     wprs_rest::retrieve_widgets(ctx).map_err(|e| e.to_string())?;
+    let old_name = wprs_theme::theme_info::style_header(old_style, "Name");
+    let mut old_theme_props = PhpArray::new();
+    old_theme_props.insert(
+        Key::from_bytes(b"stylesheet".to_vec()),
+        Value::String(old.as_bytes().to_vec()),
+    );
+    old_theme_props.insert(
+        Key::from_bytes(b"template".to_vec()),
+        Value::String(old.as_bytes().to_vec()),
+    );
+    let old_theme_val = Value::Object {
+        class: "WP_Theme".into(),
+        properties: old_theme_props,
+    };
+    wprs_hooks::do_action(
+        ctx,
+        "after_switch_theme",
+        &[Value::String(old_name.into_bytes()), old_theme_val],
+    );
     // flush_rewrite_rules() on wp_loaded: refresh_rewrite_rules() stores the
     // regenerated rules ('' under plain permalinks). The hard flush writes no
     // .htaccess: got_mod_rewrite() is false off Apache.

@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/more/block.json:core/more": {
+    "rust": "wprs-blocks::render::register_defaults (render_block filters)",
+    "cases": [
+      "theme:static-blocks"
+    ]
+  }
+}

@@ -175,7 +175,7 @@ pub mod taxonomy_controllers;
 #[path = "endpoints/wp_rest_terms_controller/read.rs"]
 mod terms;
 #[path = "endpoints/wp_rest_themes_controller.rs"]
-mod themes;
+pub mod themes;
 mod type_objects;
 pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;

@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/StreamTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\StreamTrait": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\StreamTrait::__toString"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/StreamTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\StreamTrait::__toString": {
+    "rust": "wprs_http_client::psr7_extra::PsrStream::__toString",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\StreamTrait::__toString"
+    ]
+  }
+}

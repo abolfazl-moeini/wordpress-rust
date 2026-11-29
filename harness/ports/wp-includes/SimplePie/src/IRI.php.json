@@ -1,0 +1,164 @@
+{
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__construct": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::__construct",
+    "cases": [
+      "suite:SimplePie\\IRI::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__get": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::__get",
+    "cases": [
+      "suite:SimplePie\\IRI::__get"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__isset": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::__isset",
+    "cases": [
+      "suite:SimplePie\\IRI::__isset"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__set": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::__set",
+    "cases": [
+      "suite:SimplePie\\IRI::__set"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__toString": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::__toString",
+    "cases": [
+      "suite:SimplePie\\IRI::__toString"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__unset": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::__unset",
+    "cases": [
+      "suite:SimplePie\\IRI::__unset"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::absolutize": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::absolutize",
+    "cases": [
+      "suite:SimplePie\\IRI::absolutize"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::get_authority": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::get_authority",
+    "cases": [
+      "suite:SimplePie\\IRI::get_authority"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::get_iauthority": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::get_iauthority",
+    "cases": [
+      "suite:SimplePie\\IRI::get_iauthority"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::get_iri": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::get_iri",
+    "cases": [
+      "suite:SimplePie\\IRI::get_iri"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::get_uri": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::get_uri",
+    "cases": [
+      "suite:SimplePie\\IRI::get_uri"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::is_valid": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::is_valid",
+    "cases": [
+      "suite:SimplePie\\IRI::is_valid"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::parse_iri": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::parse_iri",
+    "cases": [
+      "suite:SimplePie\\IRI::parse_iri"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::remove_dot_segments": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::remove_dot_segments",
+    "cases": [
+      "suite:SimplePie\\IRI::remove_dot_segments"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::remove_iunreserved_percent_encoded": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::remove_iunreserved_percent_encoded",
+    "cases": [
+      "suite:SimplePie\\IRI::remove_iunreserved_percent_encoded"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::replace_invalid_with_pct_encoding": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::replace_invalid_with_pct_encoding",
+    "cases": [
+      "suite:SimplePie\\IRI::replace_invalid_with_pct_encoding"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::scheme_normalization": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::scheme_normalization",
+    "cases": [
+      "suite:SimplePie\\IRI::scheme_normalization"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_authority": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_authority",
+    "cases": [
+      "suite:SimplePie\\IRI::set_authority"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_fragment": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_fragment",
+    "cases": [
+      "suite:SimplePie\\IRI::set_fragment"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_host": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_host",
+    "cases": [
+      "suite:SimplePie\\IRI::set_host"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_iri": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_iri",
+    "cases": [
+      "suite:SimplePie\\IRI::set_iri"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_path": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_path",
+    "cases": [
+      "suite:SimplePie\\IRI::set_path"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_port": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_port",
+    "cases": [
+      "suite:SimplePie\\IRI::set_port"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_query": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_query",
+    "cases": [
+      "suite:SimplePie\\IRI::set_query"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_scheme": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_scheme",
+    "cases": [
+      "suite:SimplePie\\IRI::set_scheme"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::set_userinfo": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::set_userinfo",
+    "cases": [
+      "suite:SimplePie\\IRI::set_userinfo"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::to_uri": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::to_uri",
+    "cases": [
+      "suite:SimplePie\\IRI::to_uri"
+    ]
+  }
+}

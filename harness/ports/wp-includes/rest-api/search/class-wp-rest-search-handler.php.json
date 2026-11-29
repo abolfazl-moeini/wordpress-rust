@@ -1,0 +1,38 @@
+{
+  "class:wp-includes/rest-api/search/class-wp-rest-search-handler.php:WP_REST_Search_Handler": {
+    "rust": "wprs_rest::search_controller::WpRestSearchHandler",
+    "cases": [
+      "suite:WP_REST_Search_Handler::search_items"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-search-handler.php:WP_REST_Search_Handler::get_subtypes": {
+    "rust": "wprs_rest::search_controller::WpRestSearchHandler::get_subtypes",
+    "cases": [
+      "suite:WP_REST_Search_Handler::search_items"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-search-handler.php:WP_REST_Search_Handler::get_type": {
+    "rust": "wprs_rest::search_controller::WpRestSearchHandler::get_type",
+    "cases": [
+      "suite:WP_REST_Search_Handler::search_items"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-search-handler.php:WP_REST_Search_Handler::prepare_item": {
+    "rust": "wprs_rest::search_controller::WpRestSearchHandler::prepare_item",
+    "cases": [
+      "suite:WP_REST_Search_Handler::search_items"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-search-handler.php:WP_REST_Search_Handler::prepare_item_links": {
+    "rust": "wprs_rest::search_controller::WpRestSearchHandler::prepare_item_links",
+    "cases": [
+      "suite:WP_REST_Search_Handler::search_items"
+    ]
+  },
+  "method:wp-includes/rest-api/search/class-wp-rest-search-handler.php:WP_REST_Search_Handler::search_items": {
+    "rust": "wprs_rest::search_controller::WpRestSearchHandler::search_items",
+    "cases": [
+      "suite:WP_REST_Search_Handler::search_items"
+    ]
+  }
+}

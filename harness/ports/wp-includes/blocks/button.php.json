@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/button.php:register_block_core_button": {
+    "rust": "wprs-blocks::registry (core block.json registration of button)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/button.php:render_block_core_button": {
+    "rust": "wprs-theme::button::render (dimension preset widths unsupported)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

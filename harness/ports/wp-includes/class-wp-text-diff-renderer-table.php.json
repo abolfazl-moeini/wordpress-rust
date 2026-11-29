@@ -1,0 +1,16 @@
+{
+  "class:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table": {
+    "rust": "src/admin/text_diff.rs",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::_changed": {
+    "rust": "src/admin/text_diff.rs::table_changed",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

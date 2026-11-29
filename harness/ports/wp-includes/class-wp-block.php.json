@@ -1,0 +1,62 @@
+{
+  "class:wp-includes/class-wp-block.php:WP_Block": {
+    "rust": "wprs-blocks::render (1 ported method(s))",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::__construct": {
+    "rust": "wprs_blocks::block_objects::BlockInstance::__construct",
+    "cases": [
+      "suite:WP_Block::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::__get": {
+    "rust": "wprs_blocks::block_objects::BlockInstance::__get",
+    "cases": [
+      "suite:WP_Block::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::get_block_bindings_processor": {
+    "rust": "wprs_blocks::block_objects::BlockInstance::get_block_bindings_processor",
+    "cases": [
+      "suite:WP_Block::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::process_block_bindings": {
+    "rust": "wprs_blocks::block_objects::BlockInstance::process_block_bindings",
+    "cases": [
+      "suite:WP_Block::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::refresh_context_dependents": {
+    "rust": "wprs_blocks::block_objects::BlockInstance::refresh_context_dependents",
+    "cases": [
+      "suite:WP_Block::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::refresh_parsed_block_dependents": {
+    "rust": "wprs_blocks::block_objects::BlockInstance::refresh_parsed_block_dependents",
+    "cases": [
+      "suite:WP_Block::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::render": {
+    "rust": "wprs-blocks::render::render (static path, style enqueue/dequeue)",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:WP_Block::replace_html": {
+    "rust": "wprs_blocks::block_objects::BlockInstance::replace_html",
+    "cases": [
+      "suite:WP_Block::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block.php:anonymous@439::replace_rich_text": {
+    "rust": "wprs_blocks::block_objects::BlockInstance::replace_rich_text",
+    "cases": [
+      "suite:WP_Block::__construct"
+    ]
+  }
+}

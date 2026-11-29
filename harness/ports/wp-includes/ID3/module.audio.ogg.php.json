@@ -1,0 +1,32 @@
+{
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::OggPageSegmentLength": {
+    "rust": "wprs_media::getid3_modules::ogg_page_segment_length",
+    "cases": [
+      "suite:getid3_ogg::OggPageSegmentLength"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::SpeexBandModeLookup": {
+    "rust": "wprs_media::getid3_modules::ogg_speex_band_mode_lookup",
+    "cases": [
+      "suite:getid3_ogg::SpeexBandModeLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::TheoraColorSpace": {
+    "rust": "wprs_media::getid3_modules::ogg_theora_color_space",
+    "cases": [
+      "suite:getid3_ogg::TheoraColorSpace"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::TheoraPixelFormat": {
+    "rust": "wprs_media::getid3_modules::ogg_theora_pixel_format",
+    "cases": [
+      "suite:getid3_ogg::TheoraPixelFormat"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::get_quality_from_nominal_bitrate": {
+    "rust": "wprs_media::getid3_modules::ogg_get_quality_from_nominal_bitrate",
+    "cases": [
+      "suite:getid3_ogg::get_quality_from_nominal_bitrate"
+    ]
+  }
+}

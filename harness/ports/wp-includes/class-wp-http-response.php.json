@@ -1,0 +1,63 @@
+{
+  "class:wp-includes/class-wp-http-response.php:WP_HTTP_Response": {
+    "rust": "wprs-rest::RestResponse",
+    "cases": [
+      "http:rest-index",
+      "http:rest-posts"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::__construct": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::get_data": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::get_data"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::get_headers": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::get_headers"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::get_status": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::get_status"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::header": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::header"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::jsonSerialize": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::jsonSerialize"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::set_data": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::set_data"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::set_headers": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::set_headers"
+    ]
+  },
+  "method:wp-includes/class-wp-http-response.php:WP_HTTP_Response::set_status": {
+    "rust": "wprs_rest::response::WpRestResponse",
+    "cases": [
+      "suite:WP_HTTP_Response::set_status"
+    ]
+  }
+}

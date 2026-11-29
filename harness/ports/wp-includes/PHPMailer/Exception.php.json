@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/PHPMailer/Exception.php:PHPMailer\\PHPMailer\\Exception": {
+    "rust": "wprs_mail::dsn::error_message",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\Exception::errorMessage"
+    ]
+  },
+  "method:wp-includes/PHPMailer/Exception.php:PHPMailer\\PHPMailer\\Exception::errorMessage": {
+    "rust": "wprs_mail::dsn::error_message",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\Exception::errorMessage"
+    ]
+  }
+}

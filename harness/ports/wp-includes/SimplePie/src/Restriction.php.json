@@ -1,0 +1,38 @@
+{
+  "class:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object",
+    "cases": [
+      "suite:SimplePie\\Restriction::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::__construct": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::__construct",
+    "cases": [
+      "suite:SimplePie\\Restriction::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::__toString": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::__toString",
+    "cases": [
+      "suite:SimplePie\\Restriction::__toString"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::get_relationship": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_relationship",
+    "cases": [
+      "suite:SimplePie\\Restriction::get_relationship"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::get_type": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_type",
+    "cases": [
+      "suite:SimplePie\\Restriction::get_type"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::get_value": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_value",
+    "cases": [
+      "suite:SimplePie\\Restriction::get_value"
+    ]
+  }
+}

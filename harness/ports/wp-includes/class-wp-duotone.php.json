@@ -1,0 +1,236 @@
+{
+  "class:wp-includes/class-wp-duotone.php:WP_Duotone": {
+    "rust": "wp-includes/wprs-blocks/src/render.rs (WP_Duotone)",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::add_editor_settings": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::add_editor_settings"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_clamp": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_clamp"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_clamp_hsla": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_clamp_hsla"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_clamp_hue": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_clamp_hue"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_clamp_rgba": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_clamp_rgba"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_hsla_to_hsva": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_hsla_to_hsva"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_hsla_to_rgba": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_hsla_to_rgba"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_hsva_to_rgba": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_hsva_to_rgba"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_parse": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_parse"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_parse_hex": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_parse_hex"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_parse_hsla_string": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_parse_hsla_string"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_parse_hue": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_parse_hue"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_parse_rgba_string": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::colord_parse_rgba_string"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::enqueue_block_css": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::enqueue_block_css"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::enqueue_custom_filter": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::enqueue_custom_filter"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::enqueue_global_styles_preset": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::enqueue_global_styles_preset"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_all_global_style_block_names": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_all_global_style_block_names_for_theme"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_all_global_styles_presets": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_all_global_styles_presets_from_data"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_css_custom_property_name": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_css_custom_property_name"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_css_var": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_css_var"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_css_property_value_from_preset": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_filter_css_property_value_from_preset"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_id": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_filter_id"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_id_from_preset": {
+    "cases": [
+      "theme:theme-json-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_filter_id_from_preset"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_svg": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_filter_svg"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_svg_from_preset": {
+    "cases": [
+      "theme:theme-json-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_filter_svg_from_preset"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_url": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_filter_url"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_global_styles_presets": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_global_styles_presets"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_selector": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_selector"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_slug_from_attribute": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_slug_from_attribute"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_svg_definitions": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::get_svg_definitions"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::is_preset": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::is_preset_in"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::migrate_experimental_duotone_support_flag": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::migrate_experimental_duotone_support_flag"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::output_block_styles": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::output_block_styles"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::output_footer_assets": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::output_footer_assets"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::output_global_styles": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::used_presets_css"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::register_duotone_support": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::register_duotone_support"
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::render_duotone_support": {
+    "rust": "wp-includes/wprs-blocks/src/render.rs::render_duotone_support",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "method:wp-includes/class-wp-duotone.php:WP_Duotone::restore_image_outer_container": {
+    "cases": [
+      "theme:duotone-methods"
+    ],
+    "rust": "wprs-theme::duotone::restore_image_outer_container"
+  }
+}

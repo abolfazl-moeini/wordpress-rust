@@ -1,0 +1,12 @@
+{
+  "block:wp-includes/blocks/query-pagination-previous/block.json:core/query-pagination-previous": {
+    "rust": "wprs-theme::query_loop::renderers",
+    "cases": [
+      "blocks:registry",
+      "http:category",
+      "http:home",
+      "http:search",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/audio/block.json:core/audio": {
+    "rust": "wprs-theme::blocks::render (static save markup with block supports)",
+    "cases": [
+      "theme:media-blocks"
+    ]
+  }
+}

@@ -1,0 +1,80 @@
+{
+  "class:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::__construct": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::__toString": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::__toString"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::equals": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::equals"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::fromExtension": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::fromExtension"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isAudio": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isAudio"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isDocument": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isDocument"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isImage": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isImage"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isText": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isText"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isType": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isValid": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isValid"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isVideo": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::isVideo"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/ValueObjects/MimeType.php:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::toExtension": {
+    "rust": "wprs_http_client::ai_client::files::MimeType",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\ValueObjects\\MimeType::toExtension"
+    ]
+  }
+}

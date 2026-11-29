@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/press-this.php:wp-admin/press-this.php": {
+    "rust": "src/admin/misc.rs::press_this",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

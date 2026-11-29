@@ -1,0 +1,9 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller": {
+    "rust": "wprs-rest::plugins",
+    "cases": [
+      "http:rest-plugins-active",
+      "http:rest-plugins-index"
+    ]
+  }
+}

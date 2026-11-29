@@ -1,0 +1,8 @@
+{
+  "function:wp-includes/compat.php:_is_utf8_charset": {
+    "rust": "wprs-formatting::utf8::is_utf8_charset_slug",
+    "cases": [
+      "suite:_is_utf8_charset"
+    ]
+  }
+}

@@ -71,6 +71,7 @@ pub(crate) mod meta_boxes_tax_media;
 mod misc;
 #[path = "includes/misc/rewrite.rs"]
 pub(crate) mod misc_rewrite;
+pub(crate) mod nav_menu_api;
 mod nav_menus;
 pub(crate) mod options;
 pub(crate) mod page;
@@ -112,6 +113,7 @@ pub(crate) mod terms;
 #[path = "includes/wp_terms_list_table.rs"]
 pub(crate) mod terms_list_table;
 mod text_diff;
+pub(crate) mod theme_api;
 mod theme_editor;
 mod theme_install;
 pub(crate) mod theme_switch;

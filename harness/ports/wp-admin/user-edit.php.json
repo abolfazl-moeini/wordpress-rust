@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/user-edit.php:wp-admin/user-edit.php": {
+    "rust": "src/admin/user_edit.rs::serve",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  }
+}

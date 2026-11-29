@@ -1,0 +1,16 @@
+{
+  "admin-entry:wp-admin/admin.php:wp-admin/admin.php": {
+    "rust": "src/admin/mod.rs::serve (admin bootstrap for every wp-admin screen)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "hook:wp-admin/admin.php:admin_init": {
+    "rust": "src/admin/screens.rs (dispatches admin_init)",
+    "cases": [
+      "admin:core",
+      "admin:settings"
+    ]
+  }
+}
