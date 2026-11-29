@@ -5,10 +5,13 @@ use super::cache::data_cache::DataCache;
 use super::cache::name_filter::NameFilter;
 use super::http::client::{Client, METHOD_GET};
 use super::http_client::CLIENT_EXCEPTION_CLASS;
-use super::item::{NAMESPACE_RDF, parse_georss_point};
+use super::item::{Item, NAMESPACE_RDF, parse_georss_point};
 use super::locator;
 use super::misc::{fix_protocol, is_remote_uri, transcode_to_utf8, xml_encoding};
 use super::parser::Parser;
+use super::registry::Registry;
+use super::registry_aware::RegistryAware;
+use super::sanitize::Sanitize;
 use super::sniffer::Sniffer;
 use super::source::{
     NAMESPACE_ATOM_03, NAMESPACE_ATOM_10, NAMESPACE_RSS_10, NAMESPACE_RSS_20, NAMESPACE_RSS_090,
@@ -52,6 +55,9 @@ pub struct SimplePie {
     pub cache_duration: i64,
     pub cache_name_function: Vec<u8>,
     cache_namefilter: Option<Box<dyn NameFilter>>,
+    order_by_date: bool,
+    items: Option<Vec<Item>>,
+    ordered_items: Option<Vec<Item>>,
     input_encoding: Option<Vec<u8>>,
     error: Option<Vec<u8>>,
 }
@@ -72,6 +78,9 @@ impl Default for SimplePie {
             cache_duration: DEFAULT_CACHE_DURATION,
             cache_name_function: b"md5".to_vec(),
             cache_namefilter: None,
+            order_by_date: true,
+            items: None,
+            ordered_items: None,
         }
     }
 }
@@ -293,6 +302,8 @@ impl SimplePie {
         self.error = None;
         self.data = PhpArray::new();
         self.check_modified = false;
+        self.items = None;
+        self.ordered_items = None;
     }
 
     fn parse_data(
@@ -638,4 +649,138 @@ impl SimplePie {
         };
         parse_georss_point(data)
     }
+}
+
+impl SimplePie {
+    /// `SimplePie::enable_order_by_date()`.
+    pub fn enable_order_by_date(&mut self, enable: bool) {
+        self.order_by_date = enable;
+    }
+
+    /// `SimplePie::make_item()` for the built-in item factory.
+    fn make_item(&self, data: PhpArray) -> Result<Item, Thrown> {
+        let mut properties = PhpArray::new();
+        properties.insert(
+            Key::from_bytes(b"base".to_vec()),
+            Value::String(
+                self.feed_url
+                    .as_deref()
+                    .unwrap_or_default()
+                    .as_bytes()
+                    .to_vec(),
+            ),
+        );
+        let feed = Value::Object {
+            class: "SimplePie\\SimplePie".to_owned(),
+            properties,
+        };
+        let mut item = Item::new(&[feed, Value::Array(data)])?;
+        RegistryAware::set_registry(&mut item, &Registry::default());
+        item.set_sanitize(&[Sanitize::new().to_value()])?;
+        Ok(item)
+    }
+
+    /// `SimplePie::get_items()` for one feed. Offsets and lengths follow PHP array_slice.
+    pub fn get_items(&mut self, start: i64, end: i64) -> Result<Vec<Item>, Thrown> {
+        if self.items.is_none() {
+            let mut nodes = Vec::new();
+            for (ns, tag) in [
+                (NAMESPACE_ATOM_10, b"entry".as_slice()),
+                (NAMESPACE_ATOM_03, b"entry"),
+                (NAMESPACE_RSS_10, b"item"),
+                (NAMESPACE_RSS_090, b"item"),
+            ] {
+                if let Some(tags) = self.get_feed_tags(ns, tag) {
+                    nodes.extend(tags.iter().filter_map(|(_, node)| array(node).cloned()));
+                }
+            }
+            if let Some(tags) = self.get_channel_tags(NAMESPACE_RSS_20, b"item") {
+                nodes.extend(tags.iter().filter_map(|(_, node)| array(node).cloned()));
+            }
+            self.items = Some(
+                nodes
+                    .into_iter()
+                    .map(|node| self.make_item(node))
+                    .collect::<Result<_, _>>()?,
+            );
+        }
+        let items = self.items.as_deref().expect("feed items initialized");
+        if self.order_by_date && self.ordered_items.is_none() {
+            let mut dated = Vec::with_capacity(items.len());
+            let mut date_set = std::collections::HashSet::new();
+            for mut item in items.iter().cloned() {
+                let date = date_key(&mut item)?;
+                if let Some(date) = date
+                    && !date_set.insert(date)
+                {
+                    return Err(Thrown {
+                        class: "Unsupported",
+                        message: "SimplePie ordering of items with equal dates is not ported"
+                            .into(),
+                    });
+                }
+                dated.push((date.map(std::cmp::Reverse), item));
+            }
+            dated.sort_by_key(|(date, _)| *date);
+            self.ordered_items = Some(dated.into_iter().map(|(_, item)| item).collect());
+        }
+        let selected = if self.order_by_date {
+            self.ordered_items
+                .as_deref()
+                .expect("ordered items initialized")
+        } else {
+            items
+        };
+        let len = selected.len();
+        let start = if start < 0 {
+            len.saturating_sub(start.unsigned_abs().try_into().unwrap_or(usize::MAX))
+        } else {
+            usize::try_from(start).unwrap_or(usize::MAX).min(len)
+        };
+        let end = match end {
+            0 => len,
+            negative if negative < 0 => {
+                len.saturating_sub(negative.unsigned_abs().try_into().unwrap_or(usize::MAX))
+            }
+            positive => start
+                .saturating_add(positive.try_into().unwrap_or(usize::MAX))
+                .min(len),
+        };
+        Ok(selected[start..end.max(start)].to_vec())
+    }
+
+    /// `SimplePie::get_item()`.
+    pub fn get_item(&mut self, key: i64) -> Result<Option<Item>, Thrown> {
+        if key < 0 {
+            return Ok(None);
+        }
+        Ok(self.get_items(key, 1)?.into_iter().next())
+    }
+
+    /// `SimplePie::get_item_quantity()`.
+    pub fn get_item_quantity(&mut self, max: i64) -> Result<i64, Thrown> {
+        let quantity = self.get_items(0, 0)?.len() as i64;
+        Ok(if max == 0 {
+            quantity
+        } else {
+            max.min(quantity)
+        })
+    }
+
+    /// `SimplePie::sort_items()`: undated items sort before dated items, newest first.
+    pub fn sort_items(a: &mut Item, b: &mut Item) -> Result<i8, Thrown> {
+        Ok(match (date_key(a)?, date_key(b)?) {
+            (Some(a), Some(b)) if a > b => -1,
+            (Some(_), _) => 1,
+            (None, Some(_)) => -1,
+            (None, None) => 0,
+        })
+    }
+}
+
+fn date_key(item: &mut Item) -> Result<Option<i64>, Thrown> {
+    Ok(match item.get_date(&[Value::String(b"U".to_vec())])? {
+        Value::Int(date) if date != 0 => Some(date),
+        _ => None,
+    })
 }

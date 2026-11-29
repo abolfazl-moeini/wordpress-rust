@@ -88,5 +88,29 @@
     "cases": [
       "suite:SimplePie\\SimplePie::get_latitude"
     ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::enable_order_by_date": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::enable_order_by_date",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_items"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::make_item": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::make_item"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_items": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_items"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_item": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_item"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_item_quantity": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_item_quantity"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::sort_items": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::sort_items",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_items"
+    ]
   }
 }
