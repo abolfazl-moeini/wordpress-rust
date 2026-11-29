@@ -1,0 +1,105 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller": {
+    "rust": "wprs-rest::discovery (post statuses routes, permissions and preparation)",
+    "cases": [
+      "http:rest-statuses",
+      "http:rest-status",
+      "http:rest-statuses-admin-edit",
+      "http:rest-status-admin-draft",
+      "http:rest-status-admin-trash"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::__construct": {
+    "rust": "wprs-rest::discovery::handlers (/wp/v2/statuses namespace and rest_base)",
+    "cases": [
+      "http:rest-statuses",
+      "http:rest-status"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::check_read_permission": {
+    "rust": "wprs-rest::discovery::can_read_status",
+    "cases": [
+      "http:rest-statuses",
+      "http:rest-statuses-admin",
+      "http:rest-status-draft",
+      "http:rest-status-admin-draft",
+      "http:rest-status-admin-trash",
+      "http:rest-status-admin-internal",
+      "http:rest-status-subscriber-draft"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::get_collection_params": {
+    "rust": "wprs-rest::params::route_args (/wp/v2/statuses context parameter)",
+    "cases": [
+      "http:rest-statuses",
+      "http:rest-statuses-admin-edit",
+      "http:rest-statuses-admin-embed"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::get_item": {
+    "rust": "wprs-rest::discovery::get_status",
+    "cases": [
+      "http:rest-status",
+      "http:rest-status-admin-draft",
+      "http:rest-status-admin-trash",
+      "http:rest-status-admin-override",
+      "http:rest-status-subscriber-publish"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::get_item_permissions_check": {
+    "rust": "wprs-rest::discovery::status_permission",
+    "cases": [
+      "http:rest-status",
+      "http:rest-status-draft",
+      "http:rest-status-missing",
+      "http:rest-status-admin-draft",
+      "http:rest-status-admin-internal",
+      "http:rest-status-subscriber-draft"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::get_item_schema": {
+    "rust": "wprs-rest::discovery::prepare_status and STATUS_EMBED",
+    "cases": [
+      "http:rest-statuses-admin-edit",
+      "http:rest-statuses-admin-embed",
+      "http:rest-status-admin-trash"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::get_items": {
+    "rust": "wprs-rest::discovery::get_statuses",
+    "cases": [
+      "http:rest-statuses",
+      "http:rest-statuses-admin",
+      "http:rest-statuses-admin-edit",
+      "http:rest-statuses-admin-embed",
+      "http:rest-statuses-subscriber"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::discovery::statuses_permission",
+    "cases": [
+      "http:rest-statuses",
+      "http:rest-statuses-admin-edit",
+      "http:rest-statuses-subscriber-edit",
+      "http:rest-statuses-anon-edit"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::discovery::prepare_status",
+    "cases": [
+      "http:rest-status",
+      "http:rest-statuses-admin-edit",
+      "http:rest-statuses-admin-embed",
+      "http:rest-status-admin-trash",
+      "http:rest-status-admin-override"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::register_routes": {
+    "rust": "wprs-rest::discovery::handlers and wprs-rest::routes::ROUTES",
+    "cases": [
+      "http:rest-statuses",
+      "http:rest-status",
+      "http:rest-status-admin-override"
+    ]
+  }
+}

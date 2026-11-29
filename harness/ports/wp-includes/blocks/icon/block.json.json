@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/icon/block.json:core/icon": {
+    "rust": "wprs-theme::overlay_close::icon",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  }
+}

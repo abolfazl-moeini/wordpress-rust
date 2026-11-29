@@ -1,0 +1,20 @@
+{
+  "admin-entry:wp-admin/menu.php:wp-admin/menu.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/menu.php:_add_plugin_file_editor_to_tools": {
+    "cases": [
+      "taxonomy-api:admin-menu-api"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_themes_utility_last, wp_add_plugin_file_editor_to_tools)"
+  },
+  "function:wp-admin/menu.php:_add_themes_utility_last": {
+    "cases": [
+      "taxonomy-api:admin-menu-api"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_themes_utility_last, wp_add_plugin_file_editor_to_tools)"
+  }
+}

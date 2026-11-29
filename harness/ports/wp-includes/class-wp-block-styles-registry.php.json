@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry": {
+    "rust": "wprs_blocks::registries::BlockStylesRegistry",
+    "cases": [
+      "suite:WP_Block_Styles_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry::get_all_registered": {
+    "rust": "wprs_blocks::registries::BlockStylesRegistry::get_all_registered",
+    "cases": [
+      "suite:WP_Block_Styles_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry::get_instance": {
+    "rust": "wprs_blocks::registries::BlockStylesRegistry::get_instance",
+    "cases": [
+      "suite:WP_Block_Styles_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry::get_registered": {
+    "rust": "wprs_blocks::registries::BlockStylesRegistry::get_registered",
+    "cases": [
+      "suite:WP_Block_Styles_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry::get_registered_styles_for_block": {
+    "rust": "wprs_blocks::registries::BlockStylesRegistry::get_registered_styles_for_block",
+    "cases": [
+      "suite:WP_Block_Styles_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry::is_registered": {
+    "rust": "wprs_blocks::registries::BlockStylesRegistry::is_registered",
+    "cases": [
+      "suite:WP_Block_Styles_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry::register": {
+    "rust": "wprs_blocks::registries::BlockStylesRegistry::register",
+    "cases": [
+      "suite:WP_Block_Styles_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry::unregister": {
+    "rust": "wprs_blocks::registries::BlockStylesRegistry::unregister",
+    "cases": [
+      "suite:WP_Block_Styles_Registry::register"
+    ]
+  }
+}

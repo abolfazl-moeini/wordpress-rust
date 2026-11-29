@@ -1,0 +1,122 @@
+{
+  "function:wp-admin/includes/privacy-tools.php:_wp_personal_data_cleanup_requests": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs"
+  },
+  "function:wp-admin/includes/privacy-tools.php:_wp_personal_data_handle_actions": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs"
+  },
+  "function:wp-admin/includes/privacy-tools.php:_wp_privacy_completed_request": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs"
+  },
+  "function:wp-admin/includes/privacy-tools.php:_wp_privacy_resend_request": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs"
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_generate_personal_data_export_file": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (generate_export_file)"
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_generate_personal_data_export_group_html": {
+    "rust": "src/admin/privacy_export.rs (group_html)",
+    "cases": [
+      "admin:privacy-requests"
+    ]
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_process_personal_data_erasure_page": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs (ajax_erase)"
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_process_personal_data_export_page": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (ajax_export)"
+  },
+  "function:wp-admin/includes/privacy-tools.php:wp_privacy_send_personal_data_export_email": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (send_export_email)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:user_request_key_expiration": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_export_expiration": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_email_content": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (send_export_email)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_email_headers": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (send_export_email)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_email_subject": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (send_export_email)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_email_to": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (send_export_email)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_erased": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs (ajax_erase)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_erasers": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs (ajax_erase)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_export_file": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (generate_export_file)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_export_file_created": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (generate_export_file)"
+  },
+  "hook:wp-admin/includes/privacy-tools.php:wp_privacy_personal_data_exporters": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_export.rs (ajax_export)"
+  }
+}

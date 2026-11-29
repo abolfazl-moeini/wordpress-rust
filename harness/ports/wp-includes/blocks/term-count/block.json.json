@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/term-count/block.json:core/term-count": {
+    "rust": "wprs-theme::term_blocks::renderers",
+    "cases": [
+      "theme:post-meta-blocks"
+    ]
+  }
+}

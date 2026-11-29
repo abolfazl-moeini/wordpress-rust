@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/term-name.php:register_block_core_term_name": {
+    "rust": "wprs-blocks::registry (core block.json registration of term_name)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/term-name.php:render_block_core_term_name": {
+    "rust": "wprs-theme::term_blocks render callback",
+    "cases": [
+      "theme:post-meta-blocks"
+    ]
+  }
+}

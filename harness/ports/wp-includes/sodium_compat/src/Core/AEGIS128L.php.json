@@ -1,0 +1,28 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/AEGIS128L.php:ParagonIE_Sodium_Core_AEGIS128L": {
+    "rust": "wprs_auth::sodium::aegis",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS128L::decrypt",
+      "suite:ParagonIE_Sodium_Core_AEGIS128L::encrypt",
+      "suite:ParagonIE_Sodium_Core_AEGIS128L::init"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS128L.php:ParagonIE_Sodium_Core_AEGIS128L::decrypt": {
+    "rust": "wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS128L::decrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS128L::decrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS128L.php:ParagonIE_Sodium_Core_AEGIS128L::encrypt": {
+    "rust": "wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS128L::encrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS128L::encrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS128L.php:ParagonIE_Sodium_Core_AEGIS128L::init": {
+    "rust": "wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS128L::init)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS128L::init"
+    ]
+  }
+}

@@ -1,0 +1,186 @@
+{
+  "class:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick": {
+    "rust": "wprs-media::editor::Editor",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor-imagick.php:image_make_intermediate_size": {
+    "rust": "wprs-media::editor::Editor::save_with_format_and_hooks",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor-imagick.php:image_max_bit_depth": {
+    "rust": "wprs-media::editor::Editor::thumbnail_image_with_hooks",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor-imagick.php:image_save_progressive": {
+    "rust": "wprs-media::editor::Editor::save_with_format_and_hooks",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "hook:wp-includes/class-wp-image-editor-imagick.php:image_strip_meta": {
+    "rust": "wprs-media::editor::Editor::thumbnail_image_with_hooks",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::__destruct": {
+    "rust": "wprs-media::editor::Editor (RAII Drop)",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::_save": {
+    "rust": "wprs-media::editor::Editor::save_with_format",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::crop": {
+    "rust": "wprs-media::editor::Editor::crop",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::flip": {
+    "rust": "wprs-media::editor::Editor::flip",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::load": {
+    "rust": "wprs-media::editor::Editor::load",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::make_subsize": {
+    "rust": "wprs-media::editor::Editor::make_subsize",
+    "cases": [
+      "media:content-tags",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::maybe_exif_rotate": {
+    "rust": "wprs-media::editor::Editor::exif_rotated",
+    "cases": [
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::multi_resize": {
+    "rust": "wprs-media::editor::Editor::multi_resize",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::pdf_load_source": {
+    "rust": "wprs-media::editor::Editor::pdf_load_source",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::pdf_setup": {
+    "rust": "wprs-media::editor::Editor::pdf_setup",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::remove_pdf_alpha_channel": {
+    "rust": "wprs-media::editor::Editor::remove_pdf_alpha_channel",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::resize": {
+    "rust": "wprs-media::editor::Editor::resize",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::rotate": {
+    "rust": "wprs-media::editor::Editor::rotate",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::save": {
+    "rust": "wprs-media::editor::Editor::save_with_format",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::set_imagick_time_limit": {
+    "rust": "wprs-media::editor::Editor::set_imagick_time_limit",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::set_quality": {
+    "rust": "wprs-media::editor::Editor::set_quality",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::stream": {
+    "rust": "wprs-media::editor::Editor::stream",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::strip_meta": {
+    "rust": "wprs-media::editor::Editor::strip_meta",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::supports_mime_type": {
+    "rust": "wprs-media::editor::supports_mime_type",
+    "cases": [
+      "media:content-tags",
+      "media:image-edit",
+      "media:upload"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::test": {
+    "rust": "wprs-media::editor::Editor::test",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::thumbnail_image": {
+    "rust": "wprs-media::editor::Editor::thumbnail_image_with_hooks",
+    "cases": [
+      "taxonomy-api:imagick-customize-image"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::update_size": {
+    "rust": "wprs-media::editor::Editor::update_size",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-wp-image-editor-imagick.php:WP_Image_Editor_Imagick::write_image": {
+    "rust": "wprs-media::editor::Editor::make_image",
+    "cases": [
+      "media:content-tags"
+    ]
+  }
+}

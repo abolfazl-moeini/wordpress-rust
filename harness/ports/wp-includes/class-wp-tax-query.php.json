@@ -1,0 +1,74 @@
+{
+  "class:wp-includes/class-wp-tax-query.php:WP_Tax_Query": {
+    "rust": "wprs-query::tax_query::TaxQuery (6 ported method(s))",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::__construct": {
+    "rust": "wprs-query::tax_query::TaxQuery::new (first-order clauses)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::clean_query": {
+    "rust": "wprs-query::tax_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::find_compatible_table_alias": {
+    "rust": "wprs-query::tax_query::TaxQuery::find_compatible_table_alias",
+    "cases": [
+      "taxonomy-api:tax-query"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::get_sql": {
+    "rust": "wprs-query::tax_query::TaxQuery::get_sql (AND relation)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::get_sql_clauses": {
+    "rust": "wprs-query::tax_query::TaxQuery::get_sql_clauses",
+    "cases": [
+      "taxonomy-api:tax-query"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::get_sql_for_clause": {
+    "rust": "wprs-query::tax_query (IN, NOT IN, AND)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::get_sql_for_query": {
+    "rust": "wp-includes/wprs-query/src/tax_query.rs::sql_for_query",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::is_first_order_clause": {
+    "rust": "wp-includes/wprs-query/src/tax_query.rs::is_first_order",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::sanitize_query": {
+    "rust": "wprs-query::tax_query::TaxQuery::new (first-order clauses)",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::sanitize_relation": {
+    "rust": "wp-includes/wprs-query/src/tax_query.rs::sanitize_relation",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "method:wp-includes/class-wp-tax-query.php:WP_Tax_Query::transform_query": {
+    "rust": "wprs-query::tax_query (term_id/slug/term_taxonomy_id fields)",
+    "cases": [
+      "query:main"
+    ]
+  }
+}

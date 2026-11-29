@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__clone": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__construct": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::fromArray": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getId": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getId"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getResult": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getState": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getState"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::toArray": {
+    "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
+    "cases": [
+      "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::toArray"
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "class:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+  },
+  "hook:wp-includes/class-wp-recovery-mode-link-service.php:recovery_mode_begin_url": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+  },
+  "method:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service::__construct": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+  },
+  "method:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service::generate_url": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+  },
+  "method:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service::get_recovery_mode_begin_url": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+  },
+  "method:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service::handle_begin_link": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+  }
+}

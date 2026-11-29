@@ -1,0 +1,122 @@
+{
+  "class:wp-includes/class-avif-info.php:Avifinfo\\Box": {
+    "rust": "wprs-media::avif::IsoBox",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "class:wp-includes/class-avif-info.php:Avifinfo\\Chan_Prop": {
+    "rust": "wprs-media::avif::ChanProp",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "class:wp-includes/class-avif-info.php:Avifinfo\\Dim_Prop": {
+    "rust": "wprs-media::avif::DimProp",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "class:wp-includes/class-avif-info.php:Avifinfo\\Features": {
+    "rust": "wprs-media::avif::Features",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "class:wp-includes/class-avif-info.php:Avifinfo\\Parser": {
+    "rust": "wprs-media::avif::Parser",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "class:wp-includes/class-avif-info.php:Avifinfo\\Prop": {
+    "rust": "wprs-media::avif::Prop",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "class:wp-includes/class-avif-info.php:Avifinfo\\Tile": {
+    "rust": "wprs-media::avif::Tile",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/class-avif-info.php:Avifinfo\\read": {
+    "rust": "wprs-media::avif::Cursor::read",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/class-avif-info.php:Avifinfo\\read_big_endian": {
+    "rust": "wprs-media::avif::read_be",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "function:wp-includes/class-avif-info.php:Avifinfo\\skip": {
+    "rust": "wprs-media::avif::Cursor::skip",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Box::parse": {
+    "rust": "wprs-media::avif::IsoBox::parse",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Features::get_item_features": {
+    "rust": "wprs-media::avif::Features::get_item_features",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Features::get_primary_item_features": {
+    "rust": "wprs-media::avif::Features::get_primary_item_features",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Parser::__construct": {
+    "rust": "wprs-media::avif::Parser::new",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Parser::parse_file": {
+    "rust": "wprs-media::avif::Parser::parse_file",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Parser::parse_ftyp": {
+    "rust": "wprs-media::avif::Parser::parse_ftyp",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Parser::parse_ipco": {
+    "rust": "wprs-media::avif::Parser::parse_ipco",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Parser::parse_iprp": {
+    "rust": "wprs-media::avif::Parser::parse_iprp",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Parser::parse_iref": {
+    "rust": "wprs-media::avif::Parser::parse_iref",
+    "cases": [
+      "media:content-tags"
+    ]
+  },
+  "method:wp-includes/class-avif-info.php:Avifinfo\\Parser::parse_meta": {
+    "rust": "wprs-media::avif::Parser::parse_meta",
+    "cases": [
+      "media:content-tags"
+    ]
+  }
+}

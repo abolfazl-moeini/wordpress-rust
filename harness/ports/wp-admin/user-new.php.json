@@ -1,0 +1,16 @@
+{
+  "admin-entry:wp-admin/user-new.php:wp-admin/user-new.php": {
+    "rust": "src/admin/user_edit.rs::user_new",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-admin/user-new.php:pre_user_login": {
+    "rust": "wp-includes/wprs-model/src/user.rs (dispatches pre_user_login)",
+    "cases": [
+      "admin:user-writes",
+      "rest:user-create:preferences"
+    ]
+  }
+}

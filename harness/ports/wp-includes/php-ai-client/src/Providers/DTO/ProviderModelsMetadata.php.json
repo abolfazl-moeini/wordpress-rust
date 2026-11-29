@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/DTO/ProviderModelsMetadata.php:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata": {
+    "rust": "wprs_http_client::ai_client::providers::ProviderModelsMetadata",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/DTO/ProviderModelsMetadata.php:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::__clone": {
+    "rust": "wprs_http_client::ai_client::providers::ProviderModelsMetadata",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/DTO/ProviderModelsMetadata.php:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::__construct": {
+    "rust": "wprs_http_client::ai_client::providers::ProviderModelsMetadata",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/DTO/ProviderModelsMetadata.php:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::fromArray": {
+    "rust": "wprs_http_client::ai_client::providers::ProviderModelsMetadata",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/DTO/ProviderModelsMetadata.php:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::providers::ProviderModelsMetadata",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/DTO/ProviderModelsMetadata.php:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getModels": {
+    "rust": "wprs_http_client::ai_client::providers::ProviderModelsMetadata",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getModels"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/DTO/ProviderModelsMetadata.php:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getProvider": {
+    "rust": "wprs_http_client::ai_client::providers::ProviderModelsMetadata",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::getProvider"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/DTO/ProviderModelsMetadata.php:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::toArray": {
+    "rust": "wprs_http_client::ai_client::providers::ProviderModelsMetadata",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\DTO\\ProviderModelsMetadata::toArray"
+    ]
+  }
+}

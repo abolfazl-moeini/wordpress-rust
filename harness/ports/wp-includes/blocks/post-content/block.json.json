@@ -1,0 +1,12 @@
+{
+  "block:wp-includes/blocks/post-content/block.json:core/post-content": {
+    "rust": "wprs-theme::blocks::render (core/post-content arm)",
+    "cases": [
+      "blocks:registry",
+      "http:category",
+      "http:home",
+      "http:search",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

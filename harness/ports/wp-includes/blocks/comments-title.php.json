@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/comments-title.php:register_block_core_comments_title": {
+    "rust": "wprs-blocks::registry (core block.json registration of comments_title)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/comments-title.php:render_block_core_comments_title": {
+    "rust": "wprs-theme::comments::title",
+    "cases": [
+      "theme:comment-blocks"
+    ]
+  }
+}

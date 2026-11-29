@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Enums/RequestAuthenticationMethod.php:WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod::getImplementationClass"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Enums/RequestAuthenticationMethod.php:WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod::getImplementationClass": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::getImplementationClass",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Enums\\RequestAuthenticationMethod::getImplementationClass"
+    ]
+  }
+}

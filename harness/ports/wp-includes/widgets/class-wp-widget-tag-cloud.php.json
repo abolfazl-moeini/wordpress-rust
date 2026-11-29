@@ -1,0 +1,60 @@
+{
+  "class:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud": {
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud",
+    "cases": [
+      "taxonomy-api:site-icon-tag-cloud"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:navigation_widgets_format": {
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "cases": [
+      "taxonomy-api:site-icon-tag-cloud"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:widget_tag_cloud_args": {
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "cases": [
+      "taxonomy-api:site-icon-tag-cloud"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-tag-cloud.php:widget_title": {
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::widget_hooks",
+    "cases": [
+      "taxonomy-api:site-icon-tag-cloud"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::__construct": {
+    "rust": "wprs_model::core_widgets::core_widget",
+    "cases": [
+      "suite:WP_Widget_Tag_Cloud::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::_get_current_taxonomy": {
+    "rust": "src/admin/media_hooks_widgets.rs::WpWidgetTagCloud::get_current_taxonomy",
+    "cases": [
+      "taxonomy-api:site-icon-tag-cloud"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::form": {
+    "rust": "wprs-theme::classic::widget_forms::form (tag_cloud arm)",
+    "cases": [
+      "editor:administrator:widget-cloud-get",
+      "editor:administrator:widget-cloud-update",
+      "editor:administrator:widget-type-encode-tag-cloud"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::update": {
+    "rust": "wprs-rest::widget_update::tag_cloud",
+    "cases": [
+      "editor:administrator:widget-cloud-update",
+      "editor:administrator:widget-cloud-create",
+      "editor:administrator:widget-cloud-form-data"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-tag-cloud.php:WP_Widget_Tag_Cloud::widget": {
+    "rust": "wprs_theme::classic::legacy_widgets::widget",
+    "cases": [
+      "theme:tags-core-widgets"
+    ]
+  }
+}

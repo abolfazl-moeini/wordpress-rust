@@ -1,0 +1,74 @@
+{
+  "function:wp-admin/includes/taxonomy.php:category_exists": {
+    "rust": "wprs-query::term_admin::category_exists",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:get_category_to_edit": {
+    "rust": "wprs-query::term_admin::get_category_to_edit",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:get_tags_to_edit": {
+    "rust": "wprs-query::term_admin::get_tags_to_edit",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:get_terms_to_edit": {
+    "rust": "wprs-query::term_admin::get_terms_to_edit",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:tag_exists": {
+    "rust": "wprs-query::term_admin::tag_exists",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:wp_create_categories": {
+    "rust": "wp-includes/wprs-query/src/term_admin.rs::wp_create_categories",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:wp_create_category": {
+    "rust": "wprs-query::term_admin::wp_create_category",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:wp_create_tag": {
+    "rust": "wprs-query::term_admin::wp_create_tag",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:wp_create_term": {
+    "rust": "wprs-query::term_admin::wp_create_term",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:wp_insert_category": {
+    "rust": "wprs-query::term_admin::wp_insert_category",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "function:wp-admin/includes/taxonomy.php:wp_update_category": {
+    "rust": "wprs-query::term_admin::wp_update_category",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  },
+  "hook:wp-admin/includes/taxonomy.php:terms_to_edit": {
+    "rust": "wprs-query::term_admin::get_terms_to_edit",
+    "cases": [
+      "taxonomy-api:admin-taxonomy"
+    ]
+  }
+}

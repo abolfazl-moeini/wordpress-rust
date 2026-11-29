@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/html-api/class-wp-html-decoder.php:WP_HTML_Decoder": {
+    "rust": "wprs-html::decoder (6 ported method(s))",
+    "cases": [
+      "suite:WP_HTML_Decoder::decode"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-decoder.php:WP_HTML_Decoder::attribute_starts_with": {
+    "rust": "wprs-html::decoder::attribute_starts_with (byte API; explicit data/attribute contexts, nonnegative offsets)",
+    "cases": [
+      "suite:WP_HTML_Decoder::decode"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-decoder.php:WP_HTML_Decoder::code_point_to_utf8_bytes": {
+    "rust": "wprs-html::decoder::code_point_to_utf8_bytes (byte API; explicit data/attribute contexts, nonnegative offsets)",
+    "cases": [
+      "suite:WP_HTML_Decoder::decode"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-decoder.php:WP_HTML_Decoder::decode": {
+    "rust": "wprs-html::decoder::decode (byte API; explicit data/attribute contexts, nonnegative offsets)",
+    "cases": [
+      "suite:WP_HTML_Decoder::decode"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-decoder.php:WP_HTML_Decoder::decode_attribute": {
+    "rust": "wprs-html::decoder::decode_attribute (byte API; explicit data/attribute contexts, nonnegative offsets)",
+    "cases": [
+      "suite:WP_HTML_Decoder::decode"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-decoder.php:WP_HTML_Decoder::decode_text_node": {
+    "rust": "wprs-html::decoder::decode_text_node (byte API; explicit data/attribute contexts, nonnegative offsets)",
+    "cases": [
+      "suite:WP_HTML_Decoder::decode"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-decoder.php:WP_HTML_Decoder::read_character_reference": {
+    "rust": "wprs-html::decoder::read_character_reference (byte API; explicit data/attribute contexts, nonnegative offsets)",
+    "cases": [
+      "suite:WP_HTML_Decoder::decode"
+    ]
+  }
+}

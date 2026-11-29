@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/html-api/class-wp-html-doctype-info.php:WP_HTML_Doctype_Info": {
+    "rust": "wprs-html::doctype::DoctypeInfo",
+    "cases": [
+      "suite:WP_HTML_Doctype_Info::from_doctype_token"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-doctype-info.php:WP_HTML_Doctype_Info::__construct": {
+    "rust": "wprs-html::doctype::DoctypeInfo::__construct",
+    "cases": [
+      "suite:WP_HTML_Doctype_Info::from_doctype_token"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-doctype-info.php:WP_HTML_Doctype_Info::from_doctype_token": {
+    "rust": "wprs-html::doctype::DoctypeInfo::from_doctype_token",
+    "cases": [
+      "suite:WP_HTML_Doctype_Info::from_doctype_token"
+    ]
+  }
+}

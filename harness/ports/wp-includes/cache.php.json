@@ -1,0 +1,98 @@
+{
+  "function:wp-includes/cache.php:wp_cache_add": {
+    "rust": "wprs-cache::ObjectCache::add (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_add_global_groups": {
+    "rust": "wprs-cache::ObjectCache::add_global_groups (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_add_multiple": {
+    "rust": "wprs-cache::ObjectCache::write_multiple (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_decr": {
+    "rust": "wprs-cache::ObjectCache::adjust (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_delete": {
+    "rust": "wprs-cache::ObjectCache::delete (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_delete_multiple": {
+    "rust": "wprs-cache::ObjectCache::read_multiple (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_flush": {
+    "rust": "wprs-cache::ObjectCache::flush (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_flush_group": {
+    "rust": "wprs-cache::ObjectCache::flush_group (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_get": {
+    "rust": "wprs-cache::ObjectCache::get (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_get_multiple": {
+    "rust": "wprs-cache::ObjectCache::read_multiple (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_incr": {
+    "rust": "wprs-cache::ObjectCache::adjust (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_replace": {
+    "rust": "wprs-cache::ObjectCache::replace (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_set": {
+    "rust": "wprs-cache::ObjectCache::set (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_set_multiple": {
+    "rust": "wprs-cache::ObjectCache::write_multiple (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_supports": {
+    "rust": "wprs-cache::ObjectCache::supports (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  },
+  "function:wp-includes/cache.php:wp_cache_switch_to_blog": {
+    "rust": "wprs-cache::ObjectCache::switch_to_blog (valid-key default backend suite)",
+    "cases": [
+      "suite:cache"
+    ]
+  }
+}

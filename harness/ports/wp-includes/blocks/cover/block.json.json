@@ -1,0 +1,10 @@
+{
+  "block:wp-includes/blocks/cover/block.json:core/cover": {
+    "rust": "wprs-theme::button::renderers",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks",
+      "theme:media-blocks"
+    ]
+  }
+}

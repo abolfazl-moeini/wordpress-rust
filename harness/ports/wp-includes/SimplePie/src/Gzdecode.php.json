@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/SimplePie/src/Gzdecode.php:SimplePie\\Gzdecode": {
+    "rust": "wprs_http_client::simplepie::gzdecode::Gzdecode",
+    "cases": [
+      "suite:SimplePie\\Gzdecode::parse"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Gzdecode.php:SimplePie\\Gzdecode::__construct": {
+    "rust": "wprs_http_client::simplepie::gzdecode::Gzdecode::__construct",
+    "cases": [
+      "suite:SimplePie\\Gzdecode::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Gzdecode.php:SimplePie\\Gzdecode::__set": {
+    "rust": "wprs_http_client::simplepie::gzdecode::Gzdecode::__set",
+    "cases": [
+      "suite:SimplePie\\Gzdecode::__set"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Gzdecode.php:SimplePie\\Gzdecode::parse": {
+    "rust": "wprs_http_client::simplepie::gzdecode::Gzdecode::parse",
+    "cases": [
+      "suite:SimplePie\\Gzdecode::parse"
+    ]
+  }
+}

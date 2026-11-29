@@ -7,6 +7,8 @@
 //! `COMMANDS` table; a new module adds one line to [`TABLES`].
 
 mod cache;
+mod cli_catalog;
+mod cli_cmd;
 mod comment;
 mod comment_list;
 mod comment_meta;
@@ -18,8 +20,11 @@ mod embed;
 mod export;
 mod format;
 mod init;
+mod language;
 mod maintenance_mode;
 mod media;
+mod media_fix_orientation;
+mod media_import;
 mod media_regenerate;
 mod menu;
 mod menu_item;
@@ -57,6 +62,7 @@ use wprs_php::{Key, PhpArray, Value};
 /// The command modules' tables.
 static TABLES: &[&[Command]] = &[
     cache::COMMANDS,
+    cli_cmd::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
     core::COMMANDS,
@@ -64,6 +70,7 @@ static TABLES: &[&[Command]] = &[
     db::COMMANDS,
     embed::COMMANDS,
     export::COMMANDS,
+    language::COMMANDS,
     maintenance_mode::COMMANDS,
     menu::COMMANDS,
     media::COMMANDS,
@@ -174,6 +181,7 @@ impl Assoc {
 /// The running command: the request context and WP-CLI's logger.
 pub(crate) struct Cli {
     pub ctx: Ctx,
+    pub db_config: wprs_db::DatabaseConfig,
     quiet: bool,
     /// `$_SERVER['SERVER_NAME']`, empty until a command defaults it.
     pub server_name_set: bool,
@@ -254,10 +262,10 @@ fn parse_args(argv: Vec<String>) -> (Vec<String>, Assoc) {
     (positional, assoc)
 }
 
-struct Globals {
+pub(super) struct Globals {
     config: Option<PathBuf>,
     path: Option<PathBuf>,
-    quiet: bool,
+    pub quiet: bool,
     /// Whether --url was given (WP_CLI::set_url sets REQUEST_URI).
     url: bool,
 }
@@ -366,8 +374,13 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     };
     let args = positional[depth..].to_vec();
     let (args, assoc) = validate(command, args, assoc)?;
+    if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    let (ctx, db_config) = boot(&globals)?;
     let mut cli = Cli {
-        ctx: boot(&globals)?,
+        ctx,
+        db_config,
         quiet: globals.quiet,
         server_name_set: false,
         root: {
@@ -378,8 +391,21 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     run(&mut cli, &args, &assoc)
 }
 
+pub(super) fn read_db_config(globals: &Globals) -> Result<wprs_db::DatabaseConfig, Halt> {
+    let config = match (&globals.config, &globals.path) {
+        (Some(config), _) => config.clone(),
+        (None, Some(path)) => path.join("wprs.toml"),
+        (None, None) => std::env::var_os("WPRS_CONFIG")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("wprs.toml")),
+    };
+    Ok(crate::config::Config::read(Path::new(&config))
+        .map_err(|e| error(&format!("wprs: could not boot the site: {e}")))?
+        .database)
+}
+
 /// The booted site's request context (ADR 0016: a logged-out GET of `/`).
-fn boot(globals: &Globals) -> Result<Ctx, Halt> {
+fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
     let root = globals.path.clone().unwrap_or_else(|| PathBuf::from("."));
     let config = match (&globals.config, &globals.path) {
         (Some(config), _) => config.clone(),
@@ -388,6 +414,7 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("wprs.toml")),
     };
+    let db_config = read_db_config(globals)?;
     let boot = crate::boot(Path::new(&config), &root, 1)
         .map_err(|e| error(&format!("wprs: could not boot the site: {e}")))?;
     if boot.setup.is_some() {
@@ -415,11 +442,11 @@ fn boot(globals: &Globals) -> Result<Ctx, Halt> {
     init::core_cron_events(&mut ctx)?;
     init::core_block_css_files(&mut ctx, &root)?;
     init::check_theme_switched(&mut ctx)?;
-    Ok(ctx)
+    Ok((ctx, db_config))
 }
 
 #[derive(Debug)]
-enum Kind {
+pub(super) enum Kind {
     Positional,
     Assoc,
     Flag,
@@ -428,15 +455,15 @@ enum Kind {
 
 /// One SynopsisParser token.
 #[derive(Debug)]
-struct Spec {
-    kind: Kind,
-    name: String,
-    optional: bool,
-    repeating: bool,
-    value_optional: bool,
+pub(super) struct Spec {
+    pub kind: Kind,
+    pub name: String,
+    pub optional: bool,
+    pub repeating: bool,
+    pub value_optional: bool,
 }
 
-fn parse_synopsis(synopsis: &str) -> Vec<Spec> {
+pub(super) fn parse_synopsis(synopsis: &str) -> Vec<Spec> {
     synopsis
         .split_whitespace()
         .map(|token| {
@@ -791,7 +818,7 @@ fn export_string(s: &[u8], out: &mut Vec<u8>) {
 }
 
 /// PHP's var_export( $value, true ) (php_var_export_ex).
-fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt> {
+pub(super) fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt> {
     match value {
         Value::Null => out.extend_from_slice(b"NULL"),
         Value::Bool(b) => out.extend_from_slice(if *b { b"true" } else { b"false" }),

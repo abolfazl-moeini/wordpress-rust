@@ -1,0 +1,28 @@
+{
+  "class:wp-includes/customize/class-wp-customize-nav-menus-panel.php:WP_Customize_Nav_Menus_Panel": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "src/admin/customize.rs (register_nav_menus nav_menus panel)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menus-panel.php:WP_Customize_Nav_Menus_Panel::content_template": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-panel-nav_menus-content)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menus-panel.php:WP_Customize_Nav_Menus_Panel::render_screen_options": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-panel-nav_menus-content)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menus-panel.php:WP_Customize_Nav_Menus_Panel::wp_nav_menu_manage_columns": {
+    "cases": [
+      "taxonomy-api:customize-nav-menus-api"
+    ],
+    "rust": "wp_admin::screens::customize_nav_menus::nav_menus_panel_manage_columns"
+  }
+}

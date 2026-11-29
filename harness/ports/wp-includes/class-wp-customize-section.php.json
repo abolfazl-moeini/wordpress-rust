@@ -1,0 +1,91 @@
+{
+  "class:wp-includes/class-wp-customize-section.php:WP_Customize_Section": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "src/admin/customize.rs (Section)"
+  },
+  "hook:wp-includes/class-wp-customize-section.php:customize_render_section": {
+    "rust": "src/admin/customize.rs (register_sections)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "hook:wp-includes/class-wp-customize-section.php:customize_section_active": {
+    "rust": "src/admin/customize.rs (register_sections)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "hook:wp-includes/class-wp-customize-section.php:dynamic: \"customize_render_section_{$this->id}\" ); $this->render(); } /** * Render the section UI in a subclass. * * Sections are now rendered in JS by default, see WP_Customize_Section::print_template(). * * @since 3.4.0 */ protected function render() {} /** * Render the section's JS template. * * This function is only run for section types that have been registered with * WP_Customize_Manager::register_section_type(). * * @since 4.3.0 * * @see WP_Customize_Manager::render_template() */ public function print_template() { ?> <script type=\"text/html\" id=\"tmpl-customize-section-<?php echo $this->type; ?>\"> <?php $this->render_template(); ?> </script> <?php } /** * An Underscore (JS) template for rendering this section. * * Class variables for this section class are available in the `data` JS object; * export custom variables by overriding WP_Customize_Section::json(). * * @since 4.3.0 * * @see WP_Customize_Section::print_template() */ protected function render_template() { ?> <li id=\"accordion-section-{{ data.id }}\" class=\"accordion-section control-section control-section-{{ data.type }}\"> <h3 class=\"accordion-section-title\"> <button type=\"button\" class=\"accordion-trigger\" aria-expanded=\"false\" aria-controls=\"{{ data.id }}-content\"> {{ data.title }} </button> </h3> <ul class=\"accordion-section-content\" id=\"{{ data.id }}-content\"> <li class=\"customize-section-description-container section-meta <# if ( data.description_hidden ) { #>customize-info<# } #>\"> <div class=\"customize-section-title\"> <button class=\"customize-section-back\" tabindex=\"-1\"> <span class=\"screen-reader-text\"> <?php /* translators: Hidden accessibility text. */ _e( 'Back' ); ?> </span> </button> <h3> <span class=\"customize-action\"> {{{ data.customizeAction }}} </span> {{ data.title }} </h3> <# if ( data.description && data.description_hidden ) { #> <button type=\"button\" class=\"customize-help-toggle dashicons dashicons-editor-help\" aria-expanded=\"false\"><span class=\"screen-reader-text\"> <?php /* translators: Hidden accessibility text. */ _e( 'Help' ); ?> </span></button> <div class=\"description customize-section-description\"> {{{ data.description }}} </div> <# } #> <div class=\"customize-control-notifications-container\"></div> </div> <# if ( data.description && ! data.description_hidden ) { #> <div class=\"description customize-section-description\"> {{{ data.description }}} </div> <# } #> </li> </ul> </li> <?php } } /** WP_Customize_Themes_Section class */ require_once ABSPATH . WPINC . '/customize/class-wp-customize-themes-section.php'; /** WP_Customize_Sidebar_Section class */ require_once ABSPATH . WPINC . '/customize/class-wp-customize-sidebar-section.php'; /** WP_Customize_Nav_Menu_Section class */ require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-section.php';": {
+    "cases": [
+      "taxonomy-api:customize-settings-api"
+    ],
+    "rust": "wp_admin::screens::customize_settings_api::render_section_hook"
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::__construct": {
+    "rust": "src/admin/customize.rs (Section)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::active": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (section_to_json)"
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::active_callback": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (section_to_json)"
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::check_capabilities": {
+    "rust": "src/admin/customize.rs (CustomizeManager::check_cap)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::get_content": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (section_to_json)"
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::json": {
+    "rust": "src/admin/customize.rs (section_to_json)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::maybe_render": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (section_to_json)"
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::print_template": {
+    "rust": "src/admin/customize.rs (serve)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::render": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (serve)"
+  },
+  "method:wp-includes/class-wp-customize-section.php:WP_Customize_Section::render_template": {
+    "rust": "src/admin/customize.rs (serve)",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

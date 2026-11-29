@@ -1,0 +1,75 @@
+{
+  "function:wp-includes/nav-menu-template.php:_nav_menu_item_id_use_once": {
+    "rust": "src/nav_menu_walker.rs::nav_menu_item_id_use_once",
+    "cases": [
+      "suite:Walker_Nav_Menu::start_el"
+    ]
+  },
+  "function:wp-includes/nav-menu-template.php:_wp_menu_item_classes_by_context": {
+    "rust": "src/admin/nav_menu_api.rs (_wp_menu_item_classes_by_context)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  },
+  "function:wp-includes/nav-menu-template.php:walk_nav_menu_tree": {
+    "rust": "src/admin/nav_menus.rs::checklist",
+    "cases": [
+      "admin:nav-menus:create-menu",
+      "admin:nav-menus:save-existing-menu"
+    ]
+  },
+  "function:wp-includes/nav-menu-template.php:wp_nav_menu": {
+    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  },
+  "function:wp-includes/nav-menu-template.php:wp_nav_menu_remove_menu_item_has_children_class": {
+    "rust": "src/nav_menu_walker.rs::wp_nav_menu_remove_menu_item_has_children_class",
+    "cases": [
+      "suite:Walker_Nav_Menu::start_el"
+    ]
+  },
+  "hook:wp-includes/nav-menu-template.php:dynamic: \"wp_nav_menu_{$menu->slug}_items\", $items, $args ); // Don't print any markup if there are no items at this point. if ( empty( $items": {
+    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  },
+  "hook:wp-includes/nav-menu-template.php:pre_wp_nav_menu": {
+    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  },
+  "hook:wp-includes/nav-menu-template.php:wp_nav_menu": {
+    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  },
+  "hook:wp-includes/nav-menu-template.php:wp_nav_menu_args": {
+    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  },
+  "hook:wp-includes/nav-menu-template.php:wp_nav_menu_container_allowedtags": {
+    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  },
+  "hook:wp-includes/nav-menu-template.php:wp_nav_menu_items": {
+    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  },
+  "hook:wp-includes/nav-menu-template.php:wp_nav_menu_objects": {
+    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
+    "cases": [
+      "taxonomy-api:nav-menu-template"
+    ]
+  }
+}

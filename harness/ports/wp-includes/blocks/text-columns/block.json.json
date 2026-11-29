@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/text-columns/block.json:core/text-columns": {
+    "rust": "wprs-blocks::render::register_defaults (render_block filters)",
+    "cases": [
+      "theme:static-blocks"
+    ]
+  }
+}

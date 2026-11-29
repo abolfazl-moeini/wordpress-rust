@@ -1,0 +1,19 @@
+{
+  "function:wp-includes/blocks/post-date.php:register_block_core_post_date": {
+    "rust": "wprs-blocks::registry (core block.json registration of post_date)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/post-date.php:render_block_core_post_date": {
+    "rust": "wprs-theme::blocks::render (core/post-date arm)",
+    "cases": [
+      "http:category",
+      "http:home",
+      "http:search",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

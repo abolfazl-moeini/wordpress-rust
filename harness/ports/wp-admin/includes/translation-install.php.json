@@ -1,0 +1,9 @@
+{
+  "function:wp-admin/includes/translation-install.php:wp_can_install_language_pack": {
+    "rust": "src/admin/profile.rs::can_install_translations",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  }
+}

@@ -1,0 +1,28 @@
+{
+  "class:wp-includes/Requests/src/Ssl.php:WpOrg\\Requests\\Ssl": {
+    "rust": "wprs_http_client::requests::ssl",
+    "cases": [
+      "suite:WpOrg\\Requests\\Ssl::verify_reference_name",
+      "suite:WpOrg\\Requests\\Ssl::match_domain",
+      "suite:WpOrg\\Requests\\Ssl::verify_certificate"
+    ]
+  },
+  "method:wp-includes/Requests/src/Ssl.php:WpOrg\\Requests\\Ssl::match_domain": {
+    "rust": "wprs_http_client::requests::ssl::match_domain",
+    "cases": [
+      "suite:WpOrg\\Requests\\Ssl::match_domain"
+    ]
+  },
+  "method:wp-includes/Requests/src/Ssl.php:WpOrg\\Requests\\Ssl::verify_certificate": {
+    "rust": "wprs_http_client::requests::ssl::verify_certificate",
+    "cases": [
+      "suite:WpOrg\\Requests\\Ssl::verify_certificate"
+    ]
+  },
+  "method:wp-includes/Requests/src/Ssl.php:WpOrg\\Requests\\Ssl::verify_reference_name": {
+    "rust": "wprs_http_client::requests::ssl::verify_reference_name",
+    "cases": [
+      "suite:WpOrg\\Requests\\Ssl::verify_reference_name"
+    ]
+  }
+}

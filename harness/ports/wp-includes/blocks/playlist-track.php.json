@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/playlist-track.php:register_block_core_playlist_track": {
+    "rust": "wprs-blocks::registry (core block.json registration of playlist_track)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/playlist-track.php:render_block_core_playlist_track": {
+    "rust": "wprs-theme::playlist::playlist_track",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

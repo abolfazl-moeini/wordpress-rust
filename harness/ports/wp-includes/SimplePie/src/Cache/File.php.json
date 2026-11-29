@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File": {
+    "rust": "wprs_http_client::simplepie::cache::CacheFile",
+    "cases": [
+      "suite:SimplePie\\Cache\\File::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::__construct": {
+    "rust": "wprs_http_client::simplepie::cache::CacheFile",
+    "cases": [
+      "suite:SimplePie\\Cache\\File::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::load": {
+    "rust": "wprs_http_client::simplepie::cache::CacheFile",
+    "cases": [
+      "suite:SimplePie\\Cache\\File::load"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::mtime": {
+    "rust": "wprs_http_client::simplepie::cache::CacheFile",
+    "cases": [
+      "suite:SimplePie\\Cache\\File::mtime"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::save": {
+    "rust": "wprs_http_client::simplepie::cache::CacheFile",
+    "cases": [
+      "suite:SimplePie\\Cache\\File::save"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::touch": {
+    "rust": "wprs_http_client::simplepie::cache::CacheFile",
+    "cases": [
+      "suite:SimplePie\\Cache\\File::touch"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::unlink": {
+    "rust": "wprs_http_client::simplepie::cache::CacheFile",
+    "cases": [
+      "suite:SimplePie\\Cache\\File::unlink"
+    ]
+  }
+}

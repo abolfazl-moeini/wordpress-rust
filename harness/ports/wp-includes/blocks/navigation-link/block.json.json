@@ -1,0 +1,16 @@
+{
+  "block:wp-includes/blocks/navigation-link/block.json:core/navigation-link": {
+    "rust": "wprs-theme::navigation_link::renderers",
+    "cases": [
+      "blocks:registry",
+      "http:404",
+      "http:category",
+      "http:home",
+      "http:search",
+      "theme:dynamic-blocks",
+      "theme:navigation-link",
+      "theme:navigation-colors",
+      "theme:post-meta-blocks"
+    ]
+  }
+}

@@ -1,0 +1,81 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller": {
+    "rust": "wprs-rest::search (3 ported method(s))",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-embed",
+      "http:rest-search-exclude",
+      "http:rest-search-include",
+      "http:rest-search-page-past",
+      "http:rest-search-paged",
+      "http:rest-search-per-page-invalid",
+      "http:rest-search-term"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::__construct": {
+    "rust": "wprs_rest::search_controller::WpRestSearchController::new",
+    "cases": [
+      "suite:WP_REST_Search_Controller::get_item_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_collection_params": {
+    "rust": "wprs_rest::search_controller::WpRestSearchController::get_collection_params",
+    "cases": [
+      "suite:WP_REST_Search_Controller::get_item_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_item_schema": {
+    "rust": "wprs_rest::search_controller::WpRestSearchController::get_item_schema",
+    "cases": [
+      "suite:WP_REST_Search_Controller::get_item_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_items": {
+    "rust": "wprs-rest::search::get_items (post handler)",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-term",
+      "http:rest-search-paged",
+      "http:rest-search-page-past",
+      "http:rest-search-zero",
+      "http:rest-search-include",
+      "http:rest-search-exclude",
+      "http:rest-search-embed",
+      "http:rest-search-type-invalid",
+      "http:rest-search-per-page-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_items_permission_check": {
+    "rust": "wprs_rest::search_controller::WpRestSearchController::get_items_permission_check",
+    "cases": [
+      "suite:WP_REST_Search_Controller::get_item_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_search_handler": {
+    "rust": "wprs-rest::search::get_items type dispatch",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-type-invalid"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::search::prepare_item",
+    "cases": [
+      "http:rest-search",
+      "http:rest-search-include",
+      "http:rest-search-embed"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::register_routes": {
+    "rust": "wprs_rest::search_controller::WpRestSearchController::register_routes",
+    "cases": [
+      "suite:WP_REST_Search_Controller::get_item_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::sanitize_subtypes": {
+    "rust": "wprs_rest::search_controller::WpRestSearchController::sanitize_subtypes",
+    "cases": [
+      "suite:WP_REST_Search_Controller::get_item_schema"
+    ]
+  }
+}

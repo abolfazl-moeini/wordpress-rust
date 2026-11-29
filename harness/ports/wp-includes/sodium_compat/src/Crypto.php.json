@@ -1,0 +1,294 @@
+{
+  "class:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto": {
+    "rust": "wprs_auth::sodium::crypto",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt",
+      "suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt",
+      "suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt",
+      "suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt",
+      "suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt",
+      "suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt",
+      "suite:ParagonIE_Sodium_Crypto::auth",
+      "suite:ParagonIE_Sodium_Crypto::auth_verify",
+      "suite:ParagonIE_Sodium_Crypto::box",
+      "suite:ParagonIE_Sodium_Crypto::box_seal",
+      "suite:ParagonIE_Sodium_Crypto::box_seal_open",
+      "suite:ParagonIE_Sodium_Crypto::box_beforenm",
+      "suite:ParagonIE_Sodium_Crypto::box_keypair",
+      "suite:ParagonIE_Sodium_Crypto::box_seed_keypair",
+      "suite:ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey",
+      "suite:ParagonIE_Sodium_Crypto::box_secretkey",
+      "suite:ParagonIE_Sodium_Crypto::box_publickey",
+      "suite:ParagonIE_Sodium_Crypto::box_publickey_from_secretkey",
+      "suite:ParagonIE_Sodium_Crypto::box_open",
+      "suite:ParagonIE_Sodium_Crypto::generichash",
+      "suite:ParagonIE_Sodium_Crypto::generichash_final",
+      "suite:ParagonIE_Sodium_Crypto::generichash_init",
+      "suite:ParagonIE_Sodium_Crypto::generichash_init_salt_personal",
+      "suite:ParagonIE_Sodium_Crypto::generichash_update",
+      "suite:ParagonIE_Sodium_Crypto::keyExchange",
+      "suite:ParagonIE_Sodium_Crypto::scalarmult",
+      "suite:ParagonIE_Sodium_Crypto::scalarmult_base",
+      "suite:ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero",
+      "suite:ParagonIE_Sodium_Crypto::secretbox",
+      "suite:ParagonIE_Sodium_Crypto::secretbox_open",
+      "suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305",
+      "suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open",
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push",
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull",
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push",
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull",
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey",
+      "suite:ParagonIE_Sodium_Crypto::sign_detached",
+      "suite:ParagonIE_Sodium_Crypto::sign",
+      "suite:ParagonIE_Sodium_Crypto::sign_open",
+      "suite:ParagonIE_Sodium_Crypto::sign_verify_detached"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_decrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_encrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_decrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::aead_chacha20poly1305_ietf_encrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_decrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::aead_xchacha20poly1305_ietf_encrypt"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::auth": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::auth)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::auth"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::auth_verify": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::auth_verify)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::auth_verify"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_beforenm": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_beforenm)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_beforenm"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_keypair": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_keypair)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_keypair"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_keypair_from_secretkey_and_publickey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_open": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_publickey": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_publickey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_publickey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_publickey_from_secretkey": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_publickey_from_secretkey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_publickey_from_secretkey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_seal": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_seal)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_seal"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_seal_open": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_seal_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_seal_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_secretkey": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_secretkey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_secretkey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::box_seed_keypair": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::box_seed_keypair)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::box_seed_keypair"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::generichash": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::generichash"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::generichash_final": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash_final)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::generichash_final"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::generichash_init": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash_init)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::generichash_init"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::generichash_init_salt_personal": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash_init_salt_personal)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::generichash_init_salt_personal"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::generichash_update": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::generichash_update)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::generichash_update"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::keyExchange": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::keyExchange)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::keyExchange"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::scalarmult": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::scalarmult)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::scalarmult"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::scalarmult_base": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::scalarmult_base)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::scalarmult_base"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::scalarmult_throw_if_zero"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretbox": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretbox)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretbox"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretbox_open": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretbox_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretbox_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretbox_xchacha20poly1305_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_pull"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_init_push"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_pull"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_push"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::secretstream_xchacha20poly1305_rekey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::sign": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::sign)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::sign"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::sign_detached": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::sign_detached)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::sign_detached"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::sign_open": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::sign_open)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::sign_open"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Crypto.php:ParagonIE_Sodium_Crypto::sign_verify_detached": {
+    "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto::sign_verify_detached)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Crypto::sign_verify_detached"
+    ]
+  }
+}

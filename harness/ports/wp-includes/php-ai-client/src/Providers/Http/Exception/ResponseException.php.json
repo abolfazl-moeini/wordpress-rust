@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\ResponseException": {
+    "rust": "wprs_http_client::ai_client::http::response_exception_from_missing_data",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\ResponseException::fromMissingData"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\ResponseException::fromInvalidData": {
+    "rust": "wprs_http_client::ai_client::http::response_exception_from_missing_data",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\ResponseException::fromInvalidData"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Exception/ResponseException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\ResponseException::fromMissingData": {
+    "rust": "wprs_http_client::ai_client::http::response_exception_from_missing_data",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\ResponseException::fromMissingData"
+    ]
+  }
+}

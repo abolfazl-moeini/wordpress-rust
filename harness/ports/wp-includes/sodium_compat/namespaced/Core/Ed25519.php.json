@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/sodium_compat/namespaced/Core/Ed25519.php:ParagonIE\\Sodium\\Core\\Ed25519": {
+    "rust": "wprs_auth::sodium::ed25519 (namespaced alias)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Ed25519::keypair",
+      "suite:ParagonIE_Sodium_Core_Ed25519::seed_keypair",
+      "suite:ParagonIE_Sodium_Core_Ed25519::secretkey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::publickey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey",
+      "suite:ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup",
+      "suite:ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sk_to_pk",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign_open",
+      "suite:ParagonIE_Sodium_Core_Ed25519::sign_detached",
+      "suite:ParagonIE_Sodium_Core_Ed25519::verify_detached",
+      "suite:ParagonIE_Sodium_Core_Ed25519::check_S_lt_L",
+      "suite:ParagonIE_Sodium_Core_Ed25519::small_order",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_complement",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_random",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_negate",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_add",
+      "suite:ParagonIE_Sodium_Core_Ed25519::scalar_sub"
+    ]
+  }
+}

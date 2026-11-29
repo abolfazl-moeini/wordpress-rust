@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/freeform/block.json:core/freeform": {
+    "rust": "wprs-blocks::render::register_defaults (render_block filters)",
+    "cases": [
+      "theme:static-blocks"
+    ]
+  }
+}

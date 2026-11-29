@@ -1,0 +1,10 @@
+{
+  "admin-entry:wp-admin/options-general.php:wp-admin/options-general.php": {
+    "rust": "src/admin/general.rs (prepare, render), src/admin/screens.rs (serve)",
+    "cases": [
+      "admin:anonymous-entry",
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/html-api/class-wp-html-unsupported-exception.php:WP_HTML_Unsupported_Exception": {
+    "rust": "wprs-html::processor::UnsupportedException",
+    "cases": [
+      "suite:WP_HTML_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-unsupported-exception.php:WP_HTML_Unsupported_Exception::__construct": {
+    "rust": "wprs-html::processor::UnsupportedException::__construct",
+    "cases": [
+      "suite:WP_HTML_Processor::next_token"
+    ]
+  }
+}

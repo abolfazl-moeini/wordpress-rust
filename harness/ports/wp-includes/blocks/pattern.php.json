@@ -1,0 +1,21 @@
+{
+  "function:wp-includes/blocks/pattern.php:register_block_core_pattern": {
+    "rust": "wprs-blocks::registry (core block.json registration of pattern)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/pattern.php:render_block_core_pattern": {
+    "rust": "wprs-theme::blocks::render (core/pattern arm)",
+    "cases": [
+      "http:404",
+      "http:category",
+      "http:home",
+      "http:search",
+      "theme:comment-blocks",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

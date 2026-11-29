@@ -1,0 +1,49 @@
+{
+  "class:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator": {
+    "rust": "wprs_http_client::requests::input_validator",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable",
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key",
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object",
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::has_array_access",
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_iterable",
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::has_array_access": {
+    "rust": "wprs_http_client::requests::input_validator::has_array_access",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::has_array_access"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle": {
+    "rust": "wprs_http_client::requests::input_validator::is_curl_handle",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_iterable": {
+    "rust": "wprs_http_client::requests::input_validator::is_iterable",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_iterable"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key": {
+    "rust": "wprs_http_client::requests::input_validator::is_numeric_array_key",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable": {
+    "rust": "wprs_http_client::requests::input_validator::is_string_or_stringable",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable"
+    ]
+  },
+  "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object": {
+    "rust": "wprs_http_client::requests::input_validator::is_stringable_object",
+    "cases": [
+      "suite:WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object"
+    ]
+  }
+}

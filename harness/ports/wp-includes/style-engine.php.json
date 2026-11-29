@@ -1,0 +1,20 @@
+{
+  "function:wp-includes/style-engine.php:wp_style_engine_get_styles": {
+    "rust": "wprs-theme::style_engine::wp_style_engine_get_styles",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "function:wp-includes/style-engine.php:wp_style_engine_get_stylesheet_from_context": {
+    "rust": "wprs-theme::style_engine::wp_style_engine_get_stylesheet_from_context",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "function:wp-includes/style-engine.php:wp_style_engine_get_stylesheet_from_css_rules": {
+    "rust": "wprs-theme::style_engine::wp_style_engine_get_stylesheet_from_css_rules",
+    "cases": [
+      "theme:style-engine"
+    ]
+  }
+}

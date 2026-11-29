@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/authorize-application.php:wp-admin/authorize-application.php": {
+    "rust": "admin::authorize_application::handle (request validation, Basic Auth check, plain-HTTP unavailability with Go Back link, and POST reject redirects; POST approve refuses)",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

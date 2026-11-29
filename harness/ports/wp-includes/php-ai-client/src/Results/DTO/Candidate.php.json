@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/php-ai-client/src/Results/DTO/Candidate.php:WordPress\\AiClient\\Results\\DTO\\Candidate": {
+    "rust": "wprs_http_client::ai_client::messages::Candidate",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\Candidate::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/Candidate.php:WordPress\\AiClient\\Results\\DTO\\Candidate::__clone": {
+    "rust": "wprs_http_client::ai_client::messages::Candidate",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\Candidate::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/Candidate.php:WordPress\\AiClient\\Results\\DTO\\Candidate::__construct": {
+    "rust": "wprs_http_client::ai_client::messages::Candidate",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\Candidate::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/Candidate.php:WordPress\\AiClient\\Results\\DTO\\Candidate::fromArray": {
+    "rust": "wprs_http_client::ai_client::messages::Candidate",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\Candidate::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/Candidate.php:WordPress\\AiClient\\Results\\DTO\\Candidate::getFinishReason": {
+    "rust": "wprs_http_client::ai_client::messages::Candidate",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\Candidate::getFinishReason"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/Candidate.php:WordPress\\AiClient\\Results\\DTO\\Candidate::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::messages::Candidate",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\Candidate::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/Candidate.php:WordPress\\AiClient\\Results\\DTO\\Candidate::getMessage": {
+    "rust": "wprs_http_client::ai_client::messages::Candidate",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\Candidate::getMessage"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/Candidate.php:WordPress\\AiClient\\Results\\DTO\\Candidate::toArray": {
+    "rust": "wprs_http_client::ai_client::messages::Candidate",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\Candidate::toArray"
+    ]
+  }
+}

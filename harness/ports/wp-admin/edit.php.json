@@ -1,0 +1,12 @@
+{
+  "admin-entry:wp-admin/edit.php:wp-admin/edit.php": {
+    "rust": "src/admin/edit.rs",
+    "cases": [
+      "admin:anonymous-entry",
+      "admin:screen:administrator:/wp-admin/edit.php",
+      "admin:screen:administrator:/wp-admin/edit.php?all_posts=1",
+      "admin:screen:administrator:/wp-admin/edit.php?author=4",
+      "admin:screen:administrator:/wp-admin/edit.php?cat=2"
+    ]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "class:wp-includes/sodium_compat/namespaced/Core/Salsa20.php:ParagonIE\\Sodium\\Core\\Salsa20": {
+    "rust": "wprs_auth::sodium::salsa20 (namespaced alias)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Salsa20::rotate",
+      "suite:ParagonIE_Sodium_Core_Salsa20::core_salsa20",
+      "suite:ParagonIE_Sodium_Core_Salsa20::salsa20",
+      "suite:ParagonIE_Sodium_Core_Salsa20::salsa20_xor_ic",
+      "suite:ParagonIE_Sodium_Core_Salsa20::salsa20_xor"
+    ]
+  }
+}

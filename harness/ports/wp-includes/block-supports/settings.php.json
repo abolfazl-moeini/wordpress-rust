@@ -1,0 +1,20 @@
+{
+  "function:wp-includes/block-supports/settings.php:_wp_add_block_level_preset_styles": {
+    "rust": "wprs-theme::block_settings::preset_styles (pre_render_block; sanitized settings through WP_Theme_JSON, scoped variables and preset classes; refuses font size presets)",
+    "cases": [
+      "theme:block-settings"
+    ]
+  },
+  "function:wp-includes/block-supports/settings.php:_wp_add_block_level_presets_class": {
+    "rust": "wprs-blocks::render core filter table (render_block; class on the first tag)",
+    "cases": [
+      "theme:block-settings"
+    ]
+  },
+  "function:wp-includes/block-supports/settings.php:_wp_get_presets_class_name": {
+    "rust": "wprs-blocks::render::presets_class_name (md5 of php_serialize of the parsed block)",
+    "cases": [
+      "theme:block-settings"
+    ]
+  }
+}

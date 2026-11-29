@@ -1,0 +1,51 @@
+{
+  "function:wp-includes/blocks/image.php:block_core_image_get_lightbox_settings": {
+    "rust": "wprs-theme::blocks::render core/image (block and global styles lightbox settings)",
+    "cases": [
+      "theme:dynamic-blocks",
+      "editor:administrator:flow-image-lightbox",
+      "editor:administrator:flow-image-lightbox-theme"
+    ]
+  },
+  "function:wp-includes/blocks/image.php:block_core_image_print_lightbox_overlay": {
+    "rust": "wprs-theme::lightbox::overlay",
+    "cases": [
+      "editor:administrator:flow-image-lightbox"
+    ]
+  },
+  "function:wp-includes/blocks/image.php:block_core_image_render_lightbox": {
+    "rust": "wprs-theme::lightbox::render",
+    "cases": [
+      "editor:administrator:flow-image-lightbox",
+      "editor:administrator:flow-image-lightbox-theme"
+    ]
+  },
+  "function:wp-includes/blocks/image.php:register_block_core_image": {
+    "rust": "wprs-blocks::registry (core block.json registration of image)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/image.php:render_block_core_image": {
+    "rust": "wprs-theme::blocks::render core/image (data-id, empty figcaption, lightbox)",
+    "cases": [
+      "theme:dynamic-blocks",
+      "site-editor:administrator:image-empty-caption",
+      "editor:administrator:flow-image-lightbox"
+    ]
+  },
+  "method:wp-includes/blocks/image.php:anonymous@25::block_core_image_extract_empty_figcaption_element": {
+    "rust": "wprs-theme::blocks::render (core/image empty figcaption extraction)",
+    "cases": [
+      "site-editor:administrator:image-empty-caption"
+    ]
+  },
+  "method:wp-includes/blocks/image.php:anonymous@309::block_core_image_insert_after": {
+    "rust": "wprs-theme::lightbox::render (TagProcessor::insert_after_current_token)",
+    "cases": [
+      "editor:administrator:flow-image-lightbox"
+    ]
+  }
+}

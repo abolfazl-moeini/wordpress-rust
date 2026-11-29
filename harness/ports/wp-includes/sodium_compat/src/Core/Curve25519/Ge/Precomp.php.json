@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/Curve25519/Ge/Precomp.php:ParagonIE_Sodium_Core_Curve25519_Ge_Precomp": {
+    "rust": "wprs_auth::sodium::curve25519::GePrecomp",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Curve25519_Ge_Precomp::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/Curve25519/Ge/Precomp.php:ParagonIE_Sodium_Core_Curve25519_Ge_Precomp::__construct": {
+    "rust": "wprs_auth::sodium::curve25519::GePrecomp (ParagonIE_Sodium_Core_Curve25519_Ge_Precomp::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Curve25519_Ge_Precomp::__construct"
+    ]
+  }
+}

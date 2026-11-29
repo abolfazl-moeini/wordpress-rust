@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/block.php:register_block_core_block": {
+    "rust": "wprs-blocks::registry (core block.json registration of block)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/block.php:render_block_core_block": {
+    "rust": "wprs-theme::reusable_block::render (embed shortcode, oEmbed, pattern overrides unsupported)",
+    "cases": [
+      "synced_blocks_check"
+    ]
+  }
+}
