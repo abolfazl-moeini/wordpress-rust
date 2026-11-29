@@ -26849,6 +26849,291 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "admin_bar_block_templates_ops" => {
+            use crate::admin::admin_bar_block_templates_api as ab;
+            use std::collections::BTreeMap;
+            use std::path::Path;
+
+            let mut ab_ctx = ab::AdminBarContext {
+                site_name: "Test Site".to_string(),
+                home_url: "http://example.com/".to_string(),
+                admin_url: "http://example.com/wp-admin/".to_string(),
+                ..Default::default()
+            };
+            ab::show_admin_bar(&mut ab_ctx, false);
+            let init_false = ab::_wp_admin_bar_init(ctx, &ab_ctx);
+            let pref_def = ab::_get_admin_bar_pref(&ab_ctx, "front", 0);
+
+            let mut bar = ab::AdminBar::new();
+            ab::wp_admin_bar_add_secondary_groups(&mut bar);
+            ab::wp_admin_bar_wp_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_sidebar_toggle(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_my_account_item(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_my_account_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_site_menu(ctx, &ab_ctx, &mut bar);
+            ab::wp_admin_bar_edit_site_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_customize_menu(&ab_ctx, false, &mut bar);
+            ab::wp_admin_bar_my_sites_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_shortlink_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_edit_menu(&ab_ctx, None, &mut bar);
+            ab::wp_admin_bar_command_palette_menu(&ab_ctx, false, &mut bar);
+            ab::wp_admin_bar_new_content_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_comments_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_appearance_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_updates_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_search_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_recovery_mode_menu(&ab_ctx, &mut bar);
+
+            let logged_out_has_logo = bar.has_node("wp-logo");
+            let logged_out_has_wporg = bar.has_node("wporg");
+            let logged_out_has_search = bar.has_node("search");
+            let logged_out_has_my_acc = bar.has_node("my-account");
+            let logged_out_has_site = bar.has_node("site-name");
+
+            let mut admin_ctx = ab_ctx.clone();
+            admin_ctx.logged_in = true;
+            admin_ctx.user_id = 1;
+            admin_ctx.display_name = "admin".to_string();
+            admin_ctx.user_login = "admin".to_string();
+            for cap in [
+                "read",
+                "edit_posts",
+                "edit_pages",
+                "upload_files",
+                "create_users",
+                "switch_themes",
+                "edit_theme_options",
+                "activate_plugins",
+            ] {
+                admin_ctx.caps.insert(cap.to_string());
+            }
+            let mut bar2 = ab::AdminBar::new();
+            ab::wp_admin_bar_add_secondary_groups(&mut bar2);
+            ab::wp_admin_bar_my_account_item(&admin_ctx, &mut bar2);
+            ab::wp_admin_bar_my_account_menu(&admin_ctx, &mut bar2);
+            ab::wp_admin_bar_site_menu(ctx, &admin_ctx, &mut bar2);
+            ab::wp_admin_bar_new_content_menu(&admin_ctx, &mut bar2);
+            ab::wp_admin_bar_comments_menu(&admin_ctx, &mut bar2);
+            let admin_has_my_acc = bar2.has_node("my-account");
+            let admin_has_logout = bar2.has_node("logout");
+            let admin_has_site = bar2.has_node("site-name");
+            let admin_has_new = bar2.has_node("new-content");
+            let admin_has_comments = bar2.has_node("comments");
+
+            // Block template utils
+            let folders = ab::get_block_theme_folders(None);
+            let paths_none = ab::_get_block_templates_paths(Path::new("/nonexistent/wprs/dir/xyz"));
+            let info_item = ab::_add_block_template_info(
+                ab::TemplateFileItem {
+                    slug: "nonexistent-tpl".to_string(),
+                    ..Default::default()
+                },
+                &BTreeMap::new(),
+            );
+            let part_info = ab::_add_block_template_part_area_info(
+                ab::TemplateFileItem {
+                    slug: "nonexistent-part".to_string(),
+                    type_name: "wp_template_part".to_string(),
+                    ..Default::default()
+                },
+                &BTreeMap::new(),
+            );
+            let bad_file = ab::_get_block_template_file(
+                "invalid_type",
+                "index",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+            );
+            let bad_files = ab::_get_block_templates_files(
+                "invalid_type",
+                &[],
+                &[],
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+            );
+
+            let tmp_html = std::env::temp_dir().join("wprs_bt_index_test.html");
+            let _ = std::fs::write(
+                &tmp_html,
+                "<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->",
+            );
+            let from_file = ab::_build_block_template_result_from_file(
+                &ab::TemplateFileItem {
+                    slug: "index".to_string(),
+                    path: tmp_html.to_string_lossy().into_owned(),
+                    theme: "twentytwentyfive".to_string(),
+                    type_name: "wp_template".to_string(),
+                    ..Default::default()
+                },
+                "wp_template",
+                "twentytwentyfive",
+            );
+            let _ = std::fs::remove_file(&tmp_html);
+
+            let mut tpl_post = ab::BlockTemplateObj::default();
+            let post_found =
+                ab::_wp_build_title_and_description_for_single_post_type_block_template(
+                    "Post",
+                    "nonexistent-post-slug-xyz",
+                    &[],
+                    &mut tpl_post,
+                );
+            let mut tpl_tax = ab::BlockTemplateObj::default();
+            let tax_found = ab::_wp_build_title_and_description_for_taxonomy_block_template(
+                "Category",
+                "nonexistent-cat-slug-xyz",
+                &[],
+                &mut tpl_tax,
+            );
+
+            let synthetic_post = ab::TemplatePostInput {
+                id: 999,
+                post_name: "custom-tpl".to_string(),
+                post_type: "wp_template".to_string(),
+                post_content: "<p>x</p>".to_string(),
+                post_title: "My Tpl".to_string(),
+                post_excerpt: "Desc".to_string(),
+                post_status: "publish".to_string(),
+                post_author: "1".to_string(),
+                post_modified: "2026-01-01 00:00:00".to_string(),
+                post_date: "2026-01-01 00:00:00".to_string(),
+            };
+            let built_ok = ab::_build_block_template_object_from_post_object(
+                &synthetic_post,
+                Some("test-theme"),
+                None,
+                None,
+                false,
+                "twentytwentyfive",
+                None,
+            );
+            let built_err = ab::_build_block_template_result_from_post(
+                &synthetic_post,
+                None,
+                None,
+                None,
+                false,
+                "twentytwentyfive",
+                None,
+            );
+
+            let tpls_none = ab::get_block_templates(
+                ctx,
+                &["nonexistent-slug-xyz".to_string()],
+                "wp_template",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+            );
+            let tpl_bad = ab::get_block_template(
+                ctx,
+                "bad-id-without-slashes",
+                "wp_template",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+            );
+            let f_tpl_bad = ab::get_block_file_template(
+                ctx,
+                "bad-id-without-slashes",
+                "wp_template",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+            );
+            let part_empty = ab::block_template_part(
+                ctx,
+                "nonexistent-part-xyz",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+            );
+            let _hdr = ab::block_header_area(ctx, "twentytwentyfive", Path::new("/nonexistent"));
+            let _ftr = ab::block_footer_area(ctx, "twentytwentyfive", Path::new("/nonexistent"));
+            let injected = ab::inject_ignored_hooked_blocks_metadata_attributes(
+                Some("<!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->"),
+                false,
+            );
+            let zip_res = ab::wp_generate_block_templates_export_file(
+                &std::env::temp_dir(),
+                "twentytwentyfive",
+            );
+            let zip_ok = match &zip_res {
+                Ok(p) => {
+                    let ok = p.ends_with(".zip") && Path::new(p).exists();
+                    let _ = std::fs::remove_file(p);
+                    ok
+                }
+                Err(_) => false,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "init_false", Value::Bool(init_false));
+            put(&mut out, "pref_def", Value::Bool(pref_def));
+            put(&mut out, "lo_logo", Value::Bool(logged_out_has_logo));
+            put(&mut out, "lo_wporg", Value::Bool(logged_out_has_wporg));
+            put(&mut out, "lo_search", Value::Bool(logged_out_has_search));
+            put(&mut out, "lo_my_acc", Value::Bool(logged_out_has_my_acc));
+            put(&mut out, "lo_site", Value::Bool(logged_out_has_site));
+            put(&mut out, "ad_my_acc", Value::Bool(admin_has_my_acc));
+            put(&mut out, "ad_logout", Value::Bool(admin_has_logout));
+            put(&mut out, "ad_site", Value::Bool(admin_has_site));
+            put(&mut out, "ad_new", Value::Bool(admin_has_new));
+            put(&mut out, "ad_comments", Value::Bool(admin_has_comments));
+            put(&mut out, "folders", Value::Array(folders));
+            put(
+                &mut out,
+                "paths_none_cnt",
+                Value::Int(paths_none.len() as i64),
+            );
+            put(&mut out, "info_slug", text(&info_item.slug));
+            put(
+                &mut out,
+                "part_area",
+                text(part_info.area.as_deref().unwrap_or("")),
+            );
+            put(&mut out, "bad_file_null", Value::Bool(bad_file.is_none()));
+            put(&mut out, "bad_files_null", Value::Bool(bad_files.is_none()));
+            put(&mut out, "ff_slug", text(&from_file.slug));
+            put(&mut out, "ff_source", text(&from_file.source));
+            put(&mut out, "ff_is_custom", Value::Bool(from_file.is_custom));
+            put(&mut out, "ff_title", text(&from_file.title));
+            put(&mut out, "post_found", Value::Bool(post_found));
+            put(&mut out, "post_title", text(&tpl_post.title));
+            put(&mut out, "tax_found", Value::Bool(tax_found));
+            put(&mut out, "tax_title", text(&tpl_tax.title));
+            put(
+                &mut out,
+                "built_id",
+                text(&built_ok.as_ref().map(|t| t.id.clone()).unwrap_or_default()),
+            );
+            put(
+                &mut out,
+                "built_source",
+                text(
+                    &built_ok
+                        .as_ref()
+                        .map(|t| t.source.clone())
+                        .unwrap_or_default(),
+                ),
+            );
+            put(&mut out, "built_err", Value::Bool(built_err.is_err()));
+            put(
+                &mut out,
+                "tpls_none_cnt",
+                Value::Int(tpls_none.len() as i64),
+            );
+            put(&mut out, "tpl_bad_null", Value::Bool(tpl_bad.is_none()));
+            put(&mut out, "f_tpl_bad_null", Value::Bool(f_tpl_bad.is_none()));
+            put(&mut out, "part_empty", text(&part_empty));
+            put(
+                &mut out,
+                "injected",
+                text(injected.as_deref().unwrap_or("")),
+            );
+            put(&mut out, "zip_ok", Value::Bool(zip_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

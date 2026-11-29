@@ -15467,6 +15467,139 @@ endforeach;
             ];
             break;
         }
+        case 'admin_bar_block_templates_ops': {
+            require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+            show_admin_bar(false);
+            $init_false = _wp_admin_bar_init();
+            $pref_def = _get_admin_bar_pref('front', 0);
+
+            $bar = new WP_Admin_Bar();
+            wp_admin_bar_add_secondary_groups($bar);
+            wp_admin_bar_wp_menu($bar);
+            wp_admin_bar_sidebar_toggle($bar);
+            wp_admin_bar_my_account_item($bar);
+            wp_admin_bar_my_account_menu($bar);
+            wp_admin_bar_site_menu($bar);
+            wp_admin_bar_edit_site_menu($bar);
+            wp_admin_bar_customize_menu($bar);
+            wp_admin_bar_my_sites_menu($bar);
+            wp_admin_bar_shortlink_menu($bar);
+            wp_admin_bar_edit_menu($bar);
+            wp_admin_bar_command_palette_menu($bar);
+            wp_admin_bar_new_content_menu($bar);
+            wp_admin_bar_comments_menu($bar);
+            wp_admin_bar_appearance_menu($bar);
+            wp_admin_bar_updates_menu($bar);
+            wp_admin_bar_search_menu($bar);
+            wp_admin_bar_recovery_mode_menu($bar);
+            $lo_nodes = $bar->get_nodes();
+
+            $prev_user = get_current_user_id();
+            wp_set_current_user(1);
+            $bar2 = new WP_Admin_Bar();
+            wp_admin_bar_add_secondary_groups($bar2);
+            wp_admin_bar_my_account_item($bar2);
+            wp_admin_bar_my_account_menu($bar2);
+            wp_admin_bar_site_menu($bar2);
+            wp_admin_bar_new_content_menu($bar2);
+            wp_admin_bar_comments_menu($bar2);
+            $ad_nodes = $bar2->get_nodes();
+            wp_set_current_user($prev_user);
+
+            $folders = get_block_theme_folders('nonexistent-theme-xyz');
+            $paths_none = _get_block_templates_paths('/nonexistent/wprs/dir/xyz');
+            $info_item = _add_block_template_info(['slug' => 'nonexistent-tpl']);
+            $part_info = _add_block_template_part_area_info(['slug' => 'nonexistent-part', 'type' => 'wp_template_part']);
+            $bad_file = _get_block_template_file('invalid_type', 'index');
+            $bad_files = _get_block_templates_files('invalid_type');
+
+            $tmp_html = get_temp_dir() . 'wprs_bt_index_test_php.html';
+            file_put_contents($tmp_html, '<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->');
+            $from_file = _build_block_template_result_from_file([
+                'slug' => 'index',
+                'path' => $tmp_html,
+                'theme' => get_stylesheet(),
+                'type' => 'wp_template',
+            ], 'wp_template');
+            @unlink($tmp_html);
+
+            $tpl_post = new WP_Block_Template();
+            $post_found = _wp_build_title_and_description_for_single_post_type_block_template('post', 'nonexistent-post-slug-xyz', $tpl_post);
+            $tpl_tax = new WP_Block_Template();
+            $tax_found = _wp_build_title_and_description_for_taxonomy_block_template('category', 'nonexistent-cat-slug-xyz', $tpl_tax);
+
+            $syn_post = new WP_Post((object)[
+                'ID' => 999,
+                'post_name' => 'custom-tpl',
+                'post_type' => 'wp_template',
+                'post_content' => '<p>x</p>',
+                'post_title' => 'My Tpl',
+                'post_excerpt' => 'Desc',
+                'post_status' => 'publish',
+                'post_author' => '1',
+                'post_modified' => '2026-01-01 00:00:00',
+                'post_date' => '2026-01-01 00:00:00',
+            ]);
+            $built_ok = _build_block_template_object_from_post_object($syn_post, ['wp_theme' => 'test-theme'], []);
+            $built_err = _build_block_template_result_from_post($syn_post);
+
+            $tpls_none = get_block_templates(['slug__in' => ['nonexistent-slug-xyz']], 'wp_template');
+            $tpl_bad = get_block_template('bad-id-without-slashes', 'wp_template');
+            $f_tpl_bad = get_block_file_template('bad-id-without-slashes', 'wp_template');
+            ob_start();
+            block_template_part('nonexistent-part-xyz');
+            $part_empty = ob_get_clean();
+            ob_start();
+            block_header_area();
+            block_footer_area();
+            ob_end_clean();
+            $inj_obj = inject_ignored_hooked_blocks_metadata_attributes((object)['post_content' => '<!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->']);
+            $zip_res = wp_generate_block_templates_export_file();
+            $zip_ok = false;
+            if (is_string($zip_res) && str_ends_with($zip_res, '.zip') && file_exists($zip_res)) {
+                $zip_ok = true;
+                @unlink($zip_res);
+            }
+
+            $val = [
+                'init_false' => $init_false,
+                'pref_def' => $pref_def,
+                'lo_logo' => isset($lo_nodes['wp-logo']),
+                'lo_wporg' => isset($lo_nodes['wporg']),
+                'lo_search' => isset($lo_nodes['search']),
+                'lo_my_acc' => isset($lo_nodes['my-account']),
+                'lo_site' => isset($lo_nodes['site-name']),
+                'ad_my_acc' => isset($ad_nodes['my-account']),
+                'ad_logout' => isset($ad_nodes['logout']),
+                'ad_site' => isset($ad_nodes['site-name']),
+                'ad_new' => isset($ad_nodes['new-content']),
+                'ad_comments' => isset($ad_nodes['comments']),
+                'folders' => $folders,
+                'paths_none_cnt' => count($paths_none),
+                'info_slug' => $info_item['slug'] ?? '',
+                'part_area' => $part_info['area'] ?? '',
+                'bad_file_null' => $bad_file === null,
+                'bad_files_null' => $bad_files === null,
+                'ff_slug' => $from_file->slug,
+                'ff_source' => $from_file->source,
+                'ff_is_custom' => $from_file->is_custom,
+                'ff_title' => $from_file->title,
+                'post_found' => $post_found,
+                'post_title' => $tpl_post->title,
+                'tax_found' => $tax_found,
+                'tax_title' => $tpl_tax->title,
+                'built_id' => $built_ok->id,
+                'built_source' => $built_ok->source,
+                'built_err' => is_wp_error($built_err),
+                'tpls_none_cnt' => count($tpls_none),
+                'tpl_bad_null' => $tpl_bad === null,
+                'f_tpl_bad_null' => $f_tpl_bad === null,
+                'part_empty' => $part_empty,
+                'injected' => $inj_obj->post_content ?? '',
+                'zip_ok' => $zip_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
