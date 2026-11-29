@@ -375,6 +375,13 @@ def cases(native, root, local, binary, config, selected):
     if selected is None or selected == 'theme:tags-post-template-hooks':
         items = [{'path': '/', 'ops': POST_TEMPLATE_HOOK_OPS, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-post-template-hooks', POST_TEMPLATE_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-general-template-hooks':
+        items = [
+            {'path': '/?p=5', 'ops': GENERAL_TEMPLATE_HOOK_OPS[:2], 'the_post': True},
+            {'path': '/?s=Harness', 'ops': GENERAL_TEMPLATE_HOOK_OPS[2:3], 'the_post': False},
+            {'path': '/', 'ops': GENERAL_TEMPLATE_HOOK_OPS[3:], 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-general-template-hooks', GENERAL_TEMPLATE_HOOK_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -831,6 +838,14 @@ POST_TEMPLATE_HOOK_OPS = [
     _op('wprs_post_template_hooks', {'op': 'pt_body_titles_password'}),
     _op('wprs_post_template_hooks', {'op': 'pt_content_excerpt_meta_guid'}),
     _op('wprs_post_template_hooks', {'op': 'pt_pages_and_revision'}),
+]
+
+GENERAL_TEMPLATE_HOOK_OPS = [
+    _op('wprs_general_template_hooks', {'op': 'gt_bloginfo_titles_lang'}),
+    _op('wprs_general_template_hooks', {'op': 'gt_dates_and_times'}),
+    _op('wprs_general_template_hooks', {'op': 'gt_search_login_register'}),
+    _op('wprs_general_template_hooks', {'op': 'gt_archives_calendar_generator'}),
+    _op('wprs_general_template_hooks', {'op': 'gt_head_footer_editor_admin'}),
 ]
 
 

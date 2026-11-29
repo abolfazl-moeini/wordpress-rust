@@ -70,7 +70,7 @@ pub mod lightbox;
 #[path = "link_template/echo.rs"]
 pub mod link_echo;
 #[path = "blocks/loginout.rs"]
-mod loginout;
+pub mod loginout;
 #[path = "media/filters.rs"]
 pub mod media_filters;
 #[path = "blocks/media_text.rs"]

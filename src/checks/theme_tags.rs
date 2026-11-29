@@ -18,6 +18,8 @@ mod customize_api;
 mod feed_hooks;
 #[path = "formatting_hooks.rs"]
 mod formatting_hooks;
+#[path = "general_template_hooks.rs"]
+mod general_template_hooks;
 #[path = "post_template_hooks.rs"]
 mod post_template_hooks;
 
@@ -234,6 +236,9 @@ fn call(
         }
         "wprs_post_template_hooks" => {
             post_template_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_general_template_hooks" => {
+            general_template_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

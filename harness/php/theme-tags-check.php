@@ -2825,6 +2825,547 @@ function wprs_post_template_hooks($sc) {
     throw new RuntimeException('unknown post_template_hooks op: ' . $op);
 }
 
+function wprs_general_template_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ('gt_bloginfo_titles_lang' === $op) {
+        $cb_bi = static fn($v) => $v . ' [BI]';
+        add_filter('bloginfo', $cb_bi, 20, 2);
+        try {
+            $bi = (string) get_bloginfo('name', 'display');
+        } finally {
+            remove_filter('bloginfo', $cb_bi, 20);
+        }
+
+        $cb_biu = static fn($v) => $v . '/biu';
+        add_filter('bloginfo_url', $cb_biu, 20, 2);
+        try {
+            $biu = (string) get_bloginfo('url', 'display');
+        } finally {
+            remove_filter('bloginfo_url', $cb_biu, 20);
+        }
+
+        $cb_la = static fn($v) => $v . ' data-la="1"';
+        add_filter('language_attributes', $cb_la, 20, 2);
+        try {
+            $la = (string) get_language_attributes('html');
+        } finally {
+            remove_filter('language_attributes', $cb_la, 20);
+        }
+
+        $cb_pgdt = static fn($v) => 'Pre Doc Title';
+        add_filter('pre_get_document_title', $cb_pgdt, 20, 1);
+        try {
+            $pre_doc = (string) wp_get_document_title();
+        } finally {
+            remove_filter('pre_get_document_title', $cb_pgdt, 20);
+        }
+
+        $cb_dts = static fn($v) => '::';
+        $cb_dtp = static function ($parts) {
+            $parts['extra'] = 'Extra';
+            return $parts;
+        };
+        $cb_dt = static fn($v) => $v . ' [DT]';
+        add_filter('document_title_separator', $cb_dts, 20, 1);
+        add_filter('document_title_parts', $cb_dtp, 20, 1);
+        add_filter('document_title', $cb_dt, 20, 1);
+        try {
+            $doc_title = (string) wp_get_document_title();
+        } finally {
+            remove_filter('document_title_separator', $cb_dts, 20);
+            remove_filter('document_title_parts', $cb_dtp, 20);
+            remove_filter('document_title', $cb_dt, 20);
+        }
+
+        $cb_spt = static fn($v) => $v . ' [SPT]';
+        add_filter('single_post_title', $cb_spt, 20, 2);
+        try {
+            $spt = (string) single_post_title('', false);
+        } finally {
+            remove_filter('single_post_title', $cb_spt, 20);
+        }
+
+        $saved_is_pta = $GLOBALS['wp_query']->is_post_type_archive;
+        $saved_pt = $GLOBALS['wp_query']->get('post_type');
+        $GLOBALS['wp_query']->is_post_type_archive = true;
+        $GLOBALS['wp_query']->set('post_type', 'post');
+        $cb_ptat = static fn($v, $pt) => $v . ' [PTAT:' . $pt . ']';
+        add_filter('post_type_archive_title', $cb_ptat, 20, 2);
+        try {
+            $ptat = (string) post_type_archive_title('Arch: ', false);
+        } finally {
+            remove_filter('post_type_archive_title', $cb_ptat, 20);
+            $GLOBALS['wp_query']->is_post_type_archive = $saved_is_pta;
+            $GLOBALS['wp_query']->set('post_type', $saved_pt);
+        }
+
+        $cb_ptd = static fn($v) => 'PT Desc';
+        add_filter('get_the_post_type_description', $cb_ptd, 20, 2);
+        try {
+            $ptd = (string) get_the_post_type_description();
+        } finally {
+            remove_filter('get_the_post_type_description', $cb_ptd, 20);
+        }
+
+        $cb_wtp = static function ($parts) {
+            $parts[] = 'Part2';
+            return $parts;
+        };
+        $cb_wt = static fn($v) => $v . ' [WT]';
+        add_filter('wp_title_parts', $cb_wtp, 20, 1);
+        add_filter('wp_title', $cb_wt, 20, 3);
+        try {
+            $wt = (string) wp_title('-', false);
+        } finally {
+            remove_filter('wp_title_parts', $cb_wtp, 20);
+            remove_filter('wp_title', $cb_wt, 20);
+        }
+
+        $gtp = [];
+        $cb_gtp = static function ($slug, $name) use (&$gtp) {
+            $gtp[] = $slug . '|' . $name;
+        };
+        add_action('get_template_part', $cb_gtp, 20, 4);
+        try {
+            get_template_part('wprs-missing-part', 'sub', ['k' => 'v']);
+        } finally {
+            remove_action('get_template_part', $cb_gtp, 20);
+        }
+
+        return [
+            'bloginfo' => $bi,
+            'bloginfo_url' => $biu,
+            'language_attributes' => $la,
+            'pre_doc' => $pre_doc,
+            'doc_title' => $doc_title,
+            'single_post_title' => $spt,
+            'post_type_archive_title' => $ptat,
+            'post_type_description' => $ptd,
+            'wp_title' => $wt,
+            'get_template_part' => $gtp,
+        ];
+    }
+    if ('gt_dates_and_times' === $op) {
+        $cb_gpt = static fn($v) => $v . ' [GPT]';
+        add_filter('get_post_time', $cb_gpt, 20, 3);
+        try {
+            $gpt = (string) get_post_time('Y-m-d', false, 5, true);
+        } finally {
+            remove_filter('get_post_time', $cb_gpt, 20);
+        }
+
+        $cb_gpmt = static fn($v) => $v . ' [GPMT]';
+        add_filter('get_post_modified_time', $cb_gpmt, 20, 3);
+        try {
+            $gpmt = (string) get_post_modified_time('Y-m-d', false, 5, true);
+        } finally {
+            remove_filter('get_post_modified_time', $cb_gpmt, 20);
+        }
+
+        $cb_gtd = static fn($v) => $v . ' [GTD]';
+        add_filter('get_the_date', $cb_gtd, 20, 3);
+        try {
+            $gtd = (string) get_the_date('Y-m-d', 5);
+        } finally {
+            remove_filter('get_the_date', $cb_gtd, 20);
+        }
+
+        $GLOBALS['previousday'] = '';
+        $cb_td = static fn($v) => $v . ' [TD]';
+        add_filter('the_date', $cb_td, 20, 4);
+        try {
+            $td = (string) the_date('Y-m-d', '[', ']', false);
+        } finally {
+            remove_filter('the_date', $cb_td, 20);
+        }
+
+        $cb_gtt = static fn($v) => $v . ' [GTT]';
+        add_filter('get_the_time', $cb_gtt, 20, 3);
+        try {
+            $gtt = (string) get_the_time('H:i', 5);
+        } finally {
+            remove_filter('get_the_time', $cb_gtt, 20);
+        }
+
+        $cb_tt = static fn($v) => $v . ' [TT]';
+        add_filter('the_time', $cb_tt, 20, 2);
+        ob_start();
+        try {
+            the_time('H:i');
+        } finally {
+            $tt = (string) ob_get_clean();
+            remove_filter('the_time', $cb_tt, 20);
+        }
+
+        $cb_gtmd = static fn($v) => $v . ' [GTMD]';
+        add_filter('get_the_modified_date', $cb_gtmd, 20, 3);
+        try {
+            $gtmd = (string) get_the_modified_date('Y-m-d', 5);
+        } finally {
+            remove_filter('get_the_modified_date', $cb_gtmd, 20);
+        }
+
+        $cb_tmd = static fn($v) => $v . ' [TMD]';
+        add_filter('the_modified_date', $cb_tmd, 20, 4);
+        try {
+            $tmd = (string) the_modified_date('Y-m-d', '[', ']', false);
+        } finally {
+            remove_filter('the_modified_date', $cb_tmd, 20);
+        }
+
+        $cb_gtmt = static fn($v) => $v . ' [GTMT]';
+        add_filter('get_the_modified_time', $cb_gtmt, 20, 3);
+        try {
+            $gtmt = (string) get_the_modified_time('H:i', 5);
+        } finally {
+            remove_filter('get_the_modified_time', $cb_gtmt, 20);
+        }
+
+        $cb_tmt = static fn($v) => $v . ' [TMT]';
+        add_filter('the_modified_time', $cb_tmt, 20, 2);
+        ob_start();
+        try {
+            the_modified_time('H:i');
+        } finally {
+            $tmt = (string) ob_get_clean();
+            remove_filter('the_modified_time', $cb_tmt, 20);
+        }
+
+        $cb_tw = static fn($v) => $v . ' [TW]';
+        add_filter('the_weekday', $cb_tw, 20, 1);
+        ob_start();
+        try {
+            the_weekday();
+        } finally {
+            $tw = (string) ob_get_clean();
+            remove_filter('the_weekday', $cb_tw, 20);
+        }
+
+        $GLOBALS['previousweekday'] = '';
+        $cb_twd = static fn($v) => $v . ' [TWD]';
+        add_filter('the_weekday_date', $cb_twd, 20, 3);
+        ob_start();
+        try {
+            the_weekday_date('[', ']');
+        } finally {
+            $twd = (string) ob_get_clean();
+            remove_filter('the_weekday_date', $cb_twd, 20);
+        }
+
+        return [
+            'get_post_time' => $gpt,
+            'get_post_modified_time' => $gpmt,
+            'get_the_date' => $gtd,
+            'the_date' => $td,
+            'get_the_time' => $gtt,
+            'the_time' => $tt,
+            'get_the_modified_date' => $gtmd,
+            'the_modified_date' => $tmd,
+            'get_the_modified_time' => $gtmt,
+            'the_modified_time' => $tmt,
+            'the_weekday' => $tw,
+            'the_weekday_date' => $twd,
+        ];
+    }
+    if ('gt_search_login_register' === $op) {
+        $cb_gsq = static fn($v) => $v . ' [GSQ]';
+        add_filter('get_search_query', $cb_gsq, 20, 1);
+        try {
+            $gsq = (string) get_search_query(true);
+        } finally {
+            remove_filter('get_search_query', $cb_gsq, 20);
+        }
+
+        $cb_tsq = static fn($v) => $v . ' [TSQ]';
+        add_filter('the_search_query', $cb_tsq, 20, 1);
+        ob_start();
+        try {
+            the_search_query();
+        } finally {
+            $tsq = (string) ob_get_clean();
+            remove_filter('the_search_query', $cb_tsq, 20);
+        }
+
+        $sf_pre_fired = false;
+        $cb_pgsf = static function () use (&$sf_pre_fired) {
+            $sf_pre_fired = true;
+        };
+        $cb_sfa = static function ($a) {
+            $a['aria_label'] = 'Site Search';
+            return $a;
+        };
+        $cb_sff = static fn($v) => 'xhtml';
+        $cb_gsf = static fn($v) => $v . '<!--SF-->';
+        add_action('pre_get_search_form', $cb_pgsf, 20, 1);
+        add_filter('search_form_args', $cb_sfa, 20, 1);
+        add_filter('search_form_format', $cb_sff, 20, 2);
+        add_filter('get_search_form', $cb_gsf, 20, 2);
+        try {
+            $search_form = (string) get_search_form(['echo' => false]);
+        } finally {
+            remove_action('pre_get_search_form', $cb_pgsf, 20);
+            remove_filter('search_form_args', $cb_sfa, 20);
+            remove_filter('search_form_format', $cb_sff, 20);
+            remove_filter('get_search_form', $cb_gsf, 20);
+        }
+
+        $cb_lfd = static function ($d) {
+            $d['label_log_in'] = 'Sign In';
+            return $d;
+        };
+        $cb_lft = static fn() => '<!--TOP-->';
+        $cb_lfm = static fn() => '<!--MID-->';
+        $cb_lfb = static fn() => '<!--BOT-->';
+        add_filter('login_form_defaults', $cb_lfd, 20, 1);
+        add_filter('login_form_top', $cb_lft, 20, 2);
+        add_filter('login_form_middle', $cb_lfm, 20, 2);
+        add_filter('login_form_bottom', $cb_lfb, 20, 2);
+        try {
+            $login_form = (string) wp_login_form(['echo' => false, 'redirect' => 'http://example.test/go']);
+        } finally {
+            remove_filter('login_form_defaults', $cb_lfd, 20);
+            remove_filter('login_form_top', $cb_lft, 20);
+            remove_filter('login_form_middle', $cb_lfm, 20);
+            remove_filter('login_form_bottom', $cb_lfb, 20);
+        }
+
+        $cb_lo = static fn($v) => $v . '<!--LO-->';
+        add_filter('loginout', $cb_lo, 20, 1);
+        try {
+            $loginout = (string) wp_loginout('', false);
+        } finally {
+            remove_filter('loginout', $cb_lo, 20);
+        }
+
+        $cb_lou = static fn($v, $r) => 'http://example.test/out?r=' . $r;
+        add_filter('logout_url', $cb_lou, 20, 2);
+        try {
+            $logout_url = (string) wp_logout_url('/bye');
+        } finally {
+            remove_filter('logout_url', $cb_lou, 20);
+        }
+
+        $cb_lpu = static fn($v) => $v . '&lp=1';
+        add_filter('lostpassword_url', $cb_lpu, 20, 2);
+        try {
+            $lostpassword_url = (string) wp_lostpassword_url();
+        } finally {
+            remove_filter('lostpassword_url', $cb_lpu, 20);
+        }
+
+        $cb_ru = static fn($v) => $v . '&ru=1';
+        add_filter('register_url', $cb_ru, 20, 1);
+        try {
+            $register_url = (string) wp_registration_url();
+        } finally {
+            remove_filter('register_url', $cb_ru, 20);
+        }
+
+        $cb_reg = static fn($v) => $v . '<!--REG-->';
+        add_filter('register', $cb_reg, 20, 1);
+        try {
+            $register = (string) wp_register('<li>', '</li>', false);
+        } finally {
+            remove_filter('register', $cb_reg, 20);
+        }
+
+        return [
+            'get_search_query' => $gsq,
+            'the_search_query' => $tsq,
+            'sf_pre_fired' => $sf_pre_fired,
+            'search_form' => $search_form,
+            'login_form' => $login_form,
+            'loginout' => $loginout,
+            'logout_url' => $logout_url,
+            'lostpassword_url' => $lostpassword_url,
+            'register_url' => $register_url,
+            'register' => $register,
+        ];
+    }
+    if ('gt_archives_calendar_generator' === $op) {
+        $cb_wgaa = static function ($a) {
+            $a['type'] = 'yearly';
+            $a['limit'] = 1;
+            return $a;
+        };
+        $cb_gaw = static fn($w) => $w . ' AND ID > 0';
+        $cb_gaj = static fn($j) => ' ';
+        $cb_gal = static fn($l) => $l . '<!--AL-->';
+        add_filter('wp_get_archives_args', $cb_wgaa, 20, 1);
+        add_filter('getarchives_where', $cb_gaw, 20, 2);
+        add_filter('getarchives_join', $cb_gaj, 20, 2);
+        add_filter('get_archives_link', $cb_gal, 20, 7);
+        try {
+            $archives = (string) wp_get_archives(['echo' => 0]);
+        } finally {
+            remove_filter('wp_get_archives_args', $cb_wgaa, 20);
+            remove_filter('getarchives_where', $cb_gaw, 20);
+            remove_filter('getarchives_join', $cb_gaj, 20);
+            remove_filter('get_archives_link', $cb_gal, 20);
+        }
+
+        $cb_gca = static function ($a) {
+            $a['initial'] = false;
+            return $a;
+        };
+        $cb_gc = static fn($v) => $v . '<!--CAL-->';
+        add_filter('get_calendar_args', $cb_gca, 20, 1);
+        add_filter('get_calendar', $cb_gc, 20, 2);
+        try {
+            $calendar = (string) get_calendar(['display' => false]);
+        } finally {
+            remove_filter('get_calendar_args', $cb_gca, 20);
+            remove_filter('get_calendar', $cb_gc, 20);
+        }
+
+        $cb_wgt = static fn() => 'comment';
+        $cb_tg = static fn($v) => $v . '<!--GEN-->';
+        add_filter('wp_generator_type', $cb_wgt, 20, 1);
+        add_filter('the_generator', $cb_tg, 20, 2);
+        ob_start();
+        try {
+            wp_generator();
+        } finally {
+            $generator = (string) ob_get_clean();
+            remove_filter('wp_generator_type', $cb_wgt, 20);
+            remove_filter('the_generator', $cb_tg, 20);
+        }
+
+        return [
+            'archives' => $archives,
+            'calendar' => $calendar,
+            'generator' => $generator,
+        ];
+    }
+    if ('gt_head_footer_editor_admin' === $op) {
+        $actions = [];
+        $cbs = [];
+        foreach (['wp_head', 'wp_body_open', 'wp_footer', 'wp_meta'] as $hk) {
+            $cbs[$hk] = static function () use (&$actions, $hk) {
+                $actions[] = $hk;
+            };
+            add_action($hk, $cbs[$hk], 20, 0);
+        }
+        ob_start();
+        try {
+            wp_head();
+            wp_body_open();
+            wp_footer();
+            wp_meta();
+        } finally {
+            ob_end_clean();
+            foreach ($cbs as $hk => $cb) {
+                remove_action($hk, $cb, 20);
+            }
+        }
+
+        $cb_wrh = static function ($urls, $rel) {
+            if ('preconnect' === $rel) {
+                $urls[] = 'https://cdn.example.test';
+            }
+            return $urls;
+        };
+        add_filter('wp_resource_hints', $cb_wrh, 20, 2);
+        ob_start();
+        try {
+            wp_resource_hints();
+        } finally {
+            $hints = (string) ob_get_clean();
+            remove_filter('wp_resource_hints', $cb_wrh, 20);
+        }
+
+        $cb_wpr = static function ($res) {
+            $res[] = ['href' => 'https://cdn.example.test/a.css', 'as' => 'style'];
+            return $res;
+        };
+        add_filter('wp_preload_resources', $cb_wpr, 20, 1);
+        ob_start();
+        try {
+            wp_preload_resources();
+        } finally {
+            $preloads = (string) ob_get_clean();
+            remove_filter('wp_preload_resources', $cb_wpr, 20);
+        }
+
+        $cb_rfi = static fn($v) => $v . '!';
+        $cb_rfm = static fn($v) => $v . ' [RFM]';
+        add_filter('wp_required_field_indicator', $cb_rfi, 20, 1);
+        add_filter('wp_required_field_message', $cb_rfm, 20, 1);
+        try {
+            $req_msg = (string) wp_required_field_message();
+        } finally {
+            remove_filter('wp_required_field_indicator', $cb_rfi, 20);
+            remove_filter('wp_required_field_message', $cb_rfm, 20);
+        }
+
+        $cb_acu = static fn($v) => $v . '&acu=1';
+        add_filter('wp_admin_css_uri', $cb_acu, 20, 2);
+        try {
+            $admin_css_uri = (string) wp_admin_css_uri('login');
+        } finally {
+            remove_filter('wp_admin_css_uri', $cb_acu, 20);
+        }
+
+        $cb_ac = static fn($v) => $v . '<!--AC-->';
+        add_filter('wp_admin_css', $cb_ac, 20, 2);
+        ob_start();
+        try {
+            wp_admin_css('wprs-unregistered', true);
+        } finally {
+            $admin_css = (string) ob_get_clean();
+            remove_filter('wp_admin_css', $cb_ac, 20);
+        }
+
+        $cb_ucr = static fn() => true;
+        add_filter('user_can_richedit', $cb_ucr, 20, 1);
+        try {
+            $richedit = (bool) user_can_richedit();
+        } finally {
+            remove_filter('user_can_richedit', $cb_ucr, 20);
+        }
+
+        $cb_wde = static fn() => 'html';
+        add_filter('wp_default_editor', $cb_wde, 20, 1);
+        try {
+            $default_editor = (string) wp_default_editor();
+        } finally {
+            remove_filter('wp_default_editor', $cb_wde, 20);
+        }
+
+        $ce_action_flag = '';
+        $cb_ces = static function ($s) {
+            $s['wprs_flag'] = 'yes';
+            return $s;
+        };
+        $cb_ece = static function ($s) use (&$ce_action_flag) {
+            $ce_action_flag = is_array($s) && isset($s['wprs_flag']) ? (string) $s['wprs_flag'] : '';
+        };
+        add_filter('wp_code_editor_settings', $cb_ces, 20, 2);
+        add_action('wp_enqueue_code_editor', $cb_ece, 20, 1);
+        try {
+            $ce_res = wp_enqueue_code_editor(['type' => 'text/css']);
+        } finally {
+            remove_filter('wp_code_editor_settings', $cb_ces, 20);
+            remove_action('wp_enqueue_code_editor', $cb_ece, 20);
+        }
+        $ce_has_flag = is_array($ce_res) && isset($ce_res['wprs_flag']) ? (string) $ce_res['wprs_flag'] : '';
+
+        return [
+            'actions' => $actions,
+            'hints' => $hints,
+            'preloads' => $preloads,
+            'req_msg' => $req_msg,
+            'admin_css_uri' => $admin_css_uri,
+            'admin_css' => $admin_css,
+            'richedit' => $richedit,
+            'default_editor' => $default_editor,
+            'ce_has_flag' => $ce_has_flag,
+            'ce_action_flag' => $ce_action_flag,
+        ];
+    }
+    throw new RuntimeException('unknown general_template_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

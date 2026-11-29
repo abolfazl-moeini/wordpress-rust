@@ -564,16 +564,8 @@ pub fn scenario_hooks(ctx: &mut Ctx, args: &[serde_json::Value]) -> Result<serde
                 })
                 .map(|b| String::from_utf8_lossy(&b).into_owned())
                 .unwrap_or_default();
-            // Clean up created post so DB remains pristine.
-            let prefix = ctx.database.prefix().to_string();
-            let _ = ctx.database.execute(
-                &mut ctx.connection,
-                &format!("DELETE FROM {prefix}posts WHERE ID = {saved_id}"),
-            );
-            let _ = ctx.database.execute(
-                &mut ctx.connection,
-                &format!("DELETE FROM {prefix}postmeta WHERE post_id = {saved_id}"),
-            );
+            // Clean up created post so DB remains pristine (including term relationships and counts).
+            let _ = wprs_rest::wp_delete_post(ctx, saved_id, true);
             wprs_query::cache::clean_post_cache(ctx, &[saved_id]);
             let fired = published_ids
                 .lock()

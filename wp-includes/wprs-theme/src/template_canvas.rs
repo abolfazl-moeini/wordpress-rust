@@ -236,7 +236,7 @@ pub(crate) fn is_front_page<C: ThemeContext>(
 }
 
 /// wp_get_document_title.
-pub(crate) fn document_title<C: ThemeContext>(
+pub fn document_title<C: ThemeContext>(
     ctx: &mut C,
     main: &WpQuery,
     queried: &Option<QueriedObject>,
@@ -314,15 +314,25 @@ pub(crate) fn document_title<C: ThemeContext>(
     } else {
         Vec::new()
     };
-    let mut parts: Vec<Vec<u8>> = vec![title];
+    let mut parts = PhpArray::new();
+    parts.insert(Key::from_bytes(b"title".to_vec()), Value::String(title));
     let page = paged(main, "paged").max(paged(main, "page"));
     if page >= 2 && !f.is_404 {
-        parts.push(format!("Page {page}").into_bytes());
+        parts.insert(
+            Key::from_bytes(b"page".to_vec()),
+            Value::String(format!("Page {page}").into_bytes()),
+        );
     }
     if front {
-        parts.push(bloginfo_display(ctx, "description", "blogdescription")?);
+        parts.insert(
+            Key::from_bytes(b"tagline".to_vec()),
+            Value::String(bloginfo_display(ctx, "description", "blogdescription")?),
+        );
     } else {
-        parts.push(bloginfo_display(ctx, "name", "blogname")?);
+        parts.insert(
+            Key::from_bytes(b"site".to_vec()),
+            Value::String(bloginfo_display(ctx, "name", "blogname")?),
+        );
     }
     let sep = string(apply_filters(
         ctx,
@@ -330,12 +340,19 @@ pub(crate) fn document_title<C: ThemeContext>(
         Value::String(b"-".to_vec()),
         &[],
     ))?;
-    require_unhooked(ctx, "document_title_parts")?;
-    let joined = parts
-        .into_iter()
-        .filter(|p| !p.is_empty() && p != b"0")
-        .collect::<Vec<_>>()
-        .join([b" ".as_slice(), &sep, b" "].concat().as_slice());
+    let filtered_parts = match apply_filters(ctx, "document_title_parts", Value::Array(parts), &[])
+    {
+        Value::Array(arr) => arr,
+        _ => return unsupported("non-array document_title_parts"),
+    };
+    let mut non_empty: Vec<Vec<u8>> = Vec::new();
+    for (_, val) in filtered_parts.iter() {
+        let s = val.to_string_bytes();
+        if !s.is_empty() && s != b"0" {
+            non_empty.push(s);
+        }
+    }
+    let joined = non_empty.join([b" ".as_slice(), &sep, b" "].concat().as_slice());
     string(apply_filters(
         ctx,
         "document_title",
