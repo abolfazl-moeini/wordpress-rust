@@ -1272,6 +1272,24 @@ def menu_debug_data_payload(wp_root):
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def template_admin_payload(wp_root):
+    setup = [
+        "DELETE FROM {prefix}postmeta WHERE meta_key IN ('probe_tpl_a', 'probe_tpl_b')",
+        "DELETE FROM {prefix}posts WHERE ID = 90201",
+        "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES (1, 'probe_tpl_b', 'vb'), (1, 'probe_tpl_a', 'va')",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90201, 1, '2026-01-02 03:04:05', '2026-01-02 03:04:05', '', 'Child & Page', '', 'publish', 'closed', 'closed', '', 'child-page', '', '', '2026-01-02 03:04:05', '2026-01-02 03:04:05', '', 2, '', 1, 'page', '', 0)",
+    ]
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'template_admin_all', 'args': [wp_root]},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}postmeta WHERE meta_key IN ('probe_tpl_a', 'probe_tpl_b')",
+        "DELETE FROM {prefix}posts WHERE ID = 90201",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1292,4 +1310,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:misc-admin', native, root, local, binary, config, selected, misc_admin_payload()))
     out.extend(run_suite('upgrade-api:plugin-install', native, root, local, binary, config, selected, plugin_install_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:menu-debug-data', native, root, local, binary, config, selected, menu_debug_data_payload(str(local / 'wordpress'))))
+    out.extend(run_suite('upgrade-api:template-admin', native, root, local, binary, config, selected, template_admin_payload(str(local / 'wordpress'))))
     return out

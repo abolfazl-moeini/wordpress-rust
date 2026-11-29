@@ -12,6 +12,7 @@ use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
 use wprs_admin::plugin_install as adm_pi;
+use wprs_admin::template as adm_tpl;
 use wprs_admin::theme as adm_theme;
 use wprs_admin::update as upd;
 use wprs_admin::update_core as upd_core;
@@ -4718,6 +4719,539 @@ fn run(
                     Key::from_bytes(b"dbg_theme_au".to_vec()),
                     Value::String(dbg_theme_au.into_bytes()),
                 );
+                Value::Array(out)
+            }
+            "template_admin_all" => {
+                let wp_root = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or("")
+                    .trim_end_matches('/');
+                let pdir = format!("{wp_root}/wp-content/plugins");
+                let probe_dir = format!("{pdir}/wprs-cb-probe");
+                let probe_file = format!("{probe_dir}/wprs-cb-probe.php");
+                let _ = std::fs::create_dir_all(&probe_dir);
+                let _ = std::fs::write(
+                    &probe_file,
+                    "<?php\n/*\nPlugin Name: WPRS CB Probe\nVersion: 1.0\n*/\nif (!function_exists('wprs_cb_probe_fn')) { function wprs_cb_probe_fn() {} }\n",
+                );
+
+                let nonce_str = |c: &mut Ctx, action: &str| -> String {
+                    wprs_auth::cookie::wp_create_nonce(
+                        c,
+                        &Value::String(action.as_bytes().to_vec()),
+                        c.current_user,
+                        b"",
+                    )
+                    .map(|b| String::from_utf8_lossy(&b).into_owned())
+                    .unwrap_or_default()
+                };
+
+                // 1. _get_plugin_from_callback
+                let mudir = format!("{wp_root}/wp-content/mu-plugins");
+                let plugins = adm_plugin::get_plugins(&mut ctx, "", &pdir, &mudir);
+                let cb_plugin =
+                    adm_tpl::get_plugin_from_callback(Some(&probe_file), &pdir, &plugins);
+                let cb_plugin_name = match cb_plugin {
+                    Value::Array(a) => a
+                        .get(&Key::from_bytes(b"Name".to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    _ => Value::Null,
+                };
+                let cb_internal = adm_tpl::get_plugin_from_callback(None, &pdir, &plugins);
+                let cb_missing = adm_tpl::get_plugin_from_callback(None, &pdir, &plugins);
+                let _ = std::fs::remove_file(&probe_file);
+                let _ = std::fs::remove_dir(&probe_dir);
+
+                // 2. compression_test
+                let comp_nonce = nonce_str(&mut ctx, "update_can_compress_scripts");
+                let comp_html = adm_tpl::compression_test(&comp_nonce);
+
+                // 3. do_accordion_sections
+                let acc_boxes = vec![
+                    adm_tpl::AccordionBox {
+                        id: "box_a".into(),
+                        title: "Box A & 1".into(),
+                        priority: "high".into(),
+                        content: "<p>A</p>".into(),
+                    },
+                    adm_tpl::AccordionBox {
+                        id: "box_hidden".into(),
+                        title: "Hidden Box".into(),
+                        priority: "default".into(),
+                        content: "<p>H</p>".into(),
+                    },
+                    adm_tpl::AccordionBox {
+                        id: "box_b".into(),
+                        title: "Box B".into(),
+                        priority: "low".into(),
+                        content: "<p>B</p>".into(),
+                    },
+                ];
+                let (acc_html, acc_count) =
+                    adm_tpl::do_accordion_sections(&acc_boxes, &["box_hidden".to_owned()]);
+
+                // 4. find_posts_div
+                let fpd_nonce = nonce_str(&mut ctx, "find-posts");
+                let fpd_empty = adm_tpl::find_posts_div("", &fpd_nonce);
+                let fpd_action = adm_tpl::find_posts_div("attach_media", &fpd_nonce);
+
+                // Fetch post 1 from DB
+                let posts_tbl = ctx.upgrade_table("posts")?;
+                let tr_tbl = ctx.upgrade_table("term_relationships")?;
+                let tt_tbl = ctx.upgrade_table("term_taxonomy")?;
+                let terms_tbl = ctx.upgrade_table("terms")?;
+                let p1_rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT ID, post_type, post_title, post_name, post_author, comment_status, \
+                     ping_status, post_status, post_date, post_date_gmt, post_password, \
+                     post_parent, menu_order FROM {posts_tbl} WHERE ID = 1 LIMIT 1"
+                ))?;
+                let col = |r: &upg::UpgradeRow, i: usize| -> String {
+                    r.get(i)
+                        .and_then(|(_, v)| v.as_deref())
+                        .map(|b| String::from_utf8_lossy(b).into_owned())
+                        .unwrap_or_default()
+                };
+                let r0 = p1_rows.first();
+                let post_title = r0.map(|r| col(r, 2)).unwrap_or_default();
+                let post_name = r0.map(|r| col(r, 3)).unwrap_or_default();
+                let post_author = r0.map(|r| col(r, 4)).unwrap_or_default();
+                let comment_status = r0.map(|r| col(r, 5)).unwrap_or_default();
+                let ping_status = r0.map(|r| col(r, 6)).unwrap_or_default();
+                let post_status = r0.map(|r| col(r, 7)).unwrap_or_default();
+                let post_date = r0.map(|r| col(r, 8)).unwrap_or_default();
+                let post_date_gmt = r0.map(|r| col(r, 9)).unwrap_or_default();
+                let post_password = r0.map(|r| col(r, 10)).unwrap_or_default();
+                let post_parent: i64 = r0.and_then(|r| col(r, 11).parse().ok()).unwrap_or(0);
+                let menu_order: i64 = r0.and_then(|r| col(r, 12).parse().ok()).unwrap_or(0);
+
+                let cat_rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT t.term_id FROM {terms_tbl} t \
+                     INNER JOIN {tt_tbl} tt ON t.term_id = tt.term_id \
+                     INNER JOIN {tr_tbl} tr ON tt.term_taxonomy_id = tr.term_taxonomy_id \
+                     WHERE tr.object_id = 1 AND tt.taxonomy = 'category' ORDER BY t.name ASC"
+                ))?;
+                let cat_ids: Vec<i64> = cat_rows
+                    .iter()
+                    .filter_map(|r| col(r, 0).parse().ok())
+                    .collect();
+                let tag_rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT t.name FROM {terms_tbl} t \
+                     INNER JOIN {tt_tbl} tt ON t.term_id = tt.term_id \
+                     INNER JOIN {tr_tbl} tr ON tt.term_taxonomy_id = tr.term_taxonomy_id \
+                     WHERE tr.object_id = 1 AND tt.taxonomy = 'post_tag' ORDER BY t.name ASC"
+                ))?;
+                let tag_names: Vec<String> = tag_rows.iter().map(|r| col(r, 0)).collect();
+
+                let mut post_props = PhpArray::new();
+                post_props.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(1));
+                let post_val = Value::Object {
+                    class: "WP_Post".into(),
+                    properties: post_props,
+                };
+                let events = Arc::new(Mutex::new(Vec::<String>::new()));
+
+                // 5. get_inline_data + editable_slug + add_inline_data
+                let inline_data = adm_tpl::InlinePostData {
+                    id: 1,
+                    post_type: "post".into(),
+                    post_title: post_title.clone(),
+                    post_name: post_name.clone(),
+                    post_author: post_author.clone(),
+                    comment_status: comment_status.clone(),
+                    ping_status: ping_status.clone(),
+                    post_status: post_status.clone(),
+                    post_date: post_date.clone(),
+                    post_password: post_password.clone(),
+                    post_parent,
+                    page_template: String::new(),
+                    menu_order,
+                    hierarchical: false,
+                    supports_page_attributes: false,
+                    supports_post_formats: true,
+                    is_sticky: false,
+                    post_format: String::new(),
+                    taxonomies: vec![
+                        adm_tpl::InlineTaxonomy {
+                            name: "category".into(),
+                            hierarchical: true,
+                            show_in_quick_edit: true,
+                            term_ids: cat_ids,
+                            terms_to_edit: String::new(),
+                        },
+                        adm_tpl::InlineTaxonomy {
+                            name: "post_tag".into(),
+                            hierarchical: false,
+                            show_in_quick_edit: true,
+                            term_ids: vec![],
+                            terms_to_edit: tag_names.join(","),
+                        },
+                    ],
+                };
+                let inline_html = {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "editable_slug",
+                        "test_es",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_c, fa| {
+                                let s = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s}-edited").into_bytes())
+                            }),
+                        },
+                    );
+                    let ev = events.clone();
+                    reg.add(
+                        "add_inline_data",
+                        "test_aid",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, _| {
+                                ev.lock().unwrap().push("add_inline_data:1".to_owned());
+                                Value::Null
+                            }),
+                        },
+                    );
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let html = adm_tpl::get_inline_data(
+                        &mut ctx,
+                        &inline_data,
+                        true,
+                        &post_val,
+                        &Value::Null,
+                    );
+                    ctx.hooks = prev;
+                    html
+                };
+
+                // 6. list_meta
+                let upd_nonce = nonce_str(&mut ctx, "add-meta");
+                let chg_nonce = nonce_str(&mut ctx, "change-meta");
+                let lm_empty = adm_tpl::list_meta(&[], &upd_nonce, &chg_nonce);
+                let meta_rows = vec![
+                    adm_tpl::MetaRowInput {
+                        meta_id: 10,
+                        meta_key: "color".into(),
+                        meta_value: "blue & green".into(),
+                        delete_nonce: nonce_str(&mut ctx, "delete-meta_10"),
+                    },
+                    adm_tpl::MetaRowInput {
+                        meta_id: 11,
+                        meta_key: "_hidden".into(),
+                        meta_value: "secret".into(),
+                        delete_nonce: nonce_str(&mut ctx, "delete-meta_11"),
+                    },
+                    adm_tpl::MetaRowInput {
+                        meta_id: 12,
+                        meta_key: "ser_str".into(),
+                        meta_value: "s:5:\"hello\";".into(),
+                        delete_nonce: nonce_str(&mut ctx, "delete-meta_12"),
+                    },
+                    adm_tpl::MetaRowInput {
+                        meta_id: 13,
+                        meta_key: "ser_arr".into(),
+                        meta_value: "a:1:{i:0;i:1;}".into(),
+                        delete_nonce: nonce_str(&mut ctx, "delete-meta_13"),
+                    },
+                ];
+                let lm_rows = adm_tpl::list_meta(&meta_rows, &upd_nonce, &chg_nonce);
+
+                // 7. meta_form (filtered keys, then DB with limit)
+                let mf_filtered = {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "postmeta_form_keys",
+                        "test_pmk",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_c, _| {
+                                let mut a = PhpArray::new();
+                                for (i, s) in
+                                    ["item10", "item2", "Item1", "_priv"].iter().enumerate()
+                                {
+                                    a.insert(
+                                        Key::Int(i as i64),
+                                        Value::String(s.as_bytes().to_vec()),
+                                    );
+                                }
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let html = adm_tpl::meta_form(&mut ctx, &post_val, true, &upd_nonce)?;
+                    ctx.hooks = prev;
+                    html
+                };
+                let mf_db = {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "postmeta_form_limit",
+                        "test_pml",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_c, _| Value::Int(5)),
+                        },
+                    );
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let html = adm_tpl::meta_form(&mut ctx, &post_val, true, &upd_nonce)?;
+                    ctx.hooks = prev;
+                    html
+                };
+
+                // 8. parent_dropdown
+                let (pd_html, pd_has_items) = adm_tpl::parent_dropdown(&mut ctx, 2, 0, 0, None)?;
+                let (_, pd_empty_has) = adm_tpl::parent_dropdown(&mut ctx, 0, 999999, 0, None)?;
+
+                // 9. touch_time
+                let tt_multi = adm_tpl::touch_time(
+                    true,
+                    true,
+                    &post_status,
+                    &post_date_gmt,
+                    &post_date,
+                    "2026-01-01 00:00:00",
+                    5,
+                    true,
+                );
+                let tt_full_raw = adm_tpl::touch_time(
+                    true,
+                    true,
+                    &post_status,
+                    &post_date_gmt,
+                    &post_date,
+                    "2026-01-01 00:00:00",
+                    0,
+                    false,
+                );
+                let tt_full = tt_full_raw
+                    .replace(
+                        "name=\"cur_mm\" value=\"01\"",
+                        "name=\"cur_mm\" value=\"CUR\"",
+                    )
+                    .replace(
+                        "name=\"cur_jj\" value=\"01\"",
+                        "name=\"cur_jj\" value=\"CUR\"",
+                    )
+                    .replace(
+                        "name=\"cur_aa\" value=\"2026\"",
+                        "name=\"cur_aa\" value=\"CUR\"",
+                    )
+                    .replace(
+                        "name=\"cur_hh\" value=\"00\"",
+                        "name=\"cur_hh\" value=\"CUR\"",
+                    )
+                    .replace(
+                        "name=\"cur_mn\" value=\"00\"",
+                        "name=\"cur_mn\" value=\"CUR\"",
+                    );
+
+                // 10. display_post_states, post_states_html, wp_comment_reply, admin_xml_ns, iframe hooks
+                let (ps_arr, ps_html, cr_html) = {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "display_post_states",
+                        "test_dps",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_c, fa| {
+                                let mut a = match fa.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                a.insert(
+                                    Key::from_bytes(b"custom".to_vec()),
+                                    Value::String(b"CustomState".to_vec()),
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                    reg.add(
+                        "post_states_html",
+                        "test_psh",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(|_c, fa| {
+                                let s = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s}<!--filtered-->").into_bytes())
+                            }),
+                        },
+                    );
+                    reg.add(
+                        "wp_comment_reply",
+                        "test_wcr",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_c, fa| {
+                                let (mode, pos) = match fa.get(1) {
+                                    Some(Value::Array(a)) => (
+                                        a.get(&Key::from_bytes(b"mode".to_vec()))
+                                            .map(|v| {
+                                                String::from_utf8_lossy(&v.to_string_bytes())
+                                                    .into_owned()
+                                            })
+                                            .unwrap_or_default(),
+                                        a.get(&Key::from_bytes(b"position".to_vec()))
+                                            .map(Value::to_int)
+                                            .unwrap_or(0),
+                                    ),
+                                    _ => (String::new(), 0),
+                                };
+                                Value::String(format!("SHORT:{mode}:{pos}").into_bytes())
+                            }),
+                        },
+                    );
+                    for hk in [
+                        "admin_xml_ns",
+                        "admin_enqueue_scripts",
+                        "admin_print_styles",
+                        "admin_print_scripts",
+                        "admin_head",
+                        "admin_footer",
+                        "admin_print_footer_scripts",
+                    ] {
+                        let ev = events.clone();
+                        let label = hk.to_owned();
+                        reg.add(
+                            hk,
+                            &format!("test_{hk}"),
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_c, _| {
+                                    ev.lock().unwrap().push(label.clone());
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    }
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let ps = adm_tpl::get_post_states_filtered(
+                        &mut ctx,
+                        1,
+                        &post_status,
+                        &post_password,
+                        "",
+                        false,
+                        false,
+                        &post_val,
+                    )?;
+                    let psh = adm_tpl::post_states_html_filtered(&mut ctx, &ps, &post_val);
+                    let cr = adm_tpl::wp_comment_reply_filter(&mut ctx, 3, true, "dashboard");
+                    adm_tpl::dispatch_admin_xml_ns(&mut ctx);
+                    adm_tpl::dispatch_iframe_header_hooks(&mut ctx, "probe");
+                    adm_tpl::dispatch_iframe_footer_hooks(&mut ctx, "probe");
+                    ctx.hooks = prev;
+                    (ps, psh, cr)
+                };
+
+                let mut ev_arr = PhpArray::new();
+                for (i, e) in events.lock().unwrap().iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), Value::String(e.as_bytes().to_vec()));
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"cb_plugin_name".to_vec()), cb_plugin_name);
+                out.insert(Key::from_bytes(b"cb_internal".to_vec()), cb_internal);
+                out.insert(Key::from_bytes(b"cb_missing".to_vec()), cb_missing);
+                out.insert(
+                    Key::from_bytes(b"comp_html".to_vec()),
+                    Value::String(comp_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"acc_count".to_vec()),
+                    Value::Int(acc_count as i64),
+                );
+                out.insert(
+                    Key::from_bytes(b"acc_html".to_vec()),
+                    Value::String(acc_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"fpd_empty".to_vec()),
+                    Value::String(fpd_empty.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"fpd_action".to_vec()),
+                    Value::String(fpd_action.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"inline_html".to_vec()),
+                    Value::String(inline_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"lm_empty".to_vec()),
+                    Value::String(lm_empty.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"lm_rows".to_vec()),
+                    Value::String(lm_rows.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"mf_filtered".to_vec()),
+                    Value::String(mf_filtered.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"mf_db".to_vec()),
+                    Value::String(mf_db.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"pd_has_items".to_vec()),
+                    Value::Bool(pd_has_items),
+                );
+                out.insert(
+                    Key::from_bytes(b"pd_html".to_vec()),
+                    Value::String(pd_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"pd_empty".to_vec()),
+                    Value::Bool(pd_empty_has),
+                );
+                out.insert(
+                    Key::from_bytes(b"tt_multi".to_vec()),
+                    Value::String(tt_multi.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"tt_full".to_vec()),
+                    Value::String(tt_full.into_bytes()),
+                );
+                out.insert(Key::from_bytes(b"ps_arr".to_vec()), Value::Array(ps_arr));
+                out.insert(
+                    Key::from_bytes(b"ps_html".to_vec()),
+                    Value::String(ps_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"cr_html".to_vec()),
+                    Value::String(cr_html.into_bytes()),
+                );
+                out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
                 Value::Array(out)
             }
             "set_option" => {

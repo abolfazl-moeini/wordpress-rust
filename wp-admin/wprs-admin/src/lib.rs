@@ -10,6 +10,7 @@ pub mod misc;
 pub mod noop;
 pub mod plugin;
 pub mod plugin_install;
+pub mod template;
 pub mod theme;
 pub mod update;
 pub mod update_core;

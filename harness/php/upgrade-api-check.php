@@ -2494,6 +2494,202 @@ try {
                     remove_filter('pre_http_request', $cb_http, 10);
                 }
                 break;
+            case 'template_admin_all':
+                $wp_root = rtrim((string) ($cargs[0] ?? ABSPATH), '/');
+                $probe_dir = $wp_root . '/wp-content/plugins/wprs-cb-probe';
+                $probe_file = $probe_dir . '/wprs-cb-probe.php';
+                if (!is_dir($probe_dir)) {
+                    mkdir($probe_dir, 0777, true);
+                }
+                file_put_contents($probe_file, "<?php\n/*\nPlugin Name: WPRS CB Probe\nVersion: 1.0\n*/\nif (!function_exists('wprs_cb_probe_fn')) { function wprs_cb_probe_fn() {} }\n");
+                require_once $probe_file;
+                wp_clean_plugins_cache(false);
+
+                $events = [];
+                $cb_edit_slug = static fn($s) => $s . '-edited';
+                $cb_add_inline = static function ($p) use (&$events) {
+                    $events[] = 'add_inline_data:' . $p->ID;
+                };
+                $cb_pm_keys = static fn() => ['item10', 'item2', 'Item1', '_priv'];
+                $cb_pm_limit = static fn() => 5;
+                $cb_disp_states = static function ($states) {
+                    $states['custom'] = 'CustomState';
+                    return $states;
+                };
+                $cb_states_html = static fn($html) => $html . '<!--filtered-->';
+                $cb_comment_reply = static fn($c, $a) => 'SHORT:' . $a['mode'] . ':' . $a['position'];
+                $cb_xml_ns = static function () use (&$events) {
+                    $events[] = 'admin_xml_ns';
+                };
+                $iframe_hooks = [
+                    'admin_enqueue_scripts', 'admin_print_styles', 'admin_print_scripts',
+                    'admin_head', 'admin_footer', 'admin_print_footer_scripts',
+                ];
+                $iframe_cbs = [];
+                foreach ($iframe_hooks as $hk) {
+                    $iframe_cbs[$hk] = static function () use (&$events, $hk) {
+                        $events[] = $hk;
+                    };
+                    add_action($hk, $iframe_cbs[$hk], 10, 1);
+                }
+
+                try {
+                    // 1. _get_plugin_from_callback
+                    $cb_plugin = _get_plugin_from_callback('wprs_cb_probe_fn');
+                    $cb_plugin_name = is_array($cb_plugin) ? ($cb_plugin['Name'] ?? null) : null;
+                    $cb_internal = _get_plugin_from_callback('strlen');
+                    $cb_missing = _get_plugin_from_callback('nonexistent_fn_xyz');
+
+                    // 2. compression_test
+                    ob_start();
+                    compression_test();
+                    $comp_html = ob_get_clean();
+
+                    // 3. do_accordion_sections
+                    global $wp_meta_boxes;
+                    $prev_mb = $wp_meta_boxes ?? null;
+                    $wp_meta_boxes = [];
+                    add_meta_box('box_a', 'Box A & 1', static function () { echo '<p>A</p>'; }, 'wprs_acc_screen', 'side', 'high');
+                    add_meta_box('box_hidden', 'Hidden Box', static function () { echo '<p>H</p>'; }, 'wprs_acc_screen', 'side', 'default');
+                    add_meta_box('box_b', 'Box B', static function () { echo '<p>B</p>'; }, 'wprs_acc_screen', 'side', 'low');
+                    $cb_hidden = static fn() => ['box_hidden'];
+                    add_filter('hidden_meta_boxes', $cb_hidden, 10, 3);
+                    ob_start();
+                    $acc_count = do_accordion_sections('wprs_acc_screen', 'side', null);
+                    $acc_html = ob_get_clean();
+                    remove_filter('hidden_meta_boxes', $cb_hidden, 10);
+                    $wp_meta_boxes = $prev_mb;
+
+                    // 4. find_posts_div
+                    ob_start();
+                    find_posts_div('');
+                    $fpd_empty = ob_get_clean();
+                    ob_start();
+                    find_posts_div('attach_media');
+                    $fpd_action = ob_get_clean();
+
+                    // 5. get_inline_data + editable_slug + add_inline_data
+                    $post1 = get_post(1);
+                    add_filter('editable_slug', $cb_edit_slug, 10, 2);
+                    add_action('add_inline_data', $cb_add_inline, 10, 2);
+                    ob_start();
+                    get_inline_data($post1);
+                    $inline_html = ob_get_clean();
+                    remove_filter('editable_slug', $cb_edit_slug, 10);
+                    remove_action('add_inline_data', $cb_add_inline, 10);
+
+                    // 6. list_meta (empty + populated)
+                    ob_start();
+                    list_meta([]);
+                    $lm_empty = ob_get_clean();
+                    ob_start();
+                    list_meta([
+                        ['meta_id' => 10, 'meta_key' => 'color', 'meta_value' => 'blue & green'],
+                        ['meta_id' => 11, 'meta_key' => '_hidden', 'meta_value' => 'secret'],
+                        ['meta_id' => 12, 'meta_key' => 'ser_str', 'meta_value' => 's:5:"hello";'],
+                        ['meta_id' => 13, 'meta_key' => 'ser_arr', 'meta_value' => 'a:1:{i:0;i:1;}'],
+                    ]);
+                    $lm_rows = ob_get_clean();
+
+                    // 7. meta_form (with postmeta_form_keys, then DB with postmeta_form_limit)
+                    add_filter('postmeta_form_keys', $cb_pm_keys, 10, 2);
+                    ob_start();
+                    meta_form($post1);
+                    $mf_filtered = ob_get_clean();
+                    remove_filter('postmeta_form_keys', $cb_pm_keys, 10);
+
+                    add_filter('postmeta_form_limit', $cb_pm_limit, 10, 1);
+                    ob_start();
+                    meta_form($post1);
+                    $mf_db = ob_get_clean();
+                    remove_filter('postmeta_form_limit', $cb_pm_limit, 10);
+
+                    // 8. parent_dropdown
+                    ob_start();
+                    $pd_res = parent_dropdown(2, 0, 0, null);
+                    $pd_html = ob_get_clean();
+                    ob_start();
+                    $pd_empty_res = parent_dropdown(0, 999999, 0, null);
+                    ob_end_clean();
+
+                    // 9. touch_time
+                    $prev_post = $GLOBALS['post'] ?? null;
+                    $GLOBALS['post'] = $post1;
+                    ob_start();
+                    touch_time(1, 1, 5, 1);
+                    $tt_multi = ob_get_clean();
+                    ob_start();
+                    touch_time(1, 1, 0, 0);
+                    $tt_full_raw = ob_get_clean();
+                    $GLOBALS['post'] = $prev_post;
+                    $tt_full = preg_replace('/(id|name)="cur_(aa|mm|jj|hh|mn)" value="\d+"/', '$1="cur_$2" value="CUR"', $tt_full_raw);
+
+                    // 10. display_post_states + post_states_html + wp_comment_reply + admin_xml_ns + iframe hooks
+                    add_filter('display_post_states', $cb_disp_states, 10, 2);
+                    add_filter('post_states_html', $cb_states_html, 10, 3);
+                    $ps_arr = get_post_states($post1);
+                    $ps_html = _post_states($post1, false);
+                    remove_filter('display_post_states', $cb_disp_states, 10);
+                    remove_filter('post_states_html', $cb_states_html, 10);
+
+                    add_filter('wp_comment_reply', $cb_comment_reply, 10, 2);
+                    ob_start();
+                    wp_comment_reply(3, true, 'dashboard', true);
+                    $cr_html = ob_get_clean();
+                    remove_filter('wp_comment_reply', $cb_comment_reply, 10);
+
+                    add_action('admin_xml_ns', $cb_xml_ns, 10);
+                    ob_start();
+                    _wp_admin_html_begin();
+                    ob_end_clean();
+                    remove_action('admin_xml_ns', $cb_xml_ns, 10);
+
+                    // Dispatch iframe_header / iframe_footer hooks directly
+                    global $hook_suffix;
+                    $prev_hs = $hook_suffix ?? null;
+                    $hook_suffix = 'probe';
+                    set_current_screen('dashboard');
+                    ob_start();
+                    @iframe_header('Probe');
+                    ob_end_clean();
+                    ob_start();
+                    iframe_footer();
+                    ob_end_clean();
+                    $hook_suffix = $prev_hs;
+
+                    $val = [
+                        'cb_plugin_name' => $cb_plugin_name,
+                        'cb_internal' => $cb_internal,
+                        'cb_missing' => $cb_missing,
+                        'comp_html' => $comp_html,
+                        'acc_count' => $acc_count,
+                        'acc_html' => $acc_html,
+                        'fpd_empty' => $fpd_empty,
+                        'fpd_action' => $fpd_action,
+                        'inline_html' => $inline_html,
+                        'lm_empty' => $lm_empty,
+                        'lm_rows' => $lm_rows,
+                        'mf_filtered' => $mf_filtered,
+                        'mf_db' => $mf_db,
+                        'pd_has_items' => $pd_res !== false,
+                        'pd_html' => $pd_html,
+                        'pd_empty' => $pd_empty_res,
+                        'tt_multi' => $tt_multi,
+                        'tt_full' => $tt_full,
+                        'ps_arr' => $ps_arr,
+                        'ps_html' => $ps_html,
+                        'cr_html' => $cr_html,
+                        'events' => $events,
+                    ];
+                } finally {
+                    foreach ($iframe_cbs as $hk => $cb) {
+                        remove_action($hk, $cb, 10);
+                    }
+                    @unlink($probe_file);
+                    @rmdir($probe_dir);
+                    wp_clean_plugins_cache(false);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;
