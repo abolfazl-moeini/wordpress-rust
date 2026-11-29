@@ -1531,6 +1531,19 @@ def ms_list_tables_payload():
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def error_protection_payload(abspath):
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upg_tmp_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upg_tmp_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upg_tmp_options RENAME TO {prefix}options',
+    ]
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'error_protection_all', 'args': [abspath]},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1566,4 +1579,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:deprecated-admin', native, root, local, binary, config, selected, deprecated_admin_payload()))
     out.extend(run_suite('upgrade-api:ms-admin', native, root, local, binary, config, selected, ms_admin_payload()))
     out.extend(run_suite('upgrade-api:ms-list-tables', native, root, local, binary, config, selected, ms_list_tables_payload()))
+    out.extend(run_suite('upgrade-api:error-protection', native, root, local, binary, config, selected, error_protection_payload(str(local / 'wordpress'))))
     return out

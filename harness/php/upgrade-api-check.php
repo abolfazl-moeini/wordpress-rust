@@ -6412,6 +6412,363 @@ try {
                     remove_filter('ms_user_row_actions', $cb_ura, 10);
                 }
                 break;
+            case 'error_protection_all':
+                $abspath_in = rtrim((string) ($cargs[0] ?? ABSPATH), '/');
+                $hooks = [];
+                $err_fatal = [
+                    'type' => E_ERROR,
+                    'message' => 'Call to undefined function boom()',
+                    'file' => $abspath_in . '/wp-content/plugins/my-plugin/my-plugin.php',
+                    'line' => 42,
+                ];
+                $err_parse = [
+                    'type' => E_PARSE,
+                    'message' => 'syntax error',
+                    'file' => $abspath_in . '/wp-content/themes/twentytwentyfive/functions.php',
+                    'line' => 17,
+                ];
+                $err_user = [
+                    'type' => E_USER_ERROR,
+                    'message' => 'bad call',
+                    'file' => $abspath_in . '/wp-includes/functions.php',
+                    'line' => 9,
+                ];
+                $err_unknown = [
+                    'type' => 99999,
+                    'message' => 'mystery',
+                    'file' => '/tmp/x.php',
+                    'line' => 1,
+                ];
+                $err_warn = [
+                    'type' => E_WARNING,
+                    'message' => 'minor warning',
+                    'file' => '/tmp/x.php',
+                    'line' => 2,
+                ];
+
+                $desc_error = wp_get_extension_error_description($err_fatal);
+                $desc_parse = wp_get_extension_error_description($err_parse);
+                $desc_user = wp_get_extension_error_description($err_user);
+                $desc_unknown = wp_get_extension_error_description($err_unknown);
+
+                $enabled_default = wp_is_fatal_error_handler_enabled();
+                $cb_dis = static function ($en) use (&$hooks) {
+                    $hooks['wp_fatal_error_handler_enabled'] = true;
+                    return false;
+                };
+                add_filter('wp_fatal_error_handler_enabled', $cb_dis, 10, 1);
+                $enabled_filtered = wp_is_fatal_error_handler_enabled();
+                remove_filter('wp_fatal_error_handler_enabled', $cb_dis, 10);
+
+                // Paused extensions storage
+                $rm = wp_recovery_mode();
+                $ref_active = new ReflectionProperty($rm, 'is_active');
+                $ref_active->setAccessible(true);
+                $ref_sid = new ReflectionProperty($rm, 'session_id');
+                $ref_sid->setAccessible(true);
+                $prev_active = $ref_active->getValue($rm);
+                $prev_sid = $ref_sid->getValue($rm);
+
+                $pp = wp_paused_plugins();
+                $pt = wp_paused_themes();
+                $ref_opt_name = new ReflectionMethod($pp, 'get_option_name');
+                $ref_opt_name->setAccessible(true);
+                $ref_loaded = new ReflectionMethod($pp, 'is_api_loaded');
+                $ref_loaded->setAccessible(true);
+
+                $ref_active->setValue($rm, true);
+                $ref_sid->setValue($rm, 'test_sess');
+                try {
+                    $pp_loaded = $ref_loaded->invoke($pp);
+                    $pp_opt = $ref_opt_name->invoke($pp);
+                    $pp_set1 = $pp->set('my-plugin', $err_fatal);
+                    $pp_get1 = $pp->get('my-plugin');
+                    $pp_all1 = $pp->get_all();
+                    $pp_del1 = $pp->delete('my-plugin');
+                    $pp_get_after_del = $pp->get('my-plugin');
+                    $pp->set('other-plug', $err_fatal);
+                    $pp_del_all = $pp->delete_all();
+                    $pp_all_after = $pp->get_all();
+                    $pt_set1 = $pt->set('twentytwentyfive', $err_parse);
+                    $pt_get1 = $pt->get('twentytwentyfive');
+                    $pt_del_all = $pt->delete_all();
+                } finally {
+                    $ref_active->setValue($rm, $prev_active);
+                    $ref_sid->setValue($rm, $prev_sid);
+                }
+
+                // Key service
+                $ks = new WP_Recovery_Mode_Key_Service();
+                $cb_gen_key = static function ($tok, $key) use (&$hooks) {
+                    $hooks['generate_recovery_mode_key'] = strlen($tok) === 22 && strlen($key) === 22;
+                };
+                add_action('generate_recovery_mode_key', $cb_gen_key, 10, 2);
+                $tok = $ks->generate_recovery_mode_token();
+                $key = $ks->generate_and_store_recovery_mode_key($tok);
+                remove_action('generate_recovery_mode_key', $cb_gen_key, 10);
+
+                $val_ok = $ks->validate_recovery_mode_key($tok, $key, DAY_IN_SECONDS);
+                $val_reused = $ks->validate_recovery_mode_key($tok, $key, DAY_IN_SECONDS);
+                $tok_bad = $ks->generate_recovery_mode_token();
+                $ks->generate_and_store_recovery_mode_key($tok_bad);
+                $val_wrong = $ks->validate_recovery_mode_key($tok_bad, 'wrongkey', DAY_IN_SECONDS);
+                $val_missing = $ks->validate_recovery_mode_key('missing_token', $key, DAY_IN_SECONDS);
+
+                $tok_exp = $ks->generate_recovery_mode_token();
+                $key_exp = $ks->generate_and_store_recovery_mode_key($tok_exp);
+                $ref_get_keys = new ReflectionMethod($ks, 'get_keys');
+                $ref_get_keys->setAccessible(true);
+                $ref_upd_keys = new ReflectionMethod($ks, 'update_keys');
+                $ref_upd_keys->setAccessible(true);
+                $krec = $ref_get_keys->invoke($ks);
+                $krec[$tok_exp]['created_at'] = time() - 90000;
+                $ref_upd_keys->invoke($ks, $krec);
+                $val_expired = $ks->validate_recovery_mode_key($tok_exp, $key_exp, DAY_IN_SECONDS);
+
+                $tok_exp2 = $ks->generate_recovery_mode_token();
+                $ks->generate_and_store_recovery_mode_key($tok_exp2);
+                $krec2 = $ref_get_keys->invoke($ks);
+                $krec2[$tok_exp2]['created_at'] = time() - 90000;
+                $ref_upd_keys->invoke($ks, $krec2);
+                $ks->clean_expired_keys(DAY_IN_SECONDS);
+                $keys_after_clean = $ref_get_keys->invoke($ks);
+
+                // Cookie service
+                $cs = new WP_Recovery_Mode_Cookie_Service();
+                $ref_parse = new ReflectionMethod($cs, 'parse_cookie');
+                $ref_parse->setAccessible(true);
+                $ref_gen_c = new ReflectionMethod($cs, 'generate_cookie');
+                $ref_gen_c->setAccessible(true);
+                $ref_hash = new ReflectionMethod($cs, 'recovery_mode_hash');
+                $ref_hash->setAccessible(true);
+
+                $c_is_set = $cs->is_cookie_set();
+                $c_parse_bad = $ref_parse->invoke($cs, 'not-valid');
+                $c_val_empty = $cs->validate_cookie('');
+                $c_val_badfmt = $cs->validate_cookie(base64_encode('bad'));
+                $c_val_badts = $cs->validate_cookie(base64_encode('recovery_mode|notint|rand|sig'));
+                $c_val_exp = $cs->validate_cookie(base64_encode('recovery_mode|1000|rand|sig'));
+                $c_val_badsig = $cs->validate_cookie(base64_encode('recovery_mode|' . time() . '|rand|badsig'));
+
+                $cb_clen = static function ($len) use (&$hooks) {
+                    $hooks['recovery_mode_cookie_length'] = $len;
+                    return $len;
+                };
+                add_filter('recovery_mode_cookie_length', $cb_clen, 10, 1);
+                $gen_cookie = $ref_gen_c->invoke($cs);
+                $c_val_ok = $cs->validate_cookie($gen_cookie);
+                remove_filter('recovery_mode_cookie_length', $cb_clen, 10);
+                $parsed_gen = $ref_parse->invoke($cs, $gen_cookie);
+                $sid_gen = $cs->get_session_id_from_cookie($gen_cookie);
+                $sid_matches = is_array($parsed_gen) && ($sid_gen === sha1($parsed_gen[2]));
+                $hash_sample = $ref_hash->invoke($cs, 'recovery_mode|1700000000|abcdef');
+
+                // Link service
+                $ls = new WP_Recovery_Mode_Link_Service($cs, $ks);
+                $ref_begin = new ReflectionMethod($ls, 'get_recovery_mode_begin_url');
+                $ref_begin->setAccessible(true);
+                $cb_begin_url = static function ($u, $t, $k) use (&$hooks) {
+                    $hooks['recovery_mode_begin_url'] = ($t === 'tok123' && $k === 'key456');
+                    return $u;
+                };
+                add_filter('recovery_mode_begin_url', $cb_begin_url, 10, 3);
+                $begin_url = $ref_begin->invoke($ls, 'tok123', 'key456');
+                remove_filter('recovery_mode_begin_url', $cb_begin_url, 10);
+                $gen_url = $ls->generate_url();
+                $gen_url_ok = str_contains($gen_url, 'action=enter_recovery_mode')
+                    && str_contains($gen_url, 'rm_token=')
+                    && str_contains($gen_url, 'rm_key=');
+
+                // Email service
+                $es = new WP_Recovery_Mode_Email_Service($ls);
+                $ref_email_addr = new ReflectionMethod($es, 'get_recovery_mode_email_address');
+                $ref_email_addr->setAccessible(true);
+                $ref_cause = new ReflectionMethod($es, 'get_cause');
+                $ref_cause->setAccessible(true);
+                $ref_debug = new ReflectionMethod($es, 'get_debug');
+                $ref_debug->setAccessible(true);
+
+                $email_addr = $ref_email_addr->invoke($es);
+                $cause_plugin = $ref_cause->invoke($es, ['type' => 'plugin', 'slug' => 'my-plugin']);
+                $cause_theme = $ref_cause->invoke($es, ['type' => 'theme', 'slug' => 'twentytwentyfive']);
+                $debug_info = $ref_debug->invoke($es, ['type' => 'theme', 'slug' => 'twentytwentyfive']);
+
+                // Test rate-limited path + email send hooks (short-circuit wp_mail!)
+                $captured_mail = null;
+                $cb_supp = static function ($s) use (&$hooks) {
+                    $hooks['recovery_email_support_info'] = true;
+                    return $s;
+                };
+                $cb_dbg = static function ($d) use (&$hooks) {
+                    $hooks['recovery_email_debug_info'] = true;
+                    return $d;
+                };
+                $cb_rme = static function ($email, $url) use (&$hooks, &$captured_mail) {
+                    $hooks['recovery_mode_email'] = str_contains($url, 'enter_recovery_mode');
+                    $captured_mail = [
+                        'to' => $email['to'],
+                        'subject' => $email['subject'],
+                        'has_howdy' => str_starts_with($email['message'], 'Howdy!'),
+                        'has_cause' => str_contains($email['message'], 'Twenty Twenty-Five'),
+                        'has_details' => str_contains($email['message'], 'Error Details'),
+                    ];
+                    return $email;
+                };
+                $cb_pre_mail = static fn($n, $atts) => true;
+                add_filter('recovery_email_support_info', $cb_supp, 10, 1);
+                add_filter('recovery_email_debug_info', $cb_dbg, 10, 1);
+                add_filter('recovery_mode_email', $cb_rme, 10, 2);
+                add_filter('pre_wp_mail', $cb_pre_mail, 10, 2);
+                $es->clear_rate_limit();
+                $sent1 = $es->maybe_send_recovery_mode_email(DAY_IN_SECONDS, $err_parse, ['type' => 'theme', 'slug' => 'twentytwentyfive']);
+                $sent2 = $es->maybe_send_recovery_mode_email(DAY_IN_SECONDS, $err_parse, ['type' => 'theme', 'slug' => 'twentytwentyfive']);
+                $es->clear_rate_limit();
+                remove_filter('recovery_email_support_info', $cb_supp, 10);
+                remove_filter('recovery_email_debug_info', $cb_dbg, 10);
+                remove_filter('recovery_mode_email', $cb_rme, 10);
+                remove_filter('pre_wp_mail', $cb_pre_mail, 10);
+
+                // WP_Recovery_Mode methods
+                $rm2 = new WP_Recovery_Mode();
+                $ref_rl = new ReflectionMethod($rm2, 'get_email_rate_limit');
+                $ref_rl->setAccessible(true);
+                $ref_ttl = new ReflectionMethod($rm2, 'get_link_ttl');
+                $ref_ttl->setAccessible(true);
+                $ref_ext = new ReflectionMethod($rm2, 'get_extension_for_error');
+                $ref_ext->setAccessible(true);
+                $ref_net = new ReflectionMethod($rm2, 'is_network_plugin');
+                $ref_net->setAccessible(true);
+
+                $cb_rl = static function ($v) use (&$hooks) {
+                    $hooks['recovery_mode_email_rate_limit'] = $v;
+                    return 3600;
+                };
+                $cb_ttl = static function ($v) use (&$hooks) {
+                    $hooks['recovery_mode_email_link_ttl'] = $v;
+                    return 1800; // smaller than rate_limit -> clamped to 3600
+                };
+                add_filter('recovery_mode_email_rate_limit', $cb_rl, 10, 1);
+                add_filter('recovery_mode_email_link_ttl', $cb_ttl, 10, 1);
+                $rm_rl = $ref_rl->invoke($rm2);
+                $rm_ttl = $ref_ttl->invoke($rm2);
+                remove_filter('recovery_mode_email_rate_limit', $cb_rl, 10);
+                remove_filter('recovery_mode_email_link_ttl', $cb_ttl, 10);
+
+                $ext_plugin = $ref_ext->invoke($rm2, $err_fatal);
+                $ext_theme = $ref_ext->invoke($rm2, $err_parse);
+                $ext_core = $ref_ext->invoke($rm2, $err_user);
+                $is_net_p = $ref_net->invoke($rm2, ['type' => 'plugin', 'slug' => 'my-plugin']);
+                $handle_core = $rm2->handle_error($err_user);
+                $handle_nonprot = $rm2->handle_error($err_fatal);
+                $exit_inactive = $rm2->exit_recovery_mode();
+
+                // WP_Fatal_Error_Handler
+                $feh = new WP_Fatal_Error_Handler();
+                $ref_sh = new ReflectionMethod($feh, 'should_handle_error');
+                $ref_sh->setAccessible(true);
+                $ref_disp = new ReflectionMethod($feh, 'display_default_error_template');
+                $ref_disp->setAccessible(true);
+
+                $sh_fatal = $ref_sh->invoke($feh, $err_fatal);
+                $cb_sh = static function ($sh, $e) use (&$hooks) {
+                    $hooks['wp_should_handle_php_error'] = $e['type'];
+                    return $sh;
+                };
+                add_filter('wp_should_handle_php_error', $cb_sh, 10, 2);
+                $sh_warn = $ref_sh->invoke($feh, $err_warn);
+                remove_filter('wp_should_handle_php_error', $cb_sh, 10);
+
+                $die_captured = null;
+                $cb_die_h = static function () use (&$die_captured) {
+                    return static function ($msg, $title, $args) use (&$die_captured) {
+                        $die_captured = [
+                            'message' => is_wp_error($msg) ? $msg->get_error_message() : (string) $msg,
+                            'response' => $args['response'] ?? null,
+                            'exit' => $args['exit'] ?? null,
+                        ];
+                    };
+                };
+                $cb_pem = static function ($m, $e) use (&$hooks) {
+                    $hooks['wp_php_error_message'] = true;
+                    return $m;
+                };
+                $cb_pea = static function ($a, $e) use (&$hooks) {
+                    $hooks['wp_php_error_args'] = true;
+                    return $a;
+                };
+                add_filter('wp_die_handler', $cb_die_h, 10, 0);
+                add_filter('wp_php_error_message', $cb_pem, 10, 2);
+                add_filter('wp_php_error_args', $cb_pea, 10, 2);
+                $ref_disp->invoke($feh, $err_fatal, new WP_Error('non_protected_endpoint', 'x'));
+                remove_filter('wp_die_handler', $cb_die_h, 10);
+                remove_filter('wp_php_error_message', $cb_pem, 10);
+                remove_filter('wp_php_error_args', $cb_pea, 10);
+
+                $val = [
+                    'desc_error' => $desc_error,
+                    'desc_parse' => $desc_parse,
+                    'desc_user' => $desc_user,
+                    'desc_unknown' => $desc_unknown,
+                    'enabled_default' => $enabled_default,
+                    'enabled_filtered' => $enabled_filtered,
+                    'pp_loaded' => $pp_loaded,
+                    'pp_opt' => $pp_opt,
+                    'pp_set1' => $pp_set1,
+                    'pp_get1' => $pp_get1,
+                    'pp_all1' => $pp_all1,
+                    'pp_del1' => $pp_del1,
+                    'pp_get_after_del' => $pp_get_after_del,
+                    'pp_del_all' => $pp_del_all,
+                    'pp_all_after' => $pp_all_after,
+                    'pt_set1' => $pt_set1,
+                    'pt_get1' => $pt_get1,
+                    'pt_del_all' => $pt_del_all,
+                    'tok_len' => strlen($tok),
+                    'key_len' => strlen($key),
+                    'val_wrong' => is_wp_error($val_wrong) ? $val_wrong->get_error_code() : $val_wrong,
+                    'val_missing' => is_wp_error($val_missing) ? $val_missing->get_error_code() : $val_missing,
+                    'val_ok' => $val_ok,
+                    'val_reused' => is_wp_error($val_reused) ? $val_reused->get_error_code() : $val_reused,
+                    'val_expired' => is_wp_error($val_expired) ? $val_expired->get_error_code() : $val_expired,
+                    'keys_after_clean' => $keys_after_clean,
+                    'c_is_set' => $c_is_set,
+                    'c_parse_bad' => is_wp_error($c_parse_bad) ? $c_parse_bad->get_error_code() : $c_parse_bad,
+                    'c_val_empty' => is_wp_error($c_val_empty) ? $c_val_empty->get_error_code() : $c_val_empty,
+                    'c_val_badfmt' => is_wp_error($c_val_badfmt) ? $c_val_badfmt->get_error_code() : $c_val_badfmt,
+                    'c_val_badts' => is_wp_error($c_val_badts) ? $c_val_badts->get_error_code() : $c_val_badts,
+                    'c_val_exp' => is_wp_error($c_val_exp) ? $c_val_exp->get_error_code() : $c_val_exp,
+                    'c_val_badsig' => is_wp_error($c_val_badsig) ? $c_val_badsig->get_error_code() : $c_val_badsig,
+                    'c_val_ok' => $c_val_ok,
+                    'parsed_gen_prefix' => is_array($parsed_gen) ? $parsed_gen[0] : null,
+                    'parsed_gen_count' => is_array($parsed_gen) ? count($parsed_gen) : null,
+                    'sid_matches' => $sid_matches,
+                    'hash_sample' => $hash_sample,
+                    'begin_url' => $begin_url,
+                    'gen_url_ok' => $gen_url_ok,
+                    'email_addr' => $email_addr,
+                    'cause_plugin' => $cause_plugin,
+                    'cause_theme' => $cause_theme,
+                    'debug_wp' => $debug_info['wp'] ?? null,
+                    'debug_theme' => $debug_info['theme'] ?? null,
+                    'debug_php_prefix' => str_starts_with((string) ($debug_info['php'] ?? ''), 'PHP version '),
+                    'sent1' => $sent1,
+                    'sent2_code' => is_wp_error($sent2) ? $sent2->get_error_code() : $sent2,
+                    'captured_mail' => $captured_mail,
+                    'rm_rl' => $rm_rl,
+                    'rm_ttl' => $rm_ttl,
+                    'ext_plugin' => $ext_plugin,
+                    'ext_theme' => $ext_theme,
+                    'ext_core' => $ext_core,
+                    'is_net_p' => $is_net_p,
+                    'handle_core' => is_wp_error($handle_core) ? $handle_core->get_error_code() : $handle_core,
+                    'handle_nonprot' => is_wp_error($handle_nonprot) ? $handle_nonprot->get_error_code() : $handle_nonprot,
+                    'exit_inactive' => $exit_inactive,
+                    'sh_fatal' => $sh_fatal,
+                    'sh_warn' => $sh_warn,
+                    'die_captured' => $die_captured,
+                    'hooks' => $hooks,
+                ];
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

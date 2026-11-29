@@ -1,0 +1,74 @@
+{
+  "class:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  },
+  "hook:wp-includes/class-wp-recovery-mode-key-service.php:generate_recovery_mode_key": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  },
+  "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::clean_expired_keys": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  },
+  "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::generate_and_store_recovery_mode_key": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  },
+  "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::generate_recovery_mode_token": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  },
+  "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::get_keys": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  },
+  "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::remove_key": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  },
+  "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::update_keys": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  },
+  "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::validate_recovery_mode_key": {
+    "rust": [
+      "wp-includes/wprs-auth/src/error_protection.rs"
+    ],
+    "tests": [
+      "upgrade-api:error-protection"
+    ]
+  }
+}

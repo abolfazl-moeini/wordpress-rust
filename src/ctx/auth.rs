@@ -202,3 +202,99 @@ impl wprs_auth::sessions::SessionWriter for Ctx {
         Ok(())
     }
 }
+
+impl wprs_auth::error_protection::RecoveryContext for Ctx {
+    fn recovery_constant_bool(&self, name: &str) -> Option<bool> {
+        self.wp_constants.get(name).map(|v| match v {
+            crate::config::Constant::Bool(b) => *b,
+            crate::config::Constant::Integer(n) => *n != 0,
+            crate::config::Constant::String(s) => !s.is_empty() && s != "0" && s != "false",
+        })
+    }
+
+    fn recovery_constant_str(&self, name: &str) -> Option<String> {
+        self.wp_constants.get(name).and_then(|v| match v {
+            crate::config::Constant::String(s) => Some(s.clone()),
+            _ => None,
+        })
+    }
+
+    fn recovery_login_url(&mut self) -> String {
+        crate::login::site_url(self, "wp-login.php", Some("login"))
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_else(|_| "/wp-login.php".to_string())
+    }
+
+    fn recovery_home_url(&mut self, path: &str) -> String {
+        crate::login::home_url(self, path)
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_else(|_| path.to_string())
+    }
+
+    fn recovery_plugin_dir(&self) -> String {
+        if let Some(s) = self.recovery_constant_str("WP_PLUGIN_DIR") {
+            return s;
+        }
+        if let Some(s) = self.recovery_constant_str("WP_CONTENT_DIR") {
+            return format!("{}/plugins", s.trim_end_matches('/'));
+        }
+        if let Some(s) = self.recovery_constant_str("ABSPATH") {
+            return format!("{}/wp-content/plugins", s.trim_end_matches('/'));
+        }
+        String::new()
+    }
+
+    fn recovery_theme_dirs(&self) -> Vec<String> {
+        if let Some(s) = self.recovery_constant_str("WP_THEME_DIR") {
+            return vec![s];
+        }
+        if let Some(s) = self.recovery_constant_str("WP_CONTENT_DIR") {
+            return vec![format!("{}/themes", s.trim_end_matches('/'))];
+        }
+        if let Some(s) = self.recovery_constant_str("ABSPATH") {
+            return vec![format!("{}/wp-content/themes", s.trim_end_matches('/'))];
+        }
+        Vec::new()
+    }
+
+    fn recovery_active_theme(&mut self) -> (String, String) {
+        let slug = wprs_options::get(
+            self,
+            "stylesheet",
+            Some(wprs_php::Value::String(Vec::new())),
+        )
+        .ok()
+        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+        .unwrap_or_default();
+        if slug.is_empty() {
+            return (String::new(), String::new());
+        }
+        if let Ok(theme) = crate::wp_theme::wp_get_theme(self, slug.as_bytes()) {
+            let name = theme
+                .get(self, "Name")
+                .ok()
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let ver = theme
+                .get(self, "Version")
+                .ok()
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            return (name, ver);
+        }
+        (String::new(), String::new())
+    }
+
+    fn recovery_theme_name(&mut self, slug: &str) -> Option<String> {
+        let theme = crate::wp_theme::wp_get_theme(self, slug.as_bytes()).ok()?;
+        if !theme.exists() {
+            return None;
+        }
+        let name = theme
+            .get(self, "Name")
+            .ok()
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+        if name.is_empty() { None } else { Some(name) }
+    }
+}

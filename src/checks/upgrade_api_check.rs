@@ -12557,6 +12557,664 @@ fn run(
                     out.insert(k("events"), Value::Array(ev_php));
                     Value::Array(out)
                 }
+                "error_protection_all" => {
+                    use wprs_auth::error_protection::{
+                        self as ep, DAY_IN_SECONDS, E_ERROR, E_PARSE, E_USER_ERROR, E_WARNING,
+                        ExtensionInfo, PhpErrorInfo, WpFatalErrorHandler, WpRecoveryMode,
+                        WpRecoveryModeCookieService, WpRecoveryModeEmailService,
+                        WpRecoveryModeKeyService, WpRecoveryModeLinkService,
+                    };
+                    let abspath_in = args
+                        .first()
+                        .and_then(Json::as_str)
+                        .unwrap_or("")
+                        .trim_end_matches('/')
+                        .to_string();
+                    let prev_consts = ctx.wp_constants.clone();
+                    {
+                        let cm = Arc::make_mut(&mut ctx.wp_constants);
+                        cm.insert(
+                            "ABSPATH".to_string(),
+                            config::Constant::String(abspath_in.clone()),
+                        );
+                        cm.insert(
+                            "WP_PLUGIN_DIR".to_string(),
+                            config::Constant::String(format!("{abspath_in}/wp-content/plugins")),
+                        );
+                        cm.insert(
+                            "WP_THEME_DIR".to_string(),
+                            config::Constant::String(format!("{abspath_in}/wp-content/themes")),
+                        );
+                    }
+
+                    let hooks_log = Arc::new(Mutex::new(PhpArray::new()));
+                    let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+                    let ks_k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+
+                    let err_fatal = PhpErrorInfo {
+                        err_type: E_ERROR,
+                        message: "Call to undefined function boom()".into(),
+                        file: format!("{abspath_in}/wp-content/plugins/my-plugin/my-plugin.php"),
+                        line: 42,
+                    };
+                    let err_parse = PhpErrorInfo {
+                        err_type: E_PARSE,
+                        message: "syntax error".into(),
+                        file: format!(
+                            "{abspath_in}/wp-content/themes/twentytwentyfive/functions.php"
+                        ),
+                        line: 17,
+                    };
+                    let err_user = PhpErrorInfo {
+                        err_type: E_USER_ERROR,
+                        message: "bad call".into(),
+                        file: format!("{abspath_in}/wp-includes/functions.php"),
+                        line: 9,
+                    };
+                    let err_unknown = PhpErrorInfo {
+                        err_type: 99999,
+                        message: "mystery".into(),
+                        file: "/tmp/x.php".into(),
+                        line: 1,
+                    };
+                    let err_warn = PhpErrorInfo {
+                        err_type: E_WARNING,
+                        message: "minor warning".into(),
+                        file: "/tmp/x.php".into(),
+                        line: 2,
+                    };
+
+                    let desc_error = ep::wp_get_extension_error_description(&err_fatal);
+                    let desc_parse = ep::wp_get_extension_error_description(&err_parse);
+                    let desc_user = ep::wp_get_extension_error_description(&err_user);
+                    let desc_unknown = ep::wp_get_extension_error_description(&err_unknown);
+
+                    let enabled_default = ep::wp_is_fatal_error_handler_enabled(&mut ctx);
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "wp_fatal_error_handler_enabled",
+                        "ep_dis",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, _args: &[Value]| {
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"wp_fatal_error_handler_enabled".to_vec()),
+                                    Value::Bool(true),
+                                );
+                                Value::Bool(false)
+                            }),
+                        },
+                    );
+                    let enabled_filtered = ep::wp_is_fatal_error_handler_enabled(&mut ctx);
+                    ctx.hooks
+                        .remove_all("wp_fatal_error_handler_enabled", Some(10));
+
+                    // Paused extensions storage
+                    let mut rm = ep::wp_recovery_mode();
+                    Arc::make_mut(&mut ctx.wp_constants).insert(
+                        "WP_RECOVERY_MODE_SESSION_ID".to_string(),
+                        config::Constant::String("test_sess".into()),
+                    );
+                    let _ = rm.initialize(&mut ctx, None);
+                    Arc::make_mut(&mut ctx.wp_constants).remove("WP_RECOVERY_MODE_SESSION_ID");
+
+                    let pp = ep::wp_paused_plugins();
+                    let pt = ep::wp_paused_themes();
+                    let pp_loaded = pp.is_api_loaded();
+                    let pp_opt = pp.get_option_name(&rm);
+                    let pp_set1 = pp.set(&mut ctx, &rm, "my-plugin", &err_fatal);
+                    let pp_get1 = pp.get(&mut ctx, &rm, "my-plugin").unwrap_or(Value::Null);
+                    let pp_all1 = Value::Array(pp.get_all(&mut ctx, &rm));
+                    let pp_del1 = pp.delete(&mut ctx, &rm, "my-plugin");
+                    let pp_get_after_del =
+                        pp.get(&mut ctx, &rm, "my-plugin").unwrap_or(Value::Null);
+                    let _ = pp.set(&mut ctx, &rm, "other-plug", &err_fatal);
+                    let pp_del_all = pp.delete_all(&mut ctx, &rm);
+                    let pp_all_after = Value::Array(pp.get_all(&mut ctx, &rm));
+                    let pt_set1 = pt.set(&mut ctx, &rm, "twentytwentyfive", &err_parse);
+                    let pt_get1 = pt
+                        .get(&mut ctx, &rm, "twentytwentyfive")
+                        .unwrap_or(Value::Null);
+                    let pt_del_all = pt.delete_all(&mut ctx, &rm);
+
+                    // Key service
+                    let ks = WpRecoveryModeKeyService;
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "generate_recovery_mode_key",
+                        "ep_gk",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let t_ok =
+                                    a.first().map(|v| v.to_string_bytes().len()).unwrap_or(0) == 22;
+                                let k_ok =
+                                    a.get(1).map(|v| v.to_string_bytes().len()).unwrap_or(0) == 22;
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"generate_recovery_mode_key".to_vec()),
+                                    Value::Bool(t_ok && k_ok),
+                                );
+                                Value::Null
+                            }),
+                        },
+                    );
+                    let tok = ks.generate_recovery_mode_token();
+                    let key = ks.generate_and_store_recovery_mode_key(&mut ctx, &tok);
+                    ctx.hooks.remove_all("generate_recovery_mode_key", Some(10));
+
+                    let err_or_bool = |r: std::result::Result<(), ep::RecoveryError>| match r {
+                        Ok(()) => Value::Bool(true),
+                        Err(e) => Value::String(e.code.into_bytes()),
+                    };
+                    let err_or_b = |r: std::result::Result<bool, ep::RecoveryError>| match r {
+                        Ok(b) => Value::Bool(b),
+                        Err(e) => Value::String(e.code.into_bytes()),
+                    };
+                    let val_ok = err_or_bool(ks.validate_recovery_mode_key(
+                        &mut ctx,
+                        &tok,
+                        &key,
+                        DAY_IN_SECONDS,
+                    ));
+                    let val_reused = err_or_bool(ks.validate_recovery_mode_key(
+                        &mut ctx,
+                        &tok,
+                        &key,
+                        DAY_IN_SECONDS,
+                    ));
+                    let tok_bad = ks.generate_recovery_mode_token();
+                    let _ = ks.generate_and_store_recovery_mode_key(&mut ctx, &tok_bad);
+                    let val_wrong = err_or_bool(ks.validate_recovery_mode_key(
+                        &mut ctx,
+                        &tok_bad,
+                        "wrongkey",
+                        DAY_IN_SECONDS,
+                    ));
+                    let val_missing = err_or_bool(ks.validate_recovery_mode_key(
+                        &mut ctx,
+                        "missing_token",
+                        &key,
+                        DAY_IN_SECONDS,
+                    ));
+
+                    let now = {
+                        use wprs_auth::cookie::AuthContext;
+                        AuthContext::now(&ctx)
+                    };
+                    let tok_exp = ks.generate_recovery_mode_token();
+                    let key_exp = ks.generate_and_store_recovery_mode_key(&mut ctx, &tok_exp);
+                    let mut krec = ks.get_keys(&mut ctx);
+                    if let Some(Value::Array(rec)) = krec.get_mut(&ks_k(&tok_exp)) {
+                        rec.insert(ks_k("created_at"), Value::Int(now - 90_000));
+                    }
+                    ks.update_keys(&mut ctx, krec);
+                    let val_expired = err_or_bool(ks.validate_recovery_mode_key(
+                        &mut ctx,
+                        &tok_exp,
+                        &key_exp,
+                        DAY_IN_SECONDS,
+                    ));
+
+                    let tok_exp2 = ks.generate_recovery_mode_token();
+                    let _ = ks.generate_and_store_recovery_mode_key(&mut ctx, &tok_exp2);
+                    let mut krec2 = ks.get_keys(&mut ctx);
+                    if let Some(Value::Array(rec)) = krec2.get_mut(&ks_k(&tok_exp2)) {
+                        rec.insert(ks_k("created_at"), Value::Int(now - 90_000));
+                    }
+                    ks.update_keys(&mut ctx, krec2);
+                    ks.clean_expired_keys(&mut ctx, DAY_IN_SECONDS);
+                    let keys_after_clean = Value::Array(ks.get_keys(&mut ctx));
+
+                    // Cookie service
+                    let cs = WpRecoveryModeCookieService;
+                    let c_is_set = cs.is_cookie_set(None);
+                    let c_parse_bad = match cs.parse_cookie("not-valid") {
+                        Ok(_) => Value::Bool(true),
+                        Err(e) => sv(&e.code),
+                    };
+                    let b64 = |s: &str| ep::base64_encode(s.as_bytes());
+                    let c_val_empty = err_or_bool(cs.validate_cookie(&mut ctx, Some("")));
+                    let c_val_badfmt = err_or_bool(cs.validate_cookie(&mut ctx, Some(&b64("bad"))));
+                    let c_val_badts = err_or_bool(
+                        cs.validate_cookie(&mut ctx, Some(&b64("recovery_mode|notint|rand|sig"))),
+                    );
+                    let c_val_exp = err_or_bool(
+                        cs.validate_cookie(&mut ctx, Some(&b64("recovery_mode|1000|rand|sig"))),
+                    );
+                    let c_val_badsig = err_or_bool(cs.validate_cookie(
+                        &mut ctx,
+                        Some(&b64(&format!("recovery_mode|{now}|rand|badsig"))),
+                    ));
+
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "recovery_mode_cookie_length",
+                        "ep_clen",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let v = a.first().cloned().unwrap_or(Value::Int(0));
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"recovery_mode_cookie_length".to_vec()),
+                                    v.clone(),
+                                );
+                                v
+                            }),
+                        },
+                    );
+                    let gen_cookie = cs.generate_cookie(&mut ctx);
+                    let c_val_ok = err_or_bool(cs.validate_cookie(&mut ctx, Some(&gen_cookie)));
+                    ctx.hooks
+                        .remove_all("recovery_mode_cookie_length", Some(10));
+                    let parsed_gen = cs.parse_cookie(&gen_cookie).ok();
+                    let sid_gen = cs.get_session_id_from_cookie(Some(&gen_cookie)).ok();
+                    let sid_matches = match (&parsed_gen, &sid_gen) {
+                        (Some(parts), Some(sid)) if parts.len() == 4 => {
+                            let expected = ep::sha1_hex(parts[2].as_bytes());
+                            sid == &expected
+                        }
+                        _ => false,
+                    };
+                    let hash_sample =
+                        cs.recovery_mode_hash(&mut ctx, "recovery_mode|1700000000|abcdef");
+
+                    // Link service
+                    let ls = WpRecoveryModeLinkService::new(cs.clone(), ks.clone());
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "recovery_mode_begin_url",
+                        "ep_burl",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let t_ok = a.get(1).map(Value::to_string_bytes).as_deref()
+                                    == Some(b"tok123");
+                                let k_ok = a.get(2).map(Value::to_string_bytes).as_deref()
+                                    == Some(b"key456");
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"recovery_mode_begin_url".to_vec()),
+                                    Value::Bool(t_ok && k_ok),
+                                );
+                                a.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    let begin_url = ls.get_recovery_mode_begin_url(&mut ctx, "tok123", "key456");
+                    ctx.hooks.remove_all("recovery_mode_begin_url", Some(10));
+                    let gen_url = ls.generate_url(&mut ctx);
+                    let gen_url_ok = gen_url.contains("action=enter_recovery_mode")
+                        && gen_url.contains("rm_token=")
+                        && gen_url.contains("rm_key=");
+
+                    // Email service
+                    let es = WpRecoveryModeEmailService::new(ls.clone());
+                    let email_addr = es.get_recovery_mode_email_address(&mut ctx);
+                    let ext_p_info = ExtensionInfo {
+                        kind: "plugin".into(),
+                        slug: "my-plugin".into(),
+                    };
+                    let ext_t_info = ExtensionInfo {
+                        kind: "theme".into(),
+                        slug: "twentytwentyfive".into(),
+                    };
+                    let cause_plugin = es.get_cause(&mut ctx, &ext_p_info);
+                    let cause_theme = es.get_cause(&mut ctx, &ext_t_info);
+                    let debug_info = es.get_debug(&mut ctx, Some(&ext_t_info), "8.3.0");
+                    let debug_wp = debug_info.get(&ks_k("wp")).cloned().unwrap_or(Value::Null);
+                    let debug_theme = debug_info
+                        .get(&ks_k("theme"))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    let debug_php_prefix = debug_info
+                        .get(&ks_k("php"))
+                        .map(|v| {
+                            String::from_utf8_lossy(&v.to_string_bytes())
+                                .starts_with("PHP version ")
+                        })
+                        .unwrap_or(false);
+
+                    let captured_mail_box = Arc::new(Mutex::new(Value::Null));
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "recovery_email_support_info",
+                        "ep_supp",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"recovery_email_support_info".to_vec()),
+                                    Value::Bool(true),
+                                );
+                                a.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "recovery_email_debug_info",
+                        "ep_dbg",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"recovery_email_debug_info".to_vec()),
+                                    Value::Bool(true),
+                                );
+                                a.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    let hl = hooks_log.clone();
+                    let cm_ref = captured_mail_box.clone();
+                    ctx.hooks.add(
+                        "recovery_mode_email",
+                        "ep_rme",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let u = a
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"recovery_mode_email".to_vec()),
+                                    Value::Bool(u.contains("enter_recovery_mode")),
+                                );
+                                if let Some(Value::Array(ea)) = a.first() {
+                                    let mut cap = PhpArray::new();
+                                    let to_v = ea
+                                        .get(&Key::from_bytes(b"to".to_vec()))
+                                        .cloned()
+                                        .unwrap_or(Value::Null);
+                                    let sub_v = ea
+                                        .get(&Key::from_bytes(b"subject".to_vec()))
+                                        .cloned()
+                                        .unwrap_or(Value::Null);
+                                    let msg_s = ea
+                                        .get(&Key::from_bytes(b"message".to_vec()))
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default();
+                                    cap.insert(Key::from_bytes(b"to".to_vec()), to_v);
+                                    cap.insert(Key::from_bytes(b"subject".to_vec()), sub_v);
+                                    cap.insert(
+                                        Key::from_bytes(b"has_howdy".to_vec()),
+                                        Value::Bool(msg_s.starts_with("Howdy!")),
+                                    );
+                                    cap.insert(
+                                        Key::from_bytes(b"has_cause".to_vec()),
+                                        Value::Bool(msg_s.contains("Twenty Twenty-Five")),
+                                    );
+                                    cap.insert(
+                                        Key::from_bytes(b"has_details".to_vec()),
+                                        Value::Bool(msg_s.contains("Error Details")),
+                                    );
+                                    *cm_ref.lock().unwrap() = Value::Array(cap);
+                                }
+                                a.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    es.clear_rate_limit(&mut ctx);
+                    let sent1 = es
+                        .maybe_send_recovery_mode_email(
+                            &mut ctx,
+                            DAY_IN_SECONDS,
+                            &err_parse,
+                            Some(&ext_t_info),
+                            "/",
+                            "8.3.0",
+                        )
+                        .is_ok();
+                    let sent2_code = match es.maybe_send_recovery_mode_email(
+                        &mut ctx,
+                        DAY_IN_SECONDS,
+                        &err_parse,
+                        Some(&ext_t_info),
+                        "/",
+                        "8.3.0",
+                    ) {
+                        Ok(_) => Value::Bool(true),
+                        Err(e) => sv(&e.code),
+                    };
+                    es.clear_rate_limit(&mut ctx);
+                    ctx.hooks
+                        .remove_all("recovery_email_support_info", Some(10));
+                    ctx.hooks.remove_all("recovery_email_debug_info", Some(10));
+                    ctx.hooks.remove_all("recovery_mode_email", Some(10));
+
+                    // WP_Recovery_Mode
+                    let mut rm2 = WpRecoveryMode::new();
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "recovery_mode_email_rate_limit",
+                        "ep_rl",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let v = a.first().cloned().unwrap_or(Value::Int(0));
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"recovery_mode_email_rate_limit".to_vec()),
+                                    v,
+                                );
+                                Value::Int(3600)
+                            }),
+                        },
+                    );
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "recovery_mode_email_link_ttl",
+                        "ep_ttl",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let v = a.first().cloned().unwrap_or(Value::Int(0));
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"recovery_mode_email_link_ttl".to_vec()),
+                                    v,
+                                );
+                                Value::Int(1800)
+                            }),
+                        },
+                    );
+                    let rm_rl = rm2.get_email_rate_limit(&mut ctx);
+                    let rm_ttl = rm2.get_link_ttl(&mut ctx);
+                    ctx.hooks
+                        .remove_all("recovery_mode_email_rate_limit", Some(10));
+                    ctx.hooks
+                        .remove_all("recovery_mode_email_link_ttl", Some(10));
+
+                    let ext_to_val = |o: Option<ExtensionInfo>| match o {
+                        Some(e) => {
+                            let mut a = PhpArray::new();
+                            a.insert(ks_k("type"), sv(&e.kind));
+                            a.insert(ks_k("slug"), sv(&e.slug));
+                            Value::Array(a)
+                        }
+                        None => Value::Bool(false),
+                    };
+                    let ext_plugin = ext_to_val(rm2.get_extension_for_error(&ctx, &err_fatal));
+                    let ext_theme = ext_to_val(rm2.get_extension_for_error(&ctx, &err_parse));
+                    let ext_core = ext_to_val(rm2.get_extension_for_error(&ctx, &err_user));
+                    let is_net_p = rm2.is_network_plugin(&ext_p_info);
+                    let handle_core =
+                        err_or_b(rm2.handle_error(&mut ctx, &err_user, false, false, "/", "8.3.0"));
+                    let handle_nonprot = err_or_b(
+                        rm2.handle_error(&mut ctx, &err_fatal, false, false, "/", "8.3.0"),
+                    );
+                    let exit_inactive = rm2.exit_recovery_mode(&mut ctx);
+
+                    // WP_Fatal_Error_Handler
+                    let feh = WpFatalErrorHandler;
+                    let sh_fatal = feh.should_handle_error(&mut ctx, &err_fatal);
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "wp_should_handle_php_error",
+                        "ep_sh",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let ty = match a.get(1) {
+                                    Some(Value::Array(ea)) => ea
+                                        .get(&Key::from_bytes(b"type".to_vec()))
+                                        .cloned()
+                                        .unwrap_or(Value::Null),
+                                    _ => Value::Null,
+                                };
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"wp_should_handle_php_error".to_vec()),
+                                    ty,
+                                );
+                                a.first().cloned().unwrap_or(Value::Bool(false))
+                            }),
+                        },
+                    );
+                    let sh_warn = feh.should_handle_error(&mut ctx, &err_warn);
+                    ctx.hooks.remove_all("wp_should_handle_php_error", Some(10));
+
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "wp_php_error_message",
+                        "ep_pem",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"wp_php_error_message".to_vec()),
+                                    Value::Bool(true),
+                                );
+                                a.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "wp_php_error_args",
+                        "ep_pea",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"wp_php_error_args".to_vec()),
+                                    Value::Bool(true),
+                                );
+                                a.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    let disp = feh.display_default_error_template(
+                        &mut ctx, &err_fatal, false, false, false, false,
+                    );
+                    ctx.hooks.remove_all("wp_php_error_message", Some(10));
+                    ctx.hooks.remove_all("wp_php_error_args", Some(10));
+
+                    let mut die_cap = PhpArray::new();
+                    die_cap.insert(ks_k("message"), sv(&disp.message));
+                    die_cap.insert(ks_k("response"), Value::Int(disp.response_code));
+                    die_cap.insert(ks_k("exit"), Value::Bool(disp.exit));
+
+                    ctx.wp_constants = prev_consts;
+
+                    let mut out = PhpArray::new();
+                    out.insert(ks_k("desc_error"), sv(&desc_error));
+                    out.insert(ks_k("desc_parse"), sv(&desc_parse));
+                    out.insert(ks_k("desc_user"), sv(&desc_user));
+                    out.insert(ks_k("desc_unknown"), sv(&desc_unknown));
+                    out.insert(ks_k("enabled_default"), Value::Bool(enabled_default));
+                    out.insert(ks_k("enabled_filtered"), Value::Bool(enabled_filtered));
+                    out.insert(ks_k("pp_loaded"), Value::Bool(pp_loaded));
+                    out.insert(ks_k("pp_opt"), sv(&pp_opt));
+                    out.insert(ks_k("pp_set1"), Value::Bool(pp_set1));
+                    out.insert(ks_k("pp_get1"), pp_get1);
+                    out.insert(ks_k("pp_all1"), pp_all1);
+                    out.insert(ks_k("pp_del1"), Value::Bool(pp_del1));
+                    out.insert(ks_k("pp_get_after_del"), pp_get_after_del);
+                    out.insert(ks_k("pp_del_all"), Value::Bool(pp_del_all));
+                    out.insert(ks_k("pp_all_after"), pp_all_after);
+                    out.insert(ks_k("pt_set1"), Value::Bool(pt_set1));
+                    out.insert(ks_k("pt_get1"), pt_get1);
+                    out.insert(ks_k("pt_del_all"), Value::Bool(pt_del_all));
+                    out.insert(ks_k("tok_len"), Value::Int(tok.len() as i64));
+                    out.insert(ks_k("key_len"), Value::Int(key.len() as i64));
+                    out.insert(ks_k("val_wrong"), val_wrong);
+                    out.insert(ks_k("val_missing"), val_missing);
+                    out.insert(ks_k("val_ok"), val_ok);
+                    out.insert(ks_k("val_reused"), val_reused);
+                    out.insert(ks_k("val_expired"), val_expired);
+                    out.insert(ks_k("keys_after_clean"), keys_after_clean);
+                    out.insert(ks_k("c_is_set"), Value::Bool(c_is_set));
+                    out.insert(ks_k("c_parse_bad"), c_parse_bad);
+                    out.insert(ks_k("c_val_empty"), c_val_empty);
+                    out.insert(ks_k("c_val_badfmt"), c_val_badfmt);
+                    out.insert(ks_k("c_val_badts"), c_val_badts);
+                    out.insert(ks_k("c_val_exp"), c_val_exp);
+                    out.insert(ks_k("c_val_badsig"), c_val_badsig);
+                    out.insert(ks_k("c_val_ok"), c_val_ok);
+                    out.insert(
+                        ks_k("parsed_gen_prefix"),
+                        parsed_gen
+                            .as_ref()
+                            .and_then(|p| p.first())
+                            .map(|s| sv(s))
+                            .unwrap_or(Value::Null),
+                    );
+                    out.insert(
+                        ks_k("parsed_gen_count"),
+                        parsed_gen
+                            .as_ref()
+                            .map(|p| Value::Int(p.len() as i64))
+                            .unwrap_or(Value::Null),
+                    );
+                    out.insert(ks_k("sid_matches"), Value::Bool(sid_matches));
+                    out.insert(ks_k("hash_sample"), sv(&hash_sample));
+                    out.insert(ks_k("begin_url"), sv(&begin_url));
+                    out.insert(ks_k("gen_url_ok"), Value::Bool(gen_url_ok));
+                    out.insert(ks_k("email_addr"), sv(&email_addr));
+                    out.insert(ks_k("cause_plugin"), sv(&cause_plugin));
+                    out.insert(ks_k("cause_theme"), sv(&cause_theme));
+                    out.insert(ks_k("debug_wp"), debug_wp);
+                    out.insert(ks_k("debug_theme"), debug_theme);
+                    out.insert(ks_k("debug_php_prefix"), Value::Bool(debug_php_prefix));
+                    out.insert(ks_k("sent1"), Value::Bool(sent1));
+                    out.insert(ks_k("sent2_code"), sent2_code);
+                    out.insert(
+                        ks_k("captured_mail"),
+                        captured_mail_box.lock().unwrap().clone(),
+                    );
+                    out.insert(ks_k("rm_rl"), Value::Int(rm_rl));
+                    out.insert(ks_k("rm_ttl"), Value::Int(rm_ttl));
+                    out.insert(ks_k("ext_plugin"), ext_plugin);
+                    out.insert(ks_k("ext_theme"), ext_theme);
+                    out.insert(ks_k("ext_core"), ext_core);
+                    out.insert(ks_k("is_net_p"), Value::Bool(is_net_p));
+                    out.insert(ks_k("handle_core"), handle_core);
+                    out.insert(ks_k("handle_nonprot"), handle_nonprot);
+                    out.insert(ks_k("exit_inactive"), Value::Bool(exit_inactive));
+                    out.insert(ks_k("sh_fatal"), Value::Bool(sh_fatal));
+                    out.insert(ks_k("sh_warn"), Value::Bool(sh_warn));
+                    out.insert(ks_k("die_captured"), Value::Array(die_cap));
+                    out.insert(
+                        ks_k("hooks"),
+                        Value::Array(hooks_log.lock().unwrap().clone()),
+                    );
+                    Value::Array(out)
+                }
                 "set_option" => {
                     let oname = args.first().and_then(Json::as_str).unwrap_or_default();
                     let oval = args.get(1).map(value_from_json).unwrap_or(Value::Null);
