@@ -11,6 +11,7 @@ use wprs_admin::theme as adm_theme;
 use wprs_admin::update as upd;
 use wprs_admin::upgrade_helpers::{self as upg, UpgradeDbContext};
 use wprs_admin::upgrade_historical as hist;
+use wprs_admin::user as adm_user;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
 use wprs_admin::wp_upgrader::{
     CoreUpgrader, LanguagePackUpgrader, PluginUpgrader, ThemeUpgrader, WpUpgrader,
@@ -2606,6 +2607,429 @@ fn run(
                     Key::from_bytes(b"echo".to_vec()),
                     Value::String(echoed.into_bytes()),
                 );
+                Value::Array(out)
+            }
+            "user_editable_roles" => {
+                let with_hook = args.first().and_then(Json::as_bool).unwrap_or(false);
+                let roles = if with_hook {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "editable_roles",
+                        "test_editable_roles",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, fargs| {
+                                let mut arr = match fargs.first() {
+                                    Some(Value::Array(a)) => a.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                arr.remove(&Key::from_bytes(b"subscriber".to_vec()));
+                                Value::Array(arr)
+                            }),
+                        },
+                    );
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let r = adm_user::get_editable_roles(&mut ctx)?;
+                    ctx.hooks = prev;
+                    r
+                } else {
+                    adm_user::get_editable_roles(&mut ctx)?
+                };
+                let mut names = PhpArray::new();
+                for (idx, (k, _)) in roles.iter().enumerate() {
+                    let s = match k {
+                        Key::Int(i) => i.to_string(),
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    names.insert(Key::Int(idx as i64), Value::String(s.into_bytes()));
+                }
+                Value::Array(names)
+            }
+            "user_get_to_edit" => {
+                let uid = args.first().and_then(Json::as_i64).unwrap_or(0);
+                let res = adm_user::get_user_to_edit(&mut ctx, uid)?;
+                match res {
+                    Value::Bool(false) => Value::Bool(false),
+                    Value::Object { properties, .. } => {
+                        let mut out = PhpArray::new();
+                        for kname in ["ID", "user_login", "filter"] {
+                            let k = Key::from_bytes(kname.as_bytes().to_vec());
+                            let v = properties.get(&k).cloned().unwrap_or(Value::Null);
+                            out.insert(k, v);
+                        }
+                        Value::Array(out)
+                    }
+                    other => other,
+                }
+            }
+            "user_get_drafts" => {
+                let uid = args.first().and_then(Json::as_i64).unwrap_or(1);
+                let with_hook = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+                let drafts = if with_hook {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "get_users_drafts",
+                        "test_get_users_drafts",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, fargs| {
+                                let q = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{q} LIMIT 1").into_bytes())
+                            }),
+                        },
+                    );
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let d = adm_user::get_users_drafts(&mut ctx, uid)?;
+                    ctx.hooks = prev;
+                    d
+                } else {
+                    adm_user::get_users_drafts(&mut ctx, uid)?
+                };
+                let mut out = PhpArray::new();
+                let mut idx = 0i64;
+                for (_, item) in drafts.iter() {
+                    if let Value::Object { properties, .. } = item {
+                        let mut row = PhpArray::new();
+                        for kname in ["ID", "post_title"] {
+                            let k = Key::from_bytes(kname.as_bytes().to_vec());
+                            let v = properties.get(&k).cloned().unwrap_or(Value::Null);
+                            row.insert(k, v);
+                        }
+                        out.insert(Key::Int(idx), Value::Array(row));
+                        idx += 1;
+                    }
+                }
+                Value::Array(out)
+            }
+            "user_use_ssl_pref" => {
+                let v = args.first().map(value_from_json).unwrap_or(Value::Null);
+                Value::String(adm_user::use_ssl_preference(&v).into_bytes())
+            }
+            "user_admin_created_email" => {
+                let role = args.first().and_then(Json::as_str).unwrap_or("subscriber");
+                let res = adm_user::admin_created_user_email(&mut ctx, "", role)?;
+                Value::String(res.into_bytes())
+            }
+            "user_default_password_nag" => {
+                let uid = args.first().and_then(Json::as_i64).unwrap_or(1);
+                let pagenow = args.get(1).and_then(Json::as_str).unwrap_or("index.php");
+                let html = adm_user::default_password_nag(&mut ctx, uid, pagenow)?;
+                Value::String(html.into_bytes())
+            }
+            "user_default_password_nag_edit" => {
+                let uid = args.first().and_then(Json::as_i64).unwrap_or(1);
+                let old_pass = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                adm_user::default_password_nag_edit_user(&mut ctx, uid, old_pass)?;
+                let usermeta = ctx.upgrade_table("usermeta")?;
+                let rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT meta_value FROM {usermeta} WHERE user_id = {uid} AND meta_key = 'default_password_nag' LIMIT 1"
+                ))?;
+                let nag_val = rows
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let settings_key = format!("{prefix}user-settings");
+                let srows = ctx.upgrade_query_rows(&format!(
+                    "SELECT meta_value FROM {usermeta} WHERE user_id = {uid} AND meta_key = '{settings_key}' LIMIT 1"
+                ))?;
+                let settings_val = srows
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"nag".to_vec()),
+                    Value::String(nag_val.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"settings".to_vec()),
+                    Value::String(settings_val.into_bytes()),
+                );
+                Value::Array(out)
+            }
+            "user_authorize_app" => {
+                let req = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let block_custom = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+                let err_hook_fired = Arc::new(Mutex::new(false));
+                let err_hook_clone = err_hook_fired.clone();
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                if block_custom {
+                    reg.add(
+                        "wp_authorize_application_redirect_url_invalid_protocols",
+                        "test_invalid_protocols",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, fargs| {
+                                let mut arr = match fargs.first() {
+                                    Some(Value::Array(a)) => a.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                arr.insert(Key::Int(99), Value::String(b"myapp".to_vec()));
+                                Value::Array(arr)
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "wp_authorize_application_password_request_errors",
+                    "test_app_pass_errors",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_ctx, _| {
+                            *err_hook_clone.lock().unwrap() = true;
+                            Value::Null
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = adm_user::wp_is_authorize_application_password_request_valid(
+                    &mut ctx,
+                    &req,
+                    &Value::Null,
+                );
+                ctx.hooks = prev;
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"hook_fired".to_vec()),
+                    Value::Bool(*err_hook_fired.lock().unwrap()),
+                );
+                match res {
+                    Value::Bool(true) => {
+                        out.insert(Key::from_bytes(b"valid".to_vec()), Value::Bool(true));
+                        out.insert(
+                            Key::from_bytes(b"codes".to_vec()),
+                            Value::Array(PhpArray::new()),
+                        );
+                    }
+                    Value::Object { properties, .. } => {
+                        out.insert(Key::from_bytes(b"valid".to_vec()), Value::Bool(false));
+                        let mut codes = PhpArray::new();
+                        if let Some(Value::Array(errs)) =
+                            properties.get(&Key::from_bytes(b"errors".to_vec()))
+                        {
+                            for (idx, (k, _)) in errs.iter().enumerate() {
+                                let s = match k {
+                                    Key::Int(i) => i.to_string(),
+                                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                };
+                                codes.insert(Key::Int(idx as i64), Value::String(s.into_bytes()));
+                            }
+                        }
+                        out.insert(Key::from_bytes(b"codes".to_vec()), Value::Array(codes));
+                    }
+                    _ => {
+                        out.insert(Key::from_bytes(b"valid".to_vec()), Value::Bool(false));
+                    }
+                }
+                Value::Array(out)
+            }
+            "user_add_user" => {
+                let post = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let events = Arc::new(Mutex::new(Vec::<String>::new()));
+                let ev1 = events.clone();
+                let ev2 = events.clone();
+                let ev3 = events.clone();
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                reg.add(
+                    "check_passwords",
+                    "test_check_passwords",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let login = fargs
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            ev1.lock().unwrap().push(format!("check_passwords:{login}"));
+                            Value::Null
+                        }),
+                    },
+                );
+                reg.add(
+                    "user_profile_update_errors",
+                    "test_profile_errors",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let upd = fargs.get(1).is_some_and(Value::to_bool);
+                            ev2.lock().unwrap().push(format!("profile_errors:{upd}"));
+                            Value::Null
+                        }),
+                    },
+                );
+                reg.add(
+                    "edit_user_created_user",
+                    "test_created_user",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let notify = fargs
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            ev3.lock().unwrap().push(format!("created:{notify}"));
+                            Value::Null
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = adm_user::add_user(&mut ctx, &post)?;
+                ctx.hooks = prev;
+                let mut out = PhpArray::new();
+                match res {
+                    Value::Int(uid) => {
+                        out.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(uid > 0));
+                        out.insert(
+                            Key::from_bytes(b"codes".to_vec()),
+                            Value::Array(PhpArray::new()),
+                        );
+                        if uid > 0 {
+                            let _ = adm_user::wp_delete_user(&mut ctx, &Value::Int(uid), None)?;
+                        }
+                    }
+                    Value::Object { properties, .. } => {
+                        out.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(false));
+                        let mut codes = PhpArray::new();
+                        if let Some(Value::Array(errs)) =
+                            properties.get(&Key::from_bytes(b"errors".to_vec()))
+                        {
+                            for (idx, (k, _)) in errs.iter().enumerate() {
+                                let s = match k {
+                                    Key::Int(i) => i.to_string(),
+                                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                };
+                                codes.insert(Key::Int(idx as i64), Value::String(s.into_bytes()));
+                            }
+                        }
+                        out.insert(Key::from_bytes(b"codes".to_vec()), Value::Array(codes));
+                    }
+                    _ => {
+                        out.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(false));
+                    }
+                }
+                let mut ev_arr = PhpArray::new();
+                for (i, e) in events.lock().unwrap().iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), Value::String(e.as_bytes().to_vec()));
+                }
+                out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
+                Value::Array(out)
+            }
+            "user_revoke" => {
+                let uid = args.first().and_then(Json::as_i64).unwrap_or(0);
+                adm_user::wp_revoke_user(&mut ctx, uid)?;
+                let usermeta = ctx.upgrade_table("usermeta")?;
+                let cap_key = format!("{prefix}capabilities");
+                let lvl_key = format!("{prefix}user_level");
+                let rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT COUNT(*) FROM {usermeta} WHERE user_id = {uid} AND meta_key IN ('{cap_key}', '{lvl_key}')"
+                ))?;
+                let count = rows
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_deref())
+                    .and_then(|b| std::str::from_utf8(b).ok())
+                    .and_then(|s| s.parse::<i64>().ok())
+                    .unwrap_or(-1);
+                Value::Int(count)
+            }
+            "user_delete" => {
+                let id_val = args.first().map(value_from_json).unwrap_or(Value::Null);
+                let reassign_val = args.get(1).map(value_from_json);
+                let events = Arc::new(Mutex::new(Vec::<String>::new()));
+                let ev1 = events.clone();
+                let ev2 = events.clone();
+                let ev3 = events.clone();
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                reg.add(
+                    "delete_user",
+                    "test_delete_user",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let uid = fargs.first().map(Value::to_int).unwrap_or(0);
+                            ev1.lock().unwrap().push(format!("delete_user:{uid}"));
+                            Value::Null
+                        }),
+                    },
+                );
+                reg.add(
+                    "post_types_to_delete_with_user",
+                    "test_post_types_to_delete",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let mut list = Vec::new();
+                            if let Some(Value::Array(a)) = fargs.first() {
+                                for (_, v) in a.iter() {
+                                    list.push(
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+                                    );
+                                }
+                            }
+                            ev2.lock()
+                                .unwrap()
+                                .push(format!("post_types:{}", list.join(",")));
+                            fargs
+                                .first()
+                                .cloned()
+                                .unwrap_or(Value::Array(PhpArray::new()))
+                        }),
+                    },
+                );
+                reg.add(
+                    "deleted_user",
+                    "test_deleted_user",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let uid = fargs.first().map(Value::to_int).unwrap_or(0);
+                            ev3.lock().unwrap().push(format!("deleted_user:{uid}"));
+                            Value::Null
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let ok = adm_user::wp_delete_user(&mut ctx, &id_val, reassign_val.as_ref())?;
+                ctx.hooks = prev;
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(ok));
+                let mut ev_arr = PhpArray::new();
+                for (i, e) in events.lock().unwrap().iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), Value::String(e.as_bytes().to_vec()));
+                }
+                out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
                 Value::Array(out)
             }
             "set_site_transient" => {

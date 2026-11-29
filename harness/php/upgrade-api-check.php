@@ -4,8 +4,10 @@
 
 require_once __DIR__ . '/golden-output.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
+require_once ABSPATH . 'wp-admin/includes/bookmark.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/theme.php';
+require_once ABSPATH . 'wp-admin/includes/user.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php';
@@ -1412,6 +1414,203 @@ try {
                 theme_update_available($theme_obj);
                 $echoed = ob_get_clean();
                 $val = ['get' => $got, 'echo' => $echoed];
+                break;
+            case 'user_editable_roles':
+                $with_hook = (bool) ($cargs[0] ?? false);
+                $cb = static function ($roles) {
+                    unset($roles['subscriber']);
+                    return $roles;
+                };
+                if ($with_hook) {
+                    add_filter('editable_roles', $cb, 10, 1);
+                }
+                try {
+                    $roles = get_editable_roles();
+                    $val = array_keys($roles);
+                } finally {
+                    if ($with_hook) {
+                        remove_filter('editable_roles', $cb, 10);
+                    }
+                }
+                break;
+            case 'user_get_to_edit':
+                $uid = (int) ($cargs[0] ?? 0);
+                $u = get_user_to_edit($uid);
+                if ($u === false) {
+                    $val = false;
+                } else {
+                    $val = [
+                        'ID' => (string) $u->ID,
+                        'user_login' => (string) $u->user_login,
+                        'filter' => (string) $u->filter,
+                    ];
+                }
+                break;
+            case 'user_get_drafts':
+                $uid = (int) ($cargs[0] ?? 1);
+                $with_hook = (bool) ($cargs[1] ?? false);
+                $cb = static fn($q) => $q . ' LIMIT 1';
+                if ($with_hook) {
+                    add_filter('get_users_drafts', $cb, 10, 1);
+                }
+                try {
+                    $rows = get_users_drafts($uid);
+                    $val = array_map(static fn($r) => [
+                        'ID' => (string) $r->ID,
+                        'post_title' => (string) $r->post_title,
+                    ], $rows);
+                } finally {
+                    if ($with_hook) {
+                        remove_filter('get_users_drafts', $cb, 10);
+                    }
+                }
+                break;
+            case 'user_use_ssl_pref':
+                $uobj = (object) ['use_ssl' => $cargs[0] ?? ''];
+                ob_start();
+                use_ssl_preference($uobj);
+                $val = ob_get_clean();
+                break;
+            case 'user_admin_created_email':
+                $role = (string) ($cargs[0] ?? 'subscriber');
+                $prev_req = $_REQUEST;
+                $_REQUEST['role'] = $role;
+                try {
+                    $val = admin_created_user_email('');
+                } finally {
+                    $_REQUEST = $prev_req;
+                }
+                break;
+            case 'user_default_password_nag':
+                $uid = (int) ($cargs[0] ?? 1);
+                $pagenow_val = (string) ($cargs[1] ?? 'index.php');
+                $prev_uid = get_current_user_id();
+                $prev_pagenow = $GLOBALS['pagenow'] ?? null;
+                wp_set_current_user($uid);
+                $GLOBALS['pagenow'] = $pagenow_val;
+                ob_start();
+                default_password_nag();
+                $val = ob_get_clean();
+                $GLOBALS['pagenow'] = $prev_pagenow;
+                wp_set_current_user($prev_uid);
+                break;
+            case 'user_default_password_nag_edit':
+                $uid = (int) ($cargs[0] ?? 1);
+                $old_pass = (string) ($cargs[1] ?? '');
+                $prev_uid = get_current_user_id();
+                wp_set_current_user($uid);
+                $old_obj = (object) ['user_pass' => $old_pass];
+                default_password_nag_edit_user($uid, $old_obj);
+                wp_set_current_user($prev_uid);
+                $nag_val = (string) $wpdb->get_var(
+                    $wpdb->prepare("SELECT meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = 'default_password_nag' LIMIT 1", $uid)
+                );
+                $skey = $prefix . 'user-settings';
+                $settings_val = (string) $wpdb->get_var(
+                    $wpdb->prepare("SELECT meta_value FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key = %s LIMIT 1", $uid, $skey)
+                );
+                $val = ['nag' => $nag_val, 'settings' => $settings_val];
+                break;
+            case 'user_authorize_app':
+                $req = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+                $block_custom = (bool) ($cargs[1] ?? false);
+                $hook_fired = false;
+                $proto_cb = static function ($protos) {
+                    $protos[] = 'myapp';
+                    return $protos;
+                };
+                $err_cb = static function () use (&$hook_fired) {
+                    $hook_fired = true;
+                };
+                if ($block_custom) {
+                    add_filter('wp_authorize_application_redirect_url_invalid_protocols', $proto_cb, 10, 2);
+                }
+                add_action('wp_authorize_application_password_request_errors', $err_cb, 10, 3);
+                try {
+                    $res = wp_is_authorize_application_password_request_valid($req, wp_get_current_user());
+                    if ($res === true) {
+                        $val = ['hook_fired' => $hook_fired, 'valid' => true, 'codes' => []];
+                    } elseif (is_wp_error($res)) {
+                        $val = ['hook_fired' => $hook_fired, 'valid' => false, 'codes' => array_keys($res->errors)];
+                    } else {
+                        $val = ['hook_fired' => $hook_fired, 'valid' => false];
+                    }
+                } finally {
+                    if ($block_custom) {
+                        remove_filter('wp_authorize_application_redirect_url_invalid_protocols', $proto_cb, 10);
+                    }
+                    remove_action('wp_authorize_application_password_request_errors', $err_cb, 10);
+                }
+                break;
+            case 'user_add_user':
+                $post = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+                $events = [];
+                $cp_cb = static function ($login) use (&$events) {
+                    $events[] = 'check_passwords:' . $login;
+                };
+                $pe_cb = static function ($errors, $update) use (&$events) {
+                    $events[] = 'profile_errors:' . ($update ? 'true' : 'false');
+                };
+                $cu_cb = static function ($uid, $notify) use (&$events) {
+                    $events[] = 'created:' . $notify;
+                };
+                $prev_post = $_POST;
+                $_POST = $post;
+                add_action('check_passwords', $cp_cb, 10, 3);
+                add_action('user_profile_update_errors', $pe_cb, 10, 3);
+                add_action('edit_user_created_user', $cu_cb, 10, 2);
+                try {
+                    $res = add_user();
+                    if (is_wp_error($res)) {
+                        $val = ['ok' => false, 'codes' => array_keys($res->errors), 'events' => $events];
+                    } else {
+                        $uid = (int) $res;
+                        $val = ['ok' => $uid > 0, 'codes' => [], 'events' => $events];
+                        if ($uid > 0) {
+                            wp_delete_user($uid);
+                        }
+                    }
+                } finally {
+                    $_POST = $prev_post;
+                    remove_action('check_passwords', $cp_cb, 10);
+                    remove_action('user_profile_update_errors', $pe_cb, 10);
+                    remove_action('edit_user_created_user', $cu_cb, 10);
+                }
+                break;
+            case 'user_revoke':
+                $uid = (int) ($cargs[0] ?? 0);
+                wp_revoke_user($uid);
+                $cap_key = $prefix . 'capabilities';
+                $lvl_key = $prefix . 'user_level';
+                $val = (int) $wpdb->get_var(
+                    $wpdb->prepare("SELECT COUNT(*) FROM {$wpdb->usermeta} WHERE user_id = %d AND meta_key IN (%s, %s)", $uid, $cap_key, $lvl_key)
+                );
+                break;
+            case 'user_delete':
+                $uid_arg = $cargs[0] ?? null;
+                $reassign_arg = array_key_exists(1, $cargs) ? $cargs[1] : null;
+                $events = [];
+                $d1 = static function ($id) use (&$events) {
+                    $events[] = 'delete_user:' . $id;
+                };
+                $d2 = static function ($types) use (&$events) {
+                    $events[] = 'post_types:' . implode(',', $types);
+                    return $types;
+                };
+                $d3 = static function ($id) use (&$events) {
+                    $events[] = 'deleted_user:' . $id;
+                };
+                add_action('delete_user', $d1, 10, 3);
+                add_filter('post_types_to_delete_with_user', $d2, 10, 2);
+                add_action('deleted_user', $d3, 10, 3);
+                try {
+                    $ok = wp_delete_user($uid_arg, $reassign_arg);
+                    $val = ['ok' => (bool) $ok, 'events' => $events];
+                } finally {
+                    remove_action('delete_user', $d1, 10);
+                    remove_filter('post_types_to_delete_with_user', $d2, 10);
+                    remove_action('deleted_user', $d3, 10);
+                }
                 break;
             case 'set_site_transient':
                 $tname = (string) ($cargs[0] ?? '');

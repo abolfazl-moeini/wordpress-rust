@@ -1064,6 +1064,85 @@ def theme_admin_payload():
     return {'setup': setup, 'calls': calls, 'teardown': []}
 
 
+def user_admin_payload():
+    setup = [
+        "DELETE FROM {prefix}posts WHERE ID IN (90021, 90022, 90023, 90024)",
+        "DELETE FROM {prefix}links WHERE link_id IN (90031, 90032)",
+        "DELETE FROM {prefix}usermeta WHERE user_id IN (90011, 90012)",
+        "DELETE FROM {prefix}users WHERE ID IN (90011, 90012)",
+        "DELETE FROM {prefix}usermeta WHERE user_id = 1 AND meta_key IN ('default_password_nag', '{prefix}user-settings')",
+        # Insert 2 drafts for user 1
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90021, 1, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Draft Alpha', '', 'draft', 'open', 'open', '', 'draft-alpha', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 0, '', 0, 'post', '', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90022, 1, '2026-01-02 00:00:00', '2026-01-02 00:00:00', '', 'Draft Beta', '', 'draft', 'open', 'open', '', 'draft-beta', '', '', '2026-01-02 00:00:00', '2026-01-02 00:00:00', '', 0, '', 0, 'post', '', 0)",
+        # Insert 2 test users for revoke/delete
+        "INSERT INTO {prefix}users (ID, user_login, user_pass, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name) VALUES (90011, 'wprs_del_1', 'hash1', 'wprs-del-1', 'del1@example.org', '', '2026-01-01 00:00:00', '', 0, 'Del One')",
+        "INSERT INTO {prefix}users (ID, user_login, user_pass, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name) VALUES (90012, 'wprs_del_2', 'hash2', 'wprs-del-2', 'del2@example.org', '', '2026-01-01 00:00:00', '', 0, 'Del Two')",
+        "INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (90011, '{prefix}capabilities', 'a:1:{s:10:\"subscriber\";b:1;}')",
+        "INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (90011, '{prefix}user_level', '0')",
+        # Trashed post + link owned by 90011; post + link owned by 90012
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90023, 90011, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Del Post', '', 'trash', 'open', 'open', '', 'del-post', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 0, '', 0, 'post', '', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90024, 90012, '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 'Reassign Post', '', 'publish', 'open', 'open', '', 'reassign-post', '', '', '2026-01-01 00:00:00', '2026-01-01 00:00:00', '', 0, '', 0, 'post', '', 0)",
+        "INSERT INTO {prefix}links (link_id, link_url, link_name, link_image, link_target, link_description, link_visible, link_owner, link_rating, link_updated, link_rel, link_notes, link_rss) VALUES (90031, 'https://example.org/1', 'Link 1', '', '', '', 'Y', 90011, 0, '2026-01-01 00:00:00', '', '', '')",
+        "INSERT INTO {prefix}links (link_id, link_url, link_name, link_image, link_target, link_description, link_visible, link_owner, link_rating, link_updated, link_rel, link_notes, link_rss) VALUES (90032, 'https://example.org/2', 'Link 2', '', '', '', 'Y', 90012, 0, '2026-01-01 00:00:00', '', '', '')",
+    ]
+    calls = [
+        # editable_roles + get_editable_roles
+        {'fn': 'user_editable_roles', 'args': [False]},
+        {'fn': 'user_editable_roles', 'args': [True]},
+        # get_user_to_edit
+        {'fn': 'user_get_to_edit', 'args': [1]},
+        {'fn': 'user_get_to_edit', 'args': [999999]},
+        # get_users_drafts + hook
+        {'fn': 'user_get_drafts', 'args': [1, False]},
+        {'fn': 'user_get_drafts', 'args': [1, True]},
+        # use_ssl_preference
+        {'fn': 'user_use_ssl_pref', 'args': ['1']},
+        {'fn': 'user_use_ssl_pref', 'args': ['0']},
+        {'fn': 'user_use_ssl_pref', 'args': ['']},
+        # admin_created_user_email
+        {'fn': 'user_admin_created_email', 'args': ['editor']},
+        {'fn': 'user_admin_created_email', 'args': ['subscriber']},
+        # default_password_nag & default_password_nag_edit_user
+        {'fn': 'user_default_password_nag', 'args': [1, 'index.php']},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (1, 'default_password_nag', '1')"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (1, '{prefix}user-settings', 'default_password_nag=show&editor=tinymce')"]},
+        {'fn': 'user_default_password_nag', 'args': [1, 'index.php']},
+        {'fn': 'user_default_password_nag', 'args': [1, 'profile.php']},
+        {'fn': 'user_default_password_nag_edit', 'args': [1, 'different_old_pass_hash']},
+        {'fn': 'user_default_password_nag', 'args': [1, 'index.php']},
+        # authorize application hooks
+        {'fn': 'user_authorize_app', 'args': [{'success_url': 'https://app.example.org/cb', 'app_id': '123e4567-e89b-12d3-a456-426614174000'}, False]},
+        {'fn': 'user_authorize_app', 'args': [{'success_url': 'http://127.0.0.1/cb'}, False]},
+        {'fn': 'user_authorize_app', 'args': [{'success_url': 'http://example.org/cb', 'app_id': 'not-a-uuid'}, False]},
+        {'fn': 'user_authorize_app', 'args': [{'success_url': 'myapp://host/cb'}, False]},
+        {'fn': 'user_authorize_app', 'args': [{'success_url': 'myapp://host/cb'}, True]},
+        # add_user + edit_user hooks (errors + success)
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'user_add_user', 'args': [{'user_login': '', 'email': 'bad', 'pass1': 'abc', 'pass2': 'def'}]},
+        {'fn': 'user_add_user', 'args': [{'user_login': 'wprs_probe_new', 'email': 'probe_new@example.org', 'pass1': 'Secret123!', 'pass2': 'Secret123!', 'role': 'subscriber'}]},
+        {'fn': 'user_add_user', 'args': [{'user_login': 'wprs_probe_new2', 'email': 'probe_new2@example.org', 'pass1': 'Secret123!', 'pass2': 'Secret123!', 'send_user_notification': '1'}]},
+        # wp_revoke_user
+        {'fn': 'user_revoke', 'args': [90011]},
+        # wp_delete_user (invalid, missing, delete-with-posts, reassign)
+        {'fn': 'user_delete', 'args': ['notanumber', None]},
+        {'fn': 'user_delete', 'args': [999999, None]},
+        {'fn': 'user_delete', 'args': [90011, None]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}posts WHERE ID = 90023"]},
+        {'fn': 'sql_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}links WHERE link_id = 90031"]},
+        {'fn': 'user_delete', 'args': [90012, 1]},
+        {'fn': 'sql_scalar', 'args': ["SELECT post_author FROM {prefix}posts WHERE ID = 90024"]},
+        {'fn': 'sql_scalar', 'args': ["SELECT link_owner FROM {prefix}links WHERE link_id = 90032"]},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}posts WHERE ID IN (90021, 90022, 90023, 90024)",
+        "DELETE FROM {prefix}links WHERE link_id IN (90031, 90032)",
+        "DELETE FROM {prefix}usermeta WHERE user_id IN (90011, 90012)",
+        "DELETE FROM {prefix}users WHERE ID IN (90011, 90012)",
+        "DELETE FROM {prefix}usermeta WHERE user_id = 1 AND meta_key IN ('default_password_nag', '{prefix}user-settings')",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1076,4 +1155,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:historical', native, root, local, binary, config, selected, historical_payload()))
     out.extend(run_suite('upgrade-api:update-misc', native, root, local, binary, config, selected, update_misc_payload(str(local / 'wordpress') + '/')))
     out.extend(run_suite('upgrade-api:theme-admin', native, root, local, binary, config, selected, theme_admin_payload()))
+    out.extend(run_suite('upgrade-api:user-admin', native, root, local, binary, config, selected, user_admin_payload()))
     return out
