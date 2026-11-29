@@ -404,6 +404,11 @@ def cases(native, root, local, binary, config, selected):
             {'path': '/', 'ops': FUNCTIONS_HOOK_OPS, 'the_post': False},
         ]
         out.append(_run(native, root, local, binary, config, 'theme:tags-functions-hooks', FUNCTIONS_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-script-loader-hooks':
+        items = [
+            {'path': '/', 'ops': SCRIPT_LOADER_HOOK_OPS, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-script-loader-hooks', SCRIPT_LOADER_HOOK_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -895,6 +900,12 @@ FUNCTIONS_HOOK_OPS = [
     _op('wprs_functions_hooks', {'op': 'fn_format_and_headers'}),
     _op('wprs_functions_hooks', {'op': 'fn_mime_and_filetype'}),
     _op('wprs_functions_hooks', {'op': 'fn_enclosure_and_wp_die'}),
+]
+
+SCRIPT_LOADER_HOOK_OPS = [
+    _op('wprs_script_loader_hooks', {'op': 'sl_tags_and_booleans'}),
+    _op('wprs_script_loader_hooks', {'op': 'sl_default_scripts_filters'}),
+    _op('wprs_script_loader_hooks', {'op': 'sl_print_and_enqueue_hooks'}),
 ]
 
 

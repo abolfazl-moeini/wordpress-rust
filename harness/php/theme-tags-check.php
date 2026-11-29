@@ -4374,6 +4374,193 @@ function wprs_functions_hooks($sc) {
     throw new RuntimeException('unknown functions_hooks op: ' . $op);
 }
 
+function wprs_script_loader_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ('sl_tags_and_booleans' === $op) {
+        $cb_sa = static function ($attrs) {
+            $attrs['data-wprs'] = '1';
+            return $attrs;
+        };
+        add_filter('wp_script_attributes', $cb_sa, 20, 1);
+        $script_tag = wp_get_script_tag(['src' => 'https://example.org/app.js']);
+        remove_filter('wp_script_attributes', $cb_sa, 20);
+
+        $inline_data_seen = '';
+        $cb_isa = static function ($attrs, $data) use (&$inline_data_seen) {
+            $inline_data_seen = (string) $data;
+            $attrs['data-inline'] = 'yes';
+            return $attrs;
+        };
+        add_filter('wp_inline_script_attributes', $cb_isa, 20, 2);
+        $inline_tag = wp_get_inline_script_tag('console.log(1);', ['id' => 'inline-js']);
+        remove_filter('wp_inline_script_attributes', $cb_isa, 20);
+
+        $sls_handle = '';
+        $cb_sls = static function ($src, $handle) use (&$sls_handle) {
+            $sls_handle = (string) $handle;
+            return $src . '&wprs=1';
+        };
+        add_filter('script_loader_src', $cb_sls, 20, 2);
+        $poly_deps = new WP_Scripts();
+        $poly_deps->base_url = 'https://example.org';
+        $poly_deps->add('my-poly', '/wp-includes/js/poly.js', [], '2.0');
+        $polyfill = wp_get_script_polyfill($poly_deps, ['window.Foo' => 'my-poly']);
+        remove_filter('script_loader_src', $cb_sls, 20);
+
+        add_filter('should_load_block_editor_scripts_and_styles', '__return_true', 20);
+        $load_be = (bool) wp_should_load_block_editor_scripts_and_styles();
+        remove_filter('should_load_block_editor_scripts_and_styles', '__return_true', 20);
+
+        $od_in = false;
+        $cb_od = static function ($val) use (&$od_in) {
+            $od_in = (bool) $val;
+            return false;
+        };
+        add_filter('should_load_separate_core_block_assets', '__return_true', 20);
+        add_filter('should_load_block_assets_on_demand', $cb_od, 20, 1);
+        $sep = (bool) wp_should_load_separate_core_block_assets();
+        $od = (bool) wp_should_load_block_assets_on_demand();
+        remove_filter('should_load_separate_core_block_assets', '__return_true', 20);
+        remove_filter('should_load_block_assets_on_demand', $cb_od, 20);
+
+        $limit_seen = 0;
+        $cb_lim = static function ($limit) use (&$limit_seen) {
+            $limit_seen = (int) $limit;
+            return 12345;
+        };
+        $saved_styles = $GLOBALS['wp_styles'] ?? null;
+        $GLOBALS['wp_styles'] = new WP_Styles();
+        add_filter('styles_inline_size_limit', $cb_lim, 20, 1);
+        try {
+            wp_maybe_inline_styles();
+        } finally {
+            remove_filter('styles_inline_size_limit', $cb_lim, 20);
+            $GLOBALS['wp_styles'] = $saved_styles;
+        }
+
+        return [
+            'script_tag' => $script_tag,
+            'inline_tag' => $inline_tag,
+            'inline_data_seen' => $inline_data_seen,
+            'sls_handle' => $sls_handle,
+            'polyfill' => $polyfill,
+            'load_be' => $load_be,
+            'sep' => $sep,
+            'od_in' => $od_in,
+            'od' => $od,
+            'limit_seen' => $limit_seen,
+            'limit_after' => 12345,
+        ];
+    }
+    if ('sl_default_scripts_filters' === $op) {
+        $bao_seen = '';
+        $bao_extra = '';
+        $cb_bao = static function ($ids) use (&$bao_seen, &$bao_extra) {
+            $bao_seen = ($ids['bulk_action'] ?? '') . '|' . ($ids['changeit'] ?? '');
+            $ids['extra'] = 'custom_act';
+            $bao_extra = $ids['extra'];
+            return $ids;
+        };
+        $hb_val = '';
+        $cb_hb = static function ($settings) use (&$hb_val) {
+            $settings['wprs_hb'] = 'ok';
+            $hb_val = $settings['wprs_hb'];
+            return $settings;
+        };
+        $cb_aud = static function ($lib) { return $lib . '-aud'; };
+        $cb_vid = static function ($lib) { return $lib . '-vid'; };
+        $mejs_seen = '';
+        $mejs_custom = '';
+        $cb_mejs = static function ($settings) use (&$mejs_seen, &$mejs_custom) {
+            $mejs_seen = ($settings['classPrefix'] ?? '') . '|' . ($settings['audioShortcodeLibrary'] ?? '') . '|' . ($settings['videoShortcodeLibrary'] ?? '');
+            $settings['custom'] = 'mejs';
+            $mejs_custom = $settings['custom'];
+            return $settings;
+        };
+        add_filter('bulk_action_observer_ids', $cb_bao, 20, 1);
+        add_filter('heartbeat_settings', $cb_hb, 20, 1);
+        add_filter('wp_audio_shortcode_library', $cb_aud, 20, 1);
+        add_filter('wp_video_shortcode_library', $cb_vid, 20, 1);
+        add_filter('mejs_settings', $cb_mejs, 20, 1);
+        try {
+            $tmp_scripts = new WP_Scripts();
+            unset($tmp_scripts);
+        } finally {
+            remove_filter('bulk_action_observer_ids', $cb_bao, 20);
+            remove_filter('heartbeat_settings', $cb_hb, 20);
+            remove_filter('wp_audio_shortcode_library', $cb_aud, 20);
+            remove_filter('wp_video_shortcode_library', $cb_vid, 20);
+            remove_filter('mejs_settings', $cb_mejs, 20);
+        }
+        return [
+            'bao_seen' => $bao_seen,
+            'bao_extra' => $bao_extra,
+            'hb_val' => $hb_val,
+            'mejs_seen' => $mejs_seen,
+            'mejs_custom' => $mejs_custom,
+        ];
+    }
+    if ('sl_print_and_enqueue_hooks' === $op) {
+        $counts = [];
+        $cbs = [];
+        foreach (['wp_print_scripts', 'wp_print_footer_scripts', 'wp_enqueue_scripts', 'enqueue_block_assets'] as $act) {
+            $cb = static function () use (&$counts, $act) {
+                $counts[$act] = ($counts[$act] ?? 0) + 1;
+            };
+            $cbs[$act] = $cb;
+            add_action($act, $cb, 20);
+        }
+        foreach (['print_head_scripts', 'print_footer_scripts', 'print_admin_styles', 'print_late_styles'] as $flt) {
+            $cb = static function () use (&$counts, $flt) {
+                $counts[$flt] = ($counts[$flt] ?? 0) + 1;
+                return false;
+            };
+            $cbs[$flt] = $cb;
+            add_filter($flt, $cb, 20, 1);
+        }
+        $saved_scripts = $GLOBALS['wp_scripts'] ?? null;
+        $saved_styles = $GLOBALS['wp_styles'] ?? null;
+        $saved_footer_filter = $GLOBALS['wp_filter']['wp_print_footer_scripts'] ?? null;
+        $saved_enq_filter = $GLOBALS['wp_filter']['wp_enqueue_scripts'] ?? null;
+        $GLOBALS['wp_scripts'] = new WP_Scripts();
+        $GLOBALS['wp_styles'] = new WP_Styles();
+        // Temporarily isolate wp_print_footer_scripts and wp_enqueue_scripts so core's
+        // _wp_footer_scripts / wp_common_block_scripts_and_styles don't double-fire our counters.
+        remove_all_actions('wp_print_footer_scripts');
+        remove_all_actions('wp_enqueue_scripts');
+        add_action('wp_print_footer_scripts', $cbs['wp_print_footer_scripts'], 20);
+        add_action('wp_enqueue_scripts', $cbs['wp_enqueue_scripts'], 20);
+        ob_start();
+        try {
+            wp_print_head_scripts();
+            print_footer_scripts();
+            print_admin_styles();
+            print_late_styles();
+            wp_print_footer_scripts();
+            wp_enqueue_scripts();
+            wp_common_block_scripts_and_styles();
+        } finally {
+            $out = ob_get_clean();
+            if (null !== $saved_footer_filter) { $GLOBALS['wp_filter']['wp_print_footer_scripts'] = $saved_footer_filter; }
+            if (null !== $saved_enq_filter) { $GLOBALS['wp_filter']['wp_enqueue_scripts'] = $saved_enq_filter; }
+            foreach (['wp_print_scripts', 'wp_print_footer_scripts', 'wp_enqueue_scripts', 'enqueue_block_assets'] as $act) {
+                remove_action($act, $cbs[$act], 20);
+            }
+            foreach (['print_head_scripts', 'print_footer_scripts', 'print_admin_styles', 'print_late_styles'] as $flt) {
+                remove_filter($flt, $cbs[$flt], 20);
+            }
+            $GLOBALS['wp_scripts'] = $saved_scripts;
+            $GLOBALS['wp_styles'] = $saved_styles;
+        }
+        ksort($counts);
+        return [
+            'counts' => $counts,
+            'out_empty' => ('' === $out),
+        ];
+    }
+    throw new RuntimeException('unknown script_loader_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

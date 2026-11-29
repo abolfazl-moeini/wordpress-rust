@@ -28,6 +28,8 @@ mod general_template_hooks;
 mod link_template_hooks;
 #[path = "post_template_hooks.rs"]
 mod post_template_hooks;
+#[path = "script_loader_hooks.rs"]
+mod script_loader_hooks;
 #[path = "theme_hooks.rs"]
 mod theme_hooks;
 
@@ -259,6 +261,9 @@ fn call(
         }
         "wprs_functions_hooks" => {
             functions_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_script_loader_hooks" => {
+            script_loader_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
