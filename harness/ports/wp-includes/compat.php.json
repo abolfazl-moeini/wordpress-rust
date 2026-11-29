@@ -1,8 +1,146 @@
 {
+  "function:wp-includes/compat.php:_": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_gettext_fallback"
+  },
   "function:wp-includes/compat.php:_is_utf8_charset": {
     "rust": "wprs-formatting::utf8::is_utf8_charset_slug",
     "cases": [
       "suite:_is_utf8_charset"
     ]
+  },
+  "function:wp-includes/compat.php:_mb_chr": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_internal_mb_chr"
+  },
+  "function:wp-includes/compat.php:_mb_ord": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_internal_mb_ord"
+  },
+  "function:wp-includes/compat.php:_mb_strlen": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_internal_mb_strlen"
+  },
+  "function:wp-includes/compat.php:_mb_substr": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_internal_mb_substr"
+  },
+  "function:wp-includes/compat.php:_wp_can_use_pcre_u": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::wp_can_use_pcre_u"
+  },
+  "function:wp-includes/compat.php:array_all": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_array_all"
+  },
+  "function:wp-includes/compat.php:array_any": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_array_any"
+  },
+  "function:wp-includes/compat.php:array_find": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_array_find"
+  },
+  "function:wp-includes/compat.php:array_find_key": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_array_find_key"
+  },
+  "function:wp-includes/compat.php:array_first": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_array_first"
+  },
+  "function:wp-includes/compat.php:array_is_list": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_array_is_list"
+  },
+  "function:wp-includes/compat.php:array_last": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_array_last"
+  },
+  "function:wp-includes/compat.php:clamp": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_clamp"
+  },
+  "function:wp-includes/compat.php:mb_chr": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_mb_chr"
+  },
+  "function:wp-includes/compat.php:mb_ord": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_mb_ord"
+  },
+  "function:wp-includes/compat.php:mb_strlen": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_mb_strlen"
+  },
+  "function:wp-includes/compat.php:mb_substr": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_mb_substr"
+  },
+  "function:wp-includes/compat.php:str_contains": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_str_contains"
+  },
+  "function:wp-includes/compat.php:str_ends_with": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_str_ends_with"
+  },
+  "function:wp-includes/compat.php:str_starts_with": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_str_starts_with"
+  },
+  "function:wp-includes/compat.php:utf8_decode": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_utf8_decode"
+  },
+  "function:wp-includes/compat.php:utf8_encode": {
+    "cases": [
+      "taxonomy-api:compat-cache"
+    ],
+    "rust": "wp_admin::screens::compat_cache_api::compat_utf8_encode"
   }
 }

@@ -5,5 +5,41 @@
       "admin:core",
       "admin:core-writes"
     ]
+  },
+  "hook:wp-admin/edit-form-blocks.php:block_editor_no_javascript_message": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-blocks.php:default_page_template_title": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-blocks.php:enqueue_block_editor_assets": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-blocks.php:enter_title_here": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-blocks.php:show_post_locked_dialog": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-blocks.php:write_your_story": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
   }
 }

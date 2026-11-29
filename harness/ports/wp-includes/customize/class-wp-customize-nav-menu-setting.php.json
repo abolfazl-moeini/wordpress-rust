@@ -4,5 +4,77 @@
       "admin:core"
     ],
     "rust": "src/admin/customize.rs (register_nav_menus nav_menu[<id>] settings)"
+  },
+  "hook:wp-includes/customize/class-wp-customize-nav-menu-setting.php:dynamic: \"customize_sanitize_{$this->id}\", $value, $this ); } /** * Storage for data to be sent back to client in customize_save_response filter. * * See {@see 'customize_save_response'}. * * @since 4.3.0 * @var array * * @see WP_Customize_Nav_Menu_Setting::amend_customize_save_response() */ protected $_widget_nav_menu_updates = array(); /** * Create/update the nav_menu term for this setting. * * Any created menus will have their assigned term IDs exported to the client * via the {@see 'customize_save_response'} filter. Likewise, any errors will be exported * to the client via the customize_save_response() filter. * * To delete a menu, the client can send false as the value. * * @since 4.3.0 * @since 7.0.0 Return type updated from null|void to bool for compatibility with base class. * * @see wp_update_nav_menu_object() * * @param array|false $value { * The value to update. Note that slug cannot be updated via wp_update_nav_menu_object(). * If false, then the menu will be deleted entirely. * * @type string $name The name of the menu to save. * @type string $description The term description. Default empty string. * @type int $parent The id of the parent term. Default 0. * @type bool $auto_add Whether pages will auto_add to this menu. Default false. * } * @return bool Whether updated. */ protected function update( $value ) { if ( $this->is_updated ) { return ( 'error' !== $this->update_status": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::__construct": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::_sort_menus_by_orderby": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::amend_customize_save_response": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::filter_nav_menu_options": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::filter_nav_menu_options_value": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::filter_wp_get_nav_menu_object": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::filter_wp_get_nav_menus": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::preview": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::sanitize": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::update": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-setting.php:WP_Customize_Nav_Menu_Setting::value": {
+    "cases": [
+      "taxonomy-api:customize-nav-menu-settings"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/customize_nav_menus.rs (WpCustomizeNavMenuSetting)"
   }
 }

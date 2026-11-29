@@ -4,5 +4,11 @@
     "cases": [
       "theme:dynamic-blocks"
     ]
+  },
+  "hook:wp-includes/blocks/navigation-link/shared/item-should-render.php:render_block_core_navigation_link_allowed_post_status": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

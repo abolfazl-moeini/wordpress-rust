@@ -5,5 +5,17 @@
       "admin:core",
       "admin:core-writes"
     ]
+  },
+  "function:wp-admin/themes.php:wp_theme_auto_update_setting_template": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_theme_auto_update_setting_template",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "hook:wp-admin/themes.php:theme_auto_update_setting_template": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

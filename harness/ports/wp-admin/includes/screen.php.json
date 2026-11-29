@@ -43,5 +43,35 @@
     "cases": [
       "golden:get_column_headers:0000"
     ]
+  },
+  "hook:wp-admin/includes/screen.php:default_hidden_columns": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/includes/screen.php:default_hidden_meta_boxes": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/includes/screen.php:dynamic: \"manage_{$screen->id}_columns\", array(": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/includes/screen.php:hidden_columns": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/includes/screen.php:hidden_meta_boxes": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
   }
 }

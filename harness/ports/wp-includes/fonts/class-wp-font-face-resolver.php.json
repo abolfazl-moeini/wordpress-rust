@@ -1,32 +1,50 @@
 {
+  "class:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::convert_font_face_properties": {
-    "rust": "src/fonts.rs::FontFaceResolver::convert_font_face_properties",
     "cases": [
       "suite:WP_Font_Face_Resolver::parse_settings"
-    ]
+    ],
+    "rust": "src/fonts.rs::FontFaceResolver::convert_font_face_properties"
+  },
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::get_fonts_from_style_variations": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
+  "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::get_fonts_from_theme_json": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::maybe_parse_name_from_comma_separated_list": {
-    "rust": "src/fonts.rs::FontFaceResolver::maybe_parse_name_from_comma_separated_list",
     "cases": [
       "suite:WP_Font_Face_Resolver::parse_settings"
-    ]
+    ],
+    "rust": "src/fonts.rs::FontFaceResolver::maybe_parse_name_from_comma_separated_list"
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::parse_settings": {
-    "rust": "src/fonts.rs::FontFaceResolver::parse_settings",
     "cases": [
       "suite:WP_Font_Face_Resolver::parse_settings"
-    ]
+    ],
+    "rust": "src/fonts.rs::FontFaceResolver::parse_settings"
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::to_kebab_case": {
-    "rust": "src/fonts.rs::FontFaceResolver::to_kebab_case",
     "cases": [
       "suite:WP_Font_Face_Resolver::parse_settings"
-    ]
+    ],
+    "rust": "src/fonts.rs::FontFaceResolver::to_kebab_case"
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::to_theme_file_uri": {
-    "rust": "src/fonts.rs::FontFaceResolver::to_theme_file_uri",
     "cases": [
       "suite:WP_Font_Face_Resolver::parse_settings"
-    ]
+    ],
+    "rust": "src/fonts.rs::FontFaceResolver::to_theme_file_uri"
   }
 }

@@ -8,5 +8,11 @@
       "admin:settings",
       "admin:settings-writes"
     ]
+  },
+  "hook:wp-admin/options-permalink.php:available_permalink_structure_tags": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

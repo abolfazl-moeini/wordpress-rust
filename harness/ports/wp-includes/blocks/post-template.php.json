@@ -5,6 +5,12 @@
       "suite:block_core_post_template_uses_featured_image"
     ]
   },
+  "function:wp-includes/blocks/post-template.php:register_block_core_post_template": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::register_block_core_post_template",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-includes/blocks/post-template.php:render_block_core_post_template": {
     "rust": "wprs-theme::query_loop::post_template (main and custom queries; enhanced pagination unsupported)",
     "cases": [

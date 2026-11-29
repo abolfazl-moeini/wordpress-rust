@@ -1,0 +1,14 @@
+{
+  "hook:wp-admin/includes/class-language-pack-upgrader.php:async_update_translation": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-language-pack-upgrader.php:upgrader_process_complete": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  }
+}

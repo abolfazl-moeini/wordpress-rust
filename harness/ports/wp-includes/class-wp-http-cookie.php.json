@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "hook:wp-includes/class-wp-http-cookie.php:wp_http_cookie_value": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::__construct": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::getFullHeader": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::getHeaderValue": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::get_attributes": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-includes/class-wp-http-cookie.php:WP_Http_Cookie::test": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  }
+}

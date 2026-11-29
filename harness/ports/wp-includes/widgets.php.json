@@ -186,10 +186,22 @@
       "editor:administrator:widget-get-block-theme-classic-sidebars"
     ]
   },
+  "function:wp-includes/widgets.php:wp_render_widget_control": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_render_widget_control",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-includes/widgets.php:wp_set_sidebars_widgets": {
     "rust": "wprs_model::widgets_api::wp_set_sidebars_widgets",
     "cases": [
       "suite:wp_set_sidebars_widgets"
+    ]
+  },
+  "function:wp-includes/widgets.php:wp_setup_widgets_block_editor": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_setup_widgets_block_editor",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
     ]
   },
   "function:wp-includes/widgets.php:wp_sidebar_description": {
@@ -228,10 +240,22 @@
       "suite:wp_widget_rss_form"
     ]
   },
+  "function:wp-includes/widgets.php:wp_widget_rss_output": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_widget_rss_output",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-includes/widgets.php:wp_widget_rss_process": {
     "rust": "wprs_model::widgets_api::wp_widget_rss_process (feed not fetched)",
     "cases": [
       "suite:wp_widget_rss_process"
+    ]
+  },
+  "function:wp-includes/widgets.php:wp_widgets_init": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_widgets_init",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
     ]
   },
   "hook:wp-includes/widgets.php:dynamic_sidebar": {
@@ -317,6 +341,12 @@
     "cases": [
       "suite:the_widget"
     ]
+  },
+  "hook:wp-includes/widgets.php:widgets_init": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   },
   "hook:wp-includes/widgets.php:wp_register_sidebar_widget": {
     "rust": "wprs_model::widgets_api",

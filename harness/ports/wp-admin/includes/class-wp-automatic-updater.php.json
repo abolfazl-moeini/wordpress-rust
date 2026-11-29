@@ -41,6 +41,12 @@
       "upgrade-api:update-api"
     ]
   },
+  "hook:wp-admin/includes/class-wp-automatic-updater.php:automatic_updates_complete": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:automatic_updates_debug_email": {
     "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::send_debug_email",
     "cases": [
@@ -52,6 +58,30 @@
     "cases": [
       "upgrade-api:auto-updater"
     ]
+  },
+  "hook:wp-admin/includes/class-wp-automatic-updater.php:automatic_updates_send_debug_email": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-automatic-updater.php:dynamic: \"auto_update_{$type}\", $update, $item ); if ( ! $update ) { if ( 'core' === $type": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-automatic-updater.php:https_local_ssl_verify": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-automatic-updater.php:pre_auto_update": {
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
   },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:send_core_update_notification_email": {
     "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::send_core_update_notification_email",

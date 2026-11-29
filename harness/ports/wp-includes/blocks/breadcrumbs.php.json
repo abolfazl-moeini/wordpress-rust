@@ -60,5 +60,23 @@
     "cases": [
       "theme:site-blocks"
     ]
+  },
+  "hook:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_items": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_post_type_settings": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-includes/blocks/breadcrumbs.php:post_type_archive_title": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
   }
 }

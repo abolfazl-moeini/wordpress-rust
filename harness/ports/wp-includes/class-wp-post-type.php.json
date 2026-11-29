@@ -6,6 +6,12 @@
       "http:rest-type-post"
     ]
   },
+  "hook:wp-includes/class-wp-post-type.php:dynamic: \"register_{$post_type}_post_type_args\", $args, $this->name ); $has_edit_link = ! empty( $args['_edit_link'] ); // Args prefixed with an underscore are reserved for internal use. $defaults = array( 'labels' => array(": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "hook:wp-includes/class-wp-post-type.php:register_post_type_args": {
     "rust": "wprs_model::post_type_api::register_post_type",
     "cases": [

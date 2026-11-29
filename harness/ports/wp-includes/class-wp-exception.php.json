@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/class-wp-exception.php:WP_Exception": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  }
+}

@@ -4,5 +4,17 @@
     "cases": [
       "theme-api:vars"
     ]
+  },
+  "hook:wp-includes/vars.php:use_google_chrome_frame": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-includes/vars.php:wp_is_mobile": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
   }
 }

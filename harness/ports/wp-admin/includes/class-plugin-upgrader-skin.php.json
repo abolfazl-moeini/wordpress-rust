@@ -5,6 +5,12 @@
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ]
   },
+  "hook:wp-admin/includes/class-plugin-upgrader-skin.php:update_plugin_complete_actions": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "method:wp-admin/includes/class-plugin-upgrader-skin.php:Plugin_Upgrader_Skin::__construct": {
     "rust": "src/admin/upgrader_skins_api.rs::PluginUpgraderSkin::construct",
     "cases": [
