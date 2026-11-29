@@ -25417,6 +25417,143 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "user_ability_template_remaining_hooks_ops" => {
+            use crate::admin::user_ability_template_hooks_api::{
+                wp_ability_remaining_hooks, wp_admin_user_remaining_hooks,
+                wp_block_template_utils_remaining_hooks, wp_comments_list_table_remaining_hooks,
+                wp_link_template_remaining_hooks, wp_user_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // wp-admin/includes/user.php (10)
+                "check_passwords",
+                "delete_user",
+                "deleted_user",
+                "edit_user_created_user",
+                "editable_roles",
+                "get_users_drafts",
+                "post_types_to_delete_with_user",
+                "user_profile_update_errors",
+                "wp_authorize_application_password_request_errors",
+                "wp_authorize_application_redirect_url_invalid_protocols",
+                // class-wp-comments-list-table.php (10)
+                "admin_comment_types_dropdown",
+                "comment_edit_pre",
+                "comment_email",
+                "comment_row_actions",
+                "comment_status_links",
+                "comments_list_table_query_args",
+                "comments_per_page",
+                "manage_comments_custom_column",
+                "manage_comments_nav",
+                "restrict_manage_comments",
+                // link-template.php (9)
+                "get_previous_post_excluded_terms",
+                "get_previous_post_join",
+                "get_previous_post_sort",
+                "get_previous_post_where",
+                "previous_post_link",
+                "previous_post_rel_link",
+                "network_admin_url",
+                "network_home_url",
+                "network_site_url",
+                // class-wp-ability.php (9)
+                "wp_ability_execute_result",
+                "wp_ability_invoked",
+                "wp_ability_normalize_input",
+                "wp_ability_permission_result",
+                "wp_ability_validate_input",
+                "wp_ability_validate_output",
+                "wp_after_execute_ability",
+                "wp_before_execute_ability",
+                "wp_pre_execute_ability",
+                // wp-includes/user.php (8)
+                "check_is_user_spammed",
+                "edit_user_nickname",
+                "edit_nickname",
+                "get_user_option_admin_color",
+                "pre_user_nickname",
+                "pre_nickname",
+                "user_nickname",
+                "nickname",
+                // block-template-utils.php (8)
+                "default_template_types",
+                "single_template_hierarchy",
+                "get_block_file_template",
+                "get_block_template",
+                "get_block_templates",
+                "pre_get_block_file_template",
+                "pre_get_block_template",
+                "pre_get_block_templates",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("uat_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let au = wp_admin_user_remaining_hooks(ctx, 1);
+            let clt = wp_comments_list_table_remaining_hooks(ctx);
+            let lt = wp_link_template_remaining_hooks(ctx);
+            let ab = wp_ability_remaining_hooks(ctx, "core/test");
+            let u = wp_user_remaining_hooks(ctx, 1);
+            let btu = wp_block_template_utils_remaining_hooks(ctx);
+            let _ = (au, btu);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "cmt_pp",
+                clt.get_bytes(b"cmt_pp").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "net_home",
+                lt.get_bytes(b"net_home").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "val_in",
+                ab.get_bytes(b"val_in").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "user_opt",
+                u.get_bytes(b"user_opt").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

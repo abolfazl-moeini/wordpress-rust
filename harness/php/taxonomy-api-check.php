@@ -13903,6 +13903,160 @@ endforeach;
             ];
             break;
         }
+        case 'user_ability_template_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'check_passwords',
+                'delete_user',
+                'deleted_user',
+                'edit_user_created_user',
+                'editable_roles',
+                'get_users_drafts',
+                'post_types_to_delete_with_user',
+                'user_profile_update_errors',
+                'wp_authorize_application_password_request_errors',
+                'wp_authorize_application_redirect_url_invalid_protocols',
+                'admin_comment_types_dropdown',
+                'comment_edit_pre',
+                'comment_email',
+                'comment_row_actions',
+                'comment_status_links',
+                'comments_list_table_query_args',
+                'comments_per_page',
+                'manage_comments_custom_column',
+                'manage_comments_nav',
+                'restrict_manage_comments',
+                'get_previous_post_excluded_terms',
+                'get_previous_post_join',
+                'get_previous_post_sort',
+                'get_previous_post_where',
+                'previous_post_link',
+                'previous_post_rel_link',
+                'network_admin_url',
+                'network_home_url',
+                'network_site_url',
+                'wp_ability_execute_result',
+                'wp_ability_invoked',
+                'wp_ability_normalize_input',
+                'wp_ability_permission_result',
+                'wp_ability_validate_input',
+                'wp_ability_validate_output',
+                'wp_after_execute_ability',
+                'wp_before_execute_ability',
+                'wp_pre_execute_ability',
+                'check_is_user_spammed',
+                'edit_user_nickname',
+                'edit_nickname',
+                'get_user_option_admin_color',
+                'pre_user_nickname',
+                'pre_nickname',
+                'user_nickname',
+                'nickname',
+                'default_template_types',
+                'single_template_hierarchy',
+                'get_block_file_template',
+                'get_block_template',
+                'get_block_templates',
+                'pre_get_block_file_template',
+                'pre_get_block_template',
+                'pre_get_block_templates',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $user = (object) ['ID' => 1];
+            $err = new WP_Error();
+            $p1 = 'pw1';
+            $p2 = 'pw1';
+            do_action_ref_array('check_passwords', ['alice', &$p1, &$p2]);
+            do_action('delete_user', 1, null, $user);
+            do_action('deleted_user', 1, null, $user);
+            do_action('edit_user_created_user', 1, 'none');
+            apply_filters('editable_roles', []);
+            apply_filters('get_users_drafts', '');
+            apply_filters('post_types_to_delete_with_user', [], 1);
+            do_action_ref_array('user_profile_update_errors', [&$err, true, &$user]);
+            do_action('wp_authorize_application_password_request_errors', $err, [], $user);
+            apply_filters('wp_authorize_application_redirect_url_invalid_protocols', [], 'https://example.com/');
+
+            $cmt = new WP_Comment((object) ['comment_ID' => 1, 'comment_content' => 'Nice post']);
+            apply_filters('admin_comment_types_dropdown', []);
+            apply_filters('comment_edit_pre', 'Nice post');
+            apply_filters('comment_email', 'a@example.com', $cmt);
+            apply_filters('comment_row_actions', [], $cmt);
+            apply_filters('comment_status_links', []);
+            apply_filters('comments_list_table_query_args', []);
+            $cmt_pp = apply_filters('comments_per_page', 20, 'all');
+            do_action('manage_comments_custom_column', 'custom', 1);
+            do_action('manage_comments_nav', 'all', 'top');
+            do_action('restrict_manage_comments');
+
+            $post = (object) ['ID' => 1];
+            apply_filters('get_previous_post_excluded_terms', []);
+            apply_filters('get_previous_post_join', '', false, [], 'category', $post);
+            apply_filters('get_previous_post_sort', 'ORDER BY p.post_date DESC LIMIT 1', $post, 'DESC');
+            apply_filters('get_previous_post_where', "WHERE p.post_type = 'post'", false, [], 'category', $post);
+            apply_filters('previous_post_link', '<a href="/">Prev</a>', '&laquo; %link', '%title', $post, 'previous');
+            apply_filters('previous_post_rel_link', "<link rel='prev' href='/' />");
+            apply_filters('network_admin_url', 'http://example.com/wp-admin/network/', '', 'admin');
+            $net_home = apply_filters('network_home_url', 'http://example.com/', '', null);
+            apply_filters('network_site_url', 'http://example.com/', '', null);
+
+            $ab_obj = (object) [];
+            $ni = apply_filters('wp_ability_normalize_input', [], 'core/test', $ab_obj);
+            $val_in = apply_filters('wp_ability_validate_input', true, $ni, 'core/test');
+            apply_filters('wp_ability_permission_result', true, 'core/test', $ni, $ab_obj);
+            do_action('wp_ability_invoked', 'core/test', $ni, $ab_obj);
+            apply_filters('wp_pre_execute_ability', null, 'core/test', $ni, $ab_obj);
+            do_action('wp_before_execute_ability', 'core/test', $ni, $ab_obj);
+            $er = apply_filters('wp_ability_execute_result', [], 'core/test', $ni, $ab_obj);
+            apply_filters('wp_ability_validate_output', true, $er, 'core/test');
+            do_action('wp_after_execute_ability', 'core/test', $ni, $er, $ab_obj);
+
+            apply_filters('check_is_user_spammed', false, $user);
+            apply_filters('edit_user_nickname', 'alice', 1);
+            apply_filters('edit_nickname', 'alice', 1);
+            $user_opt = apply_filters('get_user_option_admin_color', 'fresh', 'admin_color', $user);
+            apply_filters('pre_user_nickname', 'alice');
+            apply_filters('pre_nickname', 'alice');
+            apply_filters('user_nickname', 'alice', 1);
+            apply_filters('nickname', 'alice', 1);
+
+            apply_filters('default_template_types', []);
+            apply_filters('single_template_hierarchy', []);
+            apply_filters('pre_get_block_file_template', null, 'theme//single', 'wp_template');
+            apply_filters('get_block_file_template', null, 'theme//single', 'wp_template');
+            apply_filters('pre_get_block_template', null, 'theme//single', 'wp_template');
+            apply_filters('get_block_template', null, 'theme//single', 'wp_template');
+            apply_filters('pre_get_block_templates', null, [], 'wp_template');
+            apply_filters('get_block_templates', [], [], 'wp_template');
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'cmt_pp' => $cmt_pp,
+                'net_home' => $net_home,
+                'val_in' => $val_in,
+                'user_opt' => $user_opt,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

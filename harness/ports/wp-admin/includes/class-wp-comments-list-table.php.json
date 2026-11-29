@@ -6,6 +6,66 @@
       "admin:comment-moderation"
     ]
   },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:admin_comment_types_dropdown": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:comment_edit_pre": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:comment_email": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:comment_row_actions": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:comment_status_links": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:comments_list_table_query_args": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:comments_per_page": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:manage_comments_custom_column": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:manage_comments_nav": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-comments-list-table.php:restrict_manage_comments": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks"
+  },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::get_views": {
     "rust": "src/admin/dashboard.rs::comment_views",
     "cases": [

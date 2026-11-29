@@ -143,6 +143,7 @@ pub(crate) use themes::human_time_diff;
 mod update;
 mod update_core;
 pub(crate) mod upload;
+pub(crate) mod user_ability_template_hooks_api;
 pub(crate) mod user_edit;
 mod users;
 #[path = "includes/ajax_actions/utility.rs"]

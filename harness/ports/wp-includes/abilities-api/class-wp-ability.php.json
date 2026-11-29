@@ -1,0 +1,56 @@
+{
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_execute_result": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_invoked": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_normalize_input": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_permission_result": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_validate_input": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_validate_output": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_after_execute_ability": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_before_execute_ability": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_pre_execute_ability": {
+    "cases": [
+      "taxonomy-api:user-ability-template-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_ability_remaining_hooks"
+  }
+}
