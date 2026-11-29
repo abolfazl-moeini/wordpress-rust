@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/widgets-form-blocks.php:wp-admin/widgets-form-blocks.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check); rendered by src/admin/widgets_screen.rs for block themes",
+    "cases": [
+      "admin:core",
+      "admin:edit-tags"
+    ]
+  }
+}

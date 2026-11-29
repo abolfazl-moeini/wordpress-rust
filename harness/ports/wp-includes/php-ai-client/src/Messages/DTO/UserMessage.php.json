@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Messages/DTO/UserMessage.php:WordPress\\AiClient\\Messages\\DTO\\UserMessage": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\UserMessage::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/UserMessage.php:WordPress\\AiClient\\Messages\\DTO\\UserMessage::__construct": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\UserMessage::__construct"
+    ]
+  }
+}

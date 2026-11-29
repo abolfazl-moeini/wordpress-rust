@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/terms-query/block.json:core/terms-query": {
+    "rust": "wprs-theme::term_template::render (terms-query context)",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_enqueue_scripts": {
+    "rust": "src/admin/boot_pages.rs (admin_enqueue_scripts / enqueue_boot_assets for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_preload_data": {
+    "rust": "src/admin/boot_pages.rs (enqueue_boot_assets REST preload middleware for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page-wp-admin.php:wp_options_connectors_wp_admin_render_page": {
+    "rust": "src/admin/boot_pages.rs (serve_boot_page critical CSS and mount container for options-connectors)",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

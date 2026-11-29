@@ -43,6 +43,50 @@ fn cell(text: &str) -> String {
     text.replace('|', "\\|").replace(['\r', '\n'], " ")
 }
 
+/// The port ledger: `ports` (the legacy single file, read if present) plus
+/// every `*.json` under the sibling `ports/` directory, one file per PHP
+/// source (see harness/ports_store.py). A key may appear only once.
+fn load_ports(ports: &Path) -> Result<BTreeMap<String, Port>, Box<dyn Error>> {
+    let mut files = Vec::new();
+    if ports.exists() {
+        files.push(ports.to_path_buf());
+    }
+    let dir = ports.with_file_name("ports");
+    let mut stack = vec![dir];
+    while let Some(dir) = stack.pop() {
+        let Ok(read) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in read {
+            let path = entry?.path();
+            if path.is_dir() {
+                stack.push(path);
+            } else if path.extension().is_some_and(|e| e == "json") {
+                files.push(path);
+            }
+        }
+    }
+    files[usize::from(ports.exists())..].sort();
+    let mut all = BTreeMap::new();
+    let mut origin = BTreeMap::<String, PathBuf>::new();
+    for file in files {
+        let entries: BTreeMap<String, Port> = serde_json::from_slice(&fs::read(&file)?)?;
+        for (key, port) in entries {
+            if let Some(first) = origin.get(&key) {
+                return Err(format!(
+                    "Port key {key} is in both {} and {}",
+                    first.display(),
+                    file.display()
+                )
+                .into());
+            }
+            origin.insert(key.clone(), file.clone());
+            all.insert(key, port);
+        }
+    }
+    Ok(all)
+}
+
 pub fn generate(
     inventory: &Path,
     ports: &Path,
@@ -50,7 +94,7 @@ pub fn generate(
     output: &Path,
 ) -> Result<(), Box<dyn Error>> {
     let inventory: Inventory = serde_json::from_slice(&fs::read(inventory)?)?;
-    let ports: BTreeMap<String, Port> = serde_json::from_slice(&fs::read(ports)?)?;
+    let ports = load_ports(ports)?;
     let mut evidence = BTreeMap::<String, bool>::new();
     for report_path in reports {
         if !report_path.exists() {
@@ -118,7 +162,7 @@ pub fn generate(
 
 #[cfg(test)]
 mod tests {
-    use super::generate;
+    use super::{generate, load_ports};
     use std::{env, fs, time::SystemTime};
 
     fn temp_dir(name: &str) -> std::path::PathBuf {
@@ -212,6 +256,39 @@ mod tests {
         )
         .unwrap();
         assert!(generate(&inv, &ports, &[], &out).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_per_source_ledger_files_and_rejects_duplicates() {
+        let dir = temp_dir("split");
+        let nested = dir.join("ports/wp-includes");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(
+            nested.join("load.php.json"),
+            r#"{"function:wp-includes/load.php:absint": {"rust": "a", "cases": ["suite:absint"]}}"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("ports/WP-CLI.json"),
+            r#"{"cli-command:WP-CLI:wp option get": {"rust": "b", "cases": ["cli:option:get"]}}"#,
+        )
+        .unwrap();
+        let ports = load_ports(&dir.join("ports.json")).expect("load");
+        assert_eq!(ports.len(), 2);
+        fs::write(
+            dir.join("ports.json"),
+            r#"{"function:wp-includes/load.php:absint": {"rust": "c", "cases": []}}"#,
+        )
+        .unwrap();
+        let Err(error) = load_ports(&dir.join("ports.json")) else {
+            panic!("duplicate key accepted");
+        };
+        let error = error.to_string();
+        assert!(
+            error.contains("function:wp-includes/load.php:absint"),
+            "{error}"
+        );
         let _ = fs::remove_dir_all(&dir);
     }
 }

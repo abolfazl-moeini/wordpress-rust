@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/post-terms/block.json:core/post-terms": {
+    "rust": "wprs-theme::terms::renderers",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

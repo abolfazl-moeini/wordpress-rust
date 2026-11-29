@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/widget-group/block.json:core/widget-group": {
+    "rust": "wprs-theme::widget_group::renderers",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

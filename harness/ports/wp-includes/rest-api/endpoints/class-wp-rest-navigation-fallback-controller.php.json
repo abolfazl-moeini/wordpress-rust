@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php:WP_REST_Navigation_Fallback_Controller": {
+    "rust": "wp-includes/wprs-rest/src/navigation_fallback_controller.rs",
+    "cases": [
+      "suite:WP_REST_Navigation_Fallback_Controller::get_item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php:WP_REST_Navigation_Fallback_Controller::__construct": {
+    "rust": "wp-includes/wprs-rest/src/navigation_fallback_controller.rs",
+    "cases": [
+      "suite:WP_REST_Navigation_Fallback_Controller::get_item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php:WP_REST_Navigation_Fallback_Controller::get_item": {
+    "rust": "wp-includes/wprs-rest/src/navigation_fallback_controller.rs",
+    "cases": [
+      "suite:WP_REST_Navigation_Fallback_Controller::get_item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php:WP_REST_Navigation_Fallback_Controller::get_item_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/navigation_fallback_controller.rs",
+    "cases": [
+      "suite:WP_REST_Navigation_Fallback_Controller::get_item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php:WP_REST_Navigation_Fallback_Controller::get_item_schema": {
+    "rust": "wp-includes/wprs-rest/src/navigation_fallback_controller.rs",
+    "cases": [
+      "suite:WP_REST_Navigation_Fallback_Controller::get_item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php:WP_REST_Navigation_Fallback_Controller::prepare_item_for_response": {
+    "rust": "wp-includes/wprs-rest/src/navigation_fallback_controller.rs",
+    "cases": [
+      "suite:WP_REST_Navigation_Fallback_Controller::get_item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php:WP_REST_Navigation_Fallback_Controller::prepare_links": {
+    "rust": "wp-includes/wprs-rest/src/navigation_fallback_controller.rs",
+    "cases": [
+      "suite:WP_REST_Navigation_Fallback_Controller::get_item"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-navigation-fallback-controller.php:WP_REST_Navigation_Fallback_Controller::register_routes": {
+    "rust": "wp-includes/wprs-rest/src/navigation_fallback_controller.rs",
+    "cases": [
+      "suite:WP_REST_Navigation_Fallback_Controller::get_item"
+    ]
+  }
+}

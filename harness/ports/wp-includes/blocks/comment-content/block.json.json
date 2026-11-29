@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/comment-content/block.json:core/comment-content": {
+    "rust": "wprs-theme::comments::renderers (anonymous visitors; legacy comments and author avatars refuse)",
+    "cases": [
+      "blocks:registry",
+      "theme:comment-blocks"
+    ]
+  }
+}

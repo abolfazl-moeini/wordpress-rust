@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Exception/ServerException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\ServerException": {
+    "rust": "wprs_http_client::ai_client::http::server_exception_from_response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\ServerException::fromServerErrorResponse"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Exception/ServerException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\ServerException::fromServerErrorResponse": {
+    "rust": "wprs_http_client::ai_client::http::server_exception_from_response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\ServerException::fromServerErrorResponse"
+    ]
+  }
+}

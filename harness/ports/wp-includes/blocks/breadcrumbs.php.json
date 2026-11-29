@@ -1,0 +1,64 @@
+{
+  "function:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_create_item": {
+    "rust": "wprs-theme::breadcrumbs::create_item",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_create_page_number_item": {
+    "rust": "wprs-theme::breadcrumbs::page_number_item",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_get_archive_breadcrumbs": {
+    "rust": "wprs-theme::breadcrumbs::archive_items",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_get_hierarchical_post_type_breadcrumbs": {
+    "rust": "wprs-theme::breadcrumbs::singular_items",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_get_post_title": {
+    "rust": "wprs-theme::breadcrumbs::post_title",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_get_term_ancestors_items": {
+    "rust": "wprs-theme::breadcrumbs::term_ancestors",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_get_terms_breadcrumbs": {
+    "rust": "wprs-theme::breadcrumbs::terms_items",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:block_core_breadcrumbs_is_paged": {
+    "rust": "wprs-theme::breadcrumbs::is_paged",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:register_block_core_breadcrumbs": {
+    "rust": "wprs-blocks::registry (core block.json registration of breadcrumbs)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/breadcrumbs.php:render_block_core_breadcrumbs": {
+    "rust": "wprs-theme::breadcrumbs::render",
+    "cases": [
+      "theme:site-blocks"
+    ]
+  }
+}

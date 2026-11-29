@@ -1,0 +1,12 @@
+{
+  "admin-entry:wp-admin/nav-menus.php:wp-admin/nav-menus.php": {
+    "rust": "src/admin/nav_menus.rs",
+    "cases": [
+      "admin:nav-menus:create-menu",
+      "admin:nav-menus:save-existing-menu",
+      "admin:nav-menus:add-menu-items-form",
+      "admin:nav-menus:move-items-without-javascript",
+      "admin:nav-menus:bulk-delete-menus"
+    ]
+  }
+}

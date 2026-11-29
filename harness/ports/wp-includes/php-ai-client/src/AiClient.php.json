@@ -1,0 +1,104 @@
+{
+  "class:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::defaultRegistry"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::convertTextToSpeechResult": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::convertTextToSpeechResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::defaultRegistry": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::defaultRegistry"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::generateImageResult": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::generateResult": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::generateResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::generateSpeechResult": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::generateSpeechResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::generateTextResult": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::generateTextResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::generateVideoResult": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::generateVideoResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::getCache": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::getCache"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::getConfiguredPromptBuilder": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::generateResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::getEventDispatcher": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::getEventDispatcher"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::isConfigured": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::isConfigured"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::message": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::message"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::prompt": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::prompt"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::setCache": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::setCache"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::setEventDispatcher": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::setEventDispatcher"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/AiClient.php:WordPress\\AiClient\\AiClient::validateModelOrConfigParameter": {
+    "rust": "wprs_http_client::ai_client::provider_registry::AiClient",
+    "cases": [
+      "suite:WordPress\\AiClient\\AiClient::generateResult"
+    ]
+  }
+}

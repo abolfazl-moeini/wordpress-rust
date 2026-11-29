@@ -1,0 +1,38 @@
+{
+  "class:wp-admin/includes/class-bulk-plugin-upgrader-skin.php:Bulk_Plugin_Upgrader_Skin": {
+    "rust": "src/admin/upgrader_skins_extra_api.rs::BulkPluginUpgraderSkin",
+    "cases": [
+      "golden:Bulk_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "hook:wp-admin/includes/class-bulk-plugin-upgrader-skin.php:update_bulk_plugins_complete_actions": {
+    "rust": "src/admin/upgrader_skins_extra_api.rs::BulkPluginUpgraderSkin::bulk_footer",
+    "cases": [
+      "golden:Bulk_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-bulk-plugin-upgrader-skin.php:Bulk_Plugin_Upgrader_Skin::add_strings": {
+    "rust": "src/admin/upgrader_skins_extra_api.rs::BulkPluginUpgraderSkin::add_strings",
+    "cases": [
+      "golden:Bulk_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-bulk-plugin-upgrader-skin.php:Bulk_Plugin_Upgrader_Skin::after": {
+    "rust": "src/admin/upgrader_skins_extra_api.rs::BulkPluginUpgraderSkin::after",
+    "cases": [
+      "golden:Bulk_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-bulk-plugin-upgrader-skin.php:Bulk_Plugin_Upgrader_Skin::before": {
+    "rust": "src/admin/upgrader_skins_extra_api.rs::BulkPluginUpgraderSkin::before",
+    "cases": [
+      "golden:Bulk_Upgrader_Skin::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-bulk-plugin-upgrader-skin.php:Bulk_Plugin_Upgrader_Skin::bulk_footer": {
+    "rust": "src/admin/upgrader_skins_extra_api.rs::BulkPluginUpgraderSkin::bulk_footer",
+    "cases": [
+      "golden:Bulk_Upgrader_Skin::__construct:0000"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/edit-form-comment.php:wp-admin/edit-form-comment.php": {
+    "rust": "admin::comment::form::edit (Edit Comment form, status, date and In Reply To controls)",
+    "cases": [
+      "admin:core-writes"
+    ]
+  }
+}

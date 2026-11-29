@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/import.php:wp-admin/import.php": {
+    "rust": "src/admin/importers.rs::serve",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

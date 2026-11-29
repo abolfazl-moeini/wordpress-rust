@@ -1,0 +1,14 @@
+{
+  "function:wp-includes/blocks/comment-template.php:block_core_comment_template_render_comments": {
+    "rust": "wprs-theme::comments::render_comments",
+    "cases": [
+      "theme:comment-blocks"
+    ]
+  },
+  "function:wp-includes/blocks/comment-template.php:render_block_core_comment_template": {
+    "rust": "wprs-theme::comments::template (anonymous visitors)",
+    "cases": [
+      "theme:comment-blocks"
+    ]
+  }
+}

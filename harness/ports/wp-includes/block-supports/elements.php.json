@@ -1,0 +1,26 @@
+{
+  "function:wp-includes/block-supports/elements.php:wp_get_elements_class_name": {
+    "rust": "src/block_supports_helpers.rs",
+    "cases": [
+      "suite:wp_register_alignment_support"
+    ]
+  },
+  "function:wp-includes/block-supports/elements.php:wp_render_elements_class_name": {
+    "rust": "wprs-blocks::render default render_block callback",
+    "cases": [
+      "suite:do_blocks"
+    ]
+  },
+  "function:wp-includes/block-supports/elements.php:wp_render_elements_support_styles": {
+    "rust": "wprs-theme::elements::support_styles (render_block_data filter)",
+    "cases": [
+      "theme:block-supports"
+    ]
+  },
+  "function:wp-includes/block-supports/elements.php:wp_should_add_elements_class_name": {
+    "rust": "wprs-theme::elements::should_add_class_name",
+    "cases": [
+      "theme:block-supports"
+    ]
+  }
+}

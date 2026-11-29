@@ -1,0 +1,30 @@
+{
+  "class:wp-includes/customize/class-wp-customize-theme-control.php:WP_Customize_Theme_Control": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (theme control)"
+  },
+  "method:wp-includes/customize/class-wp-customize-theme-control.php:WP_Customize_Theme_Control::content_template": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (theme control)"
+  },
+  "method:wp-includes/customize/class-wp-customize-theme-control.php:WP_Customize_Theme_Control::render_content": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (theme control)"
+  },
+  "method:wp-includes/customize/class-wp-customize-theme-control.php:WP_Customize_Theme_Control::to_json": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (theme control)"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "function:wp-includes/blocks/page-list-item.php:register_block_core_page_list_item": {
+    "rust": "wprs-blocks::registry (core block.json registration of page_list_item)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  }
+}

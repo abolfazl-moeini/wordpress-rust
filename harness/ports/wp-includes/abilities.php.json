@@ -1,0 +1,8 @@
+{
+  "function:wp-includes/abilities.php:wp_register_core_ability_categories": {
+    "rust": "wprs-rest::ability_categories::wp_register_core_ability_categories",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  }
+}

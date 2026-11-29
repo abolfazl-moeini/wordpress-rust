@@ -1,0 +1,26 @@
+{
+  "function:wp-admin/includes/options.php:options_discussion_add_js": {
+    "rust": "src/admin/settings.rs (discussion_prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_general_add_js": {
+    "rust": "src/admin/general.rs (prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_reading_add_js": {
+    "rust": "src/admin/settings.rs (reading_prepare)",
+    "cases": [
+      "admin:settings"
+    ]
+  },
+  "function:wp-admin/includes/options.php:options_reading_blog_charset": {
+    "rust": "src/admin/settings.rs (reading_render)",
+    "cases": [
+      "admin:settings-writes"
+    ]
+  }
+}

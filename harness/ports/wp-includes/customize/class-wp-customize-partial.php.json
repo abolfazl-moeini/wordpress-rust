@@ -1,0 +1,15 @@
+{
+  "class:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (selective refresh partials)"
+  },
+  "hook:wp-includes/customize/class-wp-customize-partial.php:customize_partial_render": {
+    "rust": "src/front.rs (handle_customize_render_partials)",
+    "cases": [
+      "admin_customize_ajax_check"
+    ]
+  }
+}

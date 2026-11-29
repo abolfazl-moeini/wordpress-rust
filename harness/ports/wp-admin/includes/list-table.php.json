@@ -1,0 +1,20 @@
+{
+  "function:wp-admin/includes/list-table.php:_get_list_table": {
+    "rust": "src/admin/dashboard_screen_api.rs::get_list_table",
+    "cases": [
+      "golden:_get_list_table:0000"
+    ]
+  },
+  "function:wp-admin/includes/list-table.php:print_column_headers": {
+    "rust": "src/admin/edit.rs::column_headers",
+    "cases": [
+      "admin:screen:administrator:/wp-admin/edit.php"
+    ]
+  },
+  "function:wp-admin/includes/list-table.php:register_column_headers": {
+    "rust": "src/admin/dashboard_screen_api.rs::AdminScreenEnv::register_column_headers",
+    "cases": [
+      "golden:get_column_headers:0000"
+    ]
+  }
+}

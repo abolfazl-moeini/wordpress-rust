@@ -1,0 +1,68 @@
+{
+  "class:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability-categories-registry.php:wp_abilities_api_categories_init": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::ensure_instance (wp_abilities_api_categories_init)",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability-categories-registry.php:wp_register_ability_category_args": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::register (wp_register_ability_category_args)",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry::__sleep": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::sleep",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry::__wakeup": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::wakeup",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry::get_all_registered": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::get_all_registered",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry::get_instance": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::ensure_instance",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry::get_registered": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::get_registered",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry::is_registered": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::is_registered",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry::register": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::register",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-categories-registry.php:WP_Ability_Categories_Registry::unregister": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategoriesRegistry::unregister",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/install.php:wp-admin/install.php": {
+    "rust": "src/install.rs",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  }
+}

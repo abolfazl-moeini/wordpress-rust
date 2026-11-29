@@ -1,0 +1,52 @@
+{
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_color_classes": {
+    "rust": "src/block_helpers.rs::block_core_social_link_get_color_classes",
+    "cases": [
+      "suite:block_core_social_link_get_color_classes"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_color_styles": {
+    "rust": "src/block_helpers.rs::block_core_social_link_get_color_styles",
+    "cases": [
+      "suite:block_core_social_link_get_color_styles"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_icon": {
+    "rust": "src/block_helpers.rs::block_core_social_link_get_icon",
+    "cases": [
+      "suite:block_core_social_link_services"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_get_name": {
+    "rust": "src/block_helpers.rs::block_core_social_link_get_name",
+    "cases": [
+      "suite:block_core_social_link_services"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:block_core_social_link_services": {
+    "rust": "src/block_helpers.rs::block_core_social_link_services",
+    "cases": [
+      "suite:block_core_social_link_services"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:register_block_core_social_link": {
+    "rust": "wprs-blocks::registry (core block.json registration of social_link)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/social-link.php:render_block_core_social_link": {
+    "rust": "wprs-theme::navigation_items render callback",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  },
+  "hook:wp-includes/blocks/social-link.php:block_core_social_link_get_services": {
+    "rust": "src/block_helpers.rs::block_core_social_link_services",
+    "cases": [
+      "suite:block_core_social_link_services"
+    ]
+  }
+}

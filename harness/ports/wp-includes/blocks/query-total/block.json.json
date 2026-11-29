@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/query-total/block.json:core/query-total": {
+    "rust": "wprs-theme::query_loop::renderers",
+    "cases": [
+      "theme:post-meta-blocks"
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "class:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::__clone": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::__construct": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::fromArray": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::getParts": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::getParts"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::getRole": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::getRole"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::toArray": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::validateParts": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::validateParts"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/Message.php:WordPress\\AiClient\\Messages\\DTO\\Message::withPart": {
+    "rust": "wprs_http_client::ai_client::messages::Message",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\Message::withPart"
+    ]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/site-editor.php:wp-admin/site-editor.php": {
+    "rust": "src/admin/site_editor.rs::serve",
+    "cases": [
+      "site-editor:administrator:screen-root"
+    ]
+  }
+}

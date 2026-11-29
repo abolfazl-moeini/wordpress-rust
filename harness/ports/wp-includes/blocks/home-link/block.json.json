@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/home-link/block.json:core/home-link": {
+    "rust": "wprs-theme::navigation_items::renderers",
+    "cases": [
+      "theme:navigation-colors",
+      "theme:post-meta-blocks"
+    ]
+  }
+}

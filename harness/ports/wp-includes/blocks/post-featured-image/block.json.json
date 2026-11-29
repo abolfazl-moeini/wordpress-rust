@@ -1,0 +1,12 @@
+{
+  "block:wp-includes/blocks/post-featured-image/block.json:core/post-featured-image": {
+    "rust": "wprs-theme::post_featured_image::renderers",
+    "cases": [
+      "blocks:registry",
+      "http:category",
+      "http:home",
+      "http:search",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

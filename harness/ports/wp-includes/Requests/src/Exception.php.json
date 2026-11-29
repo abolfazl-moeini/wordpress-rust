@@ -1,0 +1,28 @@
+{
+  "class:wp-includes/Requests/src/Exception.php:WpOrg\\Requests\\Exception": {
+    "rust": "wprs_http_client::requests::response",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception::__construct",
+      "suite:WpOrg\\Requests\\Exception::getData",
+      "suite:WpOrg\\Requests\\Exception::getType"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception.php:WpOrg\\Requests\\Exception::__construct": {
+    "rust": "wprs_http_client::requests::response::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception.php:WpOrg\\Requests\\Exception::getData": {
+    "rust": "wprs_http_client::requests::response::getData",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception::getData"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception.php:WpOrg\\Requests\\Exception::getType": {
+    "rust": "wprs_http_client::requests::response::getType",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception::getType"
+    ]
+  }
+}

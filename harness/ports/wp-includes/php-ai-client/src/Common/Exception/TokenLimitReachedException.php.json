@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/php-ai-client/src/Common/Exception/TokenLimitReachedException.php:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException": {
+    "rust": "wprs_http_client::ai_client::TokenLimitReachedException",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/Exception/TokenLimitReachedException.php:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::__construct": {
+    "rust": "wprs_http_client::ai_client::TokenLimitReachedException::__construct",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Common/Exception/TokenLimitReachedException.php:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::getMaxTokens": {
+    "rust": "wprs_http_client::ai_client::TokenLimitReachedException::getMaxTokens",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::getMaxTokens"
+    ]
+  }
+}

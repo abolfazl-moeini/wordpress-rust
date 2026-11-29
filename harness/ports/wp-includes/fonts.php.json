@@ -1,0 +1,13 @@
+{
+  "function:wp-includes/fonts.php:wp_print_font_faces": {
+    "rust": "wprs-theme::page::font_faces (theme file sources)",
+    "cases": [
+      "http:home",
+      "http:category",
+      "http:tag",
+      "http:author",
+      "http:date",
+      "http:page-two"
+    ]
+  }
+}

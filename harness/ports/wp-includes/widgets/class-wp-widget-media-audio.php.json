@@ -1,0 +1,52 @@
+{
+  "class:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-media-audio.php:wp_audio_shortcode_library": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::__construct": {
+    "rust": "src/media_widget_helpers.rs::construct_media_widget",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::enqueue_admin_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::enqueue_preview_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::get_instance_schema": {
+    "rust": "wprs-theme::classic::media_widgets::schema (media_audio)",
+    "cases": [
+      "editor:administrator:widget-media-audio-get",
+      "editor:administrator:widget-media-audio-update",
+      "editor:administrator:widget-media-audio-update-valid"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::render_control_template_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-audio.php:WP_Widget_Media_Audio::render_media": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  }
+}

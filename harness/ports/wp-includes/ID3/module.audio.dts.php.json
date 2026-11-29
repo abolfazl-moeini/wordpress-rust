@@ -1,0 +1,38 @@
+{
+  "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::bitPerSampleLookup": {
+    "rust": "wprs_media::getid3_modules::dts_bit_per_sample_lookup",
+    "cases": [
+      "suite:getid3_dts::bitPerSampleLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::bitrateLookup": {
+    "rust": "wprs_media::getid3_modules::dts_bitrate_lookup",
+    "cases": [
+      "suite:getid3_dts::bitrateLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::channelArrangementLookup": {
+    "rust": "wprs_media::getid3_modules::dts_channel_arrangement_lookup",
+    "cases": [
+      "suite:getid3_dts::channelArrangementLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::dialogNormalization": {
+    "rust": "wprs_media::getid3_modules::dts_dialog_normalization",
+    "cases": [
+      "suite:getid3_dts::dialogNormalization"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::numChannelsLookup": {
+    "rust": "wprs_media::getid3_modules::dts_num_channels_lookup",
+    "cases": [
+      "suite:getid3_dts::numChannelsLookup"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::sampleRateLookup": {
+    "rust": "wprs_media::getid3_modules::dts_sample_rate_lookup",
+    "cases": [
+      "suite:getid3_dts::sampleRateLookup"
+    ]
+  }
+}

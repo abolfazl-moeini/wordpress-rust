@@ -1,0 +1,42 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/AES/KeySchedule.php:ParagonIE_Sodium_Core_AES_KeySchedule": {
+    "rust": "wprs_auth::sodium::aes::AesKeySchedule",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::__construct",
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::get",
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::getNumRounds",
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::getRoundKey",
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::expand"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/KeySchedule.php:ParagonIE_Sodium_Core_AES_KeySchedule::__construct": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_KeySchedule::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/KeySchedule.php:ParagonIE_Sodium_Core_AES_KeySchedule::expand": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_KeySchedule::expand)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::expand"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/KeySchedule.php:ParagonIE_Sodium_Core_AES_KeySchedule::get": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_KeySchedule::get)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::get"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/KeySchedule.php:ParagonIE_Sodium_Core_AES_KeySchedule::getNumRounds": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_KeySchedule::getNumRounds)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::getNumRounds"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/KeySchedule.php:ParagonIE_Sodium_Core_AES_KeySchedule::getRoundKey": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_KeySchedule::getRoundKey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_KeySchedule::getRoundKey"
+    ]
+  }
+}

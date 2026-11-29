@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/navigation-overlay-close.php:register_block_core_navigation_overlay_close": {
+    "rust": "wprs-blocks::registry (core block.json registration of navigation_overlay_close)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/navigation-overlay-close.php:render_block_core_navigation_overlay_close": {
+    "rust": "wprs-theme::overlay_close::block",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/class-wp-block-parser-frame.php:WP_Block_Parser_Frame": {
+    "rust": "wprs_blocks::parser::Frame",
+    "cases": [
+      "suite:WP_Block_Parser::freeform"
+    ]
+  },
+  "method:wp-includes/class-wp-block-parser-frame.php:WP_Block_Parser_Frame::__construct": {
+    "rust": "wprs_blocks::parser::Frame::new",
+    "cases": [
+      "suite:WP_Block_Parser::freeform"
+    ]
+  }
+}

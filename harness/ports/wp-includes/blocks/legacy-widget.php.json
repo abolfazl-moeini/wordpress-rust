@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/legacy-widget.php:register_block_core_legacy_widget": {
+    "rust": "wprs-blocks::registry (core block.json registration of legacy_widget)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/legacy-widget.php:render_block_core_legacy_widget": {
+    "rust": "wprs-theme::legacy_widget::block (serialized object instances refuse)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/class-wp-theme-json-data.php:WP_Theme_JSON_Data": {
+    "rust": "wprs-theme::theme_json::WpThemeJsonData",
+    "cases": [
+      "theme:theme-json-resolver"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json-data.php:WP_Theme_JSON_Data::__construct": {
+    "rust": "wprs-theme::theme_json::WpThemeJsonData::new",
+    "cases": [
+      "theme:theme-json-resolver"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json-data.php:WP_Theme_JSON_Data::get_data": {
+    "rust": "wprs-theme::theme_json::WpThemeJsonData::get_data",
+    "cases": [
+      "theme:theme-json-resolver"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json-data.php:WP_Theme_JSON_Data::get_theme_json": {
+    "rust": "wprs-theme::theme_json::WpThemeJsonData::get_theme_json",
+    "cases": [
+      "theme:theme-json-resolver"
+    ]
+  },
+  "method:wp-includes/class-wp-theme-json-data.php:WP_Theme_JSON_Data::update_with": {
+    "rust": "wprs-theme::theme_json::WpThemeJsonData::update_with",
+    "cases": [
+      "theme:theme-json-resolver"
+    ]
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/plugins.php:wp-admin/plugins.php": {
+    "rust": "src/admin/plugins.rs::serve",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

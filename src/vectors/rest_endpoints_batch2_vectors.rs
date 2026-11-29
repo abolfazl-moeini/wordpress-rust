@@ -1,3 +1,4 @@
+//! wprs: auto-vector
 //! Differential vector replay for 5 REST endpoint controllers:
 //! - `WP_REST_Abilities_V1_Run_Controller`
 //! - `WP_REST_Abilities_V1_List_Controller`
@@ -1528,6 +1529,19 @@ fn run_icons(input: &Json) -> Value {
         results.insert(Key::Int(idx as i64), out_val);
     }
     Value::Array(results)
+}
+
+/// Functions this adapter replays (self-registered by build.rs).
+pub const NAMES: &[&str] = &[
+    "WP_REST_Abilities_V1_Run_Controller::execute_ability",
+    "WP_REST_Abilities_V1_List_Controller::get_items",
+    "WP_REST_Font_Collections_Controller::get_items",
+    "WP_REST_Icon_Collections_Controller::get_items",
+    "WP_REST_Icons_Controller::get_icon",
+];
+
+pub fn replay(function: &str, input: Json) -> Result<Json, Box<dyn std::error::Error>> {
+    evaluate(function, input)
 }
 
 pub fn evaluate(function: &str, input: Json) -> Result<Json, Box<dyn std::error::Error>> {

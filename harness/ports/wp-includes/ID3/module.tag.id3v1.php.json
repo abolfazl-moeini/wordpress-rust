@@ -1,0 +1,38 @@
+{
+  "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::ArrayOfGenres": {
+    "rust": "wprs_media::getid3_modules::id3v1_array_of_genres",
+    "cases": [
+      "suite:getid3_id3v1::ArrayOfGenres"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::GenerateID3v1Tag": {
+    "rust": "wprs_media::getid3_modules::id3v1_generate_tag",
+    "cases": [
+      "suite:getid3_id3v1::GenerateID3v1Tag"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::LookupGenreID": {
+    "rust": "wprs_media::getid3_modules::id3v1_lookup_genre_id",
+    "cases": [
+      "suite:getid3_id3v1::LookupGenreID"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::LookupGenreName": {
+    "rust": "wprs_media::getid3_modules::id3v1_lookup_genre_name",
+    "cases": [
+      "suite:getid3_id3v1::LookupGenreName"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::StandardiseID3v1GenreName": {
+    "rust": "wprs_media::getid3_modules::id3v1_standardise_genre_name",
+    "cases": [
+      "suite:getid3_id3v1::StandardiseID3v1GenreName"
+    ]
+  },
+  "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::cutfield": {
+    "rust": "wprs_media::getid3_modules::id3v1_cutfield",
+    "cases": [
+      "suite:getid3_id3v1::cutfield"
+    ]
+  }
+}
