@@ -49,6 +49,17 @@
       "suite:AVCSequenceParameterSetReader::getHeight"
     ]
   },
+  "class:wp-includes/ID3/module.audio-video.flv.php:getid3_flv": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Flv",
+    "cases": [
+      "golden:getid3_flv::Analyze:0000",
+      "golden:getid3_flv::Analyze:0001",
+      "golden:getid3_flv::Analyze:0002",
+      "golden:getid3_flv::Analyze:0003",
+      "golden:getid3_flv::Analyze:0004",
+      "golden:getid3_flv::Analyze:0005"
+    ]
+  },
   "method:wp-includes/ID3/module.audio-video.flv.php:AMFReader::__construct": {
     "rust": "wprs_media::getid3_flv::AmfReader::new",
     "cases": [
@@ -257,6 +268,17 @@
     "rust": "wprs_media::getid3_flv::AvcReader::skip_bits",
     "cases": [
       "suite:AVCSequenceParameterSetReader::skipBits"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio-video.flv.php:getid3_flv::Analyze": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Flv (Analyze)",
+    "cases": [
+      "golden:getid3_flv::Analyze:0000",
+      "golden:getid3_flv::Analyze:0001",
+      "golden:getid3_flv::Analyze:0002",
+      "golden:getid3_flv::Analyze:0003",
+      "golden:getid3_flv::Analyze:0004",
+      "golden:getid3_flv::Analyze:0005"
     ]
   },
   "method:wp-includes/ID3/module.audio-video.flv.php:getid3_flv::audioBitDepthLookup": {

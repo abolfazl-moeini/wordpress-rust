@@ -1,8 +1,122 @@
 {
+  "class:wp-includes/ID3/module.audio.ogg.php:getid3_ogg": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ogg",
+    "cases": [
+      "golden:getid3_ogg::Analyze:0000",
+      "golden:getid3_ogg::Analyze:0001",
+      "golden:getid3_ogg::Analyze:0002",
+      "golden:getid3_ogg::Analyze:0003",
+      "golden:getid3_ogg::Analyze:0004",
+      "golden:getid3_ogg::Analyze:0005",
+      "golden:getid3_ogg::Analyze:0006",
+      "golden:getid3_ogg::Analyze:0007",
+      "golden:getid3_ogg::Analyze:0008",
+      "golden:getid3_ogg::Analyze:0009",
+      "golden:getid3_ogg::Analyze:0010",
+      "golden:getid3_ogg::Analyze:0011",
+      "golden:getid3_ogg::Analyze:0012",
+      "golden:getid3_ogg::Analyze:0013"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::Analyze": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ogg (Analyze)",
+    "cases": [
+      "golden:getid3_ogg::Analyze:0000",
+      "golden:getid3_ogg::Analyze:0001",
+      "golden:getid3_ogg::Analyze:0002",
+      "golden:getid3_ogg::Analyze:0003",
+      "golden:getid3_ogg::Analyze:0004",
+      "golden:getid3_ogg::Analyze:0005",
+      "golden:getid3_ogg::Analyze:0006",
+      "golden:getid3_ogg::Analyze:0007",
+      "golden:getid3_ogg::Analyze:0008",
+      "golden:getid3_ogg::Analyze:0009",
+      "golden:getid3_ogg::Analyze:0010",
+      "golden:getid3_ogg::Analyze:0011",
+      "golden:getid3_ogg::Analyze:0012",
+      "golden:getid3_ogg::Analyze:0013"
+    ]
+  },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::OggPageSegmentLength": {
     "rust": "wprs_media::getid3_modules::ogg_page_segment_length",
     "cases": [
       "suite:getid3_ogg::OggPageSegmentLength"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseOggPageHeader": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ogg (ParseOggPageHeader)",
+    "cases": [
+      "golden:getid3_ogg::Analyze:0000",
+      "golden:getid3_ogg::Analyze:0001",
+      "golden:getid3_ogg::Analyze:0002",
+      "golden:getid3_ogg::Analyze:0003",
+      "golden:getid3_ogg::Analyze:0004",
+      "golden:getid3_ogg::Analyze:0005",
+      "golden:getid3_ogg::Analyze:0006",
+      "golden:getid3_ogg::Analyze:0007",
+      "golden:getid3_ogg::Analyze:0008",
+      "golden:getid3_ogg::Analyze:0009",
+      "golden:getid3_ogg::Analyze:0010",
+      "golden:getid3_ogg::Analyze:0011",
+      "golden:getid3_ogg::Analyze:0012",
+      "golden:getid3_ogg::Analyze:0013"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseOpusPageHeader": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ogg (ParseOpusPageHeader)",
+    "cases": [
+      "golden:getid3_ogg::Analyze:0000",
+      "golden:getid3_ogg::Analyze:0001",
+      "golden:getid3_ogg::Analyze:0002",
+      "golden:getid3_ogg::Analyze:0003",
+      "golden:getid3_ogg::Analyze:0004",
+      "golden:getid3_ogg::Analyze:0005",
+      "golden:getid3_ogg::Analyze:0006",
+      "golden:getid3_ogg::Analyze:0007",
+      "golden:getid3_ogg::Analyze:0008",
+      "golden:getid3_ogg::Analyze:0009",
+      "golden:getid3_ogg::Analyze:0010",
+      "golden:getid3_ogg::Analyze:0011",
+      "golden:getid3_ogg::Analyze:0012",
+      "golden:getid3_ogg::Analyze:0013"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseVorbisComments": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ogg (ParseVorbisComments)",
+    "cases": [
+      "golden:getid3_ogg::Analyze:0000",
+      "golden:getid3_ogg::Analyze:0001",
+      "golden:getid3_ogg::Analyze:0002",
+      "golden:getid3_ogg::Analyze:0003",
+      "golden:getid3_ogg::Analyze:0004",
+      "golden:getid3_ogg::Analyze:0005",
+      "golden:getid3_ogg::Analyze:0006",
+      "golden:getid3_ogg::Analyze:0007",
+      "golden:getid3_ogg::Analyze:0008",
+      "golden:getid3_ogg::Analyze:0009",
+      "golden:getid3_ogg::Analyze:0010",
+      "golden:getid3_ogg::Analyze:0011",
+      "golden:getid3_ogg::Analyze:0012",
+      "golden:getid3_ogg::Analyze:0013"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseVorbisPageHeader": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ogg (ParseVorbisPageHeader)",
+    "cases": [
+      "golden:getid3_ogg::Analyze:0000",
+      "golden:getid3_ogg::Analyze:0001",
+      "golden:getid3_ogg::Analyze:0002",
+      "golden:getid3_ogg::Analyze:0003",
+      "golden:getid3_ogg::Analyze:0004",
+      "golden:getid3_ogg::Analyze:0005",
+      "golden:getid3_ogg::Analyze:0006",
+      "golden:getid3_ogg::Analyze:0007",
+      "golden:getid3_ogg::Analyze:0008",
+      "golden:getid3_ogg::Analyze:0009",
+      "golden:getid3_ogg::Analyze:0010",
+      "golden:getid3_ogg::Analyze:0011",
+      "golden:getid3_ogg::Analyze:0012",
+      "golden:getid3_ogg::Analyze:0013"
     ]
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::SpeexBandModeLookup": {

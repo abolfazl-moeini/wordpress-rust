@@ -1,4 +1,32 @@
 {
+  "class:wp-includes/ID3/module.audio.ac3.php:getid3_ac3": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ac3",
+    "cases": [
+      "golden:getid3_ac3::Analyze:0000",
+      "golden:getid3_ac3::Analyze:0001",
+      "golden:getid3_ac3::Analyze:0002",
+      "golden:getid3_ac3::Analyze:0003",
+      "golden:getid3_ac3::Analyze:0004",
+      "golden:getid3_ac3::Analyze:0005",
+      "golden:getid3_ac3::Analyze:0006",
+      "golden:getid3_ac3::Analyze:0007",
+      "golden:getid3_ac3::Analyze:0008"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::Analyze": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ac3 (Analyze)",
+    "cases": [
+      "golden:getid3_ac3::Analyze:0000",
+      "golden:getid3_ac3::Analyze:0001",
+      "golden:getid3_ac3::Analyze:0002",
+      "golden:getid3_ac3::Analyze:0003",
+      "golden:getid3_ac3::Analyze:0004",
+      "golden:getid3_ac3::Analyze:0005",
+      "golden:getid3_ac3::Analyze:0006",
+      "golden:getid3_ac3::Analyze:0007",
+      "golden:getid3_ac3::Analyze:0008"
+    ]
+  },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::audioCodingModeLookup": {
     "rust": "wprs_media::getid3_modules::ac3_audio_coding_mode_lookup",
     "cases": [
@@ -45,6 +73,20 @@
     "rust": "wprs_media::getid3_modules::ac3_heavy_compression",
     "cases": [
       "suite:getid3_ac3::heavyCompression"
+    ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::readHeaderBSI": {
+    "rust": "wprs_media::getid3_audio_analyzers::GetId3Ac3 (readHeaderBSI)",
+    "cases": [
+      "golden:getid3_ac3::Analyze:0000",
+      "golden:getid3_ac3::Analyze:0001",
+      "golden:getid3_ac3::Analyze:0002",
+      "golden:getid3_ac3::Analyze:0003",
+      "golden:getid3_ac3::Analyze:0004",
+      "golden:getid3_ac3::Analyze:0005",
+      "golden:getid3_ac3::Analyze:0006",
+      "golden:getid3_ac3::Analyze:0007",
+      "golden:getid3_ac3::Analyze:0008"
     ]
   },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::roomTypeLookup": {
