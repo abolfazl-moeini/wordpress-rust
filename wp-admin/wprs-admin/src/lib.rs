@@ -5,6 +5,7 @@
 pub mod class_ftp;
 pub mod class_ftp_transports;
 pub mod install;
+pub mod noop;
 pub mod plugin;
 pub mod theme;
 pub mod update;
@@ -13,4 +14,5 @@ pub mod upgrade_helpers;
 pub mod upgrade_historical;
 pub mod user;
 pub mod wp_automatic_updater;
+pub mod wp_internal_pointers;
 pub mod wp_upgrader;

@@ -1803,6 +1803,118 @@ try {
                     'pp_count' => ($after_added - $before_pp),
                 ];
                 break;
+            case 'noop_all':
+                $existing_path = (string) ($cargs[0] ?? '');
+                $missing_path = (string) ($cargs[1] ?? '');
+                $noop_file = ABSPATH . 'wp-admin/includes/noop.php';
+                $code = sprintf(
+                    'require %s; echo json_encode(['
+                    . '"__" => __(), "_x" => _x(), "add_filter" => add_filter(), "has_filter" => has_filter(),'
+                    . '"esc_attr" => esc_attr(), "apply_filters" => apply_filters(), "get_option" => get_option(),'
+                    . '"is_lighttpd_before_150" => is_lighttpd_before_150(), "add_action" => add_action(),'
+                    . '"did_action" => did_action(), "do_action_ref_array" => do_action_ref_array(),'
+                    . '"get_bloginfo" => get_bloginfo(), "is_admin" => is_admin(), "site_url" => site_url(),'
+                    . '"admin_url" => admin_url(), "home_url" => home_url(), "includes_url" => includes_url(),'
+                    . '"wp_guess_url" => wp_guess_url(), "get_file_ok" => strlen(get_file(%s)),'
+                    . '"get_file_missing" => get_file(%s)'
+                    . ']);',
+                    var_export($noop_file, true),
+                    var_export($existing_path, true),
+                    var_export($missing_path, true)
+                );
+                $cmd = escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($code);
+                $raw_json = shell_exec($cmd);
+                $val = json_decode((string) $raw_json, true);
+                break;
+            case 'internal_pointers_all':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-internal-pointers.php';
+                $ptr_id = (string) ($cargs[0] ?? '');
+                $selector = (string) ($cargs[1] ?? '');
+                $ptr_args = is_array($cargs[2] ?? null) ? $cargs[2] : [];
+                WP_Internal_Pointers::enqueue_scripts('index.php');
+                WP_Internal_Pointers::pointer_wp330_toolbar();
+                WP_Internal_Pointers::pointer_wp330_media_uploader();
+                WP_Internal_Pointers::pointer_wp330_saving_widgets();
+                WP_Internal_Pointers::pointer_wp340_customize_current_theme_link();
+                WP_Internal_Pointers::pointer_wp340_choose_image_from_library();
+                WP_Internal_Pointers::pointer_wp350_media();
+                WP_Internal_Pointers::pointer_wp360_revisions();
+                WP_Internal_Pointers::pointer_wp360_locks();
+                WP_Internal_Pointers::pointer_wp390_widgets();
+                WP_Internal_Pointers::pointer_wp410_dfw();
+                WP_Internal_Pointers::pointer_wp496_privacy();
+                $rm = new ReflectionMethod('WP_Internal_Pointers', 'print_js');
+                $rm->setAccessible(true);
+                ob_start();
+                $rm->invoke(null, $ptr_id, $selector, $ptr_args);
+                $val = ob_get_clean();
+                break;
+            case 'skin_complete_actions_hooks':
+                $cb_t = static function ($actions) {
+                    $actions['extra'] = '<a href="#t">T</a>';
+                    return $actions;
+                };
+                $cb_p = static function ($actions, $p) {
+                    $actions['extra'] = 'plugin:' . $p;
+                    return $actions;
+                };
+                $cb_th = static function ($actions, $t) {
+                    $actions['extra'] = 'theme:' . $t;
+                    return $actions;
+                };
+                add_filter('update_translations_complete_actions', $cb_t, 10, 1);
+                add_filter('update_plugin_complete_actions', $cb_p, 10, 2);
+                add_filter('update_theme_complete_actions', $cb_th, 10, 2);
+                try {
+                    $lp = new Language_Pack_Upgrader_Skin(['display_footer_actions' => true]);
+                    $captured_t = null;
+                    $cb_t2 = static function ($a) use (&$captured_t) {
+                        $captured_t = $a;
+                        return [];
+                    };
+                    add_filter('update_translations_complete_actions', $cb_t2, 99, 1);
+                    $lp->bulk_footer();
+                    remove_filter('update_translations_complete_actions', $cb_t2, 99);
+
+                    $ps = new Plugin_Upgrader_Skin(['plugin' => 'hello.php']);
+                    $ps->set_upgrader(new class($ps) extends Plugin_Upgrader {
+                        public function plugin_info() { return 'hello.php'; }
+                    });
+                    $ps->plugin_active = true;
+                    $captured_p = null;
+                    $cb_p2 = static function ($a) use (&$captured_p) {
+                        $captured_p = $a;
+                        return [];
+                    };
+                    add_filter('update_plugin_complete_actions', $cb_p2, 99, 1);
+                    ob_start();
+                    $ps->after();
+                    ob_end_clean();
+                    remove_filter('update_plugin_complete_actions', $cb_p2, 99);
+
+                    $ts = new Theme_Upgrader_Skin(['theme' => 'twentytwentyfive']);
+                    $ts->set_upgrader(new Theme_Upgrader($ts));
+                    $ts->result = false;
+                    $captured_th = null;
+                    $cb_th2 = static function ($a) use (&$captured_th) {
+                        $captured_th = $a;
+                        return [];
+                    };
+                    add_filter('update_theme_complete_actions', $cb_th2, 99, 1);
+                    $ts->after();
+                    remove_filter('update_theme_complete_actions', $cb_th2, 99);
+
+                    $val = [
+                        'trans' => $captured_t,
+                        'plugin' => $captured_p,
+                        'theme' => $captured_th,
+                    ];
+                } finally {
+                    remove_filter('update_translations_complete_actions', $cb_t, 10);
+                    remove_filter('update_plugin_complete_actions', $cb_p, 10);
+                    remove_filter('update_theme_complete_actions', $cb_th, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

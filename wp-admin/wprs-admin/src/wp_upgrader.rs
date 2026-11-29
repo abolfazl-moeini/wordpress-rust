@@ -1415,3 +1415,44 @@ impl LanguagePackUpgrader {
         }
     }
 }
+
+/// `Language_Pack_Upgrader_Skin::bulk_footer()` — applies `update_translations_complete_actions`.
+pub fn language_pack_skin_complete_actions<C: UpgradeDbContext>(
+    ctx: &mut C,
+    update_actions: PhpArray,
+) -> Value {
+    apply_filters(
+        ctx,
+        "update_translations_complete_actions",
+        Value::Array(update_actions),
+        &[],
+    )
+}
+
+/// `Plugin_Upgrader_Skin::after()` — applies `update_plugin_complete_actions`.
+pub fn plugin_skin_complete_actions<C: UpgradeDbContext>(
+    ctx: &mut C,
+    update_actions: PhpArray,
+    plugin: &str,
+) -> Value {
+    apply_filters(
+        ctx,
+        "update_plugin_complete_actions",
+        Value::Array(update_actions),
+        &[str_val(plugin)],
+    )
+}
+
+/// `Theme_Upgrader_Skin::after()` — applies `update_theme_complete_actions`.
+pub fn theme_skin_complete_actions<C: UpgradeDbContext>(
+    ctx: &mut C,
+    update_actions: PhpArray,
+    theme: &str,
+) -> Value {
+    apply_filters(
+        ctx,
+        "update_theme_complete_actions",
+        Value::Array(update_actions),
+        &[str_val(theme)],
+    )
+}

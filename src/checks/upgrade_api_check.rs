@@ -7,6 +7,7 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
+use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
 use wprs_admin::theme as adm_theme;
 use wprs_admin::update as upd;
@@ -14,8 +15,10 @@ use wprs_admin::upgrade_helpers::{self as upg, UpgradeDbContext};
 use wprs_admin::upgrade_historical as hist;
 use wprs_admin::user as adm_user;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
+use wprs_admin::wp_internal_pointers::WpInternalPointers;
 use wprs_admin::wp_upgrader::{
     CoreUpgrader, LanguagePackUpgrader, PluginUpgrader, ThemeUpgrader, WpUpgrader,
+    language_pack_skin_complete_actions, plugin_skin_complete_actions, theme_skin_complete_actions,
     wp_get_translation_updates,
 };
 use wprs_hooks::{Callback, Registry};
@@ -3389,6 +3392,214 @@ fn run(
                     Key::from_bytes(b"pp_count".to_vec()),
                     Value::Int(pp_entries.len() as i64),
                 );
+                Value::Array(out)
+            }
+            "noop_all" => {
+                let existing_path = args.first().and_then(Json::as_str).unwrap_or_default();
+                let missing_path = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"__".to_vec()), adm_noop::noop_translate());
+                out.insert(Key::from_bytes(b"_x".to_vec()), adm_noop::noop_x());
+                out.insert(
+                    Key::from_bytes(b"add_filter".to_vec()),
+                    adm_noop::noop_add_filter(),
+                );
+                out.insert(
+                    Key::from_bytes(b"has_filter".to_vec()),
+                    Value::Bool(adm_noop::noop_has_filter()),
+                );
+                out.insert(
+                    Key::from_bytes(b"esc_attr".to_vec()),
+                    adm_noop::noop_esc_attr(),
+                );
+                out.insert(
+                    Key::from_bytes(b"apply_filters".to_vec()),
+                    adm_noop::noop_apply_filters(),
+                );
+                out.insert(
+                    Key::from_bytes(b"get_option".to_vec()),
+                    adm_noop::noop_get_option(),
+                );
+                out.insert(
+                    Key::from_bytes(b"is_lighttpd_before_150".to_vec()),
+                    adm_noop::noop_is_lighttpd_before_150(),
+                );
+                out.insert(
+                    Key::from_bytes(b"add_action".to_vec()),
+                    adm_noop::noop_add_action(),
+                );
+                out.insert(
+                    Key::from_bytes(b"did_action".to_vec()),
+                    adm_noop::noop_did_action(),
+                );
+                out.insert(
+                    Key::from_bytes(b"do_action_ref_array".to_vec()),
+                    adm_noop::noop_do_action_ref_array(),
+                );
+                out.insert(
+                    Key::from_bytes(b"get_bloginfo".to_vec()),
+                    adm_noop::noop_get_bloginfo(),
+                );
+                out.insert(
+                    Key::from_bytes(b"is_admin".to_vec()),
+                    Value::Bool(adm_noop::noop_is_admin()),
+                );
+                out.insert(
+                    Key::from_bytes(b"site_url".to_vec()),
+                    adm_noop::noop_site_url(),
+                );
+                out.insert(
+                    Key::from_bytes(b"admin_url".to_vec()),
+                    adm_noop::noop_admin_url(),
+                );
+                out.insert(
+                    Key::from_bytes(b"home_url".to_vec()),
+                    adm_noop::noop_home_url(),
+                );
+                out.insert(
+                    Key::from_bytes(b"includes_url".to_vec()),
+                    adm_noop::noop_includes_url(),
+                );
+                out.insert(
+                    Key::from_bytes(b"wp_guess_url".to_vec()),
+                    adm_noop::noop_wp_guess_url(),
+                );
+                out.insert(
+                    Key::from_bytes(b"get_file_ok".to_vec()),
+                    Value::Int(adm_noop::get_file(existing_path).len() as i64),
+                );
+                out.insert(
+                    Key::from_bytes(b"get_file_missing".to_vec()),
+                    Value::String(adm_noop::get_file(missing_path).into_bytes()),
+                );
+                Value::Array(out)
+            }
+            "internal_pointers_all" => {
+                let ptr_id = args.first().and_then(Json::as_str).unwrap_or_default();
+                let selector = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let ptr_args = match args.get(2).map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                WpInternalPointers::enqueue_scripts("index.php");
+                WpInternalPointers::pointer_wp330_toolbar();
+                WpInternalPointers::pointer_wp330_media_uploader();
+                WpInternalPointers::pointer_wp330_saving_widgets();
+                WpInternalPointers::pointer_wp340_customize_current_theme_link();
+                WpInternalPointers::pointer_wp340_choose_image_from_library();
+                WpInternalPointers::pointer_wp350_media();
+                WpInternalPointers::pointer_wp360_revisions();
+                WpInternalPointers::pointer_wp360_locks();
+                WpInternalPointers::pointer_wp390_widgets();
+                WpInternalPointers::pointer_wp410_dfw();
+                WpInternalPointers::pointer_wp496_privacy();
+                let js = WpInternalPointers::print_js(ptr_id, selector, &ptr_args);
+                Value::String(js.into_bytes())
+            }
+            "skin_complete_actions_hooks" => {
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                reg.add(
+                    "update_translations_complete_actions",
+                    "test_utca",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, fargs| {
+                            let mut arr = match fargs.first() {
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            arr.insert(
+                                Key::from_bytes(b"extra".to_vec()),
+                                Value::String(b"<a href=\"#t\">T</a>".to_vec()),
+                            );
+                            Value::Array(arr)
+                        }),
+                    },
+                );
+                reg.add(
+                    "update_plugin_complete_actions",
+                    "test_upca",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, fargs| {
+                            let mut arr = match fargs.first() {
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            let p = fargs
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            arr.insert(
+                                Key::from_bytes(b"extra".to_vec()),
+                                Value::String(format!("plugin:{p}").into_bytes()),
+                            );
+                            Value::Array(arr)
+                        }),
+                    },
+                );
+                reg.add(
+                    "update_theme_complete_actions",
+                    "test_uthca",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, fargs| {
+                            let mut arr = match fargs.first() {
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            let t = fargs
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            arr.insert(
+                                Key::from_bytes(b"extra".to_vec()),
+                                Value::String(format!("theme:{t}").into_bytes()),
+                            );
+                            Value::Array(arr)
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let siteurl = upg::__get_option(&mut ctx, "siteurl")?;
+                let base = String::from_utf8_lossy(&siteurl.to_string_bytes()).into_owned();
+                let admin_base = format!("{}/wp-admin/", base.trim_end_matches('/'));
+                let mut t_actions = PhpArray::new();
+                t_actions.insert(
+                    Key::from_bytes(b"updates_page".to_vec()),
+                    Value::String(
+                        format!("<a href=\"{admin_base}update-core.php\" target=\"_parent\">Go to WordPress Updates page</a>")
+                            .into_bytes(),
+                    ),
+                );
+                let r_trans = language_pack_skin_complete_actions(&mut ctx, t_actions);
+                let mut p_actions = PhpArray::new();
+                p_actions.insert(
+                    Key::from_bytes(b"plugins_page".to_vec()),
+                    Value::String(
+                        format!("<a href=\"{admin_base}plugins.php\" target=\"_parent\">Go to Plugins page</a>")
+                            .into_bytes(),
+                    ),
+                );
+                let r_plug = plugin_skin_complete_actions(&mut ctx, p_actions, "hello.php");
+                let mut th_actions = PhpArray::new();
+                th_actions.insert(
+                    Key::from_bytes(b"themes_page".to_vec()),
+                    Value::String(
+                        format!("<a href=\"{admin_base}themes.php\" target=\"_parent\">Go to Themes page</a>")
+                            .into_bytes(),
+                    ),
+                );
+                let r_theme = theme_skin_complete_actions(&mut ctx, th_actions, "twentytwentyfive");
+                ctx.hooks = prev;
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"trans".to_vec()), r_trans);
+                out.insert(Key::from_bytes(b"plugin".to_vec()), r_plug);
+                out.insert(Key::from_bytes(b"theme".to_vec()), r_theme);
                 Value::Array(out)
             }
             "set_option" => {

@@ -1,14 +1,92 @@
 {
   "class:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers": {
-    "rust": "wprs-admin::upgrade (1 ported method(s))",
     "cases": [
       "installer:fresh-site"
-    ]
+    ],
+    "rust": "wprs-admin::upgrade (1 ported method(s))"
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::dismiss_pointers_for_new_users": {
-    "rust": "wprs-admin::upgrade::register_admin_defaults",
     "cases": [
       "installer:fresh-site"
-    ]
+    ],
+    "rust": "wprs-admin::upgrade::register_admin_defaults"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::enqueue_scripts": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::enqueue_scripts"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp330_media_uploader": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp330_media_uploader"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp330_saving_widgets": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp330_saving_widgets"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp330_toolbar": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp330_toolbar"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp340_choose_image_from_library": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp340_choose_image_from_library"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp340_customize_current_theme_link": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp340_customize_current_theme_link"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp350_media": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp350_media"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp360_locks": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp360_locks"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp360_revisions": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp360_revisions"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp390_widgets": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp390_widgets"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp410_dfw": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp410_dfw"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp496_privacy": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::pointer_wp496_privacy"
+  },
+  "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::print_js": {
+    "cases": [
+      "upgrade-api:noop-pointers-skins"
+    ],
+    "rust": "wp-admin/wprs-admin/src/wp_internal_pointers.rs::WpInternalPointers::print_js"
   }
 }

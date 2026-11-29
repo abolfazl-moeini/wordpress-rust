@@ -1189,6 +1189,16 @@ def plugin_admin_payload(wp_root):
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def noop_pointers_skins_payload(probe_file):
+    calls = [
+        {'fn': 'noop_all', 'args': [probe_file, probe_file + '.nonexistent']},
+        {'fn': 'internal_pointers_all', 'args': ['', '#wpadminbar', {'content': '<h3>Hi</h3>'}]},
+        {'fn': 'internal_pointers_all', 'args': ['wp_test_ptr', '#wpadminbar', {'content': '<h3>Hello</h3><p>World</p>', 'position': {'edge': 'top', 'align': 'center'}}]},
+        {'fn': 'skin_complete_actions_hooks', 'args': []},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1203,4 +1213,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:theme-admin', native, root, local, binary, config, selected, theme_admin_payload()))
     out.extend(run_suite('upgrade-api:user-admin', native, root, local, binary, config, selected, user_admin_payload()))
     out.extend(run_suite('upgrade-api:plugin-admin', native, root, local, binary, config, selected, plugin_admin_payload(str(local / 'wordpress'))))
+    out.extend(run_suite('upgrade-api:noop-pointers-skins', native, root, local, binary, config, selected, noop_pointers_skins_payload(str(root / 'harness/php/upgrade-api-check.php'))))
     return out
