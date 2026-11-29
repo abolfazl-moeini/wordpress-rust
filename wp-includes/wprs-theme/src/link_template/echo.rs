@@ -49,85 +49,27 @@ pub fn permalink_anchor<C: ThemeContext>(ctx: &mut C, mode: &str) -> Result<(), 
     Ok(())
 }
 
-/// wp_get_shortlink( $id, $context, $allow_slugs ).
-pub fn wp_get_shortlink<C: ThemeContext>(
-    ctx: &mut C,
-    id: i64,
-    context: &str,
-    allow_slugs: bool,
-) -> Result<Vec<u8>, ThemeError> {
-    let pre = wprs_hooks::apply_filters(
-        ctx,
-        "pre_get_shortlink",
-        Value::Bool(false),
-        &[
-            Value::Int(id),
-            Value::String(context.as_bytes().to_vec()),
-            Value::Bool(allow_slugs),
-        ],
-    );
-    if !matches!(pre, Value::Bool(false)) {
-        return Ok(pre.to_string_bytes());
-    }
-    let post = if context == "query" {
-        let main = crate::classic::conditional::main_query(ctx)?;
-        if main.flags.is_singular {
-            let (_, qid) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
-            if qid > 0 {
-                permalinks::post_row(ctx, qid)?
-            } else {
-                None
-            }
-        } else {
-            None
-        }
-    } else if context == "post" {
-        if id == 0 {
-            ctx.feed_state().post.clone()
-        } else {
-            permalinks::post_row(ctx, id)?
-        }
-    } else {
-        None
-    };
-
-    let mut shortlink = Vec::new();
-    if let Some(post) = post {
-        let pid = post_id(&post);
-        if pid != 0 {
-            let post_type = content::field(&post, "post_type");
-            if post_type == b"page"
-                && crate::page::option(ctx, "show_on_front")? == b"page"
-                && Value::String(crate::page::option(ctx, "page_on_front")?).to_int() == pid
-            {
-                shortlink = content::home_url(ctx, b"/")?;
-            } else if wprs_model::registry::post_type(&post_type).is_some_and(|t| t.public) {
-                shortlink = content::home_url(ctx, format!("?p={pid}").as_bytes())?;
-            }
-        }
-    }
-    let filtered = wprs_hooks::apply_filters(
-        ctx,
-        "get_shortlink",
-        Value::String(shortlink),
-        &[
-            Value::Int(id),
-            Value::String(context.as_bytes().to_vec()),
-            Value::Bool(allow_slugs),
-        ],
-    );
-    Ok(filtered.to_string_bytes())
-}
-
 /// wp_get_shortlink( $post->ID ) in the `post` context.
 fn shortlink<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
-    wp_get_shortlink(ctx, post_id(post), "post", true)
+    let id = post_id(post);
+    crate::page::wp_get_shortlink(ctx, id, "post", true, Some(post))
 }
 
 /// the_shortlink( $text, $title, $before, $after ).
 pub fn the_shortlink<C: ThemeContext>(
     ctx: &mut C,
     text: &str,
+    before: &str,
+    after: &str,
+) -> Result<(), ThemeError> {
+    the_shortlink_with_title(ctx, text, "", before, after)
+}
+
+/// the_shortlink( $text, $title, $before, $after ) with explicit `$title`.
+pub fn the_shortlink_with_title<C: ThemeContext>(
+    ctx: &mut C,
+    text: &str,
+    title: &str,
     before: &str,
     after: &str,
 ) -> Result<(), ThemeError> {
@@ -138,7 +80,7 @@ pub fn the_shortlink<C: ThemeContext>(
         text
     };
     let shortlink = shortlink(ctx, &post)?;
-    if !shortlink.is_empty() {
+    if !empty(&shortlink) {
         let href = content::esc_url(ctx, &shortlink)?;
         let link = [
             b"<a rel=\"shortlink\" href=\"".as_slice(),
@@ -155,18 +97,15 @@ pub fn the_shortlink<C: ThemeContext>(
             &[
                 Value::String(shortlink),
                 Value::String(text.as_bytes().to_vec()),
-                Value::String(Vec::new()),
+                Value::String(title.as_bytes().to_vec()),
             ],
         );
-        echo(
-            ctx,
-            [
-                before.as_bytes(),
-                &filtered.to_string_bytes(),
-                after.as_bytes(),
-            ]
-            .concat(),
-        );
+        let link = match filtered {
+            Value::String(s) => s,
+            Value::Null | Value::Bool(false) => Vec::new(),
+            other => other.to_string_bytes(),
+        };
+        echo(ctx, [before.as_bytes(), &link, after.as_bytes()].concat());
     }
     Ok(())
 }

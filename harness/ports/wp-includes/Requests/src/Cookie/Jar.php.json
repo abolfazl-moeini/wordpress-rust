@@ -1,0 +1,77 @@
+{
+  "class:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar": {
+    "rust": "wprs_http_client::requests::cookie::Jar",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::__construct",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::normalize_cookie",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::offsetExists",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::offsetGet",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::offsetSet",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::offsetUnset",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::getIterator",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::register",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::before_request",
+      "suite:WpOrg\\Requests\\Cookie\\Jar::before_redirect_check"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::__construct": {
+    "rust": "wprs_http_client::requests::cookie::Jar::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::before_redirect_check": {
+    "rust": "wprs_http_client::requests::cookie::Jar::before_redirect_check",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::before_redirect_check"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::before_request": {
+    "rust": "wprs_http_client::requests::cookie::Jar::before_request",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::before_request"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::getIterator": {
+    "rust": "wprs_http_client::requests::cookie::Jar::getIterator",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::getIterator"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::normalize_cookie": {
+    "rust": "wprs_http_client::requests::cookie::Jar::normalize_cookie",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::normalize_cookie"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::offsetExists": {
+    "rust": "wprs_http_client::requests::cookie::Jar::offsetExists",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::offsetExists"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::offsetGet": {
+    "rust": "wprs_http_client::requests::cookie::Jar::offsetGet",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::offsetGet"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::offsetSet": {
+    "rust": "wprs_http_client::requests::cookie::Jar::offsetSet",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::offsetSet"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::offsetUnset": {
+    "rust": "wprs_http_client::requests::cookie::Jar::offsetUnset",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::offsetUnset"
+    ]
+  },
+  "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::register": {
+    "rust": "wprs_http_client::requests::cookie::Jar::register",
+    "cases": [
+      "suite:WpOrg\\Requests\\Cookie\\Jar::register"
+    ]
+  }
+}

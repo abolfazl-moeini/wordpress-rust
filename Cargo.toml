@@ -29,6 +29,7 @@ rayon = "1"
 serde.workspace = true
 serde_json.workspace = true
 serde_stacker = "0.1"
+sha2 = "0.10"
 stacker = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "signal", "sync"] }
 tracing = "0.1"

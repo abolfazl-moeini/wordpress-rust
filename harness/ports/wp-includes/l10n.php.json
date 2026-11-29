@@ -1,0 +1,23 @@
+{
+  "function:wp-includes/l10n.php:get_user_locale": {
+    "rust": "src/admin/page.rs::user_locale",
+    "cases": [
+      "admin:core",
+      "admin:settings"
+    ]
+  },
+  "function:wp-includes/l10n.php:translate_user_role": {
+    "rust": "src/admin/users.rs::role_name",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  },
+  "function:wp-includes/l10n.php:wp_dropdown_languages": {
+    "rust": "src/admin/profile.rs::dropdown_languages",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  }
+}

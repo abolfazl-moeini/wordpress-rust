@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/query-pagination.php:register_block_core_query_pagination": {
+    "rust": "wprs-blocks::registry (core block.json registration of query_pagination)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/query-pagination.php:render_block_core_query_pagination": {
+    "rust": "wprs-theme::query_loop::pagination",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

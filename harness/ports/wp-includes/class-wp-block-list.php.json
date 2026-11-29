@@ -1,0 +1,74 @@
+{
+  "class:wp-includes/class-wp-block-list.php:WP_Block_List": {
+    "rust": "wprs_blocks::block_objects::BlockList",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::__construct": {
+    "rust": "wprs_blocks::block_objects::BlockList::__construct",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::count": {
+    "rust": "wprs_blocks::block_objects::BlockList::count",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::current": {
+    "rust": "wprs_blocks::block_objects::BlockList::current",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::key": {
+    "rust": "wprs_blocks::block_objects::BlockList::key",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::next": {
+    "rust": "wprs_blocks::block_objects::BlockList::next",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::offsetExists": {
+    "rust": "wprs_blocks::block_objects::BlockList::offsetExists",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::offsetGet": {
+    "rust": "wprs_blocks::block_objects::BlockList::offsetGet",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::offsetSet": {
+    "rust": "wprs_blocks::block_objects::BlockList::offsetSet",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::offsetUnset": {
+    "rust": "wprs_blocks::block_objects::BlockList::offsetUnset",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::rewind": {
+    "rust": "wprs_blocks::block_objects::BlockList::rewind",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  },
+  "method:wp-includes/class-wp-block-list.php:WP_Block_List::valid": {
+    "rust": "wprs_blocks::block_objects::BlockList::valid",
+    "cases": [
+      "suite:WP_Block_List::__construct"
+    ]
+  }
+}

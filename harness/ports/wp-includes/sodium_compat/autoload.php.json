@@ -1,0 +1,8 @@
+{
+  "function:wp-includes/sodium_compat/autoload.php:sodiumCompatAutoloader": {
+    "rust": "wprs_auth::sodium::core32_curve::sodium_compat_autoloader",
+    "cases": [
+      "suite:sodiumCompatAutoloader"
+    ]
+  }
+}

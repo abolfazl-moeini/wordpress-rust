@@ -1,0 +1,1714 @@
+//! `wprs upgrade-api-check`: differential runner for `wp-admin/includes/upgrade.php`
+//! helpers against pinned WordPress 7.1.4.
+
+use crate::{Ctx, config, url_vectors::transport};
+use serde_json::{Value as Json, json};
+use std::{
+    path::Path,
+    sync::{Arc, Mutex},
+};
+use wprs_admin::update as upd;
+use wprs_admin::upgrade_helpers as upg;
+use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
+use wprs_admin::wp_upgrader::{CoreUpgrader, WpUpgrader};
+use wprs_hooks::{Callback, Registry};
+use wprs_php::{Key, PhpArray, Value};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+pub fn upgrade_api_check_file(config_path: &Path, input_path: &Path) -> Result<()> {
+    let cfg = config::Config::read(config_path)?;
+    let database = Arc::new(wprs_db::Database::connect(&cfg.database)?);
+    let input: Json = serde_json::from_str(&std::fs::read_to_string(input_path)?)?;
+    println!(
+        "{}",
+        run(
+            &database,
+            &input,
+            Arc::new(cfg.secrets()),
+            Arc::new(cfg.wordpress.clone()),
+        )?
+    );
+    Ok(())
+}
+
+fn value_from_json(v: &Json) -> Value {
+    match v {
+        Json::Null => Value::Null,
+        Json::Bool(b) => Value::Bool(*b),
+        Json::Number(n) => {
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else {
+                Value::Float(n.as_f64().unwrap_or(0.0))
+            }
+        }
+        Json::String(s) => Value::String(s.as_bytes().to_vec()),
+        Json::Array(items) => {
+            let mut arr = PhpArray::new();
+            for (i, item) in items.iter().enumerate() {
+                arr.insert(Key::Int(i as i64), value_from_json(item));
+            }
+            Value::Array(arr)
+        }
+        Json::Object(map) => {
+            let mut arr = PhpArray::new();
+            for (k, val) in map {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), value_from_json(val));
+            }
+            Value::Array(arr)
+        }
+    }
+}
+
+fn run(
+    database: &Arc<wprs_db::Database>,
+    input: &Json,
+    secrets: Arc<wprs_auth::cookie::Secrets>,
+    wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
+) -> Result<Json> {
+    let mut ctx = Ctx {
+        request_uri: b"/".to_vec(),
+        secrets,
+        wp_constants,
+        ..Ctx::new("GET", Arc::clone(database), database.connection()?)
+    };
+    let prefix = database.prefix().to_string();
+
+    for statement in input["setup"].as_array().into_iter().flatten() {
+        let raw = statement.as_str().unwrap_or_default();
+        if raw.starts_with("-- php:") {
+            continue;
+        }
+        let raw = raw
+            .strip_prefix("-- rust:")
+            .or_else(|| raw.strip_prefix("-- both:"))
+            .unwrap_or(raw);
+        let sql = raw.replace("{prefix}", &prefix);
+        database.execute(&mut ctx.connection, &sql)?;
+    }
+
+    let mut results = Vec::new();
+    for call in input["calls"].as_array().into_iter().flatten() {
+        let name = call["fn"].as_str().unwrap_or_default();
+        let args = call["args"].as_array().cloned().unwrap_or_default();
+        let val = match name {
+            "deslash" => {
+                let s = args.first().and_then(Json::as_str).unwrap_or_default();
+                Value::String(upg::deslash(s.as_bytes()))
+            }
+            "translate_level_to_role" => {
+                let v = args.first().map(value_from_json).unwrap_or(Value::Null);
+                Value::String(upg::translate_level_to_role(&v).as_bytes().to_vec())
+            }
+            "__get_option" => {
+                let setting = args.first().and_then(Json::as_str).unwrap_or_default();
+                upg::__get_option(&mut ctx, setting)?
+            }
+            "wp_should_upgrade_global_tables" => {
+                let filter_mode = args.first().and_then(Json::as_str).unwrap_or("default");
+                let observed: Arc<Mutex<Vec<bool>>> = Arc::new(Mutex::new(Vec::new()));
+                let obs_clone = Arc::clone(&observed);
+                let mut reg = Registry::<Ctx>::default();
+                if filter_mode == "observe_true" {
+                    reg.add(
+                        "wp_should_upgrade_global_tables",
+                        "test_obs",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let cur = fargs.first().is_some_and(Value::to_bool);
+                                obs_clone.lock().unwrap().push(cur);
+                                Value::Bool(cur)
+                            }),
+                        },
+                    );
+                } else if filter_mode == "force_false" {
+                    reg.add(
+                        "wp_should_upgrade_global_tables",
+                        "test_false",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let cur = fargs.first().is_some_and(Value::to_bool);
+                                obs_clone.lock().unwrap().push(cur);
+                                Value::Bool(false)
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = upg::wp_should_upgrade_global_tables(&mut ctx);
+                ctx.hooks = prev;
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"result".to_vec()), Value::Bool(res));
+                let mut obs_arr = PhpArray::new();
+                for (i, b) in observed.lock().unwrap().iter().enumerate() {
+                    obs_arr.insert(Key::Int(i as i64), Value::Bool(*b));
+                }
+                out.insert(Key::from_bytes(b"observed".to_vec()), Value::Array(obs_arr));
+                Value::Array(out)
+            }
+            "maybe_create_table" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let ddl = args
+                    .get(1)
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                Value::Bool(upg::maybe_create_table(&mut ctx, &tbl, &ddl)?)
+            }
+            "maybe_add_column" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let col = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let ddl = args
+                    .get(2)
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                Value::Bool(upg::maybe_add_column(&mut ctx, &tbl, col, &ddl)?)
+            }
+            "add_clean_index" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let idx = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                Value::Bool(upg::add_clean_index(&mut ctx, &tbl, idx)?)
+            }
+            "drop_index" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let idx = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                Value::Bool(upg::drop_index(&mut ctx, &tbl, idx)?)
+            }
+            "show_index_names" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let rows = database
+                    .query_rows(&mut ctx.connection, &format!("SHOW INDEX FROM `{tbl}`"))?;
+                let mut names: Vec<String> = Vec::new();
+                for row in rows {
+                    if let Some((_, Some(bytes))) =
+                        row.iter().find(|(k, _)| k.eq_ignore_ascii_case("Key_name"))
+                    {
+                        let s = String::from_utf8_lossy(bytes).into_owned();
+                        if !names.contains(&s) {
+                            names.push(s);
+                        }
+                    }
+                }
+                names.sort();
+                let mut arr = PhpArray::new();
+                for (i, n) in names.into_iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), Value::String(n.into_bytes()));
+                }
+                Value::Array(arr)
+            }
+            "maybe_convert_table_to_utf8mb4" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                Value::Bool(upg::maybe_convert_table_to_utf8mb4(&mut ctx, &tbl)?)
+            }
+            "table_charset" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let rows = database.query_rows(
+                    &mut ctx.connection,
+                    &format!("SHOW TABLE STATUS LIKE '{tbl}'"),
+                )?;
+                let coll = rows
+                    .first()
+                    .and_then(|r| r.iter().find(|(k, _)| k.eq_ignore_ascii_case("Collation")))
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let cs = coll.split('_').next().unwrap_or("").to_ascii_lowercase();
+                Value::String(cs.into_bytes())
+            }
+            "maybe_disable_link_manager" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::maybe_disable_link_manager(&mut ctx, ver)?;
+                wprs_options::get(&mut ctx, "link_manager_enabled", None)?
+            }
+            "maybe_disable_automattic_widgets" => {
+                upg::maybe_disable_automattic_widgets(&mut ctx)?;
+                upg::__get_option(&mut ctx, "active_plugins")?
+            }
+            "update_option" => {
+                let opt = args.first().and_then(Json::as_str).unwrap_or_default();
+                let v = args.get(1).map(value_from_json).unwrap_or(Value::Null);
+                wprs_options::update(&mut ctx, opt, v, &Value::Null)?;
+                Value::Bool(true)
+            }
+            "get_alloptions_110_keys" => {
+                let all = upg::get_alloptions_110(&mut ctx)?;
+                let mut out = PhpArray::new();
+                for key_name in args.iter().filter_map(Json::as_str) {
+                    let k = Key::from_bytes(key_name.as_bytes().to_vec());
+                    let v = all.get(&k).cloned().unwrap_or(Value::Null);
+                    out.insert(k, v);
+                }
+                Value::Array(out)
+            }
+            "wp_check_mysql_version" => Value::Bool(upg::wp_check_mysql_version(&mut ctx).is_ok()),
+            "dbDelta" => {
+                let raw_queries = match args.first() {
+                    Some(Json::String(s)) => {
+                        Value::String(s.replace("{prefix}", &prefix).into_bytes())
+                    }
+                    Some(Json::Array(items)) => {
+                        let mut arr = PhpArray::new();
+                        for (i, item) in items.iter().enumerate() {
+                            let v = match item {
+                                Json::String(s) => {
+                                    Value::String(s.replace("{prefix}", &prefix).into_bytes())
+                                }
+                                other => value_from_json(other),
+                            };
+                            arr.insert(Key::Int(i as i64), v);
+                        }
+                        Value::Array(arr)
+                    }
+                    Some(other) => value_from_json(other),
+                    None => Value::String(Vec::new()),
+                };
+                let execute = args.get(1).and_then(Json::as_bool).unwrap_or(true);
+                let hook_mode = args.get(2).and_then(Json::as_str).unwrap_or("none");
+
+                let observed_map: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+                let mut reg = Registry::<Ctx>::default();
+                if hook_mode == "observe_all" {
+                    for tag in [
+                        "dbdelta_queries",
+                        "dbdelta_create_queries",
+                        "dbdelta_insert_queries",
+                    ] {
+                        let obs = Arc::clone(&observed_map);
+                        let tag_owned = tag.to_owned();
+                        reg.add(
+                            tag,
+                            "obs",
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_ctx, fargs| {
+                                    let val = fargs.first().cloned().unwrap_or(Value::Null);
+                                    let count = match &val {
+                                        Value::Array(a) => a.iter().count() as i64,
+                                        _ => -1,
+                                    };
+                                    obs.lock().unwrap().insert(
+                                        Key::from_bytes(tag_owned.as_bytes().to_vec()),
+                                        Value::Int(count),
+                                    );
+                                    val
+                                }),
+                            },
+                        );
+                    }
+                } else if hook_mode == "filter_insert" {
+                    let obs = Arc::clone(&observed_map);
+                    reg.add(
+                        "dbdelta_insert_queries",
+                        "flt",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let count = match fargs.first() {
+                                    Some(Value::Array(a)) => a.iter().count() as i64,
+                                    _ => 0,
+                                };
+                                obs.lock()
+                                    .unwrap()
+                                    .insert(Key::from_bytes(b"before".to_vec()), Value::Int(count));
+                                Value::Array(PhpArray::new())
+                            }),
+                        },
+                    );
+                } else if hook_mode == "filter_create_drop" {
+                    let obs = Arc::clone(&observed_map);
+                    reg.add(
+                        "dbdelta_create_queries",
+                        "flt",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let mut keys_arr = PhpArray::new();
+                                if let Some(Value::Array(a)) = fargs.first() {
+                                    for (i, (k, _)) in a.iter().enumerate() {
+                                        let kv = match k {
+                                            Key::String(b) => Value::String(b.clone()),
+                                            Key::Int(n) => Value::Int(*n),
+                                        };
+                                        keys_arr.insert(Key::Int(i as i64), kv);
+                                    }
+                                }
+                                obs.lock().unwrap().insert(
+                                    Key::from_bytes(b"keys".to_vec()),
+                                    Value::Array(keys_arr),
+                                );
+                                Value::Array(PhpArray::new())
+                            }),
+                        },
+                    );
+                } else if hook_mode == "no_global" {
+                    let obs = Arc::clone(&observed_map);
+                    reg.add(
+                        "wp_should_upgrade_global_tables",
+                        "flt",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let cur = fargs.first().is_some_and(Value::to_bool);
+                                let mut guard = obs.lock().unwrap();
+                                let next = guard.iter().count() as i64;
+                                guard.insert(Key::Int(next), Value::Bool(cur));
+                                Value::Bool(false)
+                            }),
+                        },
+                    );
+                }
+
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = upg::db_delta(&mut ctx, &raw_queries, execute)?;
+                ctx.hooks = prev;
+
+                if hook_mode == "none" {
+                    Value::Array(res)
+                } else {
+                    let mut out = PhpArray::new();
+                    out.insert(Key::from_bytes(b"result".to_vec()), Value::Array(res));
+                    out.insert(
+                        Key::from_bytes(b"observed".to_vec()),
+                        Value::Array(observed_map.lock().unwrap().clone()),
+                    );
+                    Value::Array(out)
+                }
+            }
+            "make_db_current" => {
+                let tables = args.first().and_then(Json::as_str).unwrap_or("all");
+                let html = upg::make_db_current(&mut ctx, tables)?;
+                Value::String(html.into_bytes())
+            }
+            "make_db_current_silent" => {
+                let tables = args.first().and_then(Json::as_str).unwrap_or("all");
+                upg::make_db_current_silent(&mut ctx, tables)?;
+                Value::Bool(true)
+            }
+            "describe_table" => {
+                let tbl = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let rows = database
+                    .query_rows(&mut ctx.connection, &format!("DESCRIBE `{tbl}`"))
+                    .unwrap_or_default();
+                let mut out = PhpArray::new();
+                for (i, row) in rows.into_iter().enumerate() {
+                    let mut item = PhpArray::new();
+                    for col in ["Field", "Type", "Default"] {
+                        let v = row
+                            .iter()
+                            .find(|(k, _)| k.eq_ignore_ascii_case(col))
+                            .and_then(|(_, b)| b.as_ref())
+                            .map(|b| Value::String(b.clone()))
+                            .unwrap_or(Value::Null);
+                        item.insert(Key::from_bytes(col.as_bytes().to_vec()), v);
+                    }
+                    out.insert(Key::Int(i as i64), Value::Array(item));
+                }
+                Value::Array(out)
+            }
+            "select_scalar" => {
+                let sql = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .replace("{prefix}", &prefix);
+                let rows = database.query_rows(&mut ctx.connection, &sql)?;
+                rows.first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_ref())
+                    .map(|b| Value::String(b.clone()))
+                    .unwrap_or(Value::Null)
+            }
+            "get_option" => {
+                let opt = args.first().and_then(Json::as_str).unwrap_or_default();
+                let default = args.get(1).map(value_from_json);
+                wprs_options::get(&mut ctx, opt, default)?
+            }
+            "get_option_autoload" => {
+                let opt = args.first().and_then(Json::as_str).unwrap_or_default();
+                let sql = format!(
+                    "SELECT autoload FROM `{prefix}options` WHERE option_name = '{}'",
+                    opt.replace('\'', "\\'")
+                );
+                let rows = database.query_rows(&mut ctx.connection, &sql)?;
+                rows.first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_ref())
+                    .map(|b| Value::String(b.clone()))
+                    .unwrap_or(Value::Null)
+            }
+            "set_transient" => {
+                let name = args.first().and_then(Json::as_str).unwrap_or_default();
+                let val = args
+                    .get(1)
+                    .map(value_from_json)
+                    .unwrap_or(Value::String(Vec::new()));
+                let exp = Value::Int(args.get(2).and_then(Json::as_i64).unwrap_or(0));
+                Value::Bool(wprs_options::transients::set(&mut ctx, name, val, &exp)?)
+            }
+            "get_transient" => {
+                let name = args.first().and_then(Json::as_str).unwrap_or_default();
+                wprs_options::transients::get(&mut ctx, name)?
+            }
+            "set_current_user" => {
+                let uid = args.first().and_then(Json::as_u64).unwrap_or(0);
+                ctx.current_user = uid;
+                Value::Int(uid as i64)
+            }
+            "pre_schema_upgrade" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::pre_schema_upgrade(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_420" => {
+                upg::upgrade_420();
+                Value::Bool(true)
+            }
+            "upgrade_431" => {
+                upg::upgrade_431(&mut ctx)?;
+                Value::Bool(true)
+            }
+            "upgrade_500" => {
+                upg::upgrade_500();
+                Value::Bool(true)
+            }
+            "upgrade_510" => {
+                upg::upgrade_510(&mut ctx)?;
+                Value::Bool(true)
+            }
+            "upgrade_530" => {
+                upg::upgrade_530(&mut ctx)?;
+                Value::Bool(true)
+            }
+            "upgrade_550" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_550(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_560" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_560(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_590" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_590(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_600" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_600(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_630" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_630(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_640" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_640(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_650" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_650(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_670" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_670(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_682" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_682(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_700" => {
+                let ver = args.first().and_then(Json::as_i64).unwrap_or(0);
+                upg::upgrade_700(&mut ctx, ver)?;
+                Value::Bool(true)
+            }
+            "upgrade_all" => {
+                let wp_db_ver: i64 = wprs_db::DB_VERSION.parse().unwrap_or(61833);
+                upg::upgrade_all(&mut ctx, wp_db_ver)?;
+                Value::Bool(true)
+            }
+            "wp_upgrade" => {
+                let observed: Arc<Mutex<Vec<(i64, i64)>>> = Arc::new(Mutex::new(Vec::new()));
+                let obs_clone = Arc::clone(&observed);
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "wp_upgrade",
+                    "obs",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let new_v = fargs.first().map(Value::to_int).unwrap_or(0);
+                            let old_v = fargs.get(1).map(Value::to_int).unwrap_or(0);
+                            obs_clone.lock().unwrap().push((new_v, old_v));
+                            Value::Null
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                upg::wp_upgrade(&mut ctx)?;
+                ctx.hooks = prev;
+                let mut obs_arr = PhpArray::new();
+                for (i, (n, o)) in observed.lock().unwrap().iter().enumerate() {
+                    let mut pair = PhpArray::new();
+                    pair.insert(Key::Int(0), Value::Int(*n));
+                    pair.insert(Key::Int(1), Value::Int(*o));
+                    obs_arr.insert(Key::Int(i as i64), Value::Array(pair));
+                }
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"observed".to_vec()), Value::Array(obs_arr));
+                Value::Array(out)
+            }
+            "wp_new_blog_notification" => {
+                let title = args.first().and_then(Json::as_str).unwrap_or_default();
+                let url = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let uid = args.get(2).and_then(Json::as_u64).unwrap_or(1);
+                let pw = args.get(3).and_then(Json::as_str).unwrap_or_default();
+                let captured: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+                let cap1 = Arc::clone(&captured);
+                let cap2 = Arc::clone(&captured);
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "wp_installed_email",
+                    "obs_email",
+                    10,
+                    Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let mut email = match fargs.first() {
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            let orig_subject = email
+                                .get(&Key::from_bytes(b"subject".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::String(Vec::new()));
+                            let user_id = match fargs.get(1) {
+                                Some(Value::Object { properties, .. }) => properties
+                                    .get(&Key::from_bytes(b"ID".to_vec()))
+                                    .map(Value::to_int)
+                                    .unwrap_or(0),
+                                _ => 0,
+                            };
+                            let mut hook_args = PhpArray::new();
+                            hook_args.insert(
+                                Key::from_bytes(b"orig_subject".to_vec()),
+                                orig_subject.clone(),
+                            );
+                            hook_args
+                                .insert(Key::from_bytes(b"user_id".to_vec()), Value::Int(user_id));
+                            hook_args.insert(
+                                Key::from_bytes(b"title".to_vec()),
+                                fargs.get(2).cloned().unwrap_or(Value::Null),
+                            );
+                            hook_args.insert(
+                                Key::from_bytes(b"url".to_vec()),
+                                fargs.get(3).cloned().unwrap_or(Value::Null),
+                            );
+                            hook_args.insert(
+                                Key::from_bytes(b"password".to_vec()),
+                                fargs.get(4).cloned().unwrap_or(Value::Null),
+                            );
+                            cap1.lock().unwrap().insert(
+                                Key::from_bytes(b"hook_args".to_vec()),
+                                Value::Array(hook_args),
+                            );
+                            let mut new_subj = b"Filtered: ".to_vec();
+                            new_subj.extend_from_slice(&orig_subject.to_string_bytes());
+                            email.insert(
+                                Key::from_bytes(b"subject".to_vec()),
+                                Value::String(new_subj),
+                            );
+                            Value::Array(email)
+                        }),
+                    },
+                );
+                reg.add(
+                    "pre_wp_mail",
+                    "obs_mail",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            if let Some(Value::Array(atts)) = fargs.get(1) {
+                                let mut sent = PhpArray::new();
+                                for k in ["to", "subject", "message", "headers"] {
+                                    let key = Key::from_bytes(k.as_bytes().to_vec());
+                                    sent.insert(
+                                        key.clone(),
+                                        atts.get(&key).cloned().unwrap_or(Value::Null),
+                                    );
+                                }
+                                cap2.lock()
+                                    .unwrap()
+                                    .insert(Key::from_bytes(b"sent".to_vec()), Value::Array(sent));
+                            }
+                            Value::Bool(true)
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let install_input = wprs_admin::upgrade::Install {
+                    title: title.as_bytes(),
+                    user_name: b"",
+                    user_email: b"",
+                    public: true,
+                    password: pw.as_bytes(),
+                    url,
+                    is_ssl: false,
+                    force_ssl_admin: false,
+                    language: b"",
+                };
+                wprs_admin::upgrade::wp_new_blog_notification(
+                    &mut ctx,
+                    &install_input,
+                    url.as_bytes(),
+                    uid,
+                    pw.as_bytes(),
+                )?;
+                ctx.hooks = prev;
+                Value::Array(captured.lock().unwrap().clone())
+            }
+            "cron_has_hook" => {
+                let hook = args.first().and_then(Json::as_str).unwrap_or_default();
+                let mut found = false;
+                if let Value::Array(crons) = wprs_options::get(&mut ctx, "cron", None)? {
+                    let hk = Key::from_bytes(hook.as_bytes().to_vec());
+                    for (_, ts_v) in crons.iter() {
+                        if let Value::Array(hooks) = ts_v
+                            && hooks.get(&hk).is_some()
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                }
+                Value::Bool(found)
+            }
+            "set_update_core_transient" => {
+                match args.first() {
+                    None | Some(Json::Null) => {
+                        let _ = wprs_options::site_transients::delete(&mut ctx, "update_core")?;
+                    }
+                    Some(Json::Array(items)) => {
+                        let mut updates_arr = PhpArray::new();
+                        for (i, item) in items.iter().enumerate() {
+                            let props = match value_from_json(item) {
+                                Value::Array(a) => a,
+                                _ => PhpArray::new(),
+                            };
+                            updates_arr.insert(
+                                Key::Int(i as i64),
+                                Value::Object {
+                                    class: "stdClass".into(),
+                                    properties: props,
+                                },
+                            );
+                        }
+                        let mut root_props = PhpArray::new();
+                        root_props.insert(
+                            Key::from_bytes(b"updates".to_vec()),
+                            Value::Array(updates_arr),
+                        );
+                        let obj = Value::Object {
+                            class: "stdClass".into(),
+                            properties: root_props,
+                        };
+                        let _ = wprs_options::site_transients::set(
+                            &mut ctx,
+                            "update_core",
+                            obj,
+                            &Value::Int(0),
+                        )?;
+                    }
+                    _ => {}
+                }
+                Value::Bool(true)
+            }
+            "set_update_plugins_transient" => {
+                match args.first() {
+                    None | Some(Json::Null) => {
+                        let _ = wprs_options::site_transients::delete(&mut ctx, "update_plugins")?;
+                    }
+                    Some(Json::Object(map)) => {
+                        let mut resp_arr = PhpArray::new();
+                        for (k, v) in map {
+                            let props = match value_from_json(v) {
+                                Value::Array(a) => a,
+                                _ => PhpArray::new(),
+                            };
+                            resp_arr.insert(
+                                Key::from_bytes(k.as_bytes().to_vec()),
+                                Value::Object {
+                                    class: "stdClass".into(),
+                                    properties: props,
+                                },
+                            );
+                        }
+                        let mut root_props = PhpArray::new();
+                        root_props.insert(
+                            Key::from_bytes(b"response".to_vec()),
+                            Value::Array(resp_arr),
+                        );
+                        let obj = Value::Object {
+                            class: "stdClass".into(),
+                            properties: root_props,
+                        };
+                        let _ = wprs_options::site_transients::set(
+                            &mut ctx,
+                            "update_plugins",
+                            obj,
+                            &Value::Int(0),
+                        )?;
+                    }
+                    _ => {}
+                }
+                Value::Bool(true)
+            }
+            "set_update_themes_transient" => {
+                match args.first() {
+                    None | Some(Json::Null) => {
+                        let _ = wprs_options::site_transients::delete(&mut ctx, "update_themes")?;
+                    }
+                    Some(v) => {
+                        let mut root_props = PhpArray::new();
+                        root_props
+                            .insert(Key::from_bytes(b"response".to_vec()), value_from_json(v));
+                        let obj = Value::Object {
+                            class: "stdClass".into(),
+                            properties: root_props,
+                        };
+                        let _ = wprs_options::site_transients::set(
+                            &mut ctx,
+                            "update_themes",
+                            obj,
+                            &Value::Int(0),
+                        )?;
+                    }
+                }
+                Value::Bool(true)
+            }
+            "get_core_updates" => {
+                let opts = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                match upd::get_core_updates(&mut ctx, &opts)? {
+                    Value::Array(arr) => {
+                        let mut out = PhpArray::new();
+                        for (k, v) in arr.iter() {
+                            let mapped = match v {
+                                Value::Object { properties, .. } => {
+                                    Value::Array(properties.clone())
+                                }
+                                other => other.clone(),
+                            };
+                            out.insert(k.clone(), mapped);
+                        }
+                        Value::Array(out)
+                    }
+                    other => other,
+                }
+            }
+            "get_preferred_from_update_core" => {
+                match upd::get_preferred_from_update_core(&mut ctx)? {
+                    Value::Object { properties, .. } => Value::Array(properties),
+                    other => other,
+                }
+            }
+            "dismiss_core_update" => {
+                let props = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let obj = Value::Object {
+                    class: "stdClass".into(),
+                    properties: props,
+                };
+                Value::Bool(upd::dismiss_core_update(&mut ctx, &obj)?)
+            }
+            "undismiss_core_update" => {
+                let ver = args.first().and_then(Json::as_str).unwrap_or_default();
+                let loc = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                Value::Bool(upd::undismiss_core_update(&mut ctx, ver, loc)?)
+            }
+            "find_core_update" => {
+                let ver = args.first().and_then(Json::as_str).unwrap_or_default();
+                let loc = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                match upd::find_core_update(&mut ctx, ver, loc)? {
+                    Value::Object { properties, .. } => Value::Array(properties),
+                    other => other,
+                }
+            }
+            "core_update_footer" => Value::String(upd::core_update_footer(&mut ctx)?.into_bytes()),
+            "update_nag" => {
+                let pagenow = args.first().and_then(Json::as_str).unwrap_or("index.php");
+                let (ret, html) = upd::update_nag(&mut ctx, pagenow)?;
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"ret".to_vec()), ret);
+                out.insert(
+                    Key::from_bytes(b"html".to_vec()),
+                    Value::String(html.into_bytes()),
+                );
+                Value::Array(out)
+            }
+            "update_right_now_message" => {
+                let mode = args.first().and_then(Json::as_str).unwrap_or("none");
+                let stylesheet = wprs_options::get(&mut ctx, "stylesheet", None)?;
+                let slug = String::from_utf8_lossy(&stylesheet.to_string_bytes()).into_owned();
+                let theme_name = match slug.as_str() {
+                    "twentytwentyfive" => "Twenty Twenty-Five",
+                    "twentytwentyfour" => "Twenty Twenty-Four",
+                    "twentytwentythree" => "Twenty Twenty-Three",
+                    "twentytwentyone" => "Twenty Twenty-One",
+                    other => other,
+                };
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "custom" {
+                    reg.add(
+                        "update_right_now_text",
+                        "custom",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| {
+                                Value::String(b"Custom WP %1$s / %2$s".to_vec())
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let html = upd::update_right_now_message(&mut ctx, theme_name)?;
+                ctx.hooks = prev;
+                Value::String(html.into_bytes())
+            }
+            "get_plugin_updates" => {
+                // Single-site compiled-in catalog has no installed PHP plugin files.
+                let res = upd::get_plugin_updates(&mut ctx, &PhpArray::new())?;
+                Value::Array(res)
+            }
+            "get_theme_updates" => Value::Array(upd::get_theme_updates(&mut ctx)?),
+            "wp_plugin_update_rows" => {
+                let hooks = upd::wp_plugin_update_rows(&mut ctx)?;
+                let mut out = PhpArray::new();
+                for (i, h) in hooks.into_iter().enumerate() {
+                    out.insert(Key::Int(i as i64), Value::String(h.into_bytes()));
+                }
+                Value::Array(out)
+            }
+            "wp_theme_update_rows" => {
+                let hooks = upd::wp_theme_update_rows(&mut ctx)?;
+                let mut out = PhpArray::new();
+                for (i, h) in hooks.into_iter().enumerate() {
+                    out.insert(Key::Int(i as i64), Value::String(h.into_bytes()));
+                }
+                Value::Array(out)
+            }
+            "maintenance_nag" => {
+                let upgrading = args.first().and_then(Json::as_bool).unwrap_or(false);
+                let (ret, html) = upd::maintenance_nag(&mut ctx, upgrading)?;
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"ret".to_vec()), ret);
+                out.insert(
+                    Key::from_bytes(b"html".to_vec()),
+                    Value::String(html.into_bytes()),
+                );
+                Value::Array(out)
+            }
+            "wp_print_admin_notice_templates" => {
+                Value::String(upd::wp_print_admin_notice_templates().as_bytes().to_vec())
+            }
+            "wp_print_update_row_templates" => {
+                Value::String(upd::wp_print_update_row_templates().as_bytes().to_vec())
+            }
+            "wp_recovery_mode_nag" => {
+                Value::String(upd::wp_recovery_mode_nag(false, None).into_bytes())
+            }
+            "wp_is_file_mod_allowed" => {
+                let context = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or("automatic_updater");
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "deny" {
+                    reg.add(
+                        "file_mod_allowed",
+                        "deny",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = upd::wp_is_file_mod_allowed(&mut ctx, context);
+                ctx.hooks = prev;
+                Value::Bool(res)
+            }
+            "wp_is_auto_update_enabled_for_type" => {
+                let kind = args.first().and_then(Json::as_str).unwrap_or("plugin");
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "enable_updater" {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "en",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else if mode == "disable_updater" {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "dis",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "disable_plugin" {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "en",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                    reg.add(
+                        "plugins_auto_update_enabled",
+                        "dis",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else if mode == "disable_theme" {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "en",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                    reg.add(
+                        "themes_auto_update_enabled",
+                        "dis",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = upd::wp_is_auto_update_enabled_for_type(&mut ctx, kind);
+                ctx.hooks = prev;
+                Value::Bool(res)
+            }
+            "wp_is_auto_update_forced_for_item" => {
+                let kind = args.first().and_then(Json::as_str).unwrap_or("plugin");
+                let update_val = args.get(1).map(value_from_json).unwrap_or(Value::Null);
+                let item_props = match args.get(2).map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let item = Value::Object {
+                    class: "stdClass".into(),
+                    properties: item_props,
+                };
+                let mode = args.get(3).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                let tag = format!("auto_update_{kind}");
+                if mode == "force_true" {
+                    reg.add(
+                        &tag,
+                        "ft",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "force_false" {
+                    reg.add(
+                        &tag,
+                        "ff",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = upd::wp_is_auto_update_forced_for_item(&mut ctx, kind, update_val, item);
+                ctx.hooks = prev;
+                res
+            }
+            "au_is_allowed_dir" => {
+                let abspath = input["abspath"].as_str().unwrap_or_default();
+                let au = WpAutomaticUpdater::new(abspath);
+                let v = args.first().map(value_from_json).unwrap_or(Value::Null);
+                Value::Bool(au.is_allowed_dir(&v))
+            }
+            "au_is_vcs_checkout" => {
+                let abspath = input["abspath"].as_str().unwrap_or_default();
+                let au = WpAutomaticUpdater::new(abspath);
+                let context = args.first().and_then(Json::as_str).unwrap_or("/tmp");
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "force_false" {
+                    reg.add(
+                        "automatic_updates_is_vcs_checkout",
+                        "ff",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else if mode == "force_true" {
+                    reg.add(
+                        "automatic_updates_is_vcs_checkout",
+                        "ft",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = au.is_vcs_checkout(&mut ctx, context);
+                ctx.hooks = prev;
+                Value::Bool(res)
+            }
+            "au_has_fatal_error" => {
+                let abspath = input["abspath"].as_str().unwrap_or_default();
+                let au = WpAutomaticUpdater::new(abspath);
+                Value::Bool(au.has_fatal_error())
+            }
+            "au_send_core_notif" => {
+                let abspath = input["abspath"].as_str().unwrap_or_default();
+                let au = WpAutomaticUpdater::new(abspath);
+                let props = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let item = Value::Object {
+                    class: "stdClass".into(),
+                    properties: props,
+                };
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let sent_list: Arc<Mutex<Vec<PhpArray>>> = Arc::new(Mutex::new(Vec::new()));
+                let sent_clone = Arc::clone(&sent_list);
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "pre_wp_mail",
+                    "cap",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            if let Some(Value::Array(atts)) = fargs.get(1) {
+                                let mut row = PhpArray::new();
+                                for k in ["to", "subject", "message"] {
+                                    let kk = Key::from_bytes(k.as_bytes().to_vec());
+                                    row.insert(
+                                        kk.clone(),
+                                        atts.get(&kk).cloned().unwrap_or(Value::Null),
+                                    );
+                                }
+                                sent_clone.lock().unwrap().push(row);
+                            }
+                            Value::Bool(true)
+                        }),
+                    },
+                );
+                if mode == "force_true" {
+                    reg.add(
+                        "send_core_update_notification_email",
+                        "ft",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "force_false" {
+                    reg.add(
+                        "send_core_update_notification_email",
+                        "ff",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let ret = au.send_core_update_notification_email(&mut ctx, &item)?;
+                ctx.hooks = prev;
+                let mut sent_arr = PhpArray::new();
+                for (i, r) in sent_list.lock().unwrap().iter().enumerate() {
+                    sent_arr.insert(Key::Int(i as i64), Value::Array(r.clone()));
+                }
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"ret".to_vec()), Value::Bool(ret));
+                out.insert(Key::from_bytes(b"sent".to_vec()), Value::Array(sent_arr));
+                Value::Array(out)
+            }
+            "au_after_core_update" => {
+                let abspath = input["abspath"].as_str().unwrap_or_default();
+                let au = WpAutomaticUpdater::new(abspath);
+                let props = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let item = Value::Object {
+                    class: "stdClass".into(),
+                    properties: props,
+                };
+                let err_opt = args.get(1).and_then(Json::as_object).map(|m| UpdateError {
+                    code: m
+                        .get("code")
+                        .and_then(Json::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    message: m
+                        .get("message")
+                        .and_then(Json::as_str)
+                        .unwrap_or_default()
+                        .to_owned(),
+                    data: Vec::new(),
+                });
+                let mode = args.get(2).and_then(Json::as_str).unwrap_or("none");
+                let sent_list: Arc<Mutex<Vec<PhpArray>>> = Arc::new(Mutex::new(Vec::new()));
+                let sent_clone = Arc::clone(&sent_list);
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "pre_wp_mail",
+                    "cap",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            if let Some(Value::Array(atts)) = fargs.get(1) {
+                                let mut row = PhpArray::new();
+                                for k in ["to", "subject", "message"] {
+                                    let kk = Key::from_bytes(k.as_bytes().to_vec());
+                                    row.insert(
+                                        kk.clone(),
+                                        atts.get(&kk).cloned().unwrap_or(Value::Null),
+                                    );
+                                }
+                                sent_clone.lock().unwrap().push(row);
+                            }
+                            Value::Bool(true)
+                        }),
+                    },
+                );
+                if mode == "block_send" {
+                    reg.add(
+                        "auto_core_update_send_email",
+                        "blk",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else if mode == "tag_subject" {
+                    reg.add(
+                        "auto_core_update_email",
+                        "tag",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(|_ctx, fargs| {
+                                let mut email = match fargs.first() {
+                                    Some(Value::Array(a)) => a.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                let sk = Key::from_bytes(b"subject".to_vec());
+                                let cur = email
+                                    .get(&sk)
+                                    .map(Value::to_string_bytes)
+                                    .unwrap_or_default();
+                                let mut next = b"TAG: ".to_vec();
+                                next.extend_from_slice(&cur);
+                                email.insert(sk, Value::String(next));
+                                Value::Array(email)
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                au.after_core_update(&mut ctx, &item, err_opt.as_ref())?;
+                ctx.hooks = prev;
+                let mut sent_arr = PhpArray::new();
+                for (i, r) in sent_list.lock().unwrap().iter().enumerate() {
+                    sent_arr.insert(Key::Int(i as i64), Value::Array(r.clone()));
+                }
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"sent".to_vec()), Value::Array(sent_arr));
+                Value::Array(out)
+            }
+            "au_after_plugin_theme" => {
+                let abspath = input["abspath"].as_str().unwrap_or_default();
+                let mut au = WpAutomaticUpdater::new(abspath);
+                let parse_entries = |arr_opt: Option<&Vec<Json>>| -> Vec<UpdateResultEntry> {
+                    let mut out = Vec::new();
+                    for entry in arr_opt.into_iter().flatten() {
+                        let name = entry["name"].as_str().unwrap_or_default().to_owned();
+                        let ok = entry["ok"].as_bool().unwrap_or(false);
+                        let messages = entry["messages"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Json::as_str)
+                            .map(str::to_owned)
+                            .collect();
+                        let item_props = match value_from_json(&entry["item"]) {
+                            Value::Array(a) => a,
+                            _ => PhpArray::new(),
+                        };
+                        let err = if ok {
+                            None
+                        } else {
+                            Some(UpdateError {
+                                code: "upd_fail".into(),
+                                message: "Failed".into(),
+                                data: Vec::new(),
+                            })
+                        };
+                        out.push(UpdateResultEntry {
+                            name,
+                            messages,
+                            item: Value::Object {
+                                class: "stdClass".into(),
+                                properties: item_props,
+                            },
+                            result_ok: ok,
+                            error: err,
+                        });
+                    }
+                    out
+                };
+                if let Some(raw) = args.first().and_then(Json::as_object) {
+                    au.update_results_plugin =
+                        parse_entries(raw.get("plugin").and_then(Json::as_array));
+                    au.update_results_theme =
+                        parse_entries(raw.get("theme").and_then(Json::as_array));
+                }
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let sent_list: Arc<Mutex<Vec<PhpArray>>> = Arc::new(Mutex::new(Vec::new()));
+                let sent_clone = Arc::clone(&sent_list);
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "pre_wp_mail",
+                    "cap",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            if let Some(Value::Array(atts)) = fargs.get(1) {
+                                let mut row = PhpArray::new();
+                                for k in ["to", "subject", "message"] {
+                                    let kk = Key::from_bytes(k.as_bytes().to_vec());
+                                    row.insert(
+                                        kk.clone(),
+                                        atts.get(&kk).cloned().unwrap_or(Value::Null),
+                                    );
+                                }
+                                sent_clone.lock().unwrap().push(row);
+                            }
+                            Value::Bool(true)
+                        }),
+                    },
+                );
+                if mode == "block_plugin" {
+                    reg.add(
+                        "auto_plugin_update_send_email",
+                        "bp",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else if mode == "block_theme" {
+                    reg.add(
+                        "auto_theme_update_send_email",
+                        "bt",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else if mode == "tag_email" {
+                    reg.add(
+                        "auto_plugin_theme_update_email",
+                        "te",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(|_ctx, fargs| {
+                                let mut email = match fargs.first() {
+                                    Some(Value::Array(a)) => a.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                let sk = Key::from_bytes(b"subject".to_vec());
+                                let cur = email
+                                    .get(&sk)
+                                    .map(Value::to_string_bytes)
+                                    .unwrap_or_default();
+                                let mut next = b"PT: ".to_vec();
+                                next.extend_from_slice(&cur);
+                                email.insert(sk, Value::String(next));
+                                Value::Array(email)
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                au.after_plugin_theme_update(&mut ctx)?;
+                ctx.hooks = prev;
+                let mut sent_arr = PhpArray::new();
+                for (i, r) in sent_list.lock().unwrap().iter().enumerate() {
+                    sent_arr.insert(Key::Int(i as i64), Value::Array(r.clone()));
+                }
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"sent".to_vec()), Value::Array(sent_arr));
+                Value::Array(out)
+            }
+            "au_send_debug_email" => {
+                let abspath = input["abspath"].as_str().unwrap_or_default();
+                let mut au = WpAutomaticUpdater::new(abspath);
+                let parse_entries = |arr_opt: Option<&Vec<Json>>| -> Vec<UpdateResultEntry> {
+                    let mut out = Vec::new();
+                    for entry in arr_opt.into_iter().flatten() {
+                        let name = entry["name"].as_str().unwrap_or_default().to_owned();
+                        let ok = entry["ok"].as_bool().unwrap_or(false);
+                        let messages = entry["messages"]
+                            .as_array()
+                            .into_iter()
+                            .flatten()
+                            .filter_map(Json::as_str)
+                            .map(str::to_owned)
+                            .collect();
+                        let item_props = match value_from_json(&entry["item"]) {
+                            Value::Array(a) => a,
+                            _ => PhpArray::new(),
+                        };
+                        let err = entry["err"].as_object().map(|m| UpdateError {
+                            code: m
+                                .get("code")
+                                .and_then(Json::as_str)
+                                .unwrap_or_default()
+                                .to_owned(),
+                            message: m
+                                .get("message")
+                                .and_then(Json::as_str)
+                                .unwrap_or_default()
+                                .to_owned(),
+                            data: Vec::new(),
+                        });
+                        out.push(UpdateResultEntry {
+                            name,
+                            messages,
+                            item: Value::Object {
+                                class: "stdClass".into(),
+                                properties: item_props,
+                            },
+                            result_ok: ok && err.is_none(),
+                            error: err,
+                        });
+                    }
+                    out
+                };
+                if let Some(raw) = args.first().and_then(Json::as_object) {
+                    au.update_results_core =
+                        parse_entries(raw.get("core").and_then(Json::as_array));
+                    au.update_results_plugin =
+                        parse_entries(raw.get("plugin").and_then(Json::as_array));
+                    au.update_results_theme =
+                        parse_entries(raw.get("theme").and_then(Json::as_array));
+                    au.update_results_translation =
+                        parse_entries(raw.get("translation").and_then(Json::as_array));
+                }
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let sent_list: Arc<Mutex<Vec<PhpArray>>> = Arc::new(Mutex::new(Vec::new()));
+                let sent_clone = Arc::clone(&sent_list);
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "pre_wp_mail",
+                    "cap",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            if let Some(Value::Array(atts)) = fargs.get(1) {
+                                let mut row = PhpArray::new();
+                                for k in ["to", "subject", "message"] {
+                                    let kk = Key::from_bytes(k.as_bytes().to_vec());
+                                    row.insert(
+                                        kk.clone(),
+                                        atts.get(&kk).cloned().unwrap_or(Value::Null),
+                                    );
+                                }
+                                sent_clone.lock().unwrap().push(row);
+                            }
+                            Value::Bool(true)
+                        }),
+                    },
+                );
+                if mode == "tag_debug" {
+                    reg.add(
+                        "automatic_updates_debug_email",
+                        "td",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(|_ctx, fargs| {
+                                let mut email = match fargs.first() {
+                                    Some(Value::Array(a)) => a.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                let failures = fargs.get(1).map(Value::to_int).unwrap_or(0);
+                                let sk = Key::from_bytes(b"subject".to_vec());
+                                let cur = email
+                                    .get(&sk)
+                                    .map(Value::to_string_bytes)
+                                    .unwrap_or_default();
+                                let mut next = format!("DBG({failures}): ").into_bytes();
+                                next.extend_from_slice(&cur);
+                                email.insert(sk, Value::String(next));
+                                Value::Array(email)
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                au.send_debug_email(&mut ctx)?;
+                ctx.hooks = prev;
+                let mut sent_arr = PhpArray::new();
+                for (i, r) in sent_list.lock().unwrap().iter().enumerate() {
+                    sent_arr.insert(Key::Int(i as i64), Value::Array(r.clone()));
+                }
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"sent".to_vec()), Value::Array(sent_arr));
+                Value::Array(out)
+            }
+            "upg_generic_strings" => {
+                let mut u = WpUpgrader::new();
+                Value::Array(u.generic_strings().clone())
+            }
+            "upg_core_strings" => {
+                let mut cu = CoreUpgrader::new();
+                Value::Array(cu.upgrade_strings().clone())
+            }
+            "upg_create_lock" => {
+                let name = args.first().and_then(Json::as_str).unwrap_or("test");
+                let timeout = args.get(1).and_then(Json::as_i64);
+                Value::Bool(WpUpgrader::create_lock(&mut ctx, name, timeout)?)
+            }
+            "upg_release_lock" => {
+                let name = args.first().and_then(Json::as_str).unwrap_or("test");
+                Value::Bool(WpUpgrader::release_lock(&mut ctx, name)?)
+            }
+            "upg_flatten_dirlist" => {
+                let nested = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let path = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                Value::Array(WpUpgrader::flatten_dirlist(&nested, path))
+            }
+            "upg_working_dir_name" => {
+                let pkg = args.first().and_then(Json::as_str).unwrap_or_default();
+                let raw = WpUpgrader::get_working_dir_name(pkg)?;
+                let (pref, suf) = match raw.rfind('-') {
+                    Some(pos) => (&raw[..pos], &raw[pos + 1..]),
+                    None => (raw.as_str(), ""),
+                };
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"prefix".to_vec()),
+                    Value::String(pref.as_bytes().to_vec()),
+                );
+                out.insert(
+                    Key::from_bytes(b"suffix_len".to_vec()),
+                    Value::Int(suf.len() as i64),
+                );
+                out.insert(
+                    Key::from_bytes(b"alnum".to_vec()),
+                    Value::Bool(!suf.is_empty() && suf.bytes().all(|b| b.is_ascii_alphanumeric())),
+                );
+                Value::Array(out)
+            }
+            "upg_download_package" => {
+                let mut u = WpUpgrader::new();
+                u.generic_strings();
+                let pkg = args.first().and_then(Json::as_str).unwrap_or_default();
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "pre_string" {
+                    reg.add(
+                        "upgrader_pre_download",
+                        "pre",
+                        10,
+                        Callback {
+                            accepted_args: 4,
+                            function: Arc::new(|_ctx, fargs| {
+                                let p = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let base = p.rsplit('/').next().unwrap_or(&p);
+                                Value::String(format!("/shortcircuit/{base}").into_bytes())
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = u.download_package(&mut ctx, pkg, &PhpArray::new())?;
+                ctx.hooks = prev;
+                res
+            }
+            "upg_schedule_temp_backup_cleanup" => {
+                WpUpgrader::schedule_temp_backup_cleanup(&mut ctx)?;
+                Value::Bool(true)
+            }
+            "core_should_update_to_version" => {
+                let offered = args.first().and_then(Json::as_str).unwrap_or_default();
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "allow_minor" {
+                    reg.add(
+                        "allow_minor_auto_core_updates",
+                        "amn",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "block_minor" {
+                    reg.add(
+                        "allow_minor_auto_core_updates",
+                        "bm",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else if mode == "allow_major" {
+                    reg.add(
+                        "allow_major_auto_core_updates",
+                        "am",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "block_major" {
+                    reg.add(
+                        "allow_major_auto_core_updates",
+                        "bmj",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = CoreUpgrader::should_update_to_version(&mut ctx, offered)?;
+                ctx.hooks = prev;
+                Value::Bool(res)
+            }
+            "sql" => {
+                let raw = args.first().and_then(Json::as_str).unwrap_or_default();
+                let sql = raw.replace("{prefix}", &prefix);
+                database.execute(&mut ctx.connection, &sql)?;
+                ctx.cache.flush();
+                Value::Bool(true)
+            }
+            other => return Err(format!("unknown upgrade-api-check call: {other}").into()),
+        };
+        results.push(transport(&val));
+    }
+
+    for statement in input["teardown"].as_array().into_iter().flatten() {
+        let raw = statement.as_str().unwrap_or_default();
+        let sql = raw.replace("{prefix}", &prefix);
+        let _ = database.execute(&mut ctx.connection, &sql);
+    }
+
+    Ok(json!(results))
+}

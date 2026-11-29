@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/customize/class-wp-customize-new-menu-control.php:WP_Customize_New_Menu_Control": {
+    "rust": "wprs_model::customize::controls::NewMenuControl",
+    "cases": [
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-new-menu-control.php:WP_Customize_New_Menu_Control::__construct": {
+    "rust": "wprs_model::customize::controls::NewMenuControl::new",
+    "cases": [
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-new-menu-control.php:WP_Customize_New_Menu_Control::render_content": {
+    "rust": "wprs_model::customize::controls::NewMenuControl::render_content",
+    "cases": [
+      "theme:tags-customize"
+    ]
+  }
+}

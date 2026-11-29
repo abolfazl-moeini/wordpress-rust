@@ -44,12 +44,16 @@ fn repeat_bytes(pat: &[u8], count: usize) -> Vec<u8> {
 #[derive(Debug, Clone)]
 pub struct WalkerNavMenu {
     pub privacy_policy_url: Vec<u8>,
+    pub apply_core_filters: bool,
 }
 
 impl WalkerNavMenu {
     /// `Walker_Nav_Menu::__construct()`
     pub fn new(privacy_policy_url: Vec<u8>) -> Self {
-        Self { privacy_policy_url }
+        Self {
+            privacy_policy_url,
+            apply_core_filters: false,
+        }
     }
 
     /// `Walker_Nav_Menu::build_atts( $atts = array() )`
@@ -171,6 +175,21 @@ impl WalkerNavMenu {
         depth: i64,
         args: &Value,
     ) {
+        let mut unused_ids = Vec::new();
+        self.start_el_with_used_ids(ctx, output, menu_item, depth, args, &mut unused_ids);
+    }
+
+    /// `Walker_Nav_Menu::start_el` with optional core default-filters
+    /// (`wp_nav_menu_remove_menu_item_has_children_class` and `_nav_menu_item_id_use_once`).
+    pub fn start_el_with_used_ids<C: HookContext + EscapeContext + UrlContext>(
+        &self,
+        ctx: &mut C,
+        output: &mut Vec<u8>,
+        menu_item: &Value,
+        depth: i64,
+        args: &Value,
+        used_ids: &mut Vec<Value>,
+    ) {
         let (t, _n): (&[u8], &[u8]) = if is_discard_spacing(args) {
             (b"", b"")
         } else {
@@ -221,6 +240,13 @@ impl WalkerNavMenu {
                 filtered_non_empty.insert(k.clone(), v.clone());
             }
         }
+        if self.apply_core_filters {
+            filtered_non_empty = wp_nav_menu_remove_menu_item_has_children_class(
+                &filtered_non_empty,
+                &args,
+                &Value::Int(depth),
+            );
+        }
         let css_classes = apply_filters(
             ctx,
             "nav_menu_css_class",
@@ -229,10 +255,15 @@ impl WalkerNavMenu {
         );
         let class_names = join_php_array(&css_classes, b" ");
 
+        let initial_id = if self.apply_core_filters {
+            nav_menu_item_id_use_once(used_ids, &Value::String(id_class), menu_item)
+        } else {
+            Value::String(id_class)
+        };
         let id = apply_filters(
             ctx,
             "nav_menu_item_id",
-            Value::String(id_class),
+            initial_id,
             &[menu_item.clone(), args.clone(), Value::Int(depth)],
         );
         let mut li_atts = PhpArray::new();

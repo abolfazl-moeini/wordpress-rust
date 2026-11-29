@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/privacy.php:wp-admin/privacy.php": {
+    "rust": "src/admin/about.rs (serve)",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

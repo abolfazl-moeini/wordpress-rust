@@ -1,0 +1,108 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller": {
+    "rust": "wprs-rest::users (5 ported method(s))",
+    "cases": [
+      "http:rest-logged-in-user",
+      "http:rest-me",
+      "http:rest-user",
+      "http:rest-user-no-posts",
+      "http:rest-users",
+      "http:rest-users-capabilities",
+      "http:rest-users-exclude",
+      "http:rest-users-include-order"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:illegal_user_logins": {
+    "rust": "wp-includes/wprs-model/src/user.rs, wp-includes/wprs-rest/src/users_create.rs (dispatches illegal_user_logins)",
+    "cases": [
+      "admin:user-writes",
+      "http:rest-comments",
+      "http:rest-index",
+      "http:rest-posts",
+      "http:rest-users",
+      "rest:user-create:preferences"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::delete_item_permissions_check": {
+    "rust": "wprs-rest::users::write_permission",
+    "cases": [
+      "http:rest-me",
+      "http:rest-logged-in-user"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_current_item": {
+    "rust": "wp-includes/wprs-rest/src/users.rs::get_current_item",
+    "cases": [
+      "http:rest-users",
+      "http:rest-user",
+      "http:rest-me"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_item_permissions_check": {
+    "rust": "wprs-rest::users::get_item_permission (logged-out)",
+    "cases": [
+      "http:rest-user",
+      "http:rest-user-no-posts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_items": {
+    "rust": "wprs-rest::users::get_items (users who cannot list_users)",
+    "cases": [
+      "http:rest-users-search",
+      "http:rest-users-search-id",
+      "http:rest-users-search-miss",
+      "http:rest-users-include-order",
+      "http:rest-users-exclude",
+      "http:rest-users-orderby-id",
+      "http:rest-users-orderby-slug",
+      "http:rest-users-orderby-url",
+      "http:rest-users-orderby-include-empty",
+      "http:rest-users-slug",
+      "http:rest-users-include-slugs",
+      "http:rest-users-include-slugs-empty",
+      "http:rest-users-offset"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::users::get_items_permission (who=authors for editors refuses)",
+    "cases": [
+      "http:rest-users-orderby-email",
+      "http:rest-users-orderby-registered",
+      "http:rest-users-roles",
+      "http:rest-users-capabilities",
+      "http:rest-users-who-authors",
+      "http:rest-users"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_user": {
+    "rust": "wp-includes/wprs-rest/src/users.rs::user_exists",
+    "cases": [
+      "http:rest-users",
+      "http:rest-user",
+      "http:rest-me"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::prepare_item_for_response": {
+    "rust": "wp-includes/wprs-rest/src/users.rs::prepare_item",
+    "cases": [
+      "http:rest-users",
+      "http:rest-user",
+      "http:rest-me"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::update_current_item": {
+    "rust": "wp-includes/wprs-rest/src/users.rs::update_current_item",
+    "cases": [
+      "http:rest-users",
+      "http:rest-user",
+      "http:rest-me"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::update_item_permissions_check": {
+    "rust": "wprs-rest::users::write_permission (no roles argument)",
+    "cases": [
+      "http:rest-me",
+      "http:rest-logged-in-user"
+    ]
+  }
+}

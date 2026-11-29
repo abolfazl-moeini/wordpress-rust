@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/src/Common/Exception/RuntimeException.php:WordPress\\AiClient\\Common\\Exception\\RuntimeException": {
+    "rust": "wprs_http_client::ai_client::TokenLimitReachedException",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Exception\\TokenLimitReachedException::__construct"
+    ]
+  }
+}

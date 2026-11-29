@@ -1,0 +1,17 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php:WP_REST_Post_Types_Controller": {
+    "rust": "wprs-rest::discovery",
+    "cases": [
+      "http:rest-types",
+      "http:rest-type-post"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php:WP_REST_Post_Types_Controller::get_items_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/discovery.rs::types_permission",
+    "cases": [
+      "http:rest-types",
+      "http:rest-taxonomies",
+      "http:rest-statuses"
+    ]
+  }
+}

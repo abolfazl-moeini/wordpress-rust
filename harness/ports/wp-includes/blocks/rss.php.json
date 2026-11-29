@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/rss.php:register_block_core_rss": {
+    "rust": "wprs-blocks::registry (core block.json registration of rss)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/rss.php:render_block_core_rss": {
+    "rust": "wprs-theme::blocks::rss_blocked_fetch (no-data paths and SimplePie empty-path normalisation; feeds with items refuse)",
+    "cases": [
+      "theme:rss-blocks"
+    ]
+  }
+}

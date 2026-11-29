@@ -1,0 +1,21 @@
+{
+  "class:wp-includes/customize/class-wp-customize-sidebar-section.php:WP_Customize_Sidebar_Section": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-section-sidebar)"
+  },
+  "method:wp-includes/customize/class-wp-customize-sidebar-section.php:WP_Customize_Sidebar_Section::active_callback": {
+    "rust": "wprs_model::customize::controls::SidebarSection::active_callback",
+    "cases": [
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-sidebar-section.php:WP_Customize_Sidebar_Section::json": {
+    "rust": "wprs_model::customize::controls::SidebarSection::json",
+    "cases": [
+      "theme:tags-customize"
+    ]
+  }
+}

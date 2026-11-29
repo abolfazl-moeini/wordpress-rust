@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::IXR_IntrospectionServer": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::IXR_IntrospectionServer",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::__construct": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::new",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::addCallback": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::add_callback",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::call": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::call",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::methodHelp": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::method_help",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::methodSignature": {
+    "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::method_signature",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  }
+}

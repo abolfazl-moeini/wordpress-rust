@@ -90,8 +90,11 @@ pub fn previous_posts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErro
 
 fn link_attributes<C: ThemeContext>(ctx: &mut C, hook: &str) -> Result<Vec<u8>, ThemeError> {
     let filtered = wprs_hooks::apply_filters(ctx, hook, Value::String(Vec::new()), &[]);
-    crate::classic::take_hook_error(ctx)?;
-    Ok(filtered.to_string_bytes())
+    Ok(match filtered {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    })
 }
 
 fn anchor(href: &[u8], attr: &[u8], label: &[u8]) -> Vec<u8> {
@@ -278,37 +281,103 @@ pub fn get_the_posts_pagination<C: ThemeContext>(
     if main.max_num_pages <= 1 {
         return Ok(Vec::new());
     }
-    crate::comments::require_unhooked(ctx, &["the_posts_pagination_args"])?;
+    let mut args_arr = wprs_php::PhpArray::new();
+    let put = |arr: &mut wprs_php::PhpArray, k: &str, v: Value| {
+        arr.insert(wprs_php::Key::from_bytes(k.as_bytes().to_vec()), v);
+    };
+    let default_sr = filled(args.screen_reader_text).unwrap_or("Posts pagination");
+    let default_aria = aria(args, "Posts pagination");
+    put(
+        &mut args_arr,
+        "mid_size",
+        Value::Int(args.mid_size.unwrap_or(1)),
+    );
+    put(
+        &mut args_arr,
+        "prev_text",
+        Value::String(args.prev_text.unwrap_or("Previous").as_bytes().to_vec()),
+    );
+    put(
+        &mut args_arr,
+        "next_text",
+        Value::String(args.next_text.unwrap_or("Next").as_bytes().to_vec()),
+    );
+    put(
+        &mut args_arr,
+        "screen_reader_text",
+        Value::String(default_sr.as_bytes().to_vec()),
+    );
+    put(
+        &mut args_arr,
+        "aria_label",
+        Value::String(default_aria.as_bytes().to_vec()),
+    );
+    put(
+        &mut args_arr,
+        "class",
+        Value::String(args.class.unwrap_or("pagination").as_bytes().to_vec()),
+    );
+    if let Some(v) = args.before_page_number {
+        put(
+            &mut args_arr,
+            "before_page_number",
+            Value::String(v.as_bytes().to_vec()),
+        );
+    }
+    if let Some(v) = args.after_page_number {
+        put(
+            &mut args_arr,
+            "after_page_number",
+            Value::String(v.as_bytes().to_vec()),
+        );
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "the_posts_pagination_args",
+        Value::Array(args_arr.clone()),
+        &[],
+    );
+    let filtered_arr = match filtered {
+        Value::Array(a) => a,
+        _ => args_arr,
+    };
+    let get_str = |k: &str, fallback: &str| -> String {
+        filtered_arr
+            .get_bytes(k.as_bytes())
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_else(|| fallback.to_string())
+    };
+    let mid_size = filtered_arr.get_bytes(b"mid_size").map_or(1, Value::to_int);
+    let prev = get_str("prev_text", "Previous");
+    let next = get_str("next_text", "Next");
+    let sr = get_str("screen_reader_text", default_sr);
+    let aria_label = get_str("aria_label", default_aria);
+    let class = get_str("class", "pagination");
+    let before_page_number = get_str("before_page_number", "");
+    let after_page_number = get_str("after_page_number", "");
+
     let current = paged(ctx)?;
     let current = if current != 0 { current } else { 1 };
     let (base, format) = crate::query_loop::default_base_format(ctx)?;
-    let prev = args.prev_text.unwrap_or("Previous");
-    let next = args.next_text.unwrap_or("Next");
     let links = crate::query_loop::paginate_links(
         ctx,
         &base,
         &format,
         main.max_num_pages,
         current,
-        Some(args.mid_size.unwrap_or(1)),
+        Some(mid_size),
         Vec::new(),
         &crate::query_loop::Paginate {
             prev_next: Some((prev.as_bytes(), next.as_bytes())),
-            before_page_number: args.before_page_number.unwrap_or("").as_bytes(),
-            after_page_number: args.after_page_number.unwrap_or("").as_bytes(),
+            before_page_number: before_page_number.as_bytes(),
+            after_page_number: after_page_number.as_bytes(),
             add_fragment: b"",
         },
     )?;
     let Some(links) = links.filter(|l| !l.is_empty() && l != b"0") else {
         return Ok(Vec::new());
     };
-    crate::adjacent_posts::navigation_markup(
-        ctx,
-        &links,
-        args.class.unwrap_or("pagination"),
-        filled(args.screen_reader_text).unwrap_or("Posts pagination"),
-        aria(args, "Posts pagination"),
-    )
+    crate::adjacent_posts::navigation_markup(ctx, &links, &class, &sr, &aria_label)
 }
 
 /// the_posts_navigation().

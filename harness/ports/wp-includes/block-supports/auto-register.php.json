@@ -1,0 +1,8 @@
+{
+  "function:wp-includes/block-supports/auto-register.php:wp_mark_auto_generate_control_attributes": {
+    "rust": "src/block_supports_helpers.rs",
+    "cases": [
+      "suite:wp_register_alignment_support"
+    ]
+  }
+}

@@ -1,0 +1,91 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State": {
+    "rust": "wprs_auth::sodium::secretstream::SecretStreamState",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::__construct",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::counterReset",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::getKey",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::getCounter",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::getNonce",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::getCombinedNonce",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::incrementCounter",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::needsRekey",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::rekey",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::xorNonce",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::fromString",
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::toString"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::__construct": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::counterReset": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::counterReset)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::counterReset"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::fromString": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::fromString)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::fromString"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::getCombinedNonce": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::getCombinedNonce)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::getCombinedNonce"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::getCounter": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::getCounter)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::getCounter"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::getKey": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::getKey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::getKey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::getNonce": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::getNonce)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::getNonce"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::incrementCounter": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::incrementCounter)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::incrementCounter"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::needsRekey": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::needsRekey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::needsRekey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::rekey": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::rekey)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::rekey"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::toString": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::toString)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::toString"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SecretStream/State.php:ParagonIE_Sodium_Core_SecretStream_State::xorNonce": {
+    "rust": "wprs_auth::sodium::secretstream (ParagonIE_Sodium_Core_SecretStream_State::xorNonce)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SecretStream_State::xorNonce"
+    ]
+  }
+}

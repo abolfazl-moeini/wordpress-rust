@@ -1,0 +1,20 @@
+{
+  "function:xmlrpc.php:logIO": {
+    "rust": "wp-includes/wprs-xmlrpc/mod.rs::log_io",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "hook:xmlrpc.php:wp_xmlrpc_server_class": {
+    "rust": "wp-includes/wprs-xmlrpc/mod.rs::serve",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "hook:xmlrpc.php:xmlrpc_rsd_apis": {
+    "rust": "wp-includes/wprs-xmlrpc/mod.rs::rsd",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  }
+}

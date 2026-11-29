@@ -1,0 +1,32 @@
+{
+  "function:wp-includes/abilities-api.php:wp_get_ability_categories": {
+    "rust": "wprs-rest::ability_categories::wp_get_ability_categories",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "function:wp-includes/abilities-api.php:wp_get_ability_category": {
+    "rust": "wprs-rest::ability_categories::wp_get_ability_category",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "function:wp-includes/abilities-api.php:wp_has_ability_category": {
+    "rust": "wprs-rest::ability_categories::wp_has_ability_category",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "function:wp-includes/abilities-api.php:wp_register_ability_category": {
+    "rust": "wprs-rest::ability_categories::wp_register_ability_category",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "function:wp-includes/abilities-api.php:wp_unregister_ability_category": {
+    "rust": "wprs-rest::ability_categories::wp_unregister_ability_category",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  }
+}

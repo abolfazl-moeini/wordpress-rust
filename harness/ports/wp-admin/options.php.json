@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/options.php:wp-admin/options.php": {
+    "rust": "src/admin/options.rs (handle, all_settings)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  }
+}

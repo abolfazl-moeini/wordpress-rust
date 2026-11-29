@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/erase-personal-data.php:wp-admin/erase-personal-data.php": {
+    "cases": [
+      "admin:privacy-requests"
+    ],
+    "rust": "src/admin/privacy_requests.rs (erase_screen)"
+  }
+}

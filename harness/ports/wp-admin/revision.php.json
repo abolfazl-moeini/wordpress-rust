@@ -1,0 +1,9 @@
+{
+  "admin-entry:wp-admin/revision.php:wp-admin/revision.php": {
+    "rust": "src/admin/revision.rs::serve",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller": {
+    "rust": "wprs-rest::icons",
+    "cases": [
+      "http:rest-icons-all"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::__construct": {
+    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "cases": [
+      "suite:WP_REST_Icons_Controller::get_icon"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_collection_params": {
+    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "cases": [
+      "suite:WP_REST_Icons_Controller::get_icon"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_icon": {
+    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "cases": [
+      "suite:WP_REST_Icons_Controller::get_icon"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_item": {
+    "rust": "wp-includes/wprs-rest/src/icons.rs::get_icon",
+    "cases": [
+      "http:rest-icons-all"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_item_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "cases": [
+      "suite:WP_REST_Icons_Controller::get_icon"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_item_schema": {
+    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "cases": [
+      "suite:WP_REST_Icons_Controller::get_icon"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_items": {
+    "rust": "wp-includes/wprs-rest/src/icons.rs::get_icons",
+    "cases": [
+      "http:rest-icons-all"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_items_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "cases": [
+      "suite:WP_REST_Icons_Controller::get_icon"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::prepare_item_for_response": {
+    "rust": "wp-includes/wprs-rest/src/icons.rs::icon_data",
+    "cases": [
+      "http:rest-icons-all"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::register_routes": {
+    "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
+    "cases": [
+      "suite:WP_REST_Icons_Controller::get_icon"
+    ]
+  }
+}

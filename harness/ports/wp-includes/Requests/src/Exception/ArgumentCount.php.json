@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/Requests/src/Exception/ArgumentCount.php:WpOrg\\Requests\\Exception\\ArgumentCount": {
+    "rust": "wprs_http_client::requests::invalid_argument",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\ArgumentCount::create"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/ArgumentCount.php:WpOrg\\Requests\\Exception\\ArgumentCount::create": {
+    "rust": "wprs_http_client::requests::response::create",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\ArgumentCount::create"
+    ]
+  }
+}

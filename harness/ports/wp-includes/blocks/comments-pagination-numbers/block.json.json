@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/comments-pagination-numbers/block.json:core/comments-pagination-numbers": {
+    "rust": "wprs-theme::comments::renderers (anonymous visitors; legacy comments and author avatars refuse)",
+    "cases": [
+      "blocks:registry",
+      "theme:comment-blocks"
+    ]
+  }
+}

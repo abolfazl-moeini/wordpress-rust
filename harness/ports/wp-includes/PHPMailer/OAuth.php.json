@@ -1,0 +1,35 @@
+{
+  "class:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth": {
+    "rust": "wprs_mail::oauth::OAuth",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::__construct",
+      "suite:PHPMailer\\PHPMailer\\OAuth::getGrant",
+      "suite:PHPMailer\\PHPMailer\\OAuth::getToken",
+      "suite:PHPMailer\\PHPMailer\\OAuth::getOauth64"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth::__construct": {
+    "rust": "wprs_mail::oauth::OAuth (__construct)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::__construct"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth::getGrant": {
+    "rust": "wprs_mail::oauth::OAuth (getGrant)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::getGrant"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth::getOauth64": {
+    "rust": "wprs_mail::oauth::OAuth (getOauth64)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::getOauth64"
+    ]
+  },
+  "method:wp-includes/PHPMailer/OAuth.php:PHPMailer\\PHPMailer\\OAuth::getToken": {
+    "rust": "wprs_mail::oauth::OAuth (getToken)",
+    "cases": [
+      "suite:PHPMailer\\PHPMailer\\OAuth::getToken"
+    ]
+  }
+}

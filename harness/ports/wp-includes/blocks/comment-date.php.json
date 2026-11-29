@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/comment-date.php:register_block_core_comment_date": {
+    "rust": "wprs-blocks::registry (core block.json registration of comment_date)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/comment-date.php:render_block_core_comment_date": {
+    "rust": "wprs-theme::comments::date (human-diff refuses)",
+    "cases": [
+      "theme:comment-blocks"
+    ]
+  }
+}

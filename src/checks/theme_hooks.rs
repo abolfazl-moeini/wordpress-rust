@@ -392,19 +392,21 @@ pub fn run(ctx: &mut Ctx, args: &[Json]) -> Result<Json, String> {
                 text("wprs-css-test"),
             );
             css_args.insert(Key::from_bytes(b"preprocessed".to_vec()), text("pre"));
-            let css_post_id =
-                crate::theme_functions::wp_update_custom_css_post(ctx, "body{}", &css_args)?;
+            let css_post_val =
+                crate::theme_functions::wp_update_custom_css_post(ctx, b"body{}", &css_args)?;
+            let css_post_id = match &css_post_val {
+                Value::Object { properties, .. } | Value::Array(properties) => properties
+                    .get(&Key::from_bytes(b"ID".to_vec()))
+                    .map_or(0, Value::to_int),
+                other => other.to_int(),
+            };
             ctx.hooks
                 .remove("update_custom_css_data", "wprs_th_uccd", 20);
             let css_saved = wprs_query::cache::get_post(ctx, css_post_id)
                 .map_err(|e| format!("{e}"))?
                 .map(|row| s_bytes(wprs_feeds::content::field(&row, "post_content")))
                 .unwrap_or_default();
-            let prefix = ctx.database.prefix().to_owned();
-            let _ = ctx.database.execute(
-                &mut ctx.connection,
-                &format!("DELETE FROM {prefix}posts WHERE ID = {css_post_id}"),
-            );
+            let _ = wprs_rest::wp_delete_post(ctx, css_post_id, true);
             wprs_query::cache::clean_post_cache(ctx, &[css_post_id]);
 
             // 18. switch_theme, 19. after_switch_theme

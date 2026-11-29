@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/query-no-results.php:register_block_core_query_no_results": {
+    "rust": "wprs-blocks::registry (core block.json registration of query_no_results)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/query-no-results.php:render_block_core_query_no_results": {
+    "rust": "wprs-theme::query_loop::no_results (main and custom queries)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

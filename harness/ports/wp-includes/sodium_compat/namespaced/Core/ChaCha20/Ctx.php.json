@@ -1,0 +1,13 @@
+{
+  "class:wp-includes/sodium_compat/namespaced/Core/ChaCha20/Ctx.php:ParagonIE\\Sodium\\Core\\ChaCha20\\Ctx": {
+    "rust": "wprs_auth::sodium::chacha20::ChaCha20Ctx (namespaced alias)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::__construct",
+      "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::offsetSet",
+      "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::offsetExists",
+      "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::offsetUnset",
+      "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::offsetGet",
+      "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::initCounter"
+    ]
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "function:wp-admin/includes/user.php:default_password_nag_handler": {
+    "rust": "src/admin/ajax.rs::default_password_nag",
+    "cases": [
+      "site-editor:administrator:heartbeat-post-lock",
+      "site-editor:anonymous:heartbeat"
+    ]
+  },
+  "function:wp-admin/includes/user.php:edit_user": {
+    "rust": "src/admin/user_edit.rs::edit_user",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  },
+  "function:wp-admin/includes/user.php:get_editable_roles": {
+    "rust": "src/admin/users.rs::editable_roles",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_is_authorize_application_password_request_valid": {
+    "rust": "admin::authorize_application::validate_request",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/includes/user.php:wp_is_authorize_application_redirect_url_valid": {
+    "rust": "admin::authorize_application::validate_redirect_url",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "hook:wp-admin/includes/user.php:illegal_user_logins": {
+    "rust": "wp-includes/wprs-model/src/user.rs, wp-includes/wprs-rest/src/users_create.rs (dispatches illegal_user_logins)",
+    "cases": [
+      "admin:user-writes",
+      "http:rest-comments",
+      "http:rest-index",
+      "http:rest-posts",
+      "http:rest-users",
+      "rest:user-create:preferences"
+    ]
+  }
+}

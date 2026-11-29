@@ -1,0 +1,23 @@
+{
+  "class:wp-includes/customize/class-wp-customize-themes-panel.php:WP_Customize_Themes_Panel": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs (register_controls themes panel)"
+  },
+  "method:wp-includes/customize/class-wp-customize-themes-panel.php:WP_Customize_Themes_Panel::content_template": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-panel-themes-content)"
+  },
+  "method:wp-includes/customize/class-wp-customize-themes-panel.php:WP_Customize_Themes_Panel::render_template": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-panel-themes)"
+  }
+}

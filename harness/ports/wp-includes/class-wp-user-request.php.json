@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/class-wp-user-request.php:WP_User_Request": {
+    "rust": "wp-includes/wprs-rest/src/user_requests.rs::UserRequest",
+    "cases": [
+      "post-api:users"
+    ]
+  },
+  "method:wp-includes/class-wp-user-request.php:WP_User_Request::__construct": {
+    "rust": "wp-includes/wprs-rest/src/user_requests.rs::wp_user_request_value",
+    "cases": [
+      "post-api:users"
+    ]
+  }
+}

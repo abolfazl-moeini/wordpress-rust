@@ -15,8 +15,8 @@ use wprs_php::{PhpArray, Value};
 use wprs_query::QueryContext as _;
 
 pub(crate) mod bookmark_api;
-mod form;
-mod manager;
+pub(crate) mod form;
+pub(crate) mod manager;
 
 use super::routes::Screen;
 

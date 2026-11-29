@@ -1,0 +1,9 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-block-renderer-controller.php:WP_REST_Block_Renderer_Controller": {
+    "rust": "wprs-rest::block_renderer",
+    "cases": [
+      "http:rest-block-renderer-search",
+      "http:rest-block-renderer-post"
+    ]
+  }
+}

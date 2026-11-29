@@ -182,21 +182,83 @@ pub(crate) fn post_preview_js_tag<C: ThemeContext>(
         .map_err(|e| ThemeError::Unsupported(e.to_string()))
 }
 
+/// wp_get_shortlink( $id, $context, $allow_slugs ).
+pub fn wp_get_shortlink<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    context: &str,
+    allow_slugs: bool,
+    queried_post: Option<&wprs_query::Row>,
+) -> Result<Vec<u8>, ThemeError> {
+    let pre = apply_filters(
+        ctx,
+        "pre_get_shortlink",
+        Value::Bool(false),
+        &[
+            Value::Int(id),
+            Value::String(context.as_bytes().to_vec()),
+            Value::Bool(allow_slugs),
+        ],
+    );
+    if !matches!(pre, Value::Bool(false)) {
+        return Ok(match pre {
+            Value::String(s) => s,
+            Value::Null => Vec::new(),
+            other => other.to_string_bytes(),
+        });
+    }
+
+    let post_row = if context == "query" {
+        queried_post.cloned()
+    } else if context == "post" {
+        if let Some(p) = queried_post {
+            Some(p.clone())
+        } else if id > 0 {
+            wprs_feeds::permalinks::post_row(ctx, id)?
+        } else {
+            ctx.feed_state().post.clone()
+        }
+    } else {
+        None
+    };
+
+    let mut shortlink = Vec::new();
+    if let Some(post) = post_row {
+        let pid = post_id(&post);
+        if pid != 0 {
+            let post_type = content::field(&post, "post_type");
+            if post_type == b"page"
+                && option(ctx, "show_on_front")? == b"page"
+                && Value::String(option(ctx, "page_on_front")?).to_int() == pid
+            {
+                shortlink = home(ctx, "/")?;
+            } else if wprs_model::registry::post_type(&post_type).is_some_and(|t| t.public) {
+                shortlink = home(ctx, &format!("?p={pid}"))?;
+            }
+        }
+    }
+
+    let filtered = apply_filters(
+        ctx,
+        "get_shortlink",
+        Value::String(shortlink),
+        &[
+            Value::Int(id),
+            Value::String(context.as_bytes().to_vec()),
+            Value::Bool(allow_slugs),
+        ],
+    );
+    Ok(match filtered {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    })
+}
+
 /// wp_get_shortlink( 0, 'query' ) for the queried post: home_url( '/' ) for
 /// the static front page, else `?p=ID` for public post types.
 fn shortlink<C: ThemeContext>(ctx: &mut C, post: &wprs_query::Row) -> Result<Vec<u8>, ThemeError> {
-    let id = post_id(post);
-    let post_type = content::field(post, "post_type");
-    if post_type == b"page"
-        && option(ctx, "show_on_front")? == b"page"
-        && Value::String(option(ctx, "page_on_front")?).to_int() == id
-    {
-        return home(ctx, "/");
-    }
-    if !wprs_model::registry::post_type(&post_type).is_some_and(|t| t.public) {
-        return unsupported("shortlinks of non-public post types");
-    }
-    home(ctx, &format!("?p={id}"))
+    wp_get_shortlink(ctx, 0, "query", true, Some(post))
 }
 
 /// get_taxonomy( $taxonomy )->labels->singular_name for public taxonomies.
@@ -2025,8 +2087,6 @@ pub(crate) fn canonical_and_shortlink<C: ThemeContext>(
     if main.flags.is_singular
         && let Some(QueriedObject::Post(post)) = queried
     {
-        require_unhooked(ctx, "pre_get_shortlink")?;
-        require_unhooked(ctx, "get_shortlink")?;
         // rel_canonical: wp_get_canonical_url( get_queried_object_id() ).
         if content::field(post, "post_status") == b"publish" {
             let mut canonical = content::get_permalink(ctx, post)?;
@@ -2082,15 +2142,17 @@ pub(crate) fn canonical_and_shortlink<C: ThemeContext>(
             }
         }
         let shortlink = shortlink(ctx, post)?;
-        let shortlink = esc_url(ctx, &shortlink)?;
-        head.extend(
-            [
-                b"<link rel='shortlink' href='".as_slice(),
-                &shortlink,
-                b"' />\n",
-            ]
-            .concat(),
-        );
+        if !shortlink.is_empty() && shortlink != b"0" {
+            let shortlink = esc_url(ctx, &shortlink)?;
+            head.extend(
+                [
+                    b"<link rel='shortlink' href='".as_slice(),
+                    &shortlink,
+                    b"' />\n",
+                ]
+                .concat(),
+            );
+        }
     }
     Ok(head)
 }
@@ -2126,10 +2188,12 @@ pub fn link_headers<C: ThemeContext>(
         && let Some(QueriedObject::Post(post)) = &queried
     {
         let shortlink = shortlink(ctx, post)?;
-        headers.push((
-            "Link".to_string(),
-            format!("<{}>; rel=shortlink", String::from_utf8_lossy(&shortlink)),
-        ));
+        if !shortlink.is_empty() && shortlink != b"0" {
+            headers.push((
+                "Link".to_string(),
+                format!("<{}>; rel=shortlink", String::from_utf8_lossy(&shortlink)),
+            ));
+        }
     }
     Ok(headers)
 }

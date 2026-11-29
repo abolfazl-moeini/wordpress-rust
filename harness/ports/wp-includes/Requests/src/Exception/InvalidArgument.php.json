@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/Requests/src/Exception/InvalidArgument.php:WpOrg\\Requests\\Exception\\InvalidArgument": {
+    "rust": "wprs_http_client::requests::invalid_argument",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\InvalidArgument::create"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/InvalidArgument.php:WpOrg\\Requests\\Exception\\InvalidArgument::create": {
+    "rust": "wprs_http_client::requests::response::create",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\InvalidArgument::create"
+    ]
+  }
+}

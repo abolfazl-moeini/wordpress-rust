@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/widgets.php:wp-admin/widgets.php": {
+    "rust": "src/admin/widgets_screen.rs / src/admin/screens.rs",
+    "cases": [
+      "admin:edit-tags"
+    ]
+  }
+}

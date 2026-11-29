@@ -1,0 +1,9 @@
+{
+  "class:wp-includes/class-wp-error.php:WP_Error": {
+    "rust": "wprs-rest / wprs-auth / wprs-model error representation",
+    "cases": [
+      "suite:auth",
+      "http:rest-unknown"
+    ]
+  }
+}

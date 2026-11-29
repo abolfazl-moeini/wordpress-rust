@@ -1251,82 +1251,6 @@ pub fn get_avatar_data<C: ThemeContext>(
     })
 }
 
-/// get_previous_comments_link( $label, $page ) (`wp-includes/link-template.php`).
-pub fn get_previous_comments_link<C: ThemeContext>(
-    ctx: &mut C,
-    label: &str,
-    page: Option<i64>,
-) -> Result<Option<Vec<u8>>, ThemeError> {
-    if !is_singular(ctx) {
-        return Ok(None);
-    }
-    let page = page.unwrap_or_else(|| query_var(ctx, "cpage").to_int());
-    if page <= 1 {
-        return Ok(None);
-    }
-    let prevpage = page - 1;
-    let label = if label.is_empty() {
-        "&laquo; Older Comments"
-    } else {
-        label
-    };
-    let attrs =
-        apply_filters(ctx, "previous_comments_link_attributes", text(b""), &[]).to_string_bytes();
-    let href = comments_pagenum_link(ctx, prevpage, 0)?;
-    Ok(Some(
-        [
-            b"<a href=\"".as_slice(),
-            &content::esc_url(ctx, &href)?,
-            b"\" ",
-            &attrs,
-            b">",
-            label.as_bytes(),
-            b"</a>",
-        ]
-        .concat(),
-    ))
-}
-
-/// get_next_comments_link( $label, $max_page, $page ) (`wp-includes/link-template.php`).
-pub fn get_next_comments_link<C: ThemeContext>(
-    ctx: &mut C,
-    label: &str,
-    max_page: i64,
-    page: Option<i64>,
-) -> Result<Option<Vec<u8>>, ThemeError> {
-    if !is_singular(ctx) {
-        return Ok(None);
-    }
-    let mut page = page.unwrap_or_else(|| query_var(ctx, "cpage").to_int());
-    if page == 0 {
-        page = 1;
-    }
-    let nextpage = page + 1;
-    if nextpage > max_page {
-        return Ok(None);
-    }
-    let label = if label.is_empty() {
-        "Newer Comments &raquo;"
-    } else {
-        label
-    };
-    let attrs =
-        apply_filters(ctx, "next_comments_link_attributes", text(b""), &[]).to_string_bytes();
-    let href = comments_pagenum_link(ctx, nextpage, max_page)?;
-    Ok(Some(
-        [
-            b"<a href=\"".as_slice(),
-            &content::esc_url(ctx, &href)?,
-            b"\" ",
-            &attrs,
-            b">",
-            label.as_bytes(),
-            b"</a>",
-        ]
-        .concat(),
-    ))
-}
-
 fn require_avatar_data_unhooked<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     require_unhooked(
         ctx,
@@ -2335,6 +2259,110 @@ fn label<C: ThemeContext>(
         _ => default.to_vec(),
     };
     esc_html(ctx, &label)
+}
+
+/// get_previous_comments_link( $label, $page ).
+pub fn get_previous_comments_link<C: ThemeContext>(
+    ctx: &mut C,
+    label: Option<&str>,
+    page: Option<i64>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    if !is_singular(ctx) {
+        return Ok(None);
+    }
+    let page = match page {
+        Some(p) => p,
+        None => query_var(ctx, "cpage").to_int(),
+    };
+    if page <= 1 {
+        return Ok(None);
+    }
+    let previous_page = page - 1;
+    let label = match label {
+        Some(l) if !l.is_empty() && l != "0" => l.as_bytes(),
+        _ => b"&laquo; Older Comments",
+    };
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "previous_comments_link_attributes",
+        Value::String(Vec::new()),
+        &[],
+    );
+    let attr = match filtered {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    };
+    let href = comments_pagenum_link(ctx, previous_page, 0)?;
+    Ok(Some(
+        [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &href)?,
+            b"\" ",
+            &attr,
+            b">",
+            &escape_label(label)?,
+            b"</a>",
+        ]
+        .concat(),
+    ))
+}
+
+/// get_next_comments_link( $label, $max_page, $page ).
+pub fn get_next_comments_link<C: ThemeContext>(
+    ctx: &mut C,
+    label: Option<&str>,
+    max_page: i64,
+    page: Option<i64>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    if !is_singular(ctx) {
+        return Ok(None);
+    }
+    let page = match page {
+        Some(p) if p != 0 => p,
+        Some(_) => 1,
+        None => {
+            let v = query_var(ctx, "cpage").to_int();
+            if v != 0 { v } else { 1 }
+        }
+    };
+    let next_page = page + 1;
+    let max_page = if max_page != 0 {
+        max_page
+    } else {
+        ctx.theme_state().classic.comments.max_pages
+    };
+    if next_page > max_page {
+        return Ok(None);
+    }
+    let label = match label {
+        Some(l) if !l.is_empty() && l != "0" => l.as_bytes(),
+        _ => b"Newer Comments &raquo;",
+    };
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "next_comments_link_attributes",
+        Value::String(Vec::new()),
+        &[],
+    );
+    let attr = match filtered {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    };
+    let href = comments_pagenum_link(ctx, next_page, max_page)?;
+    Ok(Some(
+        [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &href)?,
+            b"\" ",
+            &attr,
+            b">",
+            &escape_label(label)?,
+            b"</a>",
+        ]
+        .concat(),
+    ))
 }
 
 /// render_block_core_comments_pagination_previous.

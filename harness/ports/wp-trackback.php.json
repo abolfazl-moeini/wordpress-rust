@@ -1,0 +1,20 @@
+{
+  "function:wp-trackback.php:trackback_response": {
+    "rust": "src/entry_points/wp_trackback.rs::trackback_response",
+    "cases": [
+      "xmlrpc:core"
+    ]
+  },
+  "hook:wp-trackback.php:pre_trackback_post": {
+    "rust": "src/entry_points/wp_trackback.rs (dispatches pre_trackback_post)",
+    "cases": [
+      "xmlrpc:core"
+    ]
+  },
+  "hook:wp-trackback.php:trackback_post": {
+    "rust": "src/entry_points/wp_trackback.rs (dispatches trackback_post)",
+    "cases": [
+      "xmlrpc:core"
+    ]
+  }
+}

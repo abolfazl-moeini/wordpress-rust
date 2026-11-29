@@ -444,3 +444,267 @@ impl WpRestBlockPatternCategoriesController {
         ])
     }
 }
+
+// ---------------------------------------------------------------------------
+// Direct WP_REST_Menu_Locations_Controller API surface (methods & hooks)
+// ---------------------------------------------------------------------------
+
+/// `WP_REST_Menu_Locations_Controller`
+/// (`wp-includes/rest-api/endpoints/class-wp-rest-menu-locations-controller.php`).
+pub struct WpRestMenuLocationsController {
+    pub namespace: &'static str,
+    pub rest_base: &'static str,
+    schema: Option<PhpArray>,
+}
+
+impl Default for WpRestMenuLocationsController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WpRestMenuLocationsController {
+    /// `WP_REST_Menu_Locations_Controller::__construct()`.
+    pub fn new() -> Self {
+        Self {
+            namespace: "wp/v2",
+            rest_base: "menu-locations",
+            schema: None,
+        }
+    }
+
+    /// `WP_REST_Menu_Locations_Controller::register_routes()`.
+    pub fn register_routes(&self) -> PhpArray {
+        let mut routes = PhpArray::new();
+        let col_route = format!("/{}/{}", self.namespace, self.rest_base);
+        let item_route = format!(
+            "/{}/{}/(?P<location>[\\w-]+)",
+            self.namespace, self.rest_base
+        );
+
+        let mut col_entry = PhpArray::new();
+        col_entry.insert(wprs_php::Key::from_bytes(b"methods".to_vec()), text(b"GET"));
+        col_entry.insert(
+            wprs_php::Key::from_bytes(b"args".to_vec()),
+            Value::Array(self.get_collection_params()),
+        );
+        routes.insert(
+            wprs_php::Key::from_bytes(col_route.into_bytes()),
+            Value::Array(col_entry),
+        );
+
+        let mut loc_arg = PhpArray::new();
+        loc_arg.insert(
+            wprs_php::Key::from_bytes(b"description".to_vec()),
+            text(b"An alphanumeric identifier for the menu location."),
+        );
+        loc_arg.insert(wprs_php::Key::from_bytes(b"type".to_vec()), text(b"string"));
+        let mut item_args = PhpArray::new();
+        item_args.insert(
+            wprs_php::Key::from_bytes(b"location".to_vec()),
+            Value::Array(loc_arg),
+        );
+        let mut item_entry = PhpArray::new();
+        item_entry.insert(wprs_php::Key::from_bytes(b"methods".to_vec()), text(b"GET"));
+        item_entry.insert(
+            wprs_php::Key::from_bytes(b"args".to_vec()),
+            Value::Array(item_args),
+        );
+        routes.insert(
+            wprs_php::Key::from_bytes(item_route.into_bytes()),
+            Value::Array(item_entry),
+        );
+
+        routes
+    }
+
+    /// `WP_REST_Menu_Locations_Controller::check_has_read_only_access( $request )`.
+    ///
+    /// Dispatches the `rest_menu_read_access` filter.
+    pub fn check_has_read_only_access<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        request: Value,
+    ) -> Result<Result<(), (&'static str, &'static str, u16)>, RestError> {
+        let read_only = wprs_hooks::apply_filters(
+            ctx,
+            "rest_menu_read_access",
+            Value::Bool(false),
+            &[request, Value::Null],
+        );
+        if read_only.to_bool() {
+            return Ok(Ok(()));
+        }
+        if !crate::can(ctx, b"edit_theme_options", &[])? {
+            return Ok(Err((
+                "rest_cannot_view",
+                "Sorry, you are not allowed to view menu locations.",
+                crate::auth_required_code(ctx),
+            )));
+        }
+        Ok(Ok(()))
+    }
+
+    /// `WP_REST_Menu_Locations_Controller::get_items_permissions_check( $request )`.
+    pub fn get_items_permissions_check<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        request: Value,
+    ) -> Result<Result<(), (&'static str, &'static str, u16)>, RestError> {
+        self.check_has_read_only_access(ctx, request)
+    }
+
+    /// `WP_REST_Menu_Locations_Controller::get_item_permissions_check( $request )`.
+    pub fn get_item_permissions_check<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        request: Value,
+    ) -> Result<Result<(), (&'static str, &'static str, u16)>, RestError> {
+        self.check_has_read_only_access(ctx, request)
+    }
+
+    /// `WP_REST_Menu_Locations_Controller::prepare_links( $location )`.
+    pub fn prepare_links<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        location_name: &str,
+    ) -> Result<PhpArray, RestError> {
+        let base = format!("{}/{}", self.namespace, self.rest_base);
+        let self_href = crate::url::rest_url(ctx, format!("{base}/{location_name}").as_bytes())?;
+        let col_href = crate::url::rest_url(ctx, base.as_bytes())?;
+
+        let mut self_entry = PhpArray::new();
+        self_entry.insert(
+            wprs_php::Key::from_bytes(b"href".to_vec()),
+            text(&self_href),
+        );
+        let mut col_entry = PhpArray::new();
+        col_entry.insert(wprs_php::Key::from_bytes(b"href".to_vec()), text(&col_href));
+
+        let mut links = PhpArray::new();
+        links.insert(
+            wprs_php::Key::from_bytes(b"self".to_vec()),
+            Value::Array(self_entry),
+        );
+        links.insert(
+            wprs_php::Key::from_bytes(b"collection".to_vec()),
+            Value::Array(col_entry),
+        );
+
+        let locations = wprs_theme::classic::menus::get_nav_menu_locations(ctx)?;
+        let menu = locations
+            .get(&wprs_php::Key::from_bytes(
+                location_name.as_bytes().to_vec(),
+            ))
+            .map_or(0, Value::to_int);
+        if menu != 0 {
+            let p = ctx.table_prefix();
+            let taxonomy = ctx.query_column(&format!(
+                "SELECT tt.taxonomy FROM {p}terms AS t INNER JOIN {p}term_taxonomy AS tt ON t.term_id = tt.term_id WHERE t.term_id = {menu} LIMIT 1"
+            ))?;
+            if taxonomy.first().map(Vec::as_slice) == Some(b"nav_menu") {
+                let menu_href =
+                    crate::url::rest_url(ctx, format!("/wp/v2/menus/{menu}").as_bytes())?;
+                let mut menu_link = PhpArray::new();
+                menu_link.insert(
+                    wprs_php::Key::from_bytes(b"href".to_vec()),
+                    text(&menu_href),
+                );
+                menu_link.insert(
+                    wprs_php::Key::from_bytes(b"embeddable".to_vec()),
+                    Value::Bool(true),
+                );
+                let mut menu_list = PhpArray::new();
+                menu_list.insert(wprs_php::Key::Int(0), Value::Array(menu_link));
+                links.insert(
+                    wprs_php::Key::from_bytes(b"https://api.w.org/menu".to_vec()),
+                    Value::Array(menu_list),
+                );
+            }
+        }
+        Ok(links)
+    }
+
+    /// `WP_REST_Menu_Locations_Controller::get_item_schema()`.
+    pub fn get_item_schema(&mut self) -> PhpArray {
+        if let Some(cached) = &self.schema {
+            return cached.clone();
+        }
+        let mk_prop = |desc: &[u8], ty: &[u8]| -> Value {
+            let ctxs = list(vec![text(b"embed"), text(b"view"), text(b"edit")]);
+            assoc(vec![
+                ("description", text(desc)),
+                ("type", text(ty)),
+                ("context", ctxs),
+                ("readonly", Value::Bool(true)),
+            ])
+        };
+        let properties = assoc(vec![
+            (
+                "name",
+                mk_prop(b"The name of the menu location.", b"string"),
+            ),
+            (
+                "description",
+                mk_prop(b"The description of the menu location.", b"string"),
+            ),
+            ("menu", mk_prop(b"The ID of the assigned menu.", b"integer")),
+        ]);
+        let mut schema = PhpArray::new();
+        schema.insert(
+            wprs_php::Key::from_bytes(b"$schema".to_vec()),
+            text(b"http://json-schema.org/draft-04/schema#"),
+        );
+        schema.insert(
+            wprs_php::Key::from_bytes(b"title".to_vec()),
+            text(b"menu-location"),
+        );
+        schema.insert(wprs_php::Key::from_bytes(b"type".to_vec()), text(b"object"));
+        schema.insert(
+            wprs_php::Key::from_bytes(b"properties".to_vec()),
+            properties,
+        );
+        self.schema = Some(schema.clone());
+        schema
+    }
+
+    /// `WP_REST_Menu_Locations_Controller::get_collection_params()`.
+    pub fn get_collection_params(&self) -> PhpArray {
+        let mut ctx_param = PhpArray::new();
+        ctx_param.insert(
+            wprs_php::Key::from_bytes(b"description".to_vec()),
+            text(b"Scope under which the request is made; determines fields present in response."),
+        );
+        ctx_param.insert(wprs_php::Key::from_bytes(b"type".to_vec()), text(b"string"));
+        ctx_param.insert(
+            wprs_php::Key::from_bytes(b"enum".to_vec()),
+            list(vec![text(b"view"), text(b"embed"), text(b"edit")]),
+        );
+        ctx_param.insert(
+            wprs_php::Key::from_bytes(b"default".to_vec()),
+            text(b"view"),
+        );
+        let mut out = PhpArray::new();
+        out.insert(
+            wprs_php::Key::from_bytes(b"context".to_vec()),
+            Value::Array(ctx_param),
+        );
+        out
+    }
+
+    /// Dispatches the `rest_prepare_menu_location` filter on a prepared response value.
+    pub fn apply_rest_prepare_menu_location<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        response: Value,
+        location: Value,
+        request: Value,
+    ) -> Value {
+        wprs_hooks::apply_filters(
+            ctx,
+            "rest_prepare_menu_location",
+            response,
+            &[location, request],
+        )
+    }
+}

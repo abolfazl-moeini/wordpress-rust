@@ -1,0 +1,75 @@
+{
+  "class:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:WP_Sitemaps_Taxonomies": {
+    "rust": "wprs-feeds::sitemaps::Provider (4 ported method(s))",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-categories",
+      "http:sitemap-tags"
+    ]
+  },
+  "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies_entry": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies_pre_max_num_pages": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies_pre_url_list": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies_query_args": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:WP_Sitemaps_Taxonomies::__construct": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:WP_Sitemaps_Taxonomies::get_max_num_pages": {
+    "rust": "wprs-feeds::sitemaps::Provider::max_num_pages",
+    "cases": [
+      "http:sitemap"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:WP_Sitemaps_Taxonomies::get_object_subtypes": {
+    "rust": "wprs-feeds::sitemaps::Provider::subtypes",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-categories",
+      "http:sitemap-tags"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:WP_Sitemaps_Taxonomies::get_taxonomies_query_args": {
+    "rust": "wprs-feeds::sitemaps::term_query_sql",
+    "cases": [
+      "http:sitemap",
+      "http:sitemap-categories",
+      "http:sitemap-tags"
+    ]
+  },
+  "method:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:WP_Sitemaps_Taxonomies::get_url_list": {
+    "rust": "wprs-feeds::sitemaps::taxonomies_url_list (category/post_tag links)",
+    "cases": [
+      "http:sitemap-categories",
+      "http:sitemap-tags"
+    ]
+  }
+}

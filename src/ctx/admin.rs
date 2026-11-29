@@ -15,3 +15,63 @@ impl wprs_admin::install::InstallContext for Ctx {
             .map_err(|_| wprs_options::OptionError::Database)
     }
 }
+
+impl wprs_admin::upgrade_helpers::UpgradeDbContext for Ctx {
+    fn upgrade_query_rows(
+        &mut self,
+        sql: &str,
+    ) -> Result<Vec<wprs_admin::upgrade_helpers::UpgradeRow>, wprs_model::ModelError> {
+        self.database
+            .query_rows(&mut self.connection, sql)
+            .map_err(|_| wprs_model::ModelError::Database)
+    }
+
+    fn upgrade_execute(&mut self, sql: &str) -> Result<u64, wprs_model::ModelError> {
+        self.database
+            .execute(&mut self.connection, sql)
+            .map_err(|_| wprs_model::ModelError::Database)
+    }
+
+    fn upgrade_table(&self, name: &str) -> Result<String, wprs_model::ModelError> {
+        self.database
+            .table(name)
+            .map_err(|_| wprs_model::ModelError::Database)
+    }
+
+    fn upgrade_constant_str(&self, name: &str) -> Option<String> {
+        self.wp_constants.get(name).and_then(|v| match v {
+            crate::config::Constant::String(s) => Some(s.clone()),
+            _ => None,
+        })
+    }
+
+    fn upgrade_constant_defined(&self, name: &str) -> bool {
+        self.wp_constants.contains_key(name)
+    }
+
+    fn upgrade_prefix(&self) -> &str {
+        self.database.prefix()
+    }
+
+    fn upgrade_charset_collate(&self) -> String {
+        let charset = self.database.charset();
+        let collate = self.database.collate();
+        let mut out = String::new();
+        if !charset.is_empty() {
+            out.push_str("DEFAULT CHARACTER SET ");
+            out.push_str(charset);
+        }
+        if !collate.is_empty() {
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push_str("COLLATE ");
+            out.push_str(collate);
+        }
+        out
+    }
+
+    fn upgrade_current_user_can(&mut self, cap: &str) -> bool {
+        wprs_auth::capabilities::current_user_can(self, cap.as_bytes(), &[]).unwrap_or(false)
+    }
+}

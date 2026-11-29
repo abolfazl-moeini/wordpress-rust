@@ -1,0 +1,80 @@
+{
+  "class:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine": {
+    "rust": "wprs-theme::style_engine",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::compile_css": {
+    "rust": "wprs-theme::style_engine::compile_css",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::compile_stylesheet_from_css_rules": {
+    "rust": "wprs-theme::style_engine::compile_stylesheet_from_css_rules",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::get_classnames": {
+    "rust": "wprs-theme::style_engine::classnames",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::get_css_declarations": {
+    "rust": "wprs-theme::style_engine::css_declarations",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::get_css_var_value": {
+    "rust": "wprs-theme::style_engine::get_css_var_value",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::get_individual_property_css_declarations": {
+    "rust": "wprs-theme::style_engine::individual_declarations",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::get_slug_from_preset_value": {
+    "rust": "wprs-theme::style_engine::get_slug_from_preset_value",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::get_store": {
+    "rust": "wprs-theme::style_engine::get_store",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::get_url_or_value_css_declaration": {
+    "rust": "wprs-theme::style_engine::css_declarations",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::is_valid_style_value": {
+    "rust": "wprs-theme::style_engine::is_valid_style_value",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::parse_block_styles": {
+    "rust": "wprs-theme::style_engine::parse_block_styles",
+    "cases": [
+      "theme:style-engine"
+    ]
+  },
+  "method:wp-includes/style-engine/class-wp-style-engine.php:WP_Style_Engine::store_css_rule": {
+    "rust": "wprs-theme::style_engine::store_css_rule",
+    "cases": [
+      "theme:style-engine"
+    ]
+  }
+}

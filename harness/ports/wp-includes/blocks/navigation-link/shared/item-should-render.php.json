@@ -1,0 +1,8 @@
+{
+  "function:wp-includes/blocks/navigation-link/shared/item-should-render.php:block_core_shared_navigation_item_should_render": {
+    "rust": "wp-includes/wprs-theme/src/navigation_items.rs::should_render",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

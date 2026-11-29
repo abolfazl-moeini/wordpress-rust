@@ -1,0 +1,29 @@
+{
+  "function:wp-includes/blocks/home-link.php:block_core_home_link_build_css_colors": {
+    "rust": "src/block_helpers.rs::block_core_home_link_build_css_colors",
+    "cases": [
+      "suite:block_core_home_link_build_css_colors"
+    ]
+  },
+  "function:wp-includes/blocks/home-link.php:block_core_home_link_build_li_wrapper_attributes": {
+    "rust": "src/core_block_helpers.rs",
+    "cases": [
+      "suite:styles_for_block_core_search"
+    ]
+  },
+  "function:wp-includes/blocks/home-link.php:register_block_core_home_link": {
+    "rust": "wprs-blocks::registry (core block.json registration of home_link)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/home-link.php:render_block_core_home_link": {
+    "rust": "wprs-theme::navigation_items render callback",
+    "cases": [
+      "theme:navigation-colors",
+      "theme:post-meta-blocks"
+    ]
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "function:wp-includes/media-template.php:wp_print_media_templates": {
+    "rust": "src/admin/media_ops.rs::wp_print_media_templates",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "function:wp-includes/media-template.php:wp_underscore_audio_template": {
+    "rust": "src/admin/file_ops.rs::wp_underscore_audio_template",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "function:wp-includes/media-template.php:wp_underscore_video_template": {
+    "rust": "src/admin/file_ops.rs::wp_underscore_video_template",
+    "cases": [
+      "taxonomy-api:file-media-ops"
+    ]
+  },
+  "hook:wp-includes/media-template.php:disable_captions": {
+    "rust": "src/admin/media_ops.rs::wp_print_media_templates",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-includes/media-template.php:image_size_names_choose": {
+    "rust": "src/admin/media_ops.rs::wp_print_media_templates",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-includes/media-template.php:post-plupload-upload-ui": {
+    "rust": "src/admin/media_ops.rs::wp_print_media_templates",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-includes/media-template.php:post-upload-ui": {
+    "rust": "src/admin/media_ops.rs::wp_print_media_templates",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-includes/media-template.php:pre-plupload-upload-ui": {
+    "rust": "src/admin/media_ops.rs::wp_print_media_templates",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-includes/media-template.php:pre-upload-ui": {
+    "rust": "src/admin/media_ops.rs::wp_print_media_templates",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  },
+  "hook:wp-includes/media-template.php:print_media_templates": {
+    "rust": "src/admin/media_ops.rs::wp_print_media_templates",
+    "cases": [
+      "taxonomy-api:media-templates"
+    ]
+  }
+}

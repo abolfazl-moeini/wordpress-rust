@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/src/Files/Enums/MediaOrientationEnum.php:WordPress\\AiClient\\Files\\Enums\\MediaOrientationEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  }
+}

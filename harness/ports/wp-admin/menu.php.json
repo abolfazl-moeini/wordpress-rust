@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/menu.php:wp-admin/menu.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check)",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

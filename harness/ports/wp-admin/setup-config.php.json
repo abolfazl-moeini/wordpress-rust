@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/setup-config.php:wp-admin/setup-config.php": {
+    "rust": "src/setup_config.rs",
+    "cases": [
+      "installer:fresh-site"
+    ]
+  }
+}

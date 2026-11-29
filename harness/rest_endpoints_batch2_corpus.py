@@ -636,6 +636,9 @@ PROGRAMS = {
     ],
 }
 
+# Self-registering: harness/runner.py discovers this corpus by GOLDEN_SCRIPT.
+GOLDEN_SCRIPT = 'harness/php/rest-endpoints-batch2-golden.php'
+
 GOLDENS = {
     'WP_REST_Abilities_V1_Run_Controller::execute_ability': (
         ABILITIES_RUN_SRC,

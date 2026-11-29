@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/customize/class-wp-customize-nav-menu-location-control.php:WP_Customize_Nav_Menu_Location_Control": {
+    "rust": "wprs_model::customize::controls::NavMenuLocationControl",
+    "cases": [
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-location-control.php:WP_Customize_Nav_Menu_Location_Control::render_content": {
+    "rust": "wprs_model::customize::controls::NavMenuLocationControl::render_content",
+    "cases": [
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-location-control.php:WP_Customize_Nav_Menu_Location_Control::to_json": {
+    "rust": "wprs_model::customize::controls::NavMenuLocationControl::to_json",
+    "cases": [
+      "theme:tags-customize"
+    ]
+  }
+}

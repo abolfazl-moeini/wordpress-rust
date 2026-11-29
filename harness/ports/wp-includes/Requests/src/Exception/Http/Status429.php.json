@@ -1,0 +1,10 @@
+{
+  "class:wp-includes/Requests/src/Exception/Http/Status429.php:WpOrg\\Requests\\Exception\\Http\\Status429": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Http::getReason",
+      "suite:WpOrg\\Requests\\Exception\\Http::get_class"
+    ]
+  }
+}

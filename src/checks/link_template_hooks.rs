@@ -423,7 +423,7 @@ pub fn run(ctx: &mut Ctx, args: &[Json]) -> Result<Json, String> {
                     },
                 );
                 let pre_sl = s_bytes(
-                    link_echo::wp_get_shortlink(ctx, 5, "post", true)
+                    wprs_theme::page::wp_get_shortlink(ctx, 5, "post", true, None)
                         .map_err(|e| format!("{e}"))?,
                 );
                 ctx.hooks.remove("pre_get_shortlink", "wprs_lt_pgs", 20);
@@ -687,11 +687,11 @@ pub fn run(ctx: &mut Ctx, args: &[Json]) -> Result<Json, String> {
                     accepted_args: 1,
                 },
             );
-            let prev_c = comments::get_previous_comments_link(ctx, "Older", Some(2))
+            let prev_c = comments::get_previous_comments_link(ctx, Some("Older"), Some(2))
                 .map_err(|e| format!("{e}"))?
                 .map(s_bytes)
                 .unwrap_or_default();
-            let next_c = comments::get_next_comments_link(ctx, "Newer", 3, Some(1))
+            let next_c = comments::get_next_comments_link(ctx, Some("Newer"), 3, Some(1))
                 .map_err(|e| format!("{e}"))?
                 .map(s_bytes)
                 .unwrap_or_default();

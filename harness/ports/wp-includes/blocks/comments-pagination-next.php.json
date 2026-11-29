@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/comments-pagination-next.php:register_block_core_comments_pagination_next": {
+    "rust": "wprs-blocks::registry (core block.json registration of comments_pagination_next)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/comments-pagination-next.php:render_block_core_comments_pagination_next": {
+    "rust": "wprs-theme::comments::next",
+    "cases": [
+      "theme:comment-blocks"
+    ]
+  }
+}

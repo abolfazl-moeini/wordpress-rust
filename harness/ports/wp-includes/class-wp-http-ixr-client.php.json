@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/class-wp-http-ixr-client.php:WP_HTTP_IXR_Client": {
+    "rust": "wprs_http_client::ixr_client::WpHttpIxrClient",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "hook:wp-includes/class-wp-http-ixr-client.php:wp_http_ixr_client_headers": {
+    "rust": "wprs_http_client::ixr_client::WpHttpIxrClient::query",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/class-wp-http-ixr-client.php:WP_HTTP_IXR_Client::__construct": {
+    "rust": "wprs_http_client::ixr_client::WpHttpIxrClient::new",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "method:wp-includes/class-wp-http-ixr-client.php:WP_HTTP_IXR_Client::query": {
+    "rust": "wprs_http_client::ixr_client::WpHttpIxrClient::query",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  }
+}

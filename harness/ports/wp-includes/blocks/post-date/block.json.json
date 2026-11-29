@@ -1,0 +1,12 @@
+{
+  "block:wp-includes/blocks/post-date/block.json:core/post-date": {
+    "rust": "wprs-theme::blocks::render (core/post-date arm)",
+    "cases": [
+      "blocks:registry",
+      "http:category",
+      "http:home",
+      "http:search",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

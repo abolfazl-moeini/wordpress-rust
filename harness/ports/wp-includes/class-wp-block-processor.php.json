@@ -1,0 +1,155 @@
+{
+  "class:wp-includes/class-wp-block-processor.php:WP_Block_Processor": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::__construct": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::__construct",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::allocate_and_return_parsed_attributes": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::allocate_and_return_parsed_attributes",
+    "cases": [
+      "suite:WP_Block_Processor::allocate_and_return_parsed_attributes",
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::are_equal_block_types": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::are_equal_block_types",
+    "cases": [
+      "suite:WP_Block_Processor::are_equal_block_types",
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::extract_full_block_and_advance": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::extract_full_block_and_advance",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::find_html_comment_end": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::find_html_comment_end",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_attributes": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_attributes",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_block_type": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_block_type",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_breadcrumbs": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_breadcrumbs",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_delimiter_type": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_delimiter_type",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_depth": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_depth",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_html_content": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_html_content",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_last_error": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_last_error",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_last_json_error": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_last_json_error",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_printable_block_type": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_printable_block_type",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::get_span": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::get_span",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::has_closing_flag": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::has_closing_flag",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::is_block_type": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::is_block_type",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::is_html": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::is_html",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::is_non_whitespace_html": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::is_non_whitespace_html",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::next_block": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::next_block",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::next_delimiter": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::next_delimiter",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::next_token": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::next_token",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::normalize_block_type": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::normalize_block_type",
+    "cases": [
+      "suite:WP_Block_Processor::normalize_block_type",
+      "suite:WP_Block_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/class-wp-block-processor.php:WP_Block_Processor::opens_block": {
+    "rust": "wprs-blocks::block_processor::BlockProcessor::opens_block",
+    "cases": [
+      "suite:WP_Block_Processor::next_token"
+    ]
+  }
+}

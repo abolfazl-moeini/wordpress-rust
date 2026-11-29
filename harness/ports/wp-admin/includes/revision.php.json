@@ -1,0 +1,16 @@
+{
+  "function:wp-admin/includes/revision.php:wp_get_revision_ui_diff": {
+    "rust": "src/admin/revision.rs::ui_diff",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/revision.php:wp_prepare_revisions_for_js": {
+    "rust": "src/admin/revision.rs::prepare_for_js",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  }
+}

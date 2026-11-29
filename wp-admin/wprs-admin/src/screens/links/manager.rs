@@ -449,7 +449,6 @@ fn render_row(ctx: &mut Ctx, out: &mut String, table: &LinksTable, row: &Row) ->
         "link_rel",
         "link_visible",
         "link_rating",
-        "get_edit_bookmark_link",
     ] {
         require_unhooked(ctx, hook)?;
     }
@@ -461,6 +460,7 @@ fn render_row(ctx: &mut Ctx, out: &mut String, table: &LinksTable, row: &Row) ->
         &format!("link.php?action=edit&amp;link_id={link}"),
         "admin",
     )?;
+    let edit = login::filter(ctx, "get_edit_bookmark_link", &edit, &[Value::Int(link)])?;
     let edit = esc_attr(ctx, &edit)?;
     let delete_nonce = nonce(ctx, &format!("delete-bookmark_{link}"))?;
     let question = confirm_delete(ctx, &name)?;
@@ -549,12 +549,25 @@ fn render_row(ctx: &mut Ctx, out: &mut String, table: &LinksTable, row: &Row) ->
                 "No"
             }),
             "rating" => write!(out, "{}", id(row, "link_rating")).unwrap(),
-            _ => unreachable!(),
+            _ => column_default(ctx, link, key),
         }
         out.push_str("</td>");
     }
     out.push_str("</tr>");
     Ok(())
+}
+
+/// Port of `WP_Links_List_Table::column_default( $item, $column_name )`
+/// (`wp-admin/includes/class-wp-links-list-table.php`).
+pub(crate) fn column_default(ctx: &mut Ctx, link_id: i64, column_name: &str) {
+    wprs_hooks::do_action_ref_array(
+        ctx,
+        "manage_link_custom_column",
+        &[
+            Value::String(column_name.as_bytes().to_vec()),
+            Value::Int(link_id),
+        ],
+    );
 }
 
 /// Display filters installed by default-filters.php for these bookmark fields.

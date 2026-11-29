@@ -1,0 +1,75 @@
+{
+  "class:wp-includes/class-wp-taxonomy.php:WP_Taxonomy": {
+    "rust": "wprs-query::taxonomies",
+    "cases": [
+      "http:rest-taxonomies",
+      "http:rest-taxonomy"
+    ]
+  },
+  "hook:wp-includes/class-wp-taxonomy.php:dynamic: \"register_{$taxonomy}_taxonomy_args\", $args, $this->name, (array) $object_type ); $defaults = array( 'labels' => array(": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::set_props",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "hook:wp-includes/class-wp-taxonomy.php:register_taxonomy_args": {
+    "rust": "wprs_model::taxonomy_api::register_taxonomy",
+    "cases": [
+      "suite:register_taxonomy"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::__construct": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::new",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::add_hooks": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::add_hooks",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::add_rewrite_rules": {
+    "rust": "wprs-query::taxonomy_functions::taxonomy_add_rewrite_rules",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::get_default_labels": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::get_default_labels",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::get_rest_controller": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::get_rest_controller",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::remove_hooks": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::remove_hooks",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::remove_rewrite_rules": {
+    "rust": "wprs-query::taxonomy_functions::taxonomy_remove_rewrite_rules",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::reset_default_labels": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::reset_default_labels",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  },
+  "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::set_props": {
+    "rust": "wprs-model::taxonomy_api::TaxonomyObject::set_props",
+    "cases": [
+      "taxonomy-api:taxonomy-class"
+    ]
+  }
+}
