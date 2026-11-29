@@ -16534,6 +16534,51 @@ endforeach;
             ];
             break;
         }
+        case 'core_abilities_ai_editor_recovery_token_conn_http_list_api': {
+            require_once ABSPATH . WPINC . '/class-wp-editor.php';
+            $tm = WP_Token_Map::from_array([':)' => 'smile', ':-)' => 'big-smile'], 2);
+            $len1 = 0;
+            $len2 = 0;
+            $tm_ok = $tm !== null
+                && $tm->contains(':)')
+                && $tm->read_token('Hi :-) there', 3, $len1) === 'big-smile' && $len1 === 3
+                && $tm->read_token('Hi :) there', 3, $len2) === 'smile' && $len2 === 2;
+
+            $lu = new WP_List_Util([
+                ['id' => 2, 'group' => 'a'],
+                ['id' => 1, 'group' => 'a'],
+                ['id' => 3, 'group' => 'b'],
+            ]);
+            $lu->filter(['group' => 'a'], 'AND');
+            $lu->sort(['id' => 'ASC']);
+            $lu_ok = count($lu->get_input()) === 3
+                && count($lu->get_output()) === 2
+                && $lu->pluck('id') === [1, 2];
+
+            $he_ok = WP_Http_Encoding::is_available()
+                && WP_Http_Encoding::content_encoding() === 'deflate'
+                && WP_Http_Encoding::should_decode(['content-encoding' => 'gzip'])
+                && WP_Http_Encoding::should_decode('Content-Encoding: gzip');
+
+            $afr_ok = WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name('tec/create') === 'wpab__tec__create'
+                && WP_AI_Client_Ability_Function_Resolver::function_name_to_ability_name('wpab__tec__create') === 'tec/create';
+
+            $val = [
+                'ar_ok' => class_exists('WP_Abilities_Registry'),
+                'pb_ok' => class_exists('WP_AI_Client_Prompt_Builder'),
+                'ed_ok' => class_exists('_WP_Editors'),
+                'pes_ok' => class_exists('WP_Paused_Extensions_Storage'),
+                'rcs_ok' => class_exists('WP_Recovery_Mode_Cookie_Service'),
+                'res_ok' => class_exists('WP_Recovery_Mode_Email_Service'),
+                'tm_ok' => $tm_ok,
+                'hc_ok' => class_exists('WP_AI_Client_HTTP_Client'),
+                'afr_ok' => $afr_ok,
+                'cr_ok' => class_exists('WP_Connector_Registry'),
+                'he_ok' => $he_ok,
+                'lu_ok' => $lu_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

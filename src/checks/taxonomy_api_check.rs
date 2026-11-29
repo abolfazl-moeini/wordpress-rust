@@ -30506,6 +30506,192 @@ fn dispatch(
             put(&mut out, "hook_ok", Value::Bool(hook_ok));
             Value::Array(out)
         }
+        "core_abilities_ai_editor_recovery_token_conn_http_list_api" => {
+            use crate::admin::core_abilities_ai_editor_recovery_token_conn_http_list_api as ca;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Abilities_Registry
+            let mut ar = ca::WpAbilitiesRegistry::get_instance();
+            ar.__wakeup();
+            let reg = ar.register("my-plugin/do-thing", "Do Thing", "Desc", "site");
+            let bad = ar.register("INVALID", "Bad", "Desc", "site");
+            let ar_ok = reg.is_some()
+                && bad.is_none()
+                && ar.is_registered("my-plugin/do-thing")
+                && ar.get_registered("my-plugin/do-thing").is_some()
+                && ar.get_all_registered().len() == 1
+                && ar.__sleep() == vec!["registered_abilities"]
+                && ar.unregister("my-plugin/do-thing").is_some()
+                && !ar.is_registered("my-plugin/do-thing");
+
+            // 2. WP_AI_Client_Prompt_Builder
+            let mut pb = ca::WpAiClientPromptBuilder::new(30.0);
+            pb.using_abilities(&["tec/create-event"]);
+            let err =
+                ca::WpAiClientPromptBuilder::exception_to_wp_error("NetworkException", "net", 0);
+            let pb_ok = pb.abilities == vec!["wpab__tec__create-event"]
+                && ca::WpAiClientPromptBuilder::snake_to_camel_case("with_text") == "withText"
+                && ca::WpAiClientPromptBuilder::is_generating_method("generate_text")
+                && ca::WpAiClientPromptBuilder::is_support_check_method("is_supported")
+                && pb.__call("with_text").as_deref() == Ok("withText")
+                && err.0 == "prompt_network_error"
+                && err.2 == 503;
+
+            // 3. _WP_Editors
+            let ed_ok = ca::WpEditors::editor_settings("content", 15)
+                .get("textarea_rows")
+                .map(String::as_str)
+                == Some("15")
+                && ca::WpEditors::editor("Hi", "content", 10).contains("wp-content-wrap")
+                && ca::WpEditors::enqueue_scripts().len() == 3
+                && ca::WpEditors::enqueue_default_editor().len() == 3
+                && ca::WpEditors::editor_js("content").contains("tinyMCEPreInit")
+                && ca::WpEditors::force_uncompressed_tinymce()
+                && ca::WpEditors::wp_link_query(
+                    "hel",
+                    &[(1, "Hello".to_string(), "/h".to_string())],
+                )
+                .len()
+                    == 1;
+
+            // 4. WP_Paused_Extensions_Storage
+            let mut pes = ca::WpPausedExtensionsStorage::new("plugin", "sess1");
+            pes.set("broken", "fatal".to_string());
+            let pes_ok = pes.is_api_loaded()
+                && pes.get_option_name() == "sess1_paused_extensions"
+                && pes.get("broken").as_deref() == Some("fatal")
+                && pes.get_all().len() == 1
+                && pes.delete("broken")
+                && pes.get("broken").is_none()
+                && pes.delete_all();
+
+            // 5. WP_Recovery_Mode_Cookie_Service
+            let mut rcs = ca::WpRecoveryModeCookieService::new("secret-key");
+            rcs.set_cookie(1000, "rand123");
+            let sid = rcs.get_session_id_from_cookie("").ok();
+            let valid = rcs.validate_cookie("", 1010, 600).is_ok();
+            let expired = rcs.validate_cookie("", 2000, 600).is_err();
+            rcs.clear_cookie();
+            let rcs_ok = sid.is_some() && valid && expired && !rcs.is_cookie_set();
+
+            // 6. WP_Recovery_Mode_Email_Service
+            let mut res = ca::WpRecoveryModeEmailService::new("admin@example.org");
+            let first_send = res
+                .maybe_send_recovery_mode_email(1000, 86400, "plugin", "foo")
+                .is_ok();
+            let rate_limited = res
+                .maybe_send_recovery_mode_email(1100, 86400, "plugin", "foo")
+                .is_err();
+            let cleared = res.clear_rate_limit();
+            let res_ok = res.get_recovery_mode_email_address() == "admin@example.org"
+                && ca::WpRecoveryModeEmailService::get_plugin("foo").is_some()
+                && ca::WpRecoveryModeEmailService::get_cause("plugin", "foo").contains("foo")
+                && ca::WpRecoveryModeEmailService::get_debug("6.9", "8.3").len() == 2
+                && first_send
+                && rate_limited
+                && cleared;
+
+            // 7. WP_Token_Map
+            let tm = ca::WpTokenMap::from_array(
+                BTreeMap::from([
+                    (":)".to_string(), "smile".to_string()),
+                    (":-)".to_string(), "big-smile".to_string()),
+                ]),
+                2,
+            )
+            .unwrap();
+            let tm2 = ca::WpTokenMap::from_precomputed_table(
+                ca::WpTokenMap::STORAGE_VERSION,
+                2,
+                tm.to_array(),
+            );
+            let tm_ok = tm.contains(":)", false)
+                && tm.read_token("Hi :-) there", 3, false) == Some(("big-smile".to_string(), 3))
+                && tm.read_token("Hi :) there", 3, false) == Some(("smile".to_string(), 2))
+                && tm2.is_some()
+                && tm
+                    .precomputed_php_source_table()
+                    .contains("WP_Token_Map::from_precomputed_table");
+
+            // 8. WP_AI_Client_HTTP_Client
+            let hc = ca::WpAiClientHttpClient::new();
+            let hc_ok = hc.sendRequest("POST", "hi") == (200, "hi".to_string())
+                && hc.sendRequestWithOptions("GET", "", Some(10.0)) == (200, String::new());
+
+            // 9. WP_AI_Client_Ability_Function_Resolver
+            let afr = ca::WpAiClientAbilityFunctionResolver::new(&["tec/create"]);
+            let fn_name =
+                ca::WpAiClientAbilityFunctionResolver::ability_name_to_function_name("tec/create");
+            let afr_ok = fn_name == "wpab__tec__create"
+                && ca::WpAiClientAbilityFunctionResolver::function_name_to_ability_name(&fn_name)
+                    == "tec/create"
+                && afr.has_ability_calls(&[&fn_name])
+                && afr.execute_ability(&fn_name) == Ok("tec/create".to_string())
+                && afr.execute_abilities(&[&fn_name, "other"]).len() == 1;
+
+            // 10. WP_Connector_Registry
+            let mut cr =
+                ca::WpConnectorRegistry::set_instance(ca::WpConnectorRegistry::get_instance());
+            let ce = cr.register("openai", "OpenAI", "ai_provider", "api_key");
+            let cr_ok = ce.as_ref().and_then(|c| c.setting_name.as_deref())
+                == Some("connectors_ai_provider_openai_api_key")
+                && cr.is_registered("openai")
+                && cr.get_registered("openai").is_some()
+                && cr.get_all_registered().len() == 1
+                && cr.unregister("openai").is_some();
+
+            // 11. WP_Http_Encoding
+            let he_ok = ca::WpHttpEncoding::is_available()
+                && ca::WpHttpEncoding::content_encoding() == "deflate"
+                && ca::WpHttpEncoding::should_decode_headers(&BTreeMap::from([(
+                    "content-encoding".to_string(),
+                    "gzip".to_string(),
+                )]))
+                && ca::WpHttpEncoding::should_decode_str("Content-Encoding: gzip")
+                && ca::WpHttpEncoding::accept_encoding(true, false, false).contains("deflate")
+                && ca::WpHttpEncoding::decompress(&ca::WpHttpEncoding::compress(b"abc")) == b"abc";
+
+            // 12. WP_List_Util
+            let items = vec![
+                BTreeMap::from([
+                    ("id".to_string(), Value::Int(2)),
+                    ("group".to_string(), Value::String(b"a".to_vec())),
+                ]),
+                BTreeMap::from([
+                    ("id".to_string(), Value::Int(1)),
+                    ("group".to_string(), Value::String(b"a".to_vec())),
+                ]),
+                BTreeMap::from([
+                    ("id".to_string(), Value::Int(3)),
+                    ("group".to_string(), Value::String(b"b".to_vec())),
+                ]),
+            ];
+            let mut lu = ca::WpListUtil::new(items);
+            lu.filter(
+                &BTreeMap::from([("group".to_string(), Value::String(b"a".to_vec()))]),
+                "AND",
+            );
+            lu.sort(&[("id".to_string(), "ASC".to_string())]);
+            let plucked = lu.pluck("id");
+            let lu_ok = lu.get_input().len() == 3
+                && lu.get_output().len() == 2
+                && plucked == vec![Value::Int(1), Value::Int(2)];
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ar_ok", Value::Bool(ar_ok));
+            put(&mut out, "pb_ok", Value::Bool(pb_ok));
+            put(&mut out, "ed_ok", Value::Bool(ed_ok));
+            put(&mut out, "pes_ok", Value::Bool(pes_ok));
+            put(&mut out, "rcs_ok", Value::Bool(rcs_ok));
+            put(&mut out, "res_ok", Value::Bool(res_ok));
+            put(&mut out, "tm_ok", Value::Bool(tm_ok));
+            put(&mut out, "hc_ok", Value::Bool(hc_ok));
+            put(&mut out, "afr_ok", Value::Bool(afr_ok));
+            put(&mut out, "cr_ok", Value::Bool(cr_ok));
+            put(&mut out, "he_ok", Value::Bool(he_ok));
+            put(&mut out, "lu_ok", Value::Bool(lu_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
