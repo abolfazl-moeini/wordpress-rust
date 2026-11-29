@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base": {
+    "rust": "wprs_http_client::simplepie::cache::base::Base",
+    "cases": [
+      "suite:SimplePie\\Cache\\Base::save"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::__construct": {
+    "rust": "wprs_http_client::simplepie::cache::base::Base::new",
+    "cases": [
+      "suite:SimplePie\\Cache\\Base::save"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::save": {
+    "rust": "wprs_http_client::simplepie::cache::base::Base::save",
+    "cases": [
+      "suite:SimplePie\\Cache\\Base::save"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::load": {
+    "rust": "wprs_http_client::simplepie::cache::base::Base::load",
+    "cases": [
+      "suite:SimplePie\\Cache\\Base::save"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::mtime": {
+    "rust": "wprs_http_client::simplepie::cache::base::Base::mtime",
+    "cases": [
+      "suite:SimplePie\\Cache\\Base::save"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::touch": {
+    "rust": "wprs_http_client::simplepie::cache::base::Base::touch",
+    "cases": [
+      "suite:SimplePie\\Cache\\Base::save"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::unlink": {
+    "rust": "wprs_http_client::simplepie::cache::base::Base::unlink",
+    "cases": [
+      "suite:SimplePie\\Cache\\Base::save"
+    ]
+  }
+}

@@ -13,6 +13,10 @@ use wprs_php::functions::parse_str_arrays;
 use wprs_php::storage::{php_serialize, php_unserialize};
 use wprs_php::{PhpArray, Value};
 
+pub mod base;
+
+use base::Base;
+
 pub const CACHE_CLASS: &str = "SimplePie\\Cache";
 pub const CACHE_BASE_INTERFACE: &str = "SimplePie\\Cache\\Base";
 pub const CACHE_FILE_CLASS: &str = "SimplePie\\Cache\\File";
@@ -139,20 +143,7 @@ impl CacheFile {
             weak_string(&f, 2, "name", a(1))?
         };
         let extension = a(2).clone();
-        let ext_bytes = value_to_bytes(&extension);
-        let mut name =
-            Vec::with_capacity(location.len() + 1 + filename.len() + 1 + ext_bytes.len());
-        name.extend_from_slice(&location);
-        name.push(b'/');
-        name.extend_from_slice(&filename);
-        name.push(b'.');
-        name.extend_from_slice(&ext_bytes);
-        Ok(Self {
-            location,
-            filename,
-            extension,
-            name,
-        })
+        Ok(<Self as Base>::new(location, filename, extension))
     }
 
     pub fn save(&self, data: &Value) -> bool {
@@ -165,6 +156,12 @@ impl CacheFile {
         if !ok_target {
             return false;
         }
+        let data = match data {
+            Value::Object { class, properties } if class == "SimplePie\\SimplePie" => {
+                properties.get_bytes(b"data").unwrap_or(&Value::Null)
+            }
+            _ => data,
+        };
         let Ok(bytes) = php_serialize(data) else {
             return false;
         };
@@ -262,6 +259,45 @@ impl CacheFile {
             extension,
             name: name.clone(),
         })
+    }
+}
+
+impl Base for CacheFile {
+    fn new(location: Vec<u8>, filename: Vec<u8>, extension: Value) -> Self {
+        let ext_bytes = value_to_bytes(&extension);
+        let mut name =
+            Vec::with_capacity(location.len() + 1 + filename.len() + 1 + ext_bytes.len());
+        name.extend_from_slice(&location);
+        name.push(b'/');
+        name.extend_from_slice(&filename);
+        name.push(b'.');
+        name.extend_from_slice(&ext_bytes);
+        Self {
+            location,
+            filename,
+            extension,
+            name,
+        }
+    }
+
+    fn save(&self, data: &Value) -> bool {
+        CacheFile::save(self, data)
+    }
+
+    fn load(&self) -> Value {
+        CacheFile::load(self)
+    }
+
+    fn mtime(&self) -> Value {
+        CacheFile::mtime(self)
+    }
+
+    fn touch(&self) -> bool {
+        CacheFile::touch(self)
+    }
+
+    fn unlink(&self) -> bool {
+        CacheFile::unlink(self)
     }
 }
 
@@ -509,7 +545,7 @@ impl BaseDataCache {
         let null = Value::Null;
         let _key = weak_string(&f, 1, "key", args.first().unwrap_or(&null))?;
         let default = args.get(1).cloned().unwrap_or(Value::Null);
-        let Value::Array(mut data) = self.cache.load() else {
+        let Value::Array(mut data) = Base::load(&self.cache) else {
             return Ok(default);
         };
         let exp_key = key(b"__cache_expiration_time");
@@ -538,13 +574,13 @@ impl BaseDataCache {
             key(b"__cache_expiration_time"),
             Value::Int(now_epoch() + ttl),
         );
-        Ok(self.cache.save(&Value::Array(value)))
+        Ok(Base::save(&self.cache, &Value::Array(value)))
     }
 
     pub fn delete_data(&self, args: &[Value]) -> Result<bool, Thrown> {
         let f = format!("{}::delete_data", Self::CLASS);
         let _key = weak_string(&f, 1, "key", args.first().unwrap_or(&Value::Null))?;
-        Ok(self.cache.unlink())
+        Ok(Base::unlink(&self.cache))
     }
 
     pub fn to_value(&self) -> Value {
