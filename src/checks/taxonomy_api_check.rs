@@ -28136,6 +28136,233 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "blocks_view_https_speculative_api" => {
+            use crate::admin::blocks_view_https_speculative_api as bv;
+            use std::collections::{BTreeMap, BTreeSet};
+
+            let asset_none =
+                bv::get_block_asset_url("", "/wp-includes", "http://example.com/wp-includes/")
+                    .is_none();
+            let mod_id = bv::register_block_script_module_id("core/nav", Some("file:./view.js"), 0)
+                .unwrap_or_default();
+            let scr_h =
+                bv::register_block_script_handle("core/nav", "viewScript", Some("file:./v.js"), 0)
+                    .unwrap_or_default();
+            let sty_h =
+                bv::register_block_style_handle("core/nav", "style", Some("file:./s.css"), 0)
+                    .unwrap_or_default();
+            let col_n = bv::wp_register_block_types_from_metadata_collection(&["a", "b"]);
+            let hook_c = bv::apply_block_hooks_to_content_from_post_object("<p>hi</p>", "post");
+            let ign_m = bv::update_ignored_hooked_blocks_postmeta(
+                &["a/b".to_string()],
+                &["c/d".to_string()],
+            );
+            let rest_h = bv::insert_hooked_blocks_into_rest_response("<p>hi</p>");
+            let mut seen = BTreeSet::new();
+            let flt_c = bv::_wp_apply_block_content_filters("<p>x</p>", &mut seen, Some(1));
+            let auto_b = bv::_wp_enqueue_auto_register_blocks(&["core/test"]);
+
+            let vc_hook = bv::wp_get_entity_view_config_hook_name("postType", "page");
+            let vc_form = bv::_wp_get_default_posttype_form();
+            let vc_cfg = bv::wp_get_entity_view_config(ctx, "postType", "page");
+            let (vc_pg_t, vc_pg_n) = bv::_wp_get_entity_view_config_posttype_page();
+            let vc_blk = bv::_wp_get_entity_view_config_posttype_wp_block();
+            let vc_tpl = bv::_wp_get_entity_view_config_posttype_wp_template();
+            let vc_part = bv::_wp_get_entity_view_config_posttype_wp_template_part();
+
+            let mut fl_st = bv::BuildPageState::default();
+            bv::wp_register_font_library_route(&mut fl_st, "/fonts");
+            bv::wp_register_font_library_menu_item(&mut fl_st, "fl", "Fonts", "/fonts");
+            let fl_r = bv::wp_get_font_library_routes(&fl_st);
+            let fl_m = bv::wp_get_font_library_menu_items(&fl_st);
+            let fl_pre = bv::wp_font_library_preload_data();
+            let fl_ren = bv::wp_font_library_render_page();
+            let fl_int = bv::wp_font_library_intercept_render("font-library");
+
+            let mut oc_st = bv::BuildPageState::default();
+            bv::wp_register_options_connectors_route(&mut oc_st, "/connectors");
+            bv::wp_register_options_connectors_menu_item(
+                &mut oc_st,
+                "oc",
+                "Connectors",
+                "/connectors",
+            );
+            let oc_r = bv::wp_get_options_connectors_routes(&oc_st);
+            let oc_m = bv::wp_get_options_connectors_menu_items(&oc_st);
+            let oc_pre = bv::wp_options_connectors_preload_data();
+            let oc_ren = bv::wp_options_connectors_render_page();
+            let oc_int = bv::wp_options_connectors_intercept_render("options-connectors");
+
+            let nav_fb = bv::block_core_navigation_get_classic_menu_fallback(&["Main".to_string()])
+                .unwrap_or_default();
+            let nav_fb_blk = bv::block_core_navigation_get_classic_menu_fallback_blocks(&["Home"]);
+            let nav_maybe =
+                bv::block_core_navigation_maybe_use_classic_menu_fallback(&["Main".to_string()])
+                    .is_some();
+            let nav_recent =
+                bv::block_core_navigation_get_most_recently_published_navigation(&[5, 3])
+                    .unwrap_or(0);
+            let mut locs = BTreeMap::new();
+            locs.insert("primary".to_string(), vec!["Home".to_string()]);
+            let nav_loc = bv::block_core_navigation_get_menu_items_at_location(&locs, "primary");
+            let nav_inner =
+                bv::block_core_navigation_get_inner_blocks_from_unstable_location(&locs, "primary");
+
+            let pp = bv::wp_paused_plugins();
+            let pt = bv::wp_paused_themes();
+            let err_desc = bv::wp_get_extension_error_description("E_ERROR", 42, "a.php", "boom");
+            let feh_en = bv::wp_is_fatal_error_handler_enabled(ctx, false);
+            let feh_reg = bv::wp_register_fatal_error_handler(ctx, false);
+            let rec_m = bv::wp_recovery_mode(false);
+
+            let home_https = bv::wp_is_home_url_using_https("http://example.com");
+            let site_https = bv::wp_is_site_url_using_https(ctx, "http://example.com");
+            let using_https =
+                bv::wp_is_using_https(ctx, "http://example.com", "http://example.com");
+            let local_html = bv::wp_is_local_html_output(
+                "<html>//example.com/xmlrpc.php?rsd</html>",
+                true,
+                "//example.com/xmlrpc.php?rsd",
+                false,
+                "",
+            );
+            let https_errs = bv::wp_get_https_detection_errors(ctx, None);
+            let https_sup = bv::wp_is_https_supported(ctx, None);
+            let should_rep = bv::wp_should_replace_insecure_home_url(ctx, false, false, true);
+            let rep_url = bv::wp_replace_insecure_home_url(
+                ctx,
+                "http://example.com/a",
+                "https://example.com",
+                true,
+            );
+            let (_, _, upd_https) =
+                bv::wp_update_urls_to_https("http://example.com", "http://example.com");
+            let mig_req = bv::wp_update_https_migration_required(
+                "http://example.com",
+                "https://example.com",
+                false,
+                false,
+            );
+
+            let spec_ov =
+                bv::wp_get_speculative_loading_override("WPRS_NONEXISTENT_SPEC_VAR").is_none();
+            let (spec_m, spec_e) = bv::wp_get_speculation_rules_default_configuration();
+            let spec_cfg = bv::wp_get_speculation_rules_configuration(ctx, true, true).is_none();
+            let spec_rules = bv::wp_get_speculation_rules(ctx, false, true).is_some();
+            let spec_print = bv::wp_print_speculation_rules(ctx, false, true);
+
+            let http_obj = bv::_wp_http_get_object();
+            let http_ssl = bv::wp_http_supports(&["ssl"]);
+            let allow_h =
+                bv::allowed_http_request_hosts(false, "api.example.com", &["api.example.com"]);
+            let ms_allow_h =
+                bv::ms_allowed_http_request_hosts(false, "sub.example.com", &["sub.example.com"]);
+            let url_key = bv::_wp_translate_php_url_constant_to_key(1).unwrap_or("");
+            let mut uparts = BTreeMap::new();
+            uparts.insert("host".to_string(), "example.com".to_string());
+            let url_comp = bv::_get_component_from_parsed_url_array(&uparts, 1).unwrap_or_default();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "asset_none", Value::Bool(asset_none));
+            put(&mut out, "mod_id_ok", Value::Bool(!mod_id.is_empty()));
+            put(&mut out, "scr_h_ok", Value::Bool(!scr_h.is_empty()));
+            put(&mut out, "sty_h_ok", Value::Bool(!sty_h.is_empty()));
+            put(&mut out, "col_n", Value::Int(col_n as i64));
+            put(&mut out, "hook_c", text(&hook_c));
+            put(&mut out, "ign_m_cnt", Value::Int(ign_m.len() as i64));
+            put(&mut out, "rest_h", text(&rest_h));
+            put(&mut out, "flt_c", text(&flt_c));
+            put(&mut out, "auto_b_cnt", Value::Int(auto_b.len() as i64));
+            put(&mut out, "vc_hook", text(&vc_hook));
+            put(&mut out, "vc_form_cnt", Value::Int(vc_form.len() as i64));
+            put(
+                &mut out,
+                "vc_cfg_ok",
+                Value::Bool(vc_cfg.contains_key("hook")),
+            );
+            put(&mut out, "vc_pg_t", text(vc_pg_t));
+            put(&mut out, "vc_pg_n", Value::Int(vc_pg_n as i64));
+            put(&mut out, "vc_blk", text(vc_blk));
+            put(&mut out, "vc_tpl", text(vc_tpl));
+            put(&mut out, "vc_part", text(vc_part));
+            put(&mut out, "fl_r_cnt", Value::Int(fl_r.len() as i64));
+            put(&mut out, "fl_m_cnt", Value::Int(fl_m.len() as i64));
+            put(&mut out, "fl_pre", Value::Int(fl_pre as i64));
+            put(
+                &mut out,
+                "fl_ren_ok",
+                Value::Bool(fl_ren.contains("font-library")),
+            );
+            put(&mut out, "fl_int", Value::Bool(fl_int));
+            put(&mut out, "oc_r_cnt", Value::Int(oc_r.len() as i64));
+            put(&mut out, "oc_m_cnt", Value::Int(oc_m.len() as i64));
+            put(&mut out, "oc_pre", Value::Int(oc_pre as i64));
+            put(
+                &mut out,
+                "oc_ren_ok",
+                Value::Bool(oc_ren.contains("options-connectors")),
+            );
+            put(&mut out, "oc_int", Value::Bool(oc_int));
+            put(&mut out, "nav_fb", text(&nav_fb));
+            put(
+                &mut out,
+                "nav_fb_blk_ok",
+                Value::Bool(nav_fb_blk.contains("navigation-link")),
+            );
+            put(&mut out, "nav_maybe", Value::Bool(nav_maybe));
+            put(&mut out, "nav_recent", Value::Int(nav_recent as i64));
+            put(&mut out, "nav_loc_cnt", Value::Int(nav_loc.len() as i64));
+            put(
+                &mut out,
+                "nav_inner_cnt",
+                Value::Int(nav_inner.len() as i64),
+            );
+            put(&mut out, "pp_type", text(&pp.ext_type));
+            put(&mut out, "pt_type", text(&pt.ext_type));
+            put(
+                &mut out,
+                "err_desc_ok",
+                Value::Bool(err_desc.contains("E_ERROR")),
+            );
+            put(&mut out, "feh_en", Value::Bool(feh_en));
+            put(&mut out, "feh_reg", Value::Bool(feh_reg));
+            put(&mut out, "rec_m", Value::Bool(rec_m));
+            put(&mut out, "home_https", Value::Bool(home_https));
+            put(&mut out, "site_https", Value::Bool(site_https));
+            put(&mut out, "using_https", Value::Bool(using_https));
+            put(
+                &mut out,
+                "local_html",
+                Value::Bool(local_html == Some(true)),
+            );
+            put(
+                &mut out,
+                "https_errs_cnt",
+                Value::Int(https_errs.len() as i64),
+            );
+            put(&mut out, "https_sup", Value::Bool(https_sup));
+            put(&mut out, "should_rep", Value::Bool(should_rep));
+            put(&mut out, "rep_url", text(&rep_url));
+            put(&mut out, "upd_https", Value::Bool(upd_https));
+            put(&mut out, "mig_req", Value::Bool(mig_req == Some(true)));
+            put(&mut out, "spec_ov", Value::Bool(spec_ov));
+            put(&mut out, "spec_m", text(spec_m));
+            put(&mut out, "spec_e", text(spec_e));
+            put(&mut out, "spec_cfg", Value::Bool(spec_cfg));
+            put(&mut out, "spec_rules", Value::Bool(spec_rules));
+            put(
+                &mut out,
+                "spec_print_ok",
+                Value::Bool(spec_print.contains("speculationrules")),
+            );
+            put(&mut out, "http_obj", text(http_obj));
+            put(&mut out, "http_ssl", Value::Bool(http_ssl));
+            put(&mut out, "allow_h", Value::Bool(allow_h));
+            put(&mut out, "ms_allow_h", Value::Bool(ms_allow_h));
+            put(&mut out, "url_key", text(url_key));
+            put(&mut out, "url_comp", text(&url_comp));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

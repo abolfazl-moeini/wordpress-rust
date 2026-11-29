@@ -1,4 +1,46 @@
 {
+  "function:wp-includes/build/pages/options-connectors/page.php:wp_get_options_connectors_menu_items": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_options_connectors_menu_items",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page.php:wp_get_options_connectors_routes": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_options_connectors_routes",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page.php:wp_options_connectors_intercept_render": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_options_connectors_intercept_render",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page.php:wp_options_connectors_preload_data": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_options_connectors_preload_data",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page.php:wp_options_connectors_render_page": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_options_connectors_render_page",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page.php:wp_register_options_connectors_menu_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_options_connectors_menu_item",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/options-connectors/page.php:wp_register_options_connectors_route": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_options_connectors_route",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
   "hook:wp-includes/build/pages/options-connectors/page.php:admin_footer": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"

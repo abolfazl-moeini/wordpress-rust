@@ -1,4 +1,46 @@
 {
+  "function:wp-includes/build/pages/font-library/page.php:wp_font_library_intercept_render": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_font_library_intercept_render",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page.php:wp_font_library_preload_data": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_font_library_preload_data",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page.php:wp_font_library_render_page": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_font_library_render_page",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page.php:wp_get_font_library_menu_items": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_font_library_menu_items",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page.php:wp_get_font_library_routes": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_font_library_routes",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page.php:wp_register_font_library_menu_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_font_library_menu_item",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page.php:wp_register_font_library_route": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_font_library_route",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
   "hook:wp-includes/build/pages/font-library/page.php:admin_footer": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"

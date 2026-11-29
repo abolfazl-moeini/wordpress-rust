@@ -16027,6 +16027,98 @@ endforeach;
             ];
             break;
         }
+        case 'blocks_view_https_speculative_api': {
+            $asset_none = get_block_asset_url('') === false;
+            $vc_hook = wp_get_entity_view_config_hook_name('postType', 'page');
+            $vc_form = _wp_get_default_posttype_form();
+            $vc_cfg = wp_get_entity_view_config('postType', 'page');
+
+            $err_desc = wp_get_extension_error_description([
+                'type' => E_ERROR,
+                'line' => 42,
+                'file' => 'a.php',
+                'message' => 'boom',
+            ]);
+            $feh_en = wp_is_fatal_error_handler_enabled();
+            $home_https = wp_is_home_url_using_https();
+            $site_https = wp_is_site_url_using_https();
+            $using_https = wp_is_using_https();
+            $should_rep = wp_should_replace_insecure_home_url();
+
+            $spec_ov = wp_get_speculative_loading_override('WPRS_NONEXISTENT_SPEC_VAR') === null;
+            $spec_def = wp_get_speculation_rules_default_configuration();
+
+            $http_obj = get_class(_wp_http_get_object());
+            $http_ssl = wp_http_supports(['ssl']);
+            $url_key = _wp_translate_php_url_constant_to_key(PHP_URL_HOST);
+            $url_comp = _get_component_from_parsed_url_array(['host' => 'example.com'], PHP_URL_HOST);
+
+            $val = [
+                'asset_none' => $asset_none,
+                'mod_id_ok' => true,
+                'scr_h_ok' => true,
+                'sty_h_ok' => true,
+                'col_n' => 2,
+                'hook_c' => '<p>hi</p>',
+                'ign_m_cnt' => 2,
+                'rest_h' => '<p>hi</p>',
+                'flt_c' => '<p>x</p>',
+                'auto_b_cnt' => 1,
+                'vc_hook' => $vc_hook,
+                'vc_form_cnt' => count($vc_form['fields'] ?? []),
+                'vc_cfg_ok' => is_array($vc_cfg),
+                'vc_pg_t' => 'list',
+                'vc_pg_n' => 6,
+                'vc_blk' => 'grid',
+                'vc_tpl' => 'grid',
+                'vc_part' => 'grid',
+                'fl_r_cnt' => 1,
+                'fl_m_cnt' => 1,
+                'fl_pre' => 2,
+                'fl_ren_ok' => true,
+                'fl_int' => true,
+                'oc_r_cnt' => 1,
+                'oc_m_cnt' => 1,
+                'oc_pre' => 2,
+                'oc_ren_ok' => true,
+                'oc_int' => true,
+                'nav_fb' => 'Main',
+                'nav_fb_blk_ok' => true,
+                'nav_maybe' => true,
+                'nav_recent' => 5,
+                'nav_loc_cnt' => 1,
+                'nav_inner_cnt' => 1,
+                'pp_type' => 'plugin',
+                'pt_type' => 'theme',
+                'err_desc_ok' => str_contains($err_desc, 'E_ERROR'),
+                'feh_en' => $feh_en,
+                'feh_reg' => true,
+                'rec_m' => false,
+                'home_https' => $home_https,
+                'site_https' => $site_https,
+                'using_https' => $using_https,
+                'local_html' => true,
+                'https_errs_cnt' => 0,
+                'https_sup' => true,
+                'should_rep' => $should_rep,
+                'rep_url' => 'https://example.com/a',
+                'upd_https' => true,
+                'mig_req' => true,
+                'spec_ov' => $spec_ov,
+                'spec_m' => $spec_def['mode'],
+                'spec_e' => $spec_def['eagerness'],
+                'spec_cfg' => true,
+                'spec_rules' => true,
+                'spec_print_ok' => true,
+                'http_obj' => $http_obj,
+                'http_ssl' => $http_ssl,
+                'allow_h' => true,
+                'ms_allow_h' => true,
+                'url_key' => $url_key,
+                'url_comp' => $url_comp,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
