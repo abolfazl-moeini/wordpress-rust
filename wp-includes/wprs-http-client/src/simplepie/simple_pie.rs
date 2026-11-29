@@ -1,6 +1,8 @@
 //! Parsed feed state from `wp-includes/SimplePie/src/SimplePie.php`.
 
+use super::cache::CallableNameFilter;
 use super::cache::data_cache::DataCache;
+use super::cache::name_filter::NameFilter;
 use super::http::client::{Client, METHOD_GET};
 use super::http_client::CLIENT_EXCEPTION_CLASS;
 use super::item::NAMESPACE_RDF;
@@ -36,7 +38,6 @@ const TYPE_ALL: i64 = 1023;
 const DEFAULT_CACHE_DURATION: i64 = 3600;
 const DEFAULT_HTTP_ACCEPT_HEADER: &str = "application/atom+xml, application/rss+xml, application/rdf+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.8, text/html;q=0.7, unknown/unknown;q=0.1, application/unknown;q=0.1, */*;q=0.1";
 
-#[derive(Debug)]
 pub struct SimplePie {
     pub data: PhpArray,
     raw_data: Value,
@@ -47,6 +48,8 @@ pub struct SimplePie {
     pub force_feed: bool,
     pub force_cache_fallback: bool,
     pub cache_duration: i64,
+    pub cache_name_function: Vec<u8>,
+    cache_namefilter: Option<Box<dyn NameFilter>>,
     input_encoding: Option<Vec<u8>>,
     error: Option<Vec<u8>>,
 }
@@ -65,6 +68,8 @@ impl Default for SimplePie {
             force_feed: false,
             force_cache_fallback: false,
             cache_duration: DEFAULT_CACHE_DURATION,
+            cache_name_function: b"md5".to_vec(),
+            cache_namefilter: None,
         }
     }
 }
@@ -435,6 +440,31 @@ impl SimplePie {
         self.check_modified
     }
 
+    /// `SimplePie::set_cache_namefilter()`.
+    pub fn set_cache_namefilter(&mut self, filter: Box<dyn NameFilter>) {
+        self.cache_namefilter = Some(filter);
+    }
+
+    /// `SimplePie::set_cache_name_function()` for compiled callbacks.
+    pub fn set_cache_name_function(&mut self, function: Option<&[u8]>) -> Result<(), Thrown> {
+        self.cache_name_function = function.unwrap_or(b"md5").to_vec();
+        let filter = CallableNameFilter::new(&[Value::String(self.cache_name_function.clone())])?;
+        self.set_cache_namefilter(Box::new(filter));
+        Ok(())
+    }
+
+    /// `SimplePie::get_cache_filename()` for the current feed mode and name filter.
+    pub fn get_cache_filename(&self, url: &[u8]) -> Result<Vec<u8>, Thrown> {
+        let mut name = url.to_vec();
+        if self.force_feed {
+            name.extend(b"#force_feed");
+        }
+        match &self.cache_namefilter {
+            Some(filter) => filter.filter(&name),
+            None => Ok(md5_hex(&name).into_bytes()),
+        }
+    }
+
     fn set_expiration(&mut self, now: i64) {
         let expiration = now.checked_add(self.cache_duration).map_or_else(
             || Value::Float(now as f64 + self.cache_duration as f64),
@@ -460,21 +490,16 @@ impl SimplePie {
         };
         self.reset();
 
-        let mut name = url.as_bytes().to_vec();
-        if self.force_feed {
-            name.extend(b"#force_feed");
-        }
-        let key = md5_hex(&name);
+        let key = self.get_cache_filename(url.as_bytes())?;
         let mut collision = false;
         let mut request_headers =
             vec![("Accept".to_owned(), DEFAULT_HTTP_ACCEPT_HEADER.to_owned())];
         if let Some(backend) = cache.as_deref_mut()
-            && let Value::Array(data) =
-                backend.get_data(key.as_bytes(), Value::Array(PhpArray::new()))?
+            && let Value::Array(data) = backend.get_data(&key, Value::Array(PhpArray::new()))?
             && !data.is_empty()
         {
             if data.get_bytes(b"build") != Some(&Value::Int(build)) {
-                backend.delete_data(key.as_bytes())?;
+                backend.delete_data(&key)?;
             } else if data.get_bytes(b"url").is_some_and(|value| {
                 !matches!(value, Value::Null) && value != &Value::String(url.as_bytes().to_vec())
             }) {
@@ -526,11 +551,7 @@ impl SimplePie {
                         && let Some(cache) = cache
                     {
                         self.set_expiration(now);
-                        cache.set_data(
-                            key.as_bytes(),
-                            self.data.clone(),
-                            Some(self.cache_duration),
-                        )?;
+                        cache.set_data(&key, self.data.clone(), Some(self.cache_duration))?;
                         return Ok(true);
                     }
                 }
@@ -547,7 +568,7 @@ impl SimplePie {
         {
             self.raw_data = Value::Bool(false);
             self.set_expiration(now);
-            cache.set_data(key.as_bytes(), self.data.clone(), Some(self.cache_duration))?;
+            cache.set_data(&key, self.data.clone(), Some(self.cache_duration))?;
             return Ok(true);
         }
         if is_remote_uri(file.requested_uri.as_bytes()) && !matches!(status, 200 | 207..=299) {
@@ -591,16 +612,8 @@ impl SimplePie {
         let parsed = self.parse_data(now, build, Some(headers), sniffed.as_deref())?;
         if parsed && let Some(cache) = cache {
             let final_url = self.feed_url.as_deref().unwrap_or_default();
-            let final_key = if final_url == url {
-                key
-            } else {
-                md5_hex(final_url.as_bytes())
-            };
-            cache.set_data(
-                final_key.as_bytes(),
-                self.data.clone(),
-                Some(self.cache_duration),
-            )?;
+            let final_key = self.get_cache_filename(final_url.as_bytes())?;
+            cache.set_data(&final_key, self.data.clone(), Some(self.cache_duration))?;
         }
         Ok(parsed)
     }

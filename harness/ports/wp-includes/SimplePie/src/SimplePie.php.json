@@ -64,5 +64,17 @@
     "cases": [
       "suite:SimplePie\\SimplePie::fetch_data"
     ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_cache_filename": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_cache_filename"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::set_cache_namefilter": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::set_cache_namefilter",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_cache_filename"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::set_cache_name_function": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::set_cache_name_function"
   }
 }

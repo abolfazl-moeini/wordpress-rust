@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/SimplePie/src/Cache/NameFilter.php:SimplePie\\Cache\\NameFilter": {
+    "rust": "wprs_http_client::simplepie::cache::name_filter::NameFilter",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_cache_filename"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/NameFilter.php:SimplePie\\Cache\\NameFilter::filter": {
+    "rust": "wprs_http_client::simplepie::cache::name_filter::NameFilter::filter",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_cache_filename"
+    ]
+  }
+}

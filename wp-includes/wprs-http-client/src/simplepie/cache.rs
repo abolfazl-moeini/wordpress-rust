@@ -15,9 +15,11 @@ use wprs_php::{PhpArray, Value};
 
 pub mod base;
 pub mod data_cache;
+pub mod name_filter;
 
 use base::Base;
 use data_cache::DataCache;
+use name_filter::NameFilter;
 
 pub const CACHE_CLASS: &str = "SimplePie\\Cache";
 pub const CACHE_BASE_INTERFACE: &str = "SimplePie\\Cache\\Base";
@@ -441,6 +443,7 @@ pub struct CallableNameFilter {
 }
 
 const KNOWN_CALLABLES: &[&str] = &[
+    "md5",
     "strtolower",
     "strtoupper",
     "trim",
@@ -471,32 +474,7 @@ impl CallableNameFilter {
     pub fn filter(&self, args: &[Value]) -> Result<Vec<u8>, Thrown> {
         let f = format!("{}::filter", Self::CLASS);
         let name = weak_string(&f, 1, "name", args.first().unwrap_or(&Value::Null))?;
-        let lower = String::from_utf8_lossy(&self.callable).to_ascii_lowercase();
-        match lower.as_str() {
-            "strtolower" => Ok(name.iter().map(u8::to_ascii_lowercase).collect()),
-            "strtoupper" => Ok(name.iter().map(u8::to_ascii_uppercase).collect()),
-            "trim" => {
-                let is_ws = |b: &u8| matches!(b, b' ' | b'\t' | b'\n' | b'\r' | 0 | 0x0B);
-                let start = name.iter().position(|b| !is_ws(b)).unwrap_or(name.len());
-                let end = name
-                    .iter()
-                    .rposition(|b| !is_ws(b))
-                    .map_or(start, |i| i + 1);
-                Ok(name[start..end].to_vec())
-            }
-            "strrev" => Ok(name.into_iter().rev().collect()),
-            "base64_encode" => Ok(base64::engine::general_purpose::STANDARD
-                .encode(&name)
-                .into_bytes()),
-            "strlen" => Err(Thrown {
-                class: "TypeError",
-                message: format!("{f}(): Return value must be of type string, int returned"),
-            }),
-            _ => Err(Thrown {
-                class: "TypeError",
-                message: format!("{f}(): Return value must be of type string, null returned"),
-            }),
-        }
+        NameFilter::filter(self, &name)
     }
 
     pub fn to_value(&self) -> Value {
@@ -519,6 +497,31 @@ impl CallableNameFilter {
         Some(Self {
             callable: callable.clone(),
         })
+    }
+}
+
+impl NameFilter for CallableNameFilter {
+    fn filter(&self, name: &[u8]) -> Result<Vec<u8>, Thrown> {
+        let f = format!("{}::filter", Self::CLASS);
+        let lower = String::from_utf8_lossy(&self.callable).to_ascii_lowercase();
+        match lower.as_str() {
+            "md5" => Ok(wprs_php::functions::md5_hex(name).into_bytes()),
+            "strtolower" => Ok(name.iter().map(u8::to_ascii_lowercase).collect()),
+            "strtoupper" => Ok(name.iter().map(u8::to_ascii_uppercase).collect()),
+            "trim" => Ok(wprs_php::functions::trim_default(name).to_vec()),
+            "strrev" => Ok(name.iter().rev().copied().collect()),
+            "base64_encode" => Ok(base64::engine::general_purpose::STANDARD
+                .encode(name)
+                .into_bytes()),
+            "strlen" => Err(Thrown {
+                class: "TypeError",
+                message: format!("{f}(): Return value must be of type string, int returned"),
+            }),
+            _ => Err(Thrown {
+                class: "TypeError",
+                message: format!("{f}(): Return value must be of type string, null returned"),
+            }),
+        }
     }
 }
 
