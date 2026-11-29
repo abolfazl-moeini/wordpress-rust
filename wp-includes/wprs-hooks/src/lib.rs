@@ -23,6 +23,7 @@ pub mod core_misc_hooks;
 pub mod functions_php;
 pub mod load_php;
 mod state_map;
+pub mod text_diff;
 
 pub use state_map::StateMap;
 

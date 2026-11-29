@@ -32,6 +32,8 @@ mod core_classes_batch5;
 mod core_classes_batch6;
 #[path = "core_classes_batch7.rs"]
 mod core_classes_batch7;
+#[path = "core_classes_batch8.rs"]
+mod core_classes_batch8;
 #[path = "core_misc_hooks.rs"]
 mod core_misc_hooks;
 #[path = "cron_hooks.rs"]
@@ -355,6 +357,9 @@ fn call(
         }
         "wprs_core_classes_batch7" => {
             core_classes_batch7::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch8" => {
+            core_classes_batch8::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

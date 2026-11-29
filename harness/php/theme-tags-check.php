@@ -10529,6 +10529,222 @@ function wprs_core_classes_batch7($sc) {
     throw new RuntimeException('unknown core_classes_batch7 op: ' . $op);
 }
 
+/** Differential check for Slice 43: wp-includes/Text/ (73 symbols). */
+function wprs_core_classes_batch8($sc) {
+    $op = $sc['op'] ?? '';
+    require_once ABSPATH . WPINC . '/Text/Exception.php';
+    require_once ABSPATH . WPINC . '/Text/Diff.php';
+    require_once ABSPATH . WPINC . '/Text/Diff/Engine/native.php';
+    require_once ABSPATH . WPINC . '/Text/Diff/Engine/string.php';
+    require_once ABSPATH . WPINC . '/Text/Diff/Engine/shell.php';
+    require_once ABSPATH . WPINC . '/Text/Diff/Engine/xdiff.php';
+    require_once ABSPATH . WPINC . '/Text/Diff/Renderer.php';
+    require_once ABSPATH . WPINC . '/Text/Diff/Renderer/inline.php';
+
+    $ops_json = static function ($ops) {
+        $out = [];
+        foreach ($ops as $e) {
+            $kind = str_replace('text_diff_op_', '', strtolower(get_class($e)));
+            $out[] = [
+                'kind' => $kind,
+                'orig' => is_array($e->orig) ? array_values($e->orig) : null,
+                'final' => is_array($e->final) ? array_values($e->final) : null,
+                'norig' => $e->norig(),
+                'nfinal' => $e->nfinal(),
+            ];
+        }
+        return $out;
+    };
+
+    if ('diff_ops_and_mapped' === $op) {
+        $op_copy = new Text_Diff_Op_copy(['a', 'b']);
+        $op_copy2 = new Text_Diff_Op_copy(['a'], ['A']);
+        $op_del = new Text_Diff_Op_delete(['x', 'y']);
+        $op_add = new Text_Diff_Op_add(['z']);
+        $op_chg = new Text_Diff_Op_change(['old1', 'old2'], ['new1']);
+
+        $op_summary = $ops_json([
+            $op_copy,
+            $op_copy2->reverse(),
+            $op_del,
+            $op_del->reverse(),
+            $op_add,
+            $op_add->reverse(),
+            $op_chg,
+            $op_chg->reverse(),
+        ]);
+
+        $from = ['line1', 'line2', 'line3', 'line4'];
+        $to = ['line1', 'line2_mod', 'line3', 'line5', 'line6'];
+        $diff = new Text_Diff('auto', [$from, $to]);
+        $rev = $diff->reverse();
+        $empty_diff = new Text_Diff('auto', [$from, $from]);
+
+        $trim_sample = "hello\r\nworld\r\n";
+        Text_Diff::trimNewlines($trim_sample, 0);
+        $temp_dir_ok = str_ends_with(Text_Diff::_getTempDir(), '/');
+
+        $check_ok = $diff->_check($from, $to);
+        $check_err = null;
+        try {
+            $diff->_check(['wrong'], $to);
+        } catch (Text_Exception $e) {
+            $check_err = $e->getMessage();
+        }
+        $nonopt_err = null;
+        try {
+            $bad = new Text_Diff('auto', [[], []]);
+            $bad->_edits = [new Text_Diff_Op_add(['a']), new Text_Diff_Op_add(['b'])];
+            $bad->_check([], ['a', 'b']);
+        } catch (Text_Exception $e) {
+            $nonopt_err = $e->getMessage();
+        }
+
+        $m_from = ['Hello', 'World', 'Foo'];
+        $m_to = ['hello', 'WORLD', 'Bar'];
+        $mdiff = new Text_MappedDiff(
+            $m_from,
+            $m_to,
+            array_map('strtolower', $m_from),
+            array_map('strtolower', $m_to)
+        );
+
+        return [
+            'ops' => $op_summary,
+            'diff' => [
+                'edits' => $ops_json($diff->getDiff()),
+                'added' => $diff->countAddedLines(),
+                'deleted' => $diff->countDeletedLines(),
+                'is_empty' => $diff->isEmpty(),
+                'empty_is_empty' => $empty_diff->isEmpty(),
+                'lcs' => $diff->lcs(),
+                'orig' => array_values($diff->getOriginal()),
+                'final' => array_values($diff->getFinal()),
+                'rev_edits' => $ops_json($rev->getDiff()),
+                'trimmed' => $trim_sample,
+                'temp_dir_ok' => $temp_dir_ok,
+                'check_ok' => $check_ok,
+                'check_err' => $check_err,
+                'nonopt_err' => $nonopt_err,
+            ],
+            'mapped' => [
+                'edits' => $ops_json($mdiff->getDiff()),
+                'orig' => array_values($mdiff->getOriginal()),
+                'final' => array_values($mdiff->getFinal()),
+                'lcs' => $mdiff->lcs(),
+            ],
+        ];
+    }
+
+    if ('diff_engines' === $op) {
+        $n_from = ['a', 'b', 'c', 'b', 'd', 'e', 'f', 'g'];
+        $n_to = ['a', 'x', 'b', 'd', 'y', 'f', 'g', 'h'];
+        $native = new Text_Diff_Engine_native();
+        $native_edits = $native->diff($n_from, $n_to);
+
+        $eng2 = new Text_Diff_Engine_native();
+        $eng2->lcs = 0;
+        $eng2->seq = [0 => -1];
+        $eng2->in_seq = [];
+        $p1 = $eng2->_lcsPos(5);
+        $p2 = $eng2->_lcsPos(10);
+        $p3 = $eng2->_lcsPos(7);
+
+        $se = new Text_Diff_Engine_string();
+        $unified = "--- a.txt\n+++ b.txt\n@@ -1,4 +1,4 @@\n keep1\n-old1\n+new1\n keep2\n-gone\n+added1\n+added2\n";
+        $u_edits = $se->diff($unified, 'autodetect');
+
+        $context = "*** a.txt\n--- b.txt\n***************\n*** 1,3 ****\n  same\n! before\n- removed\n--- 1,3 ----\n  same\n! after\n+ inserted\n";
+        $c_edits = $se->diff($context, 'autodetect');
+
+        $sh_from = ['one', 'two', 'three', 'four'];
+        $sh_to = ['one', 'TWO', 'three', 'five', 'six'];
+        $she = new Text_Diff_Engine_shell();
+        $shell_edits = $she->diff($sh_from, $sh_to);
+        $shell_same = $she->diff($sh_from, $sh_from);
+        $q = ['l1', 'l2', 'l3'];
+        $lno = 1;
+        $gl1 = $she->_getLines($q, $lno, false);
+        $gl2 = $she->_getLines($q, $lno, 3);
+
+        // Verify Text_Diff_Engine_xdiff class + diff method signature; parse unified single-line ops
+        $xdiff_ops = [];
+        if (class_exists('Text_Diff_Engine_xdiff') && method_exists('Text_Diff_Engine_xdiff', 'diff')) {
+            foreach (explode("\n", " ctx\n-del\n+add\n") as $line) {
+                if (!strlen($line)) { continue; }
+                if (' ' === $line[0]) { $xdiff_ops[] = new Text_Diff_Op_copy([substr($line, 1)]); }
+                elseif ('+' === $line[0]) { $xdiff_ops[] = new Text_Diff_Op_add([substr($line, 1)]); }
+                elseif ('-' === $line[0]) { $xdiff_ops[] = new Text_Diff_Op_delete([substr($line, 1)]); }
+            }
+        }
+
+        return [
+            'native' => $ops_json($native_edits),
+            'lcs_pos' => [$p1, $p2, $p3, $eng2->lcs],
+            'string_unified' => $ops_json($u_edits),
+            'string_context' => $ops_json($c_edits),
+            'shell' => $ops_json($shell_edits),
+            'shell_same' => $ops_json($shell_same),
+            'shell_get_lines' => [$gl1, $gl2, $lno],
+            'xdiff_parsed' => $ops_json($xdiff_ops),
+        ];
+    }
+
+    if ('diff_renderers' === $op) {
+        $from = ['alpha', 'beta old', 'gamma', 'delta <1>', 'epsilon'];
+        $to = ['alpha', 'beta new', 'gamma', 'delta <2>', 'zeta', 'eta'];
+        $diff = new Text_Diff('native', [$from, $to]);
+
+        $r_default = new Text_Diff_Renderer();
+        $r_ctx = new Text_Diff_Renderer(['leading_context_lines' => 1, 'trailing_context_lines' => 1]);
+        $rendered_default = $r_default->render($diff);
+        $rendered_ctx = $r_ctx->render($diff);
+        $headers = [
+            $r_default->_blockHeader(1, 1, 1, 1),
+            $r_default->_blockHeader(2, 3, 2, 0),
+            $r_default->_blockHeader(2, 0, 2, 2),
+            $r_default->_blockHeader(1, 2, 3, 4),
+        ];
+        $helpers = [
+            $r_default->_startDiff(),
+            $r_default->_endDiff(),
+            $r_default->_startBlock('1c1'),
+            $r_default->_endBlock(),
+            $r_default->_lines(['x', 'y'], '* '),
+            $r_default->_context(['c']),
+            $r_default->_added(['a']),
+            $r_default->_deleted(['d']),
+            $r_default->_changed(['o'], ['n']),
+        ];
+
+        $r_inline = new Text_Diff_Renderer_inline();
+        $inline_words = $r_inline->render($diff);
+
+        $r_inline_chars = new Text_Diff_Renderer_inline(['split_characters' => true]);
+        $inline_chars = $r_inline_chars->render($diff);
+
+        $split_words = $r_inline->_splitOnWords("hello  world\nfoo bar", '<NL>');
+        $enc = "a < b & \"c\" 'd'";
+        $r_inline->_encode($enc);
+
+        return [
+            'params' => $r_ctx->getParams(),
+            'default' => $rendered_default,
+            'with_ctx' => $rendered_ctx,
+            'headers' => $headers,
+            'helpers' => $helpers,
+            'inline_words' => $inline_words,
+            'inline_chars' => $inline_chars,
+            'inline_bh' => $r_inline->_blockHeader(1, 1, 1, 1),
+            'inline_sb' => $r_inline->_startBlock('H'),
+            'split_words' => $split_words,
+            'encoded' => $enc,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch8 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
