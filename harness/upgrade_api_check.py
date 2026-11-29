@@ -642,6 +642,162 @@ def upgrader_payload(existing_file):
     return {'setup': setup, 'calls': calls, 'teardown': []}
 
 
+def upgrader_subclasses_payload(probe_root, abspath):
+    import shutil
+    if probe_root.exists():
+        shutil.rmtree(probe_root)
+    probe_root.mkdir(parents=True, exist_ok=True)
+
+    # Plugin package fixtures
+    plug_empty = probe_root / 'plug_empty'
+    plug_empty.mkdir()
+    plug_bad_wp = probe_root / 'plug_bad_wp'
+    plug_bad_wp.mkdir()
+    (plug_bad_wp / 'demo.php').write_text("<?php\n/*\nPlugin Name: Bad WP\nVersion: 1.0\nRequires at least: 99.0\n*/\n")
+    plug_ok = probe_root / 'plug_ok'
+    plug_ok.mkdir()
+    (plug_ok / 'demo.php').write_text("<?php\n/*\nPlugin Name: Demo Plugin\nVersion: 2.3.4\nRequires at least: 6.0\n*/\n")
+
+    # Theme package fixtures
+    th_no_style = probe_root / 'th_no_style'
+    th_no_style.mkdir()
+    th_no_name = probe_root / 'th_no_name'
+    th_no_name.mkdir()
+    (th_no_name / 'style.css').write_text("/* Just a comment */\n")
+    th_no_index = probe_root / 'th_no_index'
+    th_no_index.mkdir()
+    (th_no_index / 'style.css').write_text("/*\nTheme Name: No Index\n*/\n")
+    th_bad_wp = probe_root / 'th_bad_wp'
+    th_bad_wp.mkdir()
+    (th_bad_wp / 'style.css').write_text("/*\nTheme Name: Bad WP Theme\nRequires at least: 99.0\n*/\n")
+    (th_bad_wp / 'index.php').write_text("<?php\n")
+    th_ok = probe_root / 'th_ok'
+    th_ok.mkdir()
+    (th_ok / 'style.css').write_text("/*\nTheme Name: Demo Theme\nVersion: 1.2\nAuthor: WPRS\nRequires at least: 6.0\n*/\n")
+    (th_ok / 'templates').mkdir()
+    (th_ok / 'templates' / 'index.html').write_text("<!-- wp:paragraph --><p>hi</p><!-- /wp:paragraph -->\n")
+    th_child = probe_root / 'th_child'
+    th_child.mkdir()
+    (th_child / 'style.css').write_text("/*\nTheme Name: Child Demo\nTemplate: twentytwentyfive\n*/\n")
+
+    # Language pack fixtures
+    lp_missing = probe_root / 'lp_missing'
+    lp_missing.mkdir()
+    (lp_missing / 'es_ES.po').write_text("msgid \"\"\nmsgstr \"\"\n")
+    lp_pomo = probe_root / 'lp_pomo'
+    lp_pomo.mkdir()
+    (lp_pomo / 'es_ES.po').write_text("")
+    (lp_pomo / 'es_ES.mo').write_text("")
+    lp_php = probe_root / 'lp_php'
+    lp_php.mkdir()
+    (lp_php / 'es_ES.l10n.php').write_text("<?php return [];\n")
+
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upgs_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upgs_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upgs_options RENAME TO {prefix}options',
+    ]
+    calls = [
+        # Plugin_Upgrader strings (default + overwrite modes)
+        {'fn': 'plug_upgrade_strings', 'args': []},
+        {'fn': 'plug_install_strings', 'args': ['']},
+        {'fn': 'plug_install_strings', 'args': ['update-plugin']},
+        {'fn': 'plug_install_strings', 'args': ['downgrade-plugin']},
+        # Plugin_Upgrader::check_package
+        {'fn': 'plug_check_package', 'args': ['__wp_error__']},
+        {'fn': 'plug_check_package', 'args': [str(probe_root / 'does_not_exist') + '/']},
+        {'fn': 'plug_check_package', 'args': [str(plug_empty) + '/']},
+        {'fn': 'plug_check_package', 'args': [str(plug_bad_wp) + '/']},
+        {'fn': 'plug_check_package', 'args': [str(plug_ok) + '/']},
+        # Plugin_Upgrader::plugin_info
+        {'fn': 'plug_plugin_info', 'args': [None]},
+        {'fn': 'plug_plugin_info', 'args': [{}]},
+        {'fn': 'plug_plugin_info', 'args': [{'destination_name': 'nonexistent-plugin-dir'}]},
+        # Plugin_Upgrader::deactivate_plugin_before_upgrade
+        {'fn': 'plug_deactivate_before', 'args': ['__wp_error__', {}]},
+        {'fn': 'plug_deactivate_before', 'args': [True, {}]},
+        {'fn': 'update_option', 'args': ['active_plugins', ['demo/demo.php', 'other/other.php']]},
+        {'fn': 'plug_deactivate_before', 'args': [True, {'plugin': 'demo/demo.php'}]},
+        {'fn': 'get_option', 'args': ['active_plugins']},
+        {'fn': 'plug_deactivate_before', 'args': [True, {'plugin': 'inactive/inactive.php'}]},
+        # Plugin_Upgrader::active_before & active_after
+        {'fn': 'plug_active_before', 'args': ['__wp_error__', {'plugin': 'other/other.php'}, False]},
+        {'fn': 'plug_active_before', 'args': [True, {'plugin': 'other/other.php'}, False]},
+        {'fn': 'plug_active_before', 'args': [True, {'plugin': 'inactive/inactive.php'}, True]},
+        {'fn': 'plug_active_after', 'args': ['__wp_error__', {'plugin': 'other/other.php'}, False]},
+        {'fn': 'plug_active_after', 'args': [True, {'plugin': 'other/other.php'}, False]},
+        {'fn': 'plug_active_after', 'args': [True, {'plugin': 'inactive/inactive.php'}, True]},
+        # Plugin_Upgrader::upgrade (up-to-date path)
+        {'fn': 'set_site_transient', 'args': ['update_plugins', {'response': {}}]},
+        {'fn': 'plug_upgrade_uptodate', 'args': ['demo/demo.php']},
+        # Theme_Upgrader strings (default + overwrite modes)
+        {'fn': 'theme_upgrade_strings', 'args': []},
+        {'fn': 'theme_install_strings', 'args': ['']},
+        {'fn': 'theme_install_strings', 'args': ['update-theme']},
+        {'fn': 'theme_install_strings', 'args': ['downgrade-theme']},
+        # Theme_Upgrader::hide_activate_preview_actions
+        {'fn': 'theme_hide_actions', 'args': [{'activate': '<a>Act</a>', 'preview': '<a>Prev</a>', 'themes_page': '<a>Back</a>'}]},
+        # Theme_Upgrader::check_package
+        {'fn': 'theme_check_package', 'args': ['__wp_error__']},
+        {'fn': 'theme_check_package', 'args': [str(probe_root / 'missing_theme') + '/']},
+        {'fn': 'theme_check_package', 'args': [str(th_no_style) + '/']},
+        {'fn': 'theme_check_package', 'args': [str(th_no_name) + '/']},
+        {'fn': 'theme_check_package', 'args': [str(th_no_index) + '/']},
+        {'fn': 'theme_check_package', 'args': [str(th_bad_wp) + '/']},
+        {'fn': 'theme_check_package', 'args': [str(th_ok) + '/']},
+        {'fn': 'theme_check_package', 'args': [str(th_child) + '/']},
+        # Theme_Upgrader::theme_info
+        {'fn': 'theme_info', 'args': [None, None]},
+        {'fn': 'theme_info', 'args': ['twentytwentyfive', None]},
+        {'fn': 'theme_info', 'args': [None, {'destination_name': 'twentytwentyfive'}]},
+        {'fn': 'theme_info', 'args': ['nonexistent-theme-xyz', None]},
+        # Theme_Upgrader::current_before & current_after
+        {'fn': 'theme_current_before', 'args': ['__wp_error__', {'theme': 'twentytwentyfive'}]},
+        {'fn': 'theme_current_before', 'args': [True, {'theme': 'other-inactive-theme'}]},
+        {'fn': 'theme_current_after', 'args': ['__wp_error__', {'theme': 'twentytwentyfive'}]},
+        {'fn': 'theme_current_after', 'args': [True, {'theme': 'other-inactive-theme'}]},
+        # Theme_Upgrader::upgrade (up-to-date path)
+        {'fn': 'set_site_transient', 'args': ['update_themes', {'response': {}}]},
+        {'fn': 'theme_upgrade_uptodate', 'args': ['twentytwentyfive']},
+        # Language_Pack_Upgrader strings + get_name_for_update
+        {'fn': 'lp_upgrade_strings', 'args': []},
+        {'fn': 'lp_get_name_for_update', 'args': [{'type': 'core', 'slug': 'default'}]},
+        {'fn': 'lp_get_name_for_update', 'args': [{'type': 'theme', 'slug': 'twentytwentyfive'}]},
+        {'fn': 'lp_get_name_for_update', 'args': [{'type': 'theme', 'slug': 'missing-theme'}]},
+        {'fn': 'lp_get_name_for_update', 'args': [{'type': 'plugin', 'slug': 'missing-plugin'}]},
+        {'fn': 'lp_get_name_for_update', 'args': [{'type': 'unknown', 'slug': 'x'}]},
+        # Language_Pack_Upgrader::check_package
+        {'fn': 'lp_check_package', 'args': ['__wp_error__', str(lp_missing)]},
+        {'fn': 'lp_check_package', 'args': [str(lp_missing), str(lp_missing)]},
+        {'fn': 'lp_check_package', 'args': [str(lp_pomo), str(lp_pomo)]},
+        {'fn': 'lp_check_package', 'args': [str(lp_php), str(lp_php)]},
+        # wp_get_translation_updates + async_upgrade + bulk_upgrade + upgrade
+        {'fn': 'set_site_transient', 'args': ['update_core', {'translations': []}]},
+        {'fn': 'set_site_transient', 'args': ['update_plugins', {'translations': []}]},
+        {'fn': 'set_site_transient', 'args': ['update_themes', {'translations': []}]},
+        {'fn': 'wp_get_translation_updates', 'args': []},
+        {'fn': 'lp_async_upgrade', 'args': ['empty']},
+        {'fn': 'lp_bulk_upgrade_empty', 'args': []},
+        {'fn': 'lp_upgrade_empty', 'args': []},
+        {
+            'fn': 'set_site_transient',
+            'args': [
+                'update_core',
+                {
+                    'translations': [
+                        {'type': 'core', 'slug': 'default', 'language': 'es_ES', 'version': '7.1.4', 'autoupdate': True},
+                        {'type': 'core', 'slug': 'default', 'language': 'fr_FR', 'version': '7.1.4', 'autoupdate': False},
+                    ]
+                },
+            ],
+        },
+        {'fn': 'wp_get_translation_updates', 'args': []},
+        {'fn': 'lp_async_upgrade', 'args': ['self']},
+        {'fn': 'lp_async_upgrade', 'args': ['run']},
+    ]
+    return {'abspath': abspath, 'setup': setup, 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -650,4 +806,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:update-api', native, root, local, binary, config, selected, update_api_payload()))
     out.extend(run_suite('upgrade-api:auto-updater', native, root, local, binary, config, selected, auto_updater_payload(str(local / 'wordpress') + '/')))
     out.extend(run_suite('upgrade-api:upgrader', native, root, local, binary, config, selected, upgrader_payload(str(root / 'harness/php/upgrade-api-check.php'))))
+    out.extend(run_suite('upgrade-api:upgrader-subclasses', native, root, local, binary, config, selected, upgrader_subclasses_payload(local / 'upg_pkg_probe', str(local / 'wordpress') + '/')))
     return out

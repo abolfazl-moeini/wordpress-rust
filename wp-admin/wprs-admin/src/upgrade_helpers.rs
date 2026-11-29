@@ -33,6 +33,10 @@ pub trait UpgradeDbContext:
     fn upgrade_prefix(&self) -> &str;
     fn upgrade_charset_collate(&self) -> String;
     fn upgrade_current_user_can(&mut self, cap: &str) -> bool;
+    /// Looks up an installed theme by stylesheet slug: `(name, stylesheet, template, exists)`.
+    fn upgrade_theme_info(&mut self, _slug: &str) -> Option<(String, String, String, bool)> {
+        None
+    }
 }
 
 /// `wp-admin/includes/upgrade.php::deslash()`.

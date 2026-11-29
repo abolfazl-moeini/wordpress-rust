@@ -3,6 +3,8 @@
 // Invoked via `wp eval-file harness/php/upgrade-api-check.php <input.json>`.
 
 require_once __DIR__ . '/golden-output.php';
+require_once ABSPATH . 'wp-admin/includes/file.php';
+require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php';
@@ -918,6 +920,238 @@ try {
                     remove_filter($tag, $cb, 10);
                 }
                 $val = $res;
+                break;
+            case 'plug_upgrade_strings':
+                $u = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+                $u->upgrade_strings();
+                $val = $u->strings;
+                break;
+            case 'plug_install_strings':
+                $skin = new Automatic_Upgrader_Skin();
+                if (!empty($cargs[0])) {
+                    $skin->overwrite = (string) $cargs[0];
+                }
+                $u = new Plugin_Upgrader($skin);
+                $u->install_strings();
+                $val = $u->strings;
+                break;
+            case 'plug_check_package':
+                WP_Filesystem();
+                $u = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+                $u->generic_strings();
+                $src = $cargs[0] === '__wp_error__'
+                    ? new WP_Error('pre_err', 'pre msg')
+                    : (string) ($cargs[0] ?? '');
+                $res = $u->check_package($src);
+                if (is_wp_error($res)) {
+                    $err = ['error_code' => $res->get_error_code(), 'error_message' => $res->get_error_message()];
+                    $data = $res->get_error_data();
+                    if (is_string($data) && $data !== '') {
+                        $err['error_data'] = $data;
+                    }
+                    $val = ['result' => $err, 'name' => $u->new_plugin_data['Name'] ?? '', 'version' => $u->new_plugin_data['Version'] ?? ''];
+                } else {
+                    $val = ['result' => $res, 'name' => $u->new_plugin_data['Name'] ?? '', 'version' => $u->new_plugin_data['Version'] ?? ''];
+                }
+                break;
+            case 'plug_plugin_info':
+                $u = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+                if (isset($cargs[0]) && is_array($cargs[0])) {
+                    $u->result = $cargs[0];
+                }
+                $val = $u->plugin_info();
+                break;
+            case 'plug_deactivate_before':
+                $u = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+                $u->generic_strings();
+                $resp = $cargs[0] === '__wp_error__' ? new WP_Error('e', 'm') : $cargs[0];
+                $pargs = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+                $res = $u->deactivate_plugin_before_upgrade($resp, $pargs);
+                if (is_wp_error($res)) {
+                    $val = ['error_code' => $res->get_error_code(), 'error_message' => $res->get_error_message()];
+                } else {
+                    $val = $res;
+                }
+                break;
+            case 'plug_active_before':
+            case 'plug_active_after':
+                $u = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+                $resp = $cargs[0] === '__wp_error__' ? new WP_Error('e', 'm') : $cargs[0];
+                $pargs = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+                $cb = null;
+                if (!empty($cargs[2])) {
+                    $cb = static fn() => true;
+                    add_filter('wp_doing_cron', $cb, 10, 1);
+                }
+                $res = $fn === 'plug_active_before'
+                    ? $u->active_before($resp, $pargs)
+                    : $u->active_after($resp, $pargs);
+                if ($cb !== null) {
+                    remove_filter('wp_doing_cron', $cb, 10);
+                }
+                $val = is_wp_error($res)
+                    ? ['error_code' => $res->get_error_code(), 'error_message' => $res->get_error_message()]
+                    : $res;
+                break;
+            case 'plug_upgrade_uptodate':
+                $u = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+                ob_start();
+                $res = $u->upgrade((string) ($cargs[0] ?? 'missing/missing.php'));
+                ob_end_clean();
+                $val = $res;
+                break;
+            case 'theme_upgrade_strings':
+                $u = new Theme_Upgrader(new Automatic_Upgrader_Skin());
+                $u->upgrade_strings();
+                $val = $u->strings;
+                break;
+            case 'theme_install_strings':
+                $skin = new Automatic_Upgrader_Skin();
+                if (!empty($cargs[0])) {
+                    $skin->overwrite = (string) $cargs[0];
+                }
+                $u = new Theme_Upgrader($skin);
+                $u->install_strings();
+                $val = $u->strings;
+                break;
+            case 'theme_hide_actions':
+                $u = new Theme_Upgrader(new Automatic_Upgrader_Skin());
+                $val = $u->hide_activate_preview_actions(is_array($cargs[0] ?? null) ? $cargs[0] : []);
+                break;
+            case 'theme_check_package':
+                WP_Filesystem();
+                $u = new Theme_Upgrader(new Automatic_Upgrader_Skin());
+                $u->generic_strings();
+                $src = $cargs[0] === '__wp_error__'
+                    ? new WP_Error('pre_err', 'pre msg')
+                    : (string) ($cargs[0] ?? '');
+                $res = $u->check_package($src);
+                if (is_wp_error($res)) {
+                    $err = ['error_code' => $res->get_error_code(), 'error_message' => $res->get_error_message()];
+                    $data = $res->get_error_data();
+                    if (is_string($data) && $data !== '') {
+                        $err['error_data'] = $data;
+                    }
+                    $val = ['result' => $err, 'data' => $u->new_theme_data];
+                } else {
+                    $val = ['result' => $res, 'data' => $u->new_theme_data];
+                }
+                break;
+            case 'theme_info':
+                $u = new Theme_Upgrader(new Automatic_Upgrader_Skin());
+                if (isset($cargs[1]) && is_array($cargs[1])) {
+                    $u->result = $cargs[1];
+                }
+                $info = $u->theme_info($cargs[0] ?? null);
+                if ($info === false) {
+                    $val = false;
+                } else {
+                    $val = [
+                        'name' => $info->get('Name'),
+                        'stylesheet' => $info->get_stylesheet(),
+                        'template' => $info->get_template(),
+                        'exists' => $info->exists(),
+                    ];
+                }
+                break;
+            case 'theme_current_before':
+            case 'theme_current_after':
+                $u = new Theme_Upgrader(new Automatic_Upgrader_Skin());
+                $resp = $cargs[0] === '__wp_error__' ? new WP_Error('e', 'm') : $cargs[0];
+                $targs = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+                $res = $fn === 'theme_current_before'
+                    ? $u->current_before($resp, $targs)
+                    : $u->current_after($resp, $targs);
+                $val = is_wp_error($res)
+                    ? ['error_code' => $res->get_error_code(), 'error_message' => $res->get_error_message()]
+                    : $res;
+                break;
+            case 'theme_upgrade_uptodate':
+                $u = new Theme_Upgrader(new Automatic_Upgrader_Skin());
+                ob_start();
+                $res = $u->upgrade((string) ($cargs[0] ?? 'twentytwentyfive'));
+                ob_end_clean();
+                $val = $res;
+                break;
+            case 'lp_upgrade_strings':
+                $u = new Language_Pack_Upgrader(new Automatic_Upgrader_Skin());
+                $u->upgrade_strings();
+                $val = $u->strings;
+                break;
+            case 'lp_get_name_for_update':
+                $u = new Language_Pack_Upgrader(new Automatic_Upgrader_Skin());
+                $upd = (object) (is_array($cargs[0] ?? null) ? $cargs[0] : []);
+                $val = $u->get_name_for_update($upd);
+                break;
+            case 'lp_check_package':
+                WP_Filesystem();
+                $u = new Language_Pack_Upgrader(new Automatic_Upgrader_Skin());
+                $u->generic_strings();
+                $src = $cargs[0] === '__wp_error__'
+                    ? new WP_Error('pre_err', 'pre msg')
+                    : (string) ($cargs[0] ?? '');
+                $remote = (string) ($cargs[1] ?? '');
+                $res = $u->check_package($src, $remote);
+                if (is_wp_error($res)) {
+                    $err = ['error_code' => $res->get_error_code(), 'error_message' => $res->get_error_message()];
+                    $data = $res->get_error_data();
+                    if (is_string($data) && $data !== '') {
+                        $err['error_data'] = $data;
+                    }
+                    $val = $err;
+                } else {
+                    $val = $res;
+                }
+                break;
+            case 'wp_get_translation_updates':
+                $list = wp_get_translation_updates();
+                $val = array_map(static fn($o) => (array) $o, $list);
+                break;
+            case 'lp_async_upgrade':
+                $mode = (string) ($cargs[0] ?? 'empty');
+                $seen = [];
+                $cb = static function ($update, $lang_update) use (&$seen) {
+                    $seen[] = [
+                        'default' => (bool) $update,
+                        'type' => (string) ($lang_update->type ?? ''),
+                        'language' => (string) ($lang_update->language ?? ''),
+                    ];
+                    return false;
+                };
+                add_filter('async_update_translation', $cb, 10, 2);
+                ob_start();
+                if ($mode === 'self') {
+                    Language_Pack_Upgrader::async_upgrade(new Language_Pack_Upgrader(new Automatic_Upgrader_Skin()));
+                } else {
+                    Language_Pack_Upgrader::async_upgrade(false);
+                }
+                ob_end_clean();
+                remove_filter('async_update_translation', $cb, 10);
+                $val = $seen;
+                break;
+            case 'lp_bulk_upgrade_empty':
+                $u = new Language_Pack_Upgrader(new Automatic_Upgrader_Skin());
+                ob_start();
+                $res = $u->bulk_upgrade([]);
+                ob_end_clean();
+                $val = $res;
+                break;
+            case 'lp_upgrade_empty':
+                $u = new Language_Pack_Upgrader(new Automatic_Upgrader_Skin());
+                ob_start();
+                $res = $u->upgrade(false);
+                ob_end_clean();
+                $val = $res;
+                break;
+            case 'set_site_transient':
+                $tname = (string) ($cargs[0] ?? '');
+                $tval = $cargs[1] ?? null;
+                if ($tval === null) {
+                    delete_site_transient($tname);
+                } else {
+                    set_site_transient($tname, is_array($tval) ? (object) $tval : $tval, 3600);
+                }
+                $val = true;
                 break;
             case 'sql':
                 $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');

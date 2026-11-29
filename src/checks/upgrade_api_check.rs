@@ -10,7 +10,10 @@ use std::{
 use wprs_admin::update as upd;
 use wprs_admin::upgrade_helpers as upg;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
-use wprs_admin::wp_upgrader::{CoreUpgrader, WpUpgrader};
+use wprs_admin::wp_upgrader::{
+    CoreUpgrader, LanguagePackUpgrader, PluginUpgrader, ThemeUpgrader, WpUpgrader,
+    wp_get_translation_updates,
+};
 use wprs_hooks::{Callback, Registry};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -1691,6 +1694,374 @@ fn run(
                 let res = CoreUpgrader::should_update_to_version(&mut ctx, offered)?;
                 ctx.hooks = prev;
                 Value::Bool(res)
+            }
+            "plug_upgrade_strings" => {
+                let mut u = PluginUpgrader::new();
+                u.upgrade_strings();
+                Value::Array(u.base.strings)
+            }
+            "plug_install_strings" => {
+                let mut u = PluginUpgrader::new();
+                let ow = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .filter(|s| !s.is_empty());
+                u.install_strings(ow);
+                Value::Array(u.base.strings)
+            }
+            "plug_check_package" => {
+                let mut u = PluginUpgrader::new();
+                u.base.generic_strings();
+                let src = match args.first().and_then(Json::as_str) {
+                    Some("__wp_error__") => {
+                        let mut e = PhpArray::new();
+                        e.insert(
+                            Key::from_bytes(b"error_code".to_vec()),
+                            Value::String(b"pre_err".to_vec()),
+                        );
+                        e.insert(
+                            Key::from_bytes(b"error_message".to_vec()),
+                            Value::String(b"pre msg".to_vec()),
+                        );
+                        Value::Array(e)
+                    }
+                    Some(s) => Value::String(s.as_bytes().to_vec()),
+                    None => Value::String(Vec::new()),
+                };
+                let res = u.check_package(&mut ctx, src);
+                let name = u
+                    .new_plugin_data
+                    .get(&Key::from_bytes(b"Name".to_vec()))
+                    .cloned()
+                    .unwrap_or_else(|| Value::String(Vec::new()));
+                let version = u
+                    .new_plugin_data
+                    .get(&Key::from_bytes(b"Version".to_vec()))
+                    .cloned()
+                    .unwrap_or_else(|| Value::String(Vec::new()));
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"result".to_vec()), res);
+                out.insert(Key::from_bytes(b"name".to_vec()), name);
+                out.insert(Key::from_bytes(b"version".to_vec()), version);
+                Value::Array(out)
+            }
+            "plug_plugin_info" => {
+                let mut u = PluginUpgrader::new();
+                if let Some(v) = args.first()
+                    && v.is_object()
+                {
+                    u.result = value_from_json(v);
+                }
+                u.plugin_info()
+            }
+            "plug_deactivate_before" => {
+                let mut u = PluginUpgrader::new();
+                u.base.generic_strings();
+                let resp = match args.first().and_then(Json::as_str) {
+                    Some("__wp_error__") => {
+                        let mut e = PhpArray::new();
+                        e.insert(
+                            Key::from_bytes(b"error_code".to_vec()),
+                            Value::String(b"e".to_vec()),
+                        );
+                        e.insert(
+                            Key::from_bytes(b"error_message".to_vec()),
+                            Value::String(b"m".to_vec()),
+                        );
+                        Value::Array(e)
+                    }
+                    _ => args.first().map(value_from_json).unwrap_or(Value::Null),
+                };
+                let pargs = match args.get(1).map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                u.deactivate_plugin_before_upgrade(&mut ctx, resp, &pargs)?
+            }
+            "plug_active_before" | "plug_active_after" => {
+                let u = PluginUpgrader::new();
+                let resp = match args.first().and_then(Json::as_str) {
+                    Some("__wp_error__") => {
+                        let mut e = PhpArray::new();
+                        e.insert(
+                            Key::from_bytes(b"error_code".to_vec()),
+                            Value::String(b"e".to_vec()),
+                        );
+                        e.insert(
+                            Key::from_bytes(b"error_message".to_vec()),
+                            Value::String(b"m".to_vec()),
+                        );
+                        Value::Array(e)
+                    }
+                    _ => args.first().map(value_from_json).unwrap_or(Value::Null),
+                };
+                let pargs = match args.get(1).map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let doing_cron = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+                let mut reg = Registry::<Ctx>::default();
+                if doing_cron {
+                    reg.add(
+                        "wp_doing_cron",
+                        "dc",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = if name == "plug_active_before" {
+                    u.active_before(&mut ctx, resp, &pargs)?
+                } else {
+                    u.active_after(&mut ctx, resp, &pargs)?
+                };
+                ctx.hooks = prev;
+                res
+            }
+            "plug_upgrade_uptodate" => {
+                let mut u = PluginUpgrader::new();
+                let p = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or("missing/missing.php");
+                u.upgrade(&mut ctx, p)?
+            }
+            "theme_upgrade_strings" => {
+                let mut u = ThemeUpgrader::new();
+                u.upgrade_strings();
+                Value::Array(u.base.strings)
+            }
+            "theme_install_strings" => {
+                let mut u = ThemeUpgrader::new();
+                let ow = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .filter(|s| !s.is_empty());
+                u.install_strings(ow);
+                Value::Array(u.base.strings)
+            }
+            "theme_hide_actions" => {
+                let actions = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                Value::Array(ThemeUpgrader::hide_activate_preview_actions(&actions))
+            }
+            "theme_check_package" => {
+                let mut u = ThemeUpgrader::new();
+                u.base.generic_strings();
+                let src = match args.first().and_then(Json::as_str) {
+                    Some("__wp_error__") => {
+                        let mut e = PhpArray::new();
+                        e.insert(
+                            Key::from_bytes(b"error_code".to_vec()),
+                            Value::String(b"pre_err".to_vec()),
+                        );
+                        e.insert(
+                            Key::from_bytes(b"error_message".to_vec()),
+                            Value::String(b"pre msg".to_vec()),
+                        );
+                        Value::Array(e)
+                    }
+                    Some(s) => Value::String(s.as_bytes().to_vec()),
+                    None => Value::String(Vec::new()),
+                };
+                let res = u.check_package(&mut ctx, src);
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"result".to_vec()), res);
+                out.insert(
+                    Key::from_bytes(b"data".to_vec()),
+                    Value::Array(u.new_theme_data),
+                );
+                Value::Array(out)
+            }
+            "theme_info" => {
+                let mut u = ThemeUpgrader::new();
+                if let Some(v) = args.get(1)
+                    && v.is_object()
+                {
+                    u.result = value_from_json(v);
+                }
+                let slug = args.first().and_then(Json::as_str);
+                u.theme_info(&mut ctx, slug)
+            }
+            "theme_current_before" | "theme_current_after" => {
+                let u = ThemeUpgrader::new();
+                let resp = match args.first().and_then(Json::as_str) {
+                    Some("__wp_error__") => {
+                        let mut e = PhpArray::new();
+                        e.insert(
+                            Key::from_bytes(b"error_code".to_vec()),
+                            Value::String(b"e".to_vec()),
+                        );
+                        e.insert(
+                            Key::from_bytes(b"error_message".to_vec()),
+                            Value::String(b"m".to_vec()),
+                        );
+                        Value::Array(e)
+                    }
+                    _ => args.first().map(value_from_json).unwrap_or(Value::Null),
+                };
+                let targs = match args.get(1).map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                if name == "theme_current_before" {
+                    u.current_before(&mut ctx, resp, &targs)?
+                } else {
+                    u.current_after(&mut ctx, resp, &targs)?
+                }
+            }
+            "theme_upgrade_uptodate" => {
+                let mut u = ThemeUpgrader::new();
+                let t = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or("twentytwentyfive");
+                u.upgrade(&mut ctx, t)?
+            }
+            "lp_upgrade_strings" => {
+                let mut u = LanguagePackUpgrader::new();
+                u.upgrade_strings();
+                Value::Array(u.base.strings)
+            }
+            "lp_get_name_for_update" => {
+                let u = LanguagePackUpgrader::new();
+                let upd = match args.first().map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                Value::String(u.get_name_for_update(&mut ctx, &upd).into_bytes())
+            }
+            "lp_check_package" => {
+                let mut u = LanguagePackUpgrader::new();
+                u.base.generic_strings();
+                let src = match args.first().and_then(Json::as_str) {
+                    Some("__wp_error__") => {
+                        let mut e = PhpArray::new();
+                        e.insert(
+                            Key::from_bytes(b"error_code".to_vec()),
+                            Value::String(b"pre_err".to_vec()),
+                        );
+                        e.insert(
+                            Key::from_bytes(b"error_message".to_vec()),
+                            Value::String(b"pre msg".to_vec()),
+                        );
+                        Value::Array(e)
+                    }
+                    Some(s) => Value::String(s.as_bytes().to_vec()),
+                    None => Value::String(Vec::new()),
+                };
+                let remote = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                u.check_package(src, remote)
+            }
+            "wp_get_translation_updates" => {
+                let list = wp_get_translation_updates(&mut ctx)?;
+                let mut out = PhpArray::new();
+                for (i, item) in list.into_iter().enumerate() {
+                    let arr = match item {
+                        Value::Object { properties, .. } => Value::Array(properties),
+                        other => other,
+                    };
+                    out.insert(Key::Int(i as i64), arr);
+                }
+                Value::Array(out)
+            }
+            "lp_async_upgrade" => {
+                let mode = args.first().and_then(Json::as_str).unwrap_or("empty");
+                let seen: Arc<Mutex<Vec<(bool, String, String)>>> =
+                    Arc::new(Mutex::new(Vec::new()));
+                let seen_c = Arc::clone(&seen);
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "automatic_updates_is_vcs_checkout",
+                    "no_vcs",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                    },
+                );
+                reg.add(
+                    "async_update_translation",
+                    "obs",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_ctx, fargs| {
+                            let default_b = fargs.first().is_some_and(Value::to_bool);
+                            let (kind, lang) = match fargs.get(1) {
+                                Some(Value::Object { properties, .. })
+                                | Some(Value::Array(properties)) => (
+                                    properties
+                                        .get(&Key::from_bytes(b"type".to_vec()))
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default(),
+                                    properties
+                                        .get(&Key::from_bytes(b"language".to_vec()))
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default(),
+                                ),
+                                _ => (String::new(), String::new()),
+                            };
+                            seen_c.lock().unwrap().push((default_b, kind, lang));
+                            Value::Bool(false)
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let abspath = input["abspath"].as_str().unwrap_or("");
+                let _ = LanguagePackUpgrader::async_upgrade(&mut ctx, mode == "self", abspath)?;
+                ctx.hooks = prev;
+                let mut out = PhpArray::new();
+                for (i, (def, kind, lang)) in seen.lock().unwrap().iter().enumerate() {
+                    let mut row = PhpArray::new();
+                    row.insert(Key::from_bytes(b"default".to_vec()), Value::Bool(*def));
+                    row.insert(
+                        Key::from_bytes(b"type".to_vec()),
+                        Value::String(kind.as_bytes().to_vec()),
+                    );
+                    row.insert(
+                        Key::from_bytes(b"language".to_vec()),
+                        Value::String(lang.as_bytes().to_vec()),
+                    );
+                    out.insert(Key::Int(i as i64), Value::Array(row));
+                }
+                Value::Array(out)
+            }
+            "lp_bulk_upgrade_empty" => {
+                let mut u = LanguagePackUpgrader::new();
+                u.bulk_upgrade(&mut ctx, Some(Vec::new()))?
+            }
+            "lp_upgrade_empty" => {
+                let mut u = LanguagePackUpgrader::new();
+                u.upgrade(&mut ctx, None)?
+            }
+            "set_site_transient" => {
+                let tname = args.first().and_then(Json::as_str).unwrap_or_default();
+                let tval = args.get(1).cloned().unwrap_or(Json::Null);
+                if tval.is_null() {
+                    let _ = wprs_options::site_transients::delete(&mut ctx, tname)?;
+                } else {
+                    let val = match value_from_json(&tval) {
+                        Value::Array(a) => Value::Object {
+                            class: "stdClass".into(),
+                            properties: a,
+                        },
+                        other => other,
+                    };
+                    wprs_options::site_transients::set(&mut ctx, tname, val, &Value::Int(3600))?;
+                }
+                Value::Bool(true)
             }
             "sql" => {
                 let raw = args.first().and_then(Json::as_str).unwrap_or_default();
