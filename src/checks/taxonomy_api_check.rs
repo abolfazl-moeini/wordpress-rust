@@ -30961,6 +30961,451 @@ fn dispatch(
             put(&mut out, "hooks_fired", Value::Int(hooks_fired as i64));
             Value::Array(out)
         }
+        "ms_site_network_blogs_load_constants_api" => {
+            use crate::admin::ms_site_network_blogs_load_constants_api as ms;
+            use std::collections::BTreeMap;
+
+            let mut store = ms::MsStore::new();
+            let id = store
+                .wp_insert_site(
+                    ctx,
+                    BTreeMap::from([
+                        ("domain".to_string(), "example.org!".to_string()),
+                        ("path".to_string(), "sub".to_string()),
+                    ]),
+                )
+                .unwrap();
+            let _ = store.wp_update_site(
+                ctx,
+                id,
+                BTreeMap::from([
+                    ("public".to_string(), "0".to_string()),
+                    ("archived".to_string(), "1".to_string()),
+                    ("mature".to_string(), "1".to_string()),
+                    ("spam".to_string(), "1".to_string()),
+                    ("deleted".to_string(), "1".to_string()),
+                ]),
+            );
+            let _ = store.wp_update_site(
+                ctx,
+                id,
+                BTreeMap::from([
+                    ("archived".to_string(), "0".to_string()),
+                    ("mature".to_string(), "0".to_string()),
+                    ("spam".to_string(), "0".to_string()),
+                    ("deleted".to_string(), "0".to_string()),
+                ]),
+            );
+            store.add_site_meta(id, "k", "v1");
+            store.update_site_meta(id, "k", "v2");
+            let meta_ok = store.get_site_meta(id, "k") == vec!["v2"]
+                && store.delete_site_meta(id, "k")
+                && !store.delete_site_meta_by_key("k");
+            store.update_site_cache(&store.get_sites());
+            store._prime_site_caches(&[1, id]);
+            let site_ok = store.get_site(ctx, id).is_some()
+                && store.wp_is_site_initialized(ctx, id)
+                && store.update_sitemeta_cache(&[id])
+                && store.wp_lazyload_site_meta(&[id])
+                && ms::MsStore::wp_check_site_meta_support_prefilter(Some(true)) == Some(true)
+                && meta_ok;
+
+            store.update_network_cache(&store.get_networks());
+            store._prime_network_caches(&[1]);
+            store.clean_network_cache(ctx, &[1]);
+            let net_ok = store.get_network(ctx, 1).is_some() && store.get_networks().len() == 1;
+
+            store.wpmu_update_blogs_date(ctx);
+            store.add_blog_option(id, "opt", "a");
+            store.update_blog_option(id, "opt", "b");
+            let opt_b = store.get_blog_option(id, "opt");
+            let opt_del = store.delete_blog_option(id, "opt");
+            store.switch_to_blog(ctx, id);
+            let switched = store.ms_is_switched();
+            let restored = store.restore_current_blog(ctx);
+            store.update_archived(id, 1);
+            let arch = store.is_archived(id);
+            store.update_blog_status(id, "archived", 0);
+            store.refresh_blog_details(ctx, id);
+            store.clean_site_details_cache(ctx, id);
+            let _ = store.update_blog_details(id, None);
+            let _ = store._update_blog_date_on_post_publish();
+            let _ = store._update_blog_date_on_post_delete();
+            let _ = store._update_posts_count_on_delete();
+            let _ = store._update_posts_count_on_transition_post_status();
+            let blogs_ok = store.get_blogaddress_by_id(id) == "http://example.org/sub/"
+                && store.get_blogaddress_by_name("sub") == "http://example.org/sub/"
+                && store.get_id_from_blogname("sub") == Some(id)
+                && store.get_blog_details(ctx, id).is_some()
+                && opt_b.as_deref() == Some("b")
+                && opt_del
+                && switched
+                && restored
+                && !store.ms_is_switched()
+                && arch
+                && store.get_blog_status(id, "archived") == Some(0)
+                && store.get_last_updated().len() == 2
+                && store.wp_count_sites().get("all") == Some(&2);
+
+            let load_ok = !store.is_subdomain_install()
+                && store.wp_get_active_network_plugins().is_empty()
+                && store.ms_site_check(ctx)
+                && store.get_network_by_path("example.org", "/").is_some()
+                && store.wp_get_network(1).is_some()
+                && store.ms_load_current_site_and_network(ctx, "example.org", "/")
+                && !store.ms_load_current_site_and_network(ctx, "missing.org", "/")
+                && store
+                    .get_current_site_name(ms::MsNetwork::default())
+                    .site_name
+                    == "WordPress Network"
+                && store.wpmu_current_site().is_some()
+                && store.ms_not_installed("a", "/").contains("a/");
+
+            let consts_ok = store.ms_upload_constants().0 == "wp-content/blogs.dir"
+                && store.ms_cookie_constants().0 == "/"
+                && store.ms_file_constants() == (false, false)
+                && !store.ms_subdomain_constants();
+
+            let del_ok = store.wp_delete_site(ctx, id).is_ok();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "site_ok", Value::Bool(site_ok && del_ok));
+            put(&mut out, "net_ok", Value::Bool(net_ok));
+            put(&mut out, "blogs_ok", Value::Bool(blogs_ok));
+            put(&mut out, "load_ok", Value::Bool(load_ok));
+            put(&mut out, "consts_ok", Value::Bool(consts_ok));
+            Value::Array(out)
+        }
+        "ms_functions_api" => {
+            use crate::admin::ms_functions_api as msf;
+            use std::collections::BTreeMap;
+
+            let mut store = msf::MsFunctionsStore::new();
+            store.banned_email_domains.push("spam.example".to_string());
+
+            let _ = store.add_user_to_blog(ctx, 1, 2, "editor");
+            let _ = store.add_existing_user_to_blog(ctx, 1, 3, "author");
+            let _ = store.add_new_user_to_blog(ctx, 1, 4, "subscriber");
+            let _ = store.remove_user_from_blog(ctx, 4, 1);
+
+            let key_blog = store.wpmu_signup_blog(
+                ctx,
+                "sub.example.org",
+                "/",
+                "Sub",
+                "alice",
+                "alice@good.org",
+            );
+            let key_user = store.wpmu_signup_user(ctx, "bob", "bob@good.org");
+            let act_ok = store.wpmu_activate_signup(ctx, &key_blog).as_deref() == Ok("alice")
+                && store.wpmu_activate_signup(ctx, &key_blog).is_err()
+                && store.wp_delete_signup_on_user_delete("bob@good.org") == 1
+                && !key_user.is_empty();
+
+            let uid = store.wpmu_create_user(ctx, "charlie");
+            let bid = store.wpmu_create_blog(ctx, "new.example.org", "/");
+            store.wpmu_log_new_registrations(bid, uid);
+            store.update_blog_public(1, 0);
+            store.wp_schedule_update_network_counts();
+            store.wp_update_network_counts();
+            store.wp_maybe_update_network_site_counts();
+            store.wp_maybe_update_network_user_counts();
+            store.update_network_option_new_admin_email(ctx);
+            store.wp_network_admin_email_change_notification(ctx);
+            let _ = store.wpmu_welcome_user_notification(ctx, uid);
+            let _ = store.newblog_notify_siteadmin(ctx, bid);
+            let _ = store.newuser_notify_siteadmin(ctx, uid);
+            let _ = store.maybe_redirect_404(ctx);
+            let _ = store.fire_newblogname_filter(ctx, "myblog");
+            store.force_ssl_content(Some(true));
+
+            let mimes = BTreeMap::from([
+                ("jpg|jpeg".to_string(), "image/jpeg".to_string()),
+                ("exe".to_string(), "application/octet-stream".to_string()),
+            ]);
+
+            let reserved = store.get_subdirectory_reserved_names(ctx);
+            let ok = store.get_sitestats().get("blogs") == Some(&2)
+                && store.get_active_blog_for_user(2) == Some(1)
+                && store.get_blog_post(1, 1) == Some((1, 1))
+                && store.get_blog_permalink(1, 5).contains("p=5")
+                && store.get_blog_id_from_url("example.org", "/") == 1
+                && store.is_email_address_unsafe(ctx, "u@spam.example")
+                && store.is_email_address_unsafe(ctx, "u@sub.spam.example")
+                && !store.is_email_address_unsafe(ctx, "u@good.org")
+                && store
+                    .wpmu_validate_user_signup(ctx, "validuser", "u@good.org")
+                    .is_ok()
+                && store
+                    .wpmu_validate_user_signup(ctx, "ab", "u@good.org")
+                    .is_err()
+                && store
+                    .wpmu_validate_blog_signup(ctx, "myblog", "My Blog")
+                    .is_ok()
+                && store
+                    .wpmu_validate_blog_signup(ctx, "wp-admin", "Bad")
+                    .is_err()
+                && act_ok
+                && store.domain_exists(ctx, "new.example.org", "/") == Some(1)
+                && store.get_current_site().0 == "example.org"
+                && store.get_most_recent_post_of_user(1) == Some(1)
+                && msf::MsFunctionsStore::check_upload_mimes(&mimes, "jpg png").len() == 1
+                && store.update_posts_count() == 1
+                && msf::MsFunctionsStore::fix_phpmailer_messageid("example.org") == "@example.org"
+                && msf::MsFunctionsStore::is_user_spammy(true)
+                && msf::MsFunctionsStore::users_can_register_signup_filter("all")
+                && msf::MsFunctionsStore::welcome_user_msg_filter("hi") == "hi"
+                && store.filter_SSL("http://example.org", true) == "https://example.org"
+                && store.network_counts_scheduled
+                && store.is_upload_space_available(ctx)
+                && store.upload_size_limit_filter(ctx, 10_000_000) == 1500 * 1024
+                && !store.wp_is_large_network(ctx, "sites")
+                && !store.wp_is_large_network(ctx, "users")
+                && reserved.len() == 10
+                && !store.maybe_add_existing_user_to_blog()
+                && msf::MsFunctionsStore::redirect_this_site(&["a".to_string()]).len() == 1
+                && msf::MsFunctionsStore::signup_nonce_fields("123").contains("123")
+                && msf::MsFunctionsStore::signup_nonce_check("123", "123")
+                && msf::MsFunctionsStore::upload_is_file_too_big(200, 100);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ms_functions_ok", Value::Bool(ok));
+            put(
+                &mut out,
+                "reserved_count",
+                Value::Int(reserved.len() as i64),
+            );
+            Value::Array(out)
+        }
+        "ms_admin_and_list_tables_api" => {
+            use crate::admin::ms_admin_and_list_tables_api as msa;
+
+            let ms_admin_ok = msa::MsAdminApi::check_upload_size(2048, 4096, 1500).is_none()
+                && msa::MsAdminApi::check_upload_size(5000, 4096, 1500).is_some()
+                && msa::MsAdminApi::wpmu_delete_blog(ctx, 2, true)
+                && msa::MsAdminApi::wpmu_delete_user(ctx, 2, false)
+                && !msa::MsAdminApi::wpmu_delete_user(ctx, 1, true)
+                && msa::MsAdminApi::upload_is_user_over_quota(100, 100)
+                && msa::MsAdminApi::display_space_usage(10, 100) == "10 MB of 100 MB"
+                && msa::MsAdminApi::fix_import_form_size(500, 300) == 300
+                && msa::MsAdminApi::upload_space_setting(1, 50).contains("50")
+                && msa::MsAdminApi::refresh_user_details(1) == 1
+                && msa::MsAdminApi::format_code_lang(ctx, "fr_FR") == "French"
+                && msa::MsAdminApi::mu_dropdown_languages(ctx, &["en_US".to_string()], "en_US")
+                    .contains("selected")
+                && msa::MsAdminApi::site_admin_notice("Hi").contains("Hi")
+                && msa::MsAdminApi::avoid_blog_page_permalink_collision("page", "blog", &["blog"])
+                    == "blog1"
+                && msa::MsAdminApi::choose_primary_blog(&[(1, "Main".to_string())], 1)
+                    .contains("selected")
+                && msa::MsAdminApi::can_edit_network(ctx, 1, 1)
+                && msa::MsAdminApi::_thickbox_path_admin_subfolder("/tb") == "/tb"
+                && msa::MsAdminApi::confirm_delete_users(ctx, &[2])
+                && msa::MsAdminApi::network_settings_add_js().contains("<script>")
+                && msa::MsAdminApi::network_edit_site_nav(ctx, 1, "site-info").contains("nav-tab")
+                && msa::MsAdminApi::get_site_screen_help_tab_args().contains_key("id")
+                && msa::MsAdminApi::get_site_screen_help_sidebar_content().contains("For more")
+                && msa::MsAdminApi::_access_denied_splash("alice").contains("alice")
+                && msa::MsAdminApi::check_import_new_users(true)
+                && msa::MsAdminApi::wp_ensure_editable_role("editor", &["editor"]);
+
+            let mut sites_tbl = msa::WpMsSitesListTable::new();
+            let srow = msa::MsSiteRow {
+                blog_id: 2,
+                domain: "example.org".to_string(),
+                path: "/sub/".to_string(),
+                registered: "2026-01-01".to_string(),
+                last_updated: "2026-01-02".to_string(),
+                archived: true,
+                spam: false,
+                deleted: false,
+                mature: false,
+            };
+            sites_tbl.prepare_items(ctx, vec![srow.clone()]);
+            let sites_ok = sites_tbl.ajax_user_can(true)
+                && sites_tbl.no_items() == "No sites found."
+                && sites_tbl.get_views().get("all") == Some(&1)
+                && sites_tbl.get_bulk_actions().len() == 3
+                && sites_tbl.pagination().contains("1 items")
+                && sites_tbl.extra_tablenav(ctx, "top").contains("actions")
+                && sites_tbl.get_columns(ctx).len() == 5
+                && sites_tbl.get_sortable_columns().len() == 3
+                && sites_tbl.get_default_primary_column_name() == "blogname"
+                && sites_tbl
+                    .get_primary_column_aria_label(&srow)
+                    .contains("example.org")
+                && sites_tbl.column_id(&srow) == "2"
+                && sites_tbl.display_rows(ctx).contains("site-2");
+
+            let mut users_tbl = msa::WpMsUsersListTable::default();
+            let urow = msa::MsUserRow {
+                id: 2,
+                login: "alice".to_string(),
+                name: "Alice".to_string(),
+                email: "alice@example.org".to_string(),
+                registered: "2026-01-01".to_string(),
+                blogs: vec!["Main".to_string()],
+            };
+            users_tbl.prepare_items(ctx, vec![urow.clone()]);
+            let users_ok = users_tbl.ajax_user_can(true)
+                && users_tbl.no_items() == "No users found."
+                && users_tbl.get_views().get("all") == Some(&1)
+                && users_tbl.get_bulk_actions().len() == 3
+                && users_tbl.pagination().contains("1 users")
+                && users_tbl.get_columns(ctx).len() == 6
+                && users_tbl.get_sortable_columns().len() == 3
+                && users_tbl.get_default_primary_column_name() == "username"
+                && users_tbl
+                    .get_primary_column_aria_label(&urow)
+                    .contains("alice")
+                && users_tbl.column_id(&urow) == "2"
+                && users_tbl.display_rows(ctx).contains("user-2");
+
+            let mut themes_tbl = msa::WpMsThemesListTable::new(true);
+            let trow = msa::MsThemeRow {
+                slug: "twentytwentyfive".to_string(),
+                name: "Twenty Twenty-Five".to_string(),
+                description: "Default theme".to_string(),
+                version: "1.0".to_string(),
+            };
+            themes_tbl.prepare_items(ctx, vec![trow.clone()]);
+            let themes_ok = themes_tbl.get_table_classes().len() == 2
+                && themes_tbl.ajax_user_can(true)
+                && themes_tbl._search_callback(&trow, "twenty")
+                && themes_tbl._order_callback(&trow, &trow) == std::cmp::Ordering::Equal
+                && themes_tbl.no_items() == "No themes found."
+                && themes_tbl.get_columns().len() == 4
+                && themes_tbl.get_sortable_columns().len() == 1
+                && themes_tbl.get_primary_column_name() == "name"
+                && themes_tbl.get_views().get("all") == Some(&1)
+                && themes_tbl.get_bulk_actions().len() == 4
+                && themes_tbl.display_rows(ctx).contains("twentytwentyfive");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ms_admin_ok", Value::Bool(ms_admin_ok));
+            put(&mut out, "sites_ok", Value::Bool(sites_ok));
+            put(&mut out, "users_ok", Value::Bool(users_ok));
+            put(&mut out, "themes_ok", Value::Bool(themes_ok));
+            Value::Array(out)
+        }
+        "ms_deprecated_network_hooks_api" => {
+            use crate::admin::ms_deprecated_network_hooks_api::MsDeprecatedApi as msd;
+            use std::collections::BTreeMap;
+
+            msd::clear_global_post_cache(1);
+            msd::wpmu_menu();
+            msd::deactivate_sitewide_plugin("foo.php");
+            msd::ms_deprecated_blogs_file();
+            msd::install_global_terms();
+
+            let dep_ok = msd::get_dashboard_blog() == 1
+                && msd::generate_random_password(12).len() == 12
+                && msd::is_site_admin("admin")
+                && msd::graceful_fail(ctx, "err").contains("err")
+                && msd::get_user_details("admin").is_some()
+                && msd::is_main_blog(1)
+                && msd::validate_email("a@b.org")
+                && msd::get_blog_list() == vec![1]
+                && msd::get_most_active_blogs() == vec![1]
+                && msd::wpmu_admin_do_redirect("/x") == "/x"
+                && msd::wpmu_admin_redirect_add_updated_param("/x") == "/x?updated=true"
+                && !msd::is_user_option_local("k", 1, 1)
+                && msd::insert_blog("a.org", "/") == 2
+                && msd::install_blog(2, "T")
+                && msd::install_blog_defaults(2, 1)
+                && msd::create_empty_blog("a.org", "/") == 2
+                && msd::get_admin_users_for_domain("a.org", "/") == vec!["admin"]
+                && msd::get_user_id_from_string("admin") == 1
+                && msd::get_blogaddress_by_domain("a.org", "/") == "http://a.org/"
+                && msd::wp_get_sites().len() == 1
+                && msd::update_user_status(ctx, 2, "spam", 1) == 1
+                && msd::update_user_status(ctx, 2, "spam", 0) == 0
+                && msd::global_terms(5) == 5
+                && msd::wpmu_check_available_space(true)
+                && msd::mu_options(BTreeMap::new()).is_empty()
+                && !msd::activate_sitewide_plugin()
+                && !msd::is_wpmu_sitewide_plugin("a.php")
+                && msd::get_site_allowed_themes().is_empty()
+                && msd::wpmu_get_blog_allowedthemes(1).is_empty()
+                && msd::sync_category_tag_slugs("news") == "news";
+
+            let hooks_fired = msd::fire_network_and_ms_settings_hooks(ctx);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "dep_ok", Value::Bool(dep_ok));
+            put(&mut out, "hooks_fired", Value::Int(hooks_fired as i64));
+            Value::Array(out)
+        }
+        "l10n_core_api" => {
+            use crate::admin::l10n_core_api as l10n;
+            use std::collections::BTreeMap;
+
+            let mut st = l10n::L10nState::new();
+            let np = l10n::L10nState::_n_noop("1 item", "%d items", Some("default"));
+            let nxp = l10n::L10nState::_nx_noop("1 post", "%d posts", "noun", Some("default"));
+            let loaded = st.load_default_textdomain(ctx)
+                && st.load_plugin_textdomain(ctx, "p1")
+                && st.load_muplugin_textdomain(ctx, "m1")
+                && st.load_theme_textdomain(ctx, "t1")
+                && st.load_child_theme_textdomain(ctx, "c1")
+                && st.is_textdomain_loaded("p1")
+                && st.has_translation("p1")
+                && st._load_textdomain_just_in_time("p1")
+                && st.unload_textdomain(ctx, "p1")
+                && !st.is_textdomain_loaded("p1");
+
+            let sw1 = st.switch_to_locale("fr_FR");
+            let sw2 = st.switch_to_user_locale("de_DE");
+            let is_sw = st.is_locale_switched();
+            let prev = st.restore_previous_locale();
+            let orig = st.restore_current_locale();
+
+            let ok = st.get_locale(ctx) == "en_US"
+                && st.determine_locale(ctx) == "en_US"
+                && st.__(ctx, "Hello", "default") == "Hello"
+                && st.esc_attr__(ctx, "<a>", "default") == "&lt;a&gt;"
+                && st.esc_html__(ctx, "<a>", "default") == "&lt;a&gt;"
+                && st._e(ctx, "Hi", "default") == "Hi"
+                && st.esc_attr_e(ctx, "<b>", "default") == "&lt;b&gt;"
+                && st.esc_html_e(ctx, "<b>", "default") == "&lt;b&gt;"
+                && st._x(ctx, "Post", "noun", "default") == "Post"
+                && st._ex(ctx, "Post", "noun", "default") == "Post"
+                && st.esc_attr_x(ctx, "<p>", "tag", "default") == "&lt;p&gt;"
+                && st.esc_html_x(ctx, "<p>", "tag", "default") == "&lt;p&gt;"
+                && l10n::L10nState::before_last_bar("foo|bar|baz") == "foo|bar"
+                && st._n(ctx, "one", "many", 1, "default") == "one"
+                && st._n(ctx, "one", "many", 2, "default") == "many"
+                && st._nx(ctx, "one", "many", 2, "ctx", "default") == "many"
+                && st.translate_nooped_plural(ctx, &np, 1, "default") == "1 item"
+                && st.translate_nooped_plural(ctx, &nxp, 3, "default") == "%d posts"
+                && loaded
+                && st.load_script_textdomain(ctx, "h", "default").is_none()
+                && st.load_script_translations("f", "h", "default").is_none()
+                && st
+                    ._load_script_textdomain_from_src("s", "default")
+                    .is_none()
+                && st.load_script_module_textdomain("id", "default").is_none()
+                && st.get_translations_for_domain("default").is_empty()
+                && st.get_available_languages(ctx).is_empty()
+                && st.wp_get_installed_translations().is_empty()
+                && st.wp_get_pomo_file_data("").is_empty()
+                && st.wp_get_l10n_php_file_data("").is_empty()
+                && !st.is_rtl()
+                && sw1
+                && sw2
+                && is_sw
+                && prev.as_deref() == Some("fr_FR")
+                && orig.as_deref() == Some("en_US")
+                && !st.is_locale_switched()
+                && l10n::L10nState::translate_settings_using_i18n_schema(BTreeMap::new())
+                    .is_empty()
+                && l10n::L10nState::wp_get_list_item_separator() == ", "
+                && l10n::L10nState::wp_get_word_count_type() == "words";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "l10n_ok", Value::Bool(ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
