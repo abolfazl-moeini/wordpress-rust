@@ -31539,6 +31539,316 @@ fn dispatch(
             put(&mut out, "tf_ok", Value::Bool(tf_ok));
             Value::Array(out)
         }
+        "pomo_api" => {
+            use crate::admin::pomo_api as pm;
+            use std::collections::BTreeMap;
+
+            // 1. Translation_Entry
+            let mut e1 = pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                Some("greeting"),
+            );
+            e1.references = vec!["a.php:1".to_string()];
+            e1.flags = vec!["php-format".to_string()];
+            e1.extracted_comments = "first".to_string();
+            let mut e2 = pm::TranslationEntry::translation_entry_deprecated(
+                Some("Hello"),
+                None,
+                vec![],
+                Some("greeting"),
+            );
+            e2.references = vec!["a.php:1".to_string(), "b.php:2".to_string()];
+            e2.flags = vec!["fuzzy".to_string()];
+            e2.extracted_comments = "second".to_string();
+            e1.merge_with(&e2);
+            let e_empty = pm::TranslationEntry::default();
+            let entry_ok = e1.key().as_deref() == Some("greeting\x04Hello")
+                && e_empty.key().is_none()
+                && e1.references.len() == 2
+                && e1.flags.len() == 2
+                && e1.extracted_comments == "firstsecond";
+
+            // 2. Plural_Forms
+            let mut pf_en = pm::PluralForms::new("n != 1").unwrap();
+            let mut pf_ru = pm::PluralForms::new(
+                "(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)",
+            )
+            .unwrap();
+            let pf_vals = [
+                pf_en.get(0).unwrap(),
+                pf_en.get(1).unwrap(),
+                pf_en.get(2).unwrap(),
+                pf_en.execute(5).unwrap(),
+                pf_ru.get(1).unwrap(),
+                pf_ru.get(2).unwrap(),
+                pf_ru.get(5).unwrap(),
+                pf_ru.get(21).unwrap(),
+                pf_ru.get(11).unwrap(),
+            ];
+            let mut pf_results = PhpArray::new();
+            for (i, v) in pf_vals.into_iter().enumerate() {
+                pf_results.insert(Key::Int(i as i64), Value::Int(v));
+            }
+
+            // 3. POMO streams
+            let tmp_dir = std::env::temp_dir().join(format!("wprs_pomo_rs_{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&tmp_dir);
+            let bin_path = tmp_dir.join("ints.bin");
+            let mut bin_bytes = Vec::new();
+            for w in [42u32, 100u32, 999u32] {
+                bin_bytes.extend_from_slice(&w.to_le_bytes());
+            }
+            let _ = std::fs::write(&bin_path, &bin_bytes);
+            let bin_path_str = bin_path.to_string_lossy().to_string();
+
+            let mut sr_data = Vec::new();
+            sr_data.extend_from_slice(&123u32.to_le_bytes());
+            sr_data.extend_from_slice(&456u32.to_le_bytes());
+            sr_data.extend_from_slice(b"ABCD");
+            let mut sr = pm::PomoStringReader::new(sr_data);
+            let sr_i1 = sr.readint32();
+            let sr_i2 = sr.readint32();
+            let sr_len = sr.length();
+            let sr_pos = sr.pos();
+            let sr_rest = sr.read_all();
+            sr.seekto(8);
+            let sr_after_seek = sr.read(2);
+
+            let mut fr = pm::PomoFileReader::new(&bin_path_str);
+            let fr_res = fr.is_resource();
+            let fr_arr = fr.readint32array(3);
+            fr.seekto(0);
+            let fr_first = fr.readint32();
+            let fr_rest_len = fr.read_all().len();
+            let fr_eof = fr.feof();
+            let fr_closed = fr.close();
+
+            let mut cfr = pm::PomoCachedFileReader::new(&bin_path_str);
+            let cfr_first = cfr.inner.readint32();
+            let mut cifr = pm::PomoCachedIntFileReader::new(&bin_path_str);
+            let cifr_arr = cifr.inner.inner.readint32array(2);
+
+            let mut r_base = pm::PomoReader::new();
+            r_base.set_endian("big");
+            let r_split = r_base.str_split(b"abcdef", 2);
+            let streams_ok = sr_i1 == Some(123)
+                && sr_i2 == Some(456)
+                && sr_len == 12
+                && sr_pos == 8
+                && sr_rest == b"ABCD"
+                && sr_after_seek == b"AB"
+                && fr_res
+                && fr_arr == Some(vec![42, 100, 999])
+                && fr_first == Some(42)
+                && fr_rest_len == 8
+                && fr_eof
+                && fr_closed
+                && cfr_first == Some(42)
+                && cifr_arr == Some(vec![42, 100])
+                && r_split == vec![b"ab".to_vec(), b"cd".to_vec(), b"ef".to_vec()]
+                && r_base.is_resource()
+                && r_base.close();
+
+            // 4. Translations, Gettext_Translations, NOOP_Translations
+            let mut tr = pm::Translations::new();
+            let mut hdrs = BTreeMap::new();
+            hdrs.insert("Language".to_string(), "fr_FR".to_string());
+            tr.set_headers(&hdrs);
+            tr.add_entry(pm::TranslationEntry::new(
+                Some("Cat"),
+                None,
+                vec!["Chat".to_string()],
+                None,
+            ));
+            let mut cat_merge = pm::TranslationEntry::new(Some("Cat"), None, vec![], None);
+            cat_merge.references = vec!["x.php:1".to_string()];
+            tr.add_entry_or_merge(cat_merge);
+            tr.add_entry(pm::TranslationEntry::new(
+                Some("1 item"),
+                Some("%d items"),
+                vec!["1 element".to_string(), "%d elements".to_string()],
+                None,
+            ));
+            let mut tr2 = pm::Translations::new();
+            tr2.add_entry(pm::TranslationEntry::new(
+                Some("Dog"),
+                None,
+                vec!["Chien".to_string()],
+                None,
+            ));
+            tr.merge_with(&tr2);
+            let mut tr3 = pm::Translations::new();
+            let mut dog_flag = pm::TranslationEntry::new(Some("Dog"), None, vec![], None);
+            dog_flag.flags = vec!["c-format".to_string()];
+            tr3.add_entry(dog_flag);
+            tr.merge_originals_with(&tr3);
+
+            let mut gt = pm::GettextTranslations::new();
+            gt.set_header(
+                "Plural-Forms",
+                "nplurals=3; plural=(n==1 ? 0 : n==2 ? 1 : 2);",
+            );
+            let gt_pf0 = gt.gettext_select_plural_form(1);
+            let gt_pf1 = gt.gettext_select_plural_form(2);
+            let gt_pf2 = gt.gettext_select_plural_form(5);
+            let gt_hdrs = pm::GettextTranslations::make_headers(
+                "Language: de_DE\\nPlural-Forms: nplurals=2; plural=n != 1;",
+            );
+            let gt_np = pm::GettextTranslations::nplurals_and_expression_from_header(
+                "nplurals=2; plural=n != 1;",
+            );
+            let _ = pm::GettextTranslations::parenthesize_plural_exression("n==1 ? 0 : 1");
+
+            let mut noop = pm::NoopTranslations::new();
+            noop.set_header("X", "Y");
+            noop.set_headers(&hdrs);
+            noop.add_entry(e1.clone());
+            noop.merge_with(&tr);
+            let translations_ok = tr.get_header("Language") == Some("fr_FR")
+                && tr.translate("Cat", None) == "Chat"
+                && tr.translate("Dog", None) == "Chien"
+                && tr.translate_plural("1 item", "%d items", 1, None) == "1 element"
+                && tr.translate_plural("1 item", "%d items", 3, None) == "%d elements"
+                && tr.select_plural_form(1) == 0
+                && tr.get_plural_forms_count() == 2
+                && gt_pf0 == 0
+                && gt_pf1 == 1
+                && gt_pf2 == 2
+                && gt_hdrs.get("Language").map(String::as_str) == Some("de_DE")
+                && gt_np == (2, "n != 1;".to_string())
+                && noop.get_header("X").is_none()
+                && noop.translate("Cat", None) == "Cat"
+                && noop.translate_plural("1 item", "%d items", 2, None) == "%d items"
+                && noop.select_plural_form(2) == 1
+                && noop.get_plural_forms_count() == 2;
+
+            // 5. PO export / import round-trip
+            let mut po = pm::Po::new();
+            po.set_comment_before_headers("Header comment");
+            po.set_header("Language", "fr_FR");
+            let mut po_e1 = pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                Some("greet"),
+            );
+            po_e1.translator_comments = "Translator note".to_string();
+            po_e1.extracted_comments = "Extracted note".to_string();
+            po_e1.references = vec!["file.php:10".to_string()];
+            po_e1.flags = vec!["php-format".to_string()];
+            po.add_entry(po_e1);
+            po.add_entry(pm::TranslationEntry::new(
+                Some("1 apple"),
+                Some("%d apples"),
+                vec!["1 pomme".to_string(), "%d pommes".to_string()],
+                None,
+            ));
+            let po_path = tmp_dir.join("test.po");
+            let po_path_str = po_path.to_string_lossy().to_string();
+            let po_exported = po.export_to_file(&po_path_str, true);
+            let mut po2 = pm::Po::new();
+            let po_imported = po2.import_from_file(&po_path_str);
+            let po_ok = po_exported
+                && po_imported
+                && po2.gettext.base.get_header("Language") == Some("fr_FR")
+                && po2.gettext.base.translate("Hello", Some("greet")) == "Bonjour"
+                && po2
+                    .gettext
+                    .base
+                    .translate_plural("1 apple", "%d apples", 1, None)
+                    == "1 pomme"
+                && po2
+                    .gettext
+                    .base
+                    .translate_plural("1 apple", "%d apples", 4, None)
+                    == "%d pommes"
+                && pm::Po::unpoify(&pm::Po::poify("Line1\nLine2\t\"Q\"")) == "Line1\nLine2\t\"Q\""
+                && pm::Po::match_begin_and_end_newlines("foo", "\nbar\n") == "\nfoo\n"
+                && pm::Po::trim_quotes("\"abc\"") == "abc";
+
+            // 6. MO export / import round-trip
+            let mut mo = pm::Mo::new();
+            mo.gettext.set_header("Language", "fr_FR");
+            mo.gettext
+                .set_header("Plural-Forms", "nplurals=2; plural=n > 1;");
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                None,
+            ));
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("Post"),
+                None,
+                vec!["Article".to_string()],
+                Some("noun"),
+            ));
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("1 apple"),
+                Some("%d apples"),
+                vec!["1 pomme".to_string(), "%d pommes".to_string()],
+                None,
+            ));
+            let mo_path = tmp_dir.join("test.mo");
+            let mo_path_str = mo_path.to_string_lossy().to_string();
+            let mo_exported = mo.export_to_file(&mo_path_str);
+            let mo_bytes = mo.export();
+            let mut mo2 = pm::Mo::new();
+            let mo_imported = mo2.import_from_file(&mo_path_str);
+            let mo_pl0_idx = mo2.select_plural_form(0);
+            let mo_pl2_idx = mo2.select_plural_form(2);
+            let mo_tr_pl0 = {
+                let probe =
+                    pm::TranslationEntry::new(Some("1 apple"), Some("%d apples"), vec![], None);
+                mo2.gettext
+                    .base
+                    .translate_entry(&probe)
+                    .and_then(|e| e.translations.get(mo_pl0_idx))
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            let mo_tr_pl2 = {
+                let probe =
+                    pm::TranslationEntry::new(Some("1 apple"), Some("%d apples"), vec![], None);
+                mo2.gettext
+                    .base
+                    .translate_entry(&probe)
+                    .and_then(|e| e.translations.get(mo_pl2_idx))
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            let mo_ok = mo_exported
+                && mo_imported
+                && mo2.get_filename() == mo_path_str
+                && mo_bytes.as_ref().is_some_and(|b| b.len() > 28)
+                && mo2.gettext.base.get_header("Language") == Some("fr_FR")
+                && mo2.gettext.base.translate("Hello", None) == "Bonjour"
+                && mo2.gettext.base.translate("Post", Some("noun")) == "Article"
+                && mo_tr_pl0 == "1 pomme"
+                && mo_tr_pl2 == "%d pommes"
+                && mo_pl0_idx == 0
+                && mo_pl2_idx == 1
+                && mo2.get_plural_forms_count() == 2
+                && pm::Mo::get_byteorder(0x950412de) == Some("little")
+                && pm::Mo::get_byteorder(0xde120495) == Some("big")
+                && pm::Mo::get_byteorder(0x12345678).is_none();
+
+            let _ = std::fs::remove_file(&bin_path);
+            let _ = std::fs::remove_file(&po_path);
+            let _ = std::fs::remove_file(&mo_path);
+            let _ = std::fs::remove_dir(&tmp_dir);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "entry_ok", Value::Bool(entry_ok));
+            put(&mut out, "pf_results", Value::Array(pf_results));
+            put(&mut out, "streams_ok", Value::Bool(streams_ok));
+            put(&mut out, "translations_ok", Value::Bool(translations_ok));
+            put(&mut out, "po_ok", Value::Bool(po_ok));
+            put(&mut out, "mo_ok", Value::Bool(mo_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

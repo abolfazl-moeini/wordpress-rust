@@ -16791,6 +16791,210 @@ endforeach;
             ];
             break;
         }
+        case 'pomo_api': {
+            require_once ABSPATH . WPINC . '/pomo/entry.php';
+            require_once ABSPATH . WPINC . '/pomo/plural-forms.php';
+            require_once ABSPATH . WPINC . '/pomo/streams.php';
+            require_once ABSPATH . WPINC . '/pomo/translations.php';
+            require_once ABSPATH . WPINC . '/pomo/po.php';
+            require_once ABSPATH . WPINC . '/pomo/mo.php';
+
+            // 1. Translation_Entry
+            $e1 = new Translation_Entry([
+                'singular' => 'Hello',
+                'translations' => ['Bonjour'],
+                'context' => 'greeting',
+                'references' => ['a.php:1'],
+                'flags' => ['php-format'],
+                'extracted_comments' => 'first',
+            ]);
+            $e2 = new Translation_Entry([
+                'singular' => 'Hello',
+                'context' => 'greeting',
+                'references' => ['a.php:1', 'b.php:2'],
+                'flags' => ['fuzzy'],
+                'extracted_comments' => 'second',
+            ]);
+            $e1->merge_with($e2);
+            $e_empty = new Translation_Entry();
+            $entry_ok = $e1->key() === "greeting\x04Hello"
+                && $e_empty->key() === false
+                && count($e1->references) === 2
+                && count($e1->flags) === 2
+                && $e1->extracted_comments === 'firstsecond';
+
+            // 2. Plural_Forms
+            $pf_en = new Plural_Forms('n != 1');
+            $pf_ru = new Plural_Forms('(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)');
+            $pf_results = [
+                $pf_en->get(0), $pf_en->get(1), $pf_en->get(2), $pf_en->execute(5),
+                $pf_ru->get(1), $pf_ru->get(2), $pf_ru->get(5), $pf_ru->get(21), $pf_ru->get(11),
+            ];
+
+            // 3. POMO streams
+            $tmp_dir = sys_get_temp_dir() . '/wprs_pomo_' . getmypid();
+            @mkdir($tmp_dir, 0777, true);
+            $bin_path = $tmp_dir . '/ints.bin';
+            file_put_contents($bin_path, pack('VVV', 42, 100, 999));
+
+            $sr = new POMO_StringReader(pack('VV', 123, 456) . 'ABCD');
+            $sr_i1 = $sr->readint32();
+            $sr_i2 = $sr->readint32();
+            $sr_len = $sr->length();
+            $sr_pos = $sr->pos();
+            $sr_rest = $sr->read_all();
+            $sr->seekto(8);
+            $sr_after_seek = $sr->read(2);
+
+            $fr = new POMO_FileReader($bin_path);
+            $fr_res = $fr->is_resource();
+            $fr_arr = array_values($fr->readint32array(3));
+            $fr->seekto(0);
+            $fr_first = $fr->readint32();
+            $fr_rest_len = strlen($fr->read_all());
+            $fr_eof = $fr->feof();
+            $fr_closed = $fr->close();
+
+            $cfr = new POMO_CachedFileReader($bin_path);
+            $cfr_first = $cfr->readint32();
+            $cifr = new POMO_CachedIntFileReader($bin_path);
+            $cifr_arr = array_values($cifr->readint32array(2));
+
+            $r_base = new POMO_Reader();
+            $r_base->setEndian('big');
+            $r_split = $r_base->str_split('abcdef', 2);
+            $streams_ok = $sr_i1 === 123 && $sr_i2 === 456 && $sr_len === 12 && $sr_pos === 8
+                && $sr_rest === 'ABCD' && $sr_after_seek === 'AB'
+                && $fr_res === true && $fr_arr === [42, 100, 999] && $fr_first === 42
+                && $fr_rest_len === 8 && $fr_eof === true && $fr_closed === true
+                && $cfr_first === 42 && $cifr_arr === [42, 100]
+                && $r_split === ['ab', 'cd', 'ef'] && $r_base->is_resource() === true && $r_base->close() === true;
+
+            // 4. Translations, Gettext_Translations, NOOP_Translations
+            $tr = new Translations();
+            $tr->set_headers(['Language' => 'fr_FR']);
+            $tr->add_entry(['singular' => 'Cat', 'translations' => ['Chat']]);
+            $tr->add_entry_or_merge(['singular' => 'Cat', 'references' => ['x.php:1']]);
+            $tr->add_entry(['singular' => '1 item', 'plural' => '%d items', 'translations' => ['1 element', '%d elements']]);
+            $tr2 = new Translations();
+            $tr2->add_entry(['singular' => 'Dog', 'translations' => ['Chien']]);
+            $tr->merge_with($tr2);
+            $tr3 = new Translations();
+            $tr3->add_entry(['singular' => 'Dog', 'flags' => ['c-format']]);
+            $tr->merge_originals_with($tr3);
+
+            $gt = new Gettext_Translations();
+            $gt->set_header('Plural-Forms', 'nplurals=3; plural=(n==1 ? 0 : n==2 ? 1 : 2);');
+            $gt_pf0 = $gt->gettext_select_plural_form(1);
+            $gt_pf1 = $gt->gettext_select_plural_form(2);
+            $gt_pf2 = $gt->gettext_select_plural_form(5);
+            $gt_hdrs = $gt->make_headers("Language: de_DE\\nPlural-Forms: nplurals=2; plural=n != 1;");
+            $gt_np = $gt->nplurals_and_expression_from_header('nplurals=2; plural=n != 1;');
+
+            $noop = new NOOP_Translations();
+            $noop->set_header('X', 'Y');
+            $noop->set_headers(['A' => 'B']);
+            $noop->add_entry($e1);
+            $noop->merge_with($tr);
+            $translations_ok = $tr->get_header('Language') === 'fr_FR'
+                && $tr->translate('Cat') === 'Chat'
+                && $tr->translate('Dog') === 'Chien'
+                && $tr->translate_plural('1 item', '%d items', 1) === '1 element'
+                && $tr->translate_plural('1 item', '%d items', 3) === '%d elements'
+                && $tr->select_plural_form(1) === 0 && $tr->get_plural_forms_count() === 2
+                && $gt_pf0 === 0 && $gt_pf1 === 1 && $gt_pf2 === 2
+                && $gt_hdrs['Language'] === 'de_DE'
+                && $gt_np === [2, 'n != 1;']
+                && $noop->get_header('X') === false
+                && $noop->translate('Cat') === 'Cat'
+                && $noop->translate_plural('1 item', '%d items', 2) === '%d items'
+                && $noop->select_plural_form(2) === 1
+                && $noop->get_plural_forms_count() === 2;
+
+            // 5. PO export / import round-trip
+            $po = new PO();
+            $po->set_comment_before_headers('Header comment');
+            $po->set_header('Language', 'fr_FR');
+            $po->add_entry(new Translation_Entry([
+                'singular' => 'Hello',
+                'translations' => ['Bonjour'],
+                'context' => 'greet',
+                'translator_comments' => 'Translator note',
+                'extracted_comments' => 'Extracted note',
+                'references' => ['file.php:10'],
+                'flags' => ['php-format'],
+            ]));
+            $po->add_entry(new Translation_Entry([
+                'singular' => '1 apple',
+                'plural' => '%d apples',
+                'translations' => ['1 pomme', '%d pommes'],
+            ]));
+            $po_path = $tmp_dir . '/test.po';
+            $po_exported = $po->export_to_file($po_path);
+            $po2 = new PO();
+            $po_imported = $po2->import_from_file($po_path);
+            $po_ok = $po_exported && $po_imported
+                && $po2->get_header('Language') === 'fr_FR'
+                && $po2->translate('Hello', 'greet') === 'Bonjour'
+                && $po2->translate_plural('1 apple', '%d apples', 1) === '1 pomme'
+                && $po2->translate_plural('1 apple', '%d apples', 4) === '%d pommes'
+                && PO::unpoify(PO::poify("Line1\nLine2\t\"Q\"")) === "Line1\nLine2\t\"Q\""
+                && PO::match_begin_and_end_newlines('foo', "\nbar\n") === "\nfoo\n"
+                && PO::trim_quotes('"abc"') === 'abc';
+
+            // 6. MO export / import round-trip
+            $mo = new MO();
+            $mo->set_header('Language', 'fr_FR');
+            $mo->set_header('Plural-Forms', 'nplurals=2; plural=n > 1;');
+            $mo->add_entry(new Translation_Entry([
+                'singular' => 'Hello',
+                'translations' => ['Bonjour'],
+            ]));
+            $mo->add_entry(new Translation_Entry([
+                'singular' => 'Post',
+                'context' => 'noun',
+                'translations' => ['Article'],
+            ]));
+            $mo->add_entry(new Translation_Entry([
+                'singular' => '1 apple',
+                'plural' => '%d apples',
+                'translations' => ['1 pomme', '%d pommes'],
+            ]));
+            $mo_path = $tmp_dir . '/test.mo';
+            $mo_exported = $mo->export_to_file($mo_path);
+            $mo_bytes = $mo->export();
+            $mo2 = new MO();
+            $mo_imported = $mo2->import_from_file($mo_path);
+            $mo_ok = $mo_exported && $mo_imported
+                && $mo2->get_filename() === $mo_path
+                && is_string($mo_bytes) && strlen($mo_bytes) > 28
+                && $mo2->get_header('Language') === 'fr_FR'
+                && $mo2->translate('Hello') === 'Bonjour'
+                && $mo2->translate('Post', 'noun') === 'Article'
+                && $mo2->translate_plural('1 apple', '%d apples', 0) === '1 pomme'
+                && $mo2->translate_plural('1 apple', '%d apples', 2) === '%d pommes'
+                && $mo2->select_plural_form(0) === 0
+                && $mo2->select_plural_form(2) === 1
+                && $mo2->get_plural_forms_count() === 2
+                && $mo->get_byteorder(0x950412de) === 'little'
+                && $mo->get_byteorder(0xde120495) === 'big'
+                && $mo->get_byteorder(0x12345678) === false;
+
+            @unlink($bin_path);
+            @unlink($po_path);
+            @unlink($mo_path);
+            @rmdir($tmp_dir);
+
+            $val = [
+                'entry_ok' => $entry_ok,
+                'pf_results' => $pf_results,
+                'streams_ok' => $streams_ok,
+                'translations_ok' => $translations_ok,
+                'po_ok' => $po_ok,
+                'mo_ok' => $mo_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

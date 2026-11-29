@@ -4142,6 +4142,12 @@ def l10n_classes_calls():
     ]
 
 
+def pomo_calls():
+    return [
+        {'fn': 'pomo_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4275,6 +4281,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:ms-deprecated-network-hooks', native, root, local, binary, config, selected, ms_deprecated_network_hooks_calls())
         + run_suite('taxonomy-api:l10n-core', native, root, local, binary, config, selected, l10n_core_calls())
         + run_suite('taxonomy-api:l10n-classes', native, root, local, binary, config, selected, l10n_classes_calls())
+        + run_suite('taxonomy-api:pomo', native, root, local, binary, config, selected, pomo_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

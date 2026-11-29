@@ -128,6 +128,7 @@ pub(crate) mod pluggable_schema_misc_api;
 pub(crate) mod plugin_api;
 mod plugin_install;
 mod plugins;
+pub(crate) mod pomo_api;
 #[path = "includes/ajax_actions/posts.rs"]
 pub(crate) mod post_ajax;
 pub(crate) mod post_functions_hooks_api;

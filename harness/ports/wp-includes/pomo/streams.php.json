@@ -1,0 +1,206 @@
+{
+  "class:wp-includes/pomo/streams.php:POMO_CachedFileReader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "class:wp-includes/pomo/streams.php:POMO_CachedIntFileReader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "class:wp-includes/pomo/streams.php:POMO_FileReader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "class:wp-includes/pomo/streams.php:POMO_Reader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "class:wp-includes/pomo/streams.php:POMO_StringReader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_CachedFileReader::POMO_CachedFileReader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_CachedFileReader::__construct": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_CachedIntFileReader::POMO_CachedIntFileReader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_CachedIntFileReader::__construct": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_FileReader::POMO_FileReader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_FileReader::__construct": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_FileReader::close": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_FileReader::feof": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_FileReader::is_resource": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_FileReader::read": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_FileReader::read_all": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_FileReader::seekto": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::POMO_Reader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::__construct": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::close": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::is_resource": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::pos": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::readint32": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::readint32array": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::setEndian": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::str_split": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::strlen": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_Reader::substr": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_StringReader::POMO_StringReader": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_StringReader::__construct": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_StringReader::length": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_StringReader::read": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_StringReader::read_all": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  },
+  "method:wp-includes/pomo/streams.php:POMO_StringReader::seekto": {
+    "cases": [
+      "taxonomy-api:pomo"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs"
+  }
+}
