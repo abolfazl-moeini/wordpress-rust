@@ -13,6 +13,7 @@ mod boot_pages;
 mod comment;
 #[path = "includes/ajax_actions/comments.rs"]
 mod comment_ajax;
+pub(crate) mod comment_hooks_api;
 #[path = "edit_comments/bulk.rs"]
 mod comments_bulk;
 #[path = "edit_comments/list.rs"]

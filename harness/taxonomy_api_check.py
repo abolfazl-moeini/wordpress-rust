@@ -3866,6 +3866,12 @@ def option_meta_remaining_hooks_calls():
     ]
 
 
+def comment_remaining_hooks_calls():
+    return [
+        {'fn': 'comment_remaining_hooks_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3953,6 +3959,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:general-template-remaining-hooks', native, root, local, binary, config, selected, general_template_remaining_hooks_calls())
         + run_suite('taxonomy-api:feed-formatting-remaining-hooks', native, root, local, binary, config, selected, feed_formatting_remaining_hooks_calls())
         + run_suite('taxonomy-api:option-meta-remaining-hooks', native, root, local, binary, config, selected, option_meta_remaining_hooks_calls())
+        + run_suite('taxonomy-api:comment-remaining-hooks', native, root, local, binary, config, selected, comment_remaining_hooks_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

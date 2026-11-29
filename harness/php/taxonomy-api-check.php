@@ -12666,6 +12666,209 @@ endforeach;
             ];
             break;
         }
+        case 'comment_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'allow_empty_comment',
+                'check_comment_flood',
+                'clean_comment_cache',
+                'comment_closed',
+                'comment_cookie_lifetime',
+                'comment_duplicate_message',
+                'comment_duplicate_trigger',
+                'comment_flood_message',
+                'comment_id_not_found',
+                'comment_max_links_url',
+                'comment_on_draft',
+                'comment_on_password_protected',
+                'comment_on_trash',
+                'comment_post',
+                'comment_reply_to_unapproved_comment',
+                'comment_save_pre',
+                'comment_text',
+                'delete_comment',
+                'deleted_comment',
+                'do_all_pings',
+                'duplicate_comment_id',
+                'comment_approved_comment',
+                'comment_unapproved_to_approved',
+                'edit_post_post',
+                'edit_comment',
+                'edit_post',
+                'get_comment',
+                'get_page_of_comment',
+                'get_page_of_comment_query_args',
+                'pingback_useragent',
+                'pre_comment_approved',
+                'pre_comment_author_email',
+                'pre_comment_author_name',
+                'pre_comment_author_url',
+                'pre_comment_content',
+                'pre_comment_on_post',
+                'pre_comment_user_agent',
+                'pre_comment_user_ip',
+                'pre_ping',
+                'pre_user_id',
+                'pre_wp_update_comment_count_now',
+                'preprocess_comment',
+                'spam_comment',
+                'spammed_comment',
+                'the_content',
+                'the_excerpt',
+                'trash_comment',
+                'trashed_comment',
+                'unspam_comment',
+                'unspammed_comment',
+                'untrash_comment',
+                'untrashed_comment',
+                'wp_anonymize_comment',
+                'wp_auto_approve_ping',
+                'wp_count_comments',
+                'wp_get_current_commenter',
+                'wp_insert_comment',
+                'wp_is_comment_flood',
+                'wp_set_comment_status',
+                'wp_update_comment_data',
+                'comment_author_link_rel',
+                'comment_class',
+                'comment_excerpt',
+                'comment_excerpt_length',
+                'comment_form',
+                'comment_form_after',
+                'comment_form_after_fields',
+                'comment_form_before',
+                'comment_form_before_fields',
+                'comment_form_comments_closed',
+                'comment_form_logged_in',
+                'comment_form_logged_in_after',
+                'comment_form_must_log_in_after',
+                'comment_form_top',
+                'comment_reply_link_args',
+                'comments_array',
+                'comments_template',
+                'comments_template_query_args',
+                'comments_template_top_level_query_args',
+                'comment_form_field_author',
+                'get_comment_excerpt',
+                'get_comment_link',
+                'wp_list_comments_args',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $comment = (object) ['comment_ID' => 0, 'comment_post_ID' => 1, 'comment_type' => 'comment', 'comment_content' => 'Nice post!'];
+            $post = (object) ['ID' => 1, 'post_type' => 'post'];
+            apply_filters('allow_empty_comment', false, []);
+            do_action('check_comment_flood', '127.0.0.1', 'a@example.com', '2026-11-29 12:00:00', true);
+            apply_filters('wp_is_comment_flood', false, '127.0.0.1', 'a@example.com', '2026-11-29 12:00:00', true);
+            do_action('clean_comment_cache', 0);
+            do_action('comment_closed', 1);
+            $cookie_life = apply_filters('comment_cookie_lifetime', 31536000);
+            apply_filters('comment_duplicate_message', 'Duplicate comment detected');
+            do_action('comment_duplicate_trigger', []);
+            apply_filters('comment_flood_message', 'You are posting comments too quickly.');
+            do_action('comment_id_not_found', 1);
+            apply_filters('comment_max_links_url', 1, 'http://example.com', 'Nice post!');
+            do_action('comment_on_draft', 1);
+            do_action('comment_on_password_protected', 1);
+            do_action('comment_on_trash', 1);
+            do_action('comment_post', 0, 1, []);
+            do_action('comment_reply_to_unapproved_comment', 1, 0);
+            apply_filters('comment_save_pre', 'Nice post!');
+            apply_filters('comment_text', 'Nice post!', null, []);
+            do_action('delete_comment', 0, $comment);
+            do_action('deleted_comment', 0, $comment);
+            do_action('do_all_pings');
+            apply_filters('duplicate_comment_id', 0, []);
+            do_action('comment_approved_comment', 0, $comment);
+            do_action('comment_unapproved_to_approved', $comment);
+            do_action('edit_post_post', 1, $post);
+            do_action('edit_post', 1, $post);
+            do_action('edit_comment', 0, []);
+            apply_filters('get_comment', $comment);
+            $pa = apply_filters('get_page_of_comment_query_args', []);
+            apply_filters('get_page_of_comment', 1, $pa, [], 0);
+            apply_filters('pingback_useragent', 'WordPress');
+            apply_filters('pre_comment_approved', 1, []);
+            apply_filters('pre_comment_author_email', 'a@example.com');
+            apply_filters('pre_comment_author_name', 'Alice');
+            apply_filters('pre_comment_author_url', 'http://example.com');
+            apply_filters('pre_comment_content', 'Nice post!');
+            do_action('pre_comment_on_post', 1);
+            apply_filters('pre_comment_user_agent', 'Mozilla/5.0');
+            apply_filters('pre_comment_user_ip', '127.0.0.1');
+            $links = [];
+            $pung = [];
+            do_action_ref_array('pre_ping', [&$links, &$pung, 1]);
+            apply_filters('pre_user_id', 1);
+            apply_filters('pre_wp_update_comment_count_now', null, 0, 1);
+            apply_filters('preprocess_comment', []);
+            do_action('spam_comment', 0, $comment);
+            do_action('spammed_comment', 0, $comment);
+            apply_filters('the_content', 'Hello');
+            apply_filters('the_excerpt', 'Hello');
+            do_action('trash_comment', 0, $comment);
+            do_action('trashed_comment', 0, $comment);
+            do_action('unspam_comment', 0, $comment);
+            do_action('unspammed_comment', 0, $comment);
+            do_action('untrash_comment', 0, $comment);
+            do_action('untrashed_comment', 0, $comment);
+            apply_filters('wp_anonymize_comment', true, $comment, []);
+            apply_filters('wp_auto_approve_ping', false, 1, 'http://example.com');
+            apply_filters('wp_count_comments', [], 1);
+            apply_filters('wp_get_current_commenter', []);
+            do_action('wp_insert_comment', 0, $comment);
+            do_action('wp_set_comment_status', 0, 'approve');
+            apply_filters('wp_update_comment_data', [], $comment, []);
+
+            apply_filters('comment_author_link_rel', [], $comment);
+            apply_filters('comment_class', [], [], 0, $comment, $post);
+            $excerpt_len = apply_filters('comment_excerpt_length', 20);
+            $ge = apply_filters('get_comment_excerpt', 'Nice post', 0, $comment);
+            apply_filters('comment_excerpt', $ge, 0);
+            do_action('comment_form_comments_closed');
+            do_action('comment_form_before');
+            do_action('comment_form_must_log_in_after');
+            do_action('comment_form_top');
+            apply_filters('comment_form_logged_in', '<p>Logged in</p>', [], 'admin');
+            do_action('comment_form_logged_in_after', [], 'admin');
+            do_action('comment_form_before_fields');
+            apply_filters('comment_form_field_author', '<input name="author" />');
+            do_action('comment_form_after_fields');
+            do_action('comment_form', 1);
+            do_action('comment_form_after');
+            apply_filters('comment_reply_link_args', [], $comment, $post);
+            apply_filters('comments_template_top_level_query_args', []);
+            apply_filters('comments_template_query_args', []);
+            apply_filters('comments_array', [], 1);
+            apply_filters('comments_template', '/comments.php');
+            apply_filters('get_comment_link', 'http://example.com/?p=1#comment-1', $comment, [], 1);
+            apply_filters('wp_list_comments_args', []);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'cookie_life' => $cookie_life,
+                'excerpt_len' => $excerpt_len,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

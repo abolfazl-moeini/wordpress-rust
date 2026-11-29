@@ -24398,6 +24398,157 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "comment_remaining_hooks_ops" => {
+            use crate::admin::comment_hooks_api::{
+                wp_comment_remaining_hooks, wp_comment_template_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // comment.php (60)
+                "allow_empty_comment",
+                "check_comment_flood",
+                "clean_comment_cache",
+                "comment_closed",
+                "comment_cookie_lifetime",
+                "comment_duplicate_message",
+                "comment_duplicate_trigger",
+                "comment_flood_message",
+                "comment_id_not_found",
+                "comment_max_links_url",
+                "comment_on_draft",
+                "comment_on_password_protected",
+                "comment_on_trash",
+                "comment_post",
+                "comment_reply_to_unapproved_comment",
+                "comment_save_pre",
+                "comment_text",
+                "delete_comment",
+                "deleted_comment",
+                "do_all_pings",
+                "duplicate_comment_id",
+                "comment_approved_comment",
+                "comment_unapproved_to_approved",
+                "edit_post_post",
+                "edit_comment",
+                "edit_post",
+                "get_comment",
+                "get_page_of_comment",
+                "get_page_of_comment_query_args",
+                "pingback_useragent",
+                "pre_comment_approved",
+                "pre_comment_author_email",
+                "pre_comment_author_name",
+                "pre_comment_author_url",
+                "pre_comment_content",
+                "pre_comment_on_post",
+                "pre_comment_user_agent",
+                "pre_comment_user_ip",
+                "pre_ping",
+                "pre_user_id",
+                "pre_wp_update_comment_count_now",
+                "preprocess_comment",
+                "spam_comment",
+                "spammed_comment",
+                "the_content",
+                "the_excerpt",
+                "trash_comment",
+                "trashed_comment",
+                "unspam_comment",
+                "unspammed_comment",
+                "untrash_comment",
+                "untrashed_comment",
+                "wp_anonymize_comment",
+                "wp_auto_approve_ping",
+                "wp_count_comments",
+                "wp_get_current_commenter",
+                "wp_insert_comment",
+                "wp_is_comment_flood",
+                "wp_set_comment_status",
+                "wp_update_comment_data",
+                // comment-template.php (23)
+                "comment_author_link_rel",
+                "comment_class",
+                "comment_excerpt",
+                "comment_excerpt_length",
+                "comment_form",
+                "comment_form_after",
+                "comment_form_after_fields",
+                "comment_form_before",
+                "comment_form_before_fields",
+                "comment_form_comments_closed",
+                "comment_form_logged_in",
+                "comment_form_logged_in_after",
+                "comment_form_must_log_in_after",
+                "comment_form_top",
+                "comment_reply_link_args",
+                "comments_array",
+                "comments_template",
+                "comments_template_query_args",
+                "comments_template_top_level_query_args",
+                "comment_form_field_author",
+                "get_comment_excerpt",
+                "get_comment_link",
+                "wp_list_comments_args",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("cmt_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let c_res = wp_comment_remaining_hooks(ctx, 0, 1);
+            let ct_res = wp_comment_template_remaining_hooks(ctx, 0, 1);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "cookie_life",
+                c_res
+                    .get_bytes(b"cookie_life")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "excerpt_len",
+                ct_res
+                    .get_bytes(b"excerpt_len")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
