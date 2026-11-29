@@ -30,6 +30,24 @@
       "http:rest-themes-active-item"
     ]
   },
+  "function:wp-includes/block-template-utils.php:get_block_file_template": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_file_template"
+  },
+  "function:wp-includes/block-template-utils.php:get_block_template": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_template"
+  },
+  "function:wp-includes/block-template-utils.php:get_block_templates": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_templates"
+  },
   "function:wp-includes/block-template-utils.php:get_default_block_template_types": {
     "rust": "wp-includes/wprs-rest/src/themes.rs::default_template_types",
     "cases": [
@@ -49,17 +67,47 @@
       "suite:wp_is_theme_directory_ignored"
     ]
   },
+  "hook:wp-includes/block-template-utils.php:default_template_types": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_default_block_template_types"
+  },
   "hook:wp-includes/block-template-utils.php:default_wp_template_part_areas": {
     "rust": "src/block_template_helpers.rs::filter_block_template_part_area",
     "cases": [
       "suite:_filter_block_template_part_area"
     ]
   },
+  "hook:wp-includes/block-template-utils.php:dynamic: \"{$template_type}_template_hierarchy\", $template_hierarchy ); } return $template_hierarchy; } /** * Inject ignoredHookedBlocks metadata attributes into a template or template part. * * Given an object that represents a `wp_template` or `wp_template_part` post object * prepared for inserting or updating the database, locate all blocks that have * hooked blocks, and inject a `metadata.ignoredHookedBlocks` attribute into the anchor * blocks to reflect the latter. * * @since 6.5.0 * @access private * * @param stdClass $changes An object representing a template or template part * prepared for inserting or updating the database. * @param WP_REST_Request $deprecated Deprecated. Not used. * @return stdClass|WP_Error The updated object representing a template or template part. */ function inject_ignored_hooked_blocks_metadata_attributes( $changes, $deprecated = null ) { if ( null !== $deprecated ) { _deprecated_argument( __FUNCTION__, '6.5.3' ); } if ( ! isset( $changes->post_content ) ) { return $changes; } $hooked_blocks = get_hooked_blocks(); if ( empty( $hooked_blocks ) && ! has_filter( 'hooked_block_types' ) ) { return $changes; } $meta = $changes->meta_input ?? array(); $terms = $changes->tax_input ?? array(); if ( empty( $changes->ID ) ) { // There's no post object for this template in the database for this template yet. $post = $changes; } else { // Find the existing post object. $post = get_post( $changes->ID ); // If the post is a revision, use the parent post's post_name and post_type. $post_id = wp_is_post_revision( $post ); if ( $post_id ) { $parent_post = get_post( $post_id": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_template_hierarchy"
+  },
   "hook:wp-includes/block-template-utils.php:frontpage_template_hierarchy": {
     "rust": "src/block_template_helpers.rs::get_template_hierarchy",
     "cases": [
       "suite:get_template_hierarchy"
     ]
+  },
+  "hook:wp-includes/block-template-utils.php:get_block_file_template": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_file_template"
+  },
+  "hook:wp-includes/block-template-utils.php:get_block_template": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_template"
+  },
+  "hook:wp-includes/block-template-utils.php:get_block_templates": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_templates"
   },
   "hook:wp-includes/block-template-utils.php:index_template_hierarchy": {
     "rust": "src/block_template_helpers.rs::get_template_hierarchy",
@@ -72,5 +120,23 @@
     "cases": [
       "suite:get_template_hierarchy"
     ]
+  },
+  "hook:wp-includes/block-template-utils.php:pre_get_block_file_template": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_file_template"
+  },
+  "hook:wp-includes/block-template-utils.php:pre_get_block_template": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_template"
+  },
+  "hook:wp-includes/block-template-utils.php:pre_get_block_templates": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::block_templates::get_block_templates"
   }
 }

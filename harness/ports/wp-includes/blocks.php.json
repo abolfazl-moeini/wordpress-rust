@@ -324,5 +324,89 @@
     "cases": [
       "suite:WP_Block_Metadata_Registry::register_collection"
     ]
+  },
+  "hook:wp-includes/blocks.php:block_parser_class": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::parse_blocks"
+  },
+  "hook:wp-includes/blocks.php:block_type_metadata": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::block_functions::apply_block_type_metadata_filters"
+  },
+  "hook:wp-includes/blocks.php:block_type_metadata_settings": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::block_functions::apply_block_type_metadata_filters"
+  },
+  "hook:wp-includes/blocks.php:dynamic: \"hooked_block_{$hooked_block_type}\", $parsed_hooked_block, $hooked_block_type, $relative_position, $parsed_anchor_block, $context ); if ( null === $parsed_hooked_block ) { continue; } // It's possible that the filter returned a block of a different type, so we explicitly // look for the original `$hooked_block_type` in the `ignoredHookedBlocks` metadata. if ( ! isset( $parsed_anchor_block['attrs']['metadata']['ignoredHookedBlocks']": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::hooked_blocks::insert_hooked_blocks"
+  },
+  "hook:wp-includes/blocks.php:dynamic: \"hooked_block_{$hooked_block_type}\", $parsed_hooked_block, $hooked_block_type, $relative_position, $parsed_anchor_block, $context ); if ( null === $parsed_hooked_block ) { unset( $hooked_block_types[ $index ]": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::hooked_blocks::insert_hooked_blocks"
+  },
+  "hook:wp-includes/blocks.php:excerpt_allowed_blocks": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_feeds::content::excerpt_remove_blocks"
+  },
+  "hook:wp-includes/blocks.php:excerpt_allowed_wrapper_blocks": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_feeds::content::excerpt_remove_blocks"
+  },
+  "hook:wp-includes/blocks.php:hooked_block": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::hooked_blocks::insert_hooked_blocks"
+  },
+  "hook:wp-includes/blocks.php:hooked_block_types": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::hooked_blocks::insert_hooked_blocks"
+  },
+  "hook:wp-includes/blocks.php:pre_render_block": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::render::render_block"
+  },
+  "hook:wp-includes/blocks.php:query_loop_block_query_vars": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_theme::query_loop::build_query_vars_from_query_block"
+  },
+  "hook:wp-includes/blocks.php:render_block_context": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::render::render_block"
+  },
+  "hook:wp-includes/blocks.php:render_block_data": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_blocks::render::render_block"
+  },
+  "hook:wp-includes/blocks.php:the_content": {
+    "cases": [
+      "theme:tags-block-hooks"
+    ],
+    "rust": "wprs_feeds::content::the_content"
   }
 }

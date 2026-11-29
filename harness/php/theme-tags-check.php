@@ -5308,6 +5308,250 @@ function wprs_http_ability_hooks($spec) {
     throw new RuntimeException('unknown http_ability_hooks op: ' . $op);
 }
 
+/** Differential probe for wp-includes/blocks.php, class-wp-block.php, and block-template-utils.php hooks. */
+function wprs_block_hooks($spec) {
+    $op = $spec['op'] ?? '';
+
+    if ($op === 'blocks_php_hooks') {
+        // 1. block_parser_class
+        $bp_seen = [];
+        $cb_bp = static function ($cls) use (&$bp_seen) {
+            $bp_seen[] = (string) $cls;
+            return $cls;
+        };
+        add_filter('block_parser_class', $cb_bp, 10, 1);
+        $parsed = parse_blocks('<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->');
+        remove_filter('block_parser_class', $cb_bp, 10);
+
+        // 2. block_type_metadata & block_type_metadata_settings
+        $btm_seen = [];
+        $btms_seen = [];
+        $cb_btm = static function ($meta) use (&$btm_seen) {
+            $btm_seen[] = (string) ($meta['name'] ?? '');
+            $meta['title'] = 'Filtered Meta';
+            return $meta;
+        };
+        $cb_btms = static function ($settings, $meta) use (&$btms_seen) {
+            $btms_seen[] = (string) ($meta['title'] ?? '');
+            $settings['category'] = 'widgets';
+            return $settings;
+        };
+        add_filter('block_type_metadata', $cb_btm, 10, 1);
+        add_filter('block_type_metadata_settings', $cb_btms, 10, 2);
+        $tmp_dir = sys_get_temp_dir() . '/wprs_btm_' . getmypid();
+        @mkdir($tmp_dir, 0755, true);
+        file_put_contents($tmp_dir . '/block.json', json_encode([
+            'apiVersion' => 3,
+            'name' => 'wprs/test-block',
+            'title' => 'Orig',
+            'category' => 'text',
+        ]));
+        $reg_type = register_block_type_from_metadata($tmp_dir);
+        @unlink($tmp_dir . '/block.json');
+        @rmdir($tmp_dir);
+        remove_filter('block_type_metadata', $cb_btm, 10);
+        remove_filter('block_type_metadata_settings', $cb_btms, 10);
+        $meta_title = $reg_type ? (string) $reg_type->title : null;
+        $settings_cat = $reg_type ? (string) $reg_type->category : null;
+        if ($reg_type) { unregister_block_type('wprs/test-block'); }
+
+        // 3. hooked_block_types, hooked_block, hooked_block_core/separator
+        $hb_trace = [];
+        $cb_hbt = static function ($types, $pos, $anchor) use (&$hb_trace) {
+            $hb_trace[] = "types:$pos:$anchor";
+            if ($pos === 'after' && $anchor === 'core/paragraph') {
+                $types[] = 'core/separator';
+            }
+            return $types;
+        };
+        $cb_hb = static function ($parsed_hb, $hb_type) use (&$hb_trace) {
+            $hb_trace[] = "hb:$hb_type";
+            return $parsed_hb;
+        };
+        $cb_hbs = static function ($parsed_hb, $hb_type, $pos) use (&$hb_trace) {
+            $hb_trace[] = "hb_sep:$pos";
+            return $parsed_hb;
+        };
+        add_filter('hooked_block_types', $cb_hbt, 10, 4);
+        add_filter('hooked_block', $cb_hb, 10, 5);
+        add_filter('hooked_block_core/separator', $cb_hbs, 10, 5);
+        $anchor = $parsed[0];
+        $inserted = insert_hooked_blocks($anchor, 'after', [], null);
+        $ignored_res = set_ignored_hooked_blocks_metadata($anchor, 'after', [], null);
+        remove_filter('hooked_block_types', $cb_hbt, 10);
+        remove_filter('hooked_block', $cb_hb, 10);
+        remove_filter('hooked_block_core/separator', $cb_hbs, 10);
+
+        // 4. excerpt_allowed_wrapper_blocks & excerpt_allowed_blocks
+        $eaw_seen = [];
+        $eab_seen = [];
+        $cb_eaw = static function ($arr) use (&$eaw_seen) {
+            $eaw_seen[] = count($arr);
+            return $arr;
+        };
+        $cb_eab = static function ($arr) use (&$eab_seen) {
+            $eab_seen[] = count($arr);
+            return array_values(array_filter($arr, static function ($x) { return $x !== 'core/heading'; }));
+        };
+        add_filter('excerpt_allowed_wrapper_blocks', $cb_eaw, 10, 1);
+        add_filter('excerpt_allowed_blocks', $cb_eab, 10, 1);
+        $excerpt_out = excerpt_remove_blocks('<!-- wp:heading --><h2>Drop</h2><!-- /wp:heading --><!-- wp:paragraph --><p>Keep</p><!-- /wp:paragraph -->');
+        remove_filter('excerpt_allowed_wrapper_blocks', $cb_eaw, 10);
+        remove_filter('excerpt_allowed_blocks', $cb_eab, 10);
+
+        // 5. query_loop_block_query_vars
+        $ql_seen = [];
+        $cb_ql = static function ($query, $block, $page) use (&$ql_seen) {
+            $ql_seen[] = (int) $page;
+            $query['posts_per_page'] = 7;
+            return $query;
+        };
+        add_filter('query_loop_block_query_vars', $cb_ql, 10, 3);
+        $qblock = new WP_Block(['blockName' => 'core/post-template', 'attrs' => []], ['query' => ['postType' => 'post', 'perPage' => 3]]);
+        $ql_vars = build_query_vars_from_query_block($qblock, 2);
+        remove_filter('query_loop_block_query_vars', $cb_ql, 10);
+
+        // 6. the_content
+        $cb_tc = static function ($c) { return $c . '[tc]'; };
+        add_filter('the_content', $cb_tc, 10, 1);
+        $tc_val = apply_filters('the_content', 'body');
+        remove_filter('the_content', $cb_tc, 10);
+
+        return [
+            'bp_seen' => $bp_seen,
+            'meta_title' => $meta_title,
+            'settings_cat' => $settings_cat,
+            'btm_seen' => $btm_seen,
+            'btms_seen' => $btms_seen,
+            'inserted_has_sep' => str_contains((string) $inserted, 'wp:separator'),
+            'ignored_empty' => ($ignored_res === ''),
+            'hb_trace' => $hb_trace,
+            'eaw_seen' => $eaw_seen,
+            'eab_seen' => $eab_seen,
+            'excerpt_out' => trim((string) $excerpt_out),
+            'ql_ppp' => (int) ($ql_vars['posts_per_page'] ?? 0),
+            'ql_seen' => $ql_seen,
+            'tc_val' => (string) $tc_val,
+        ];
+    }
+
+    if ($op === 'wp_block_hooks') {
+        $parsed = parse_blocks('<!-- wp:paragraph --><p>Hello</p><!-- /wp:paragraph -->');
+        $block = $parsed[0];
+
+        // 1. pre_render_block
+        $cb_pre = static function () { return '<p>Pre</p>'; };
+        add_filter('pre_render_block', $cb_pre, 10, 3);
+        $pre_out = render_block($block);
+        remove_filter('pre_render_block', $cb_pre, 10);
+
+        // 2. Full WP_Block::render pipeline
+        $trace = [];
+        $cb_data = static function ($b) use (&$trace) { $trace[] = 'data'; return $b; };
+        $cb_ctx = static function ($c) use (&$trace) { $trace[] = 'context'; return $c; };
+        $cb_int = static function ($e) use (&$trace) { $trace[] = 'interactivity:' . ($e ? 'true' : 'false'); return true; };
+        $cb_rb = static function ($html) use (&$trace) { $trace[] = 'render_block'; return $html . '[rb]'; };
+        $cb_rbp = static function ($html) use (&$trace) { $trace[] = 'render_block_core/paragraph'; return $html . '[p]'; };
+        add_filter('render_block_data', $cb_data, 10, 3);
+        add_filter('render_block_context', $cb_ctx, 10, 3);
+        add_filter('interactivity_process_directives', $cb_int, 10, 1);
+        add_filter('render_block', $cb_rb, 10, 3);
+        add_filter('render_block_core/paragraph', $cb_rbp, 10, 3);
+        $full_out = render_block($block);
+        remove_filter('render_block_data', $cb_data, 10);
+        remove_filter('render_block_context', $cb_ctx, 10);
+        remove_filter('interactivity_process_directives', $cb_int, 10);
+        remove_filter('render_block', $cb_rb, 10);
+        remove_filter('render_block_core/paragraph', $cb_rbp, 10);
+
+        // 3. enqueue_empty_block_content_assets
+        $empty_seen = [];
+        wp_dequeue_style('wp-block-paragraph');
+        $cb_sep = static function () { return true; };
+        $cb_empty = static function () { return ''; };
+        $cb_ea = static function ($enq, $name) use (&$empty_seen) {
+            $empty_seen[] = (string) $name;
+            return false;
+        };
+        add_filter('should_load_separate_core_block_assets', $cb_sep, 10, 1);
+        add_filter('render_block_core/paragraph', $cb_empty, 10, 3);
+        add_filter('enqueue_empty_block_content_assets', $cb_ea, 10, 2);
+        $empty_out = render_block($block);
+        remove_filter('should_load_separate_core_block_assets', $cb_sep, 10);
+        remove_filter('render_block_core/paragraph', $cb_empty, 10);
+        remove_filter('enqueue_empty_block_content_assets', $cb_ea, 10);
+
+        return [
+            'pre_out' => (string) $pre_out,
+            'full_out' => (string) $full_out,
+            'trace' => $trace,
+            'empty_out' => (string) $empty_out,
+            'empty_seen' => $empty_seen,
+        ];
+    }
+
+    if ($op === 'block_template_utils_hooks') {
+        // 1. default_template_types
+        $cb_dtt = static function ($types) {
+            $types['wprs-custom'] = ['title' => 'Custom Type', 'description' => 'Desc'];
+            return $types;
+        };
+        add_filter('default_template_types', $cb_dtt, 10, 1);
+        $types = get_default_block_template_types();
+        remove_filter('default_template_types', $cb_dtt, 10);
+        $has_custom_type = isset($types['wprs-custom']);
+
+        // 2. single_template_hierarchy
+        $cb_hier = static function ($h) {
+            $h[] = 'wprs-fallback';
+            return $h;
+        };
+        add_filter('single_template_hierarchy', $cb_hier, 10, 1);
+        $hier = array_values(get_template_hierarchy('single-post', false, ''));
+        remove_filter('single_template_hierarchy', $cb_hier, 10);
+
+        // 3. pre_get_block_templates & get_block_templates
+        $cb_pre_list = static function () { return []; };
+        add_filter('pre_get_block_templates', $cb_pre_list, 10, 3);
+        $pre_list = get_block_templates([], 'wp_template');
+        remove_filter('pre_get_block_templates', $cb_pre_list, 10);
+
+        $gbt_seen = [];
+        $cb_list = static function ($res, $q, $type) use (&$gbt_seen) {
+            $gbt_seen[] = (string) $type;
+            return $res;
+        };
+        add_filter('get_block_templates', $cb_list, 10, 3);
+        $list_res = get_block_templates(['slug__in' => ['index']], 'wp_template');
+        remove_filter('get_block_templates', $cb_list, 10);
+
+        // 4. pre_get_block_template, pre_get_block_file_template, get_block_file_template, get_block_template
+        $tpl_hooks_seen = [];
+        $cbs = [];
+        foreach (['pre_get_block_template', 'pre_get_block_file_template', 'get_block_file_template', 'get_block_template'] as $h) {
+            $cbs[$h] = static function ($tpl, $id) use (&$tpl_hooks_seen, $h) {
+                $tpl_hooks_seen[] = $h . ':' . (string) $id;
+                return $tpl;
+            };
+            add_filter($h, $cbs[$h], 10, 3);
+        }
+        $one = get_block_template('twentytwentyfive//index', 'wp_template');
+        foreach ($cbs as $h => $cb) { remove_filter($h, $cb, 10); }
+
+        return [
+            'has_custom_type' => $has_custom_type,
+            'hier' => $hier,
+            'pre_list_len' => count($pre_list),
+            'list_slugs' => array_values(array_map(static function ($t) { return (string) $t->slug; }, $list_res)),
+            'gbt_seen' => $gbt_seen,
+            'one_slug' => $one ? (string) $one->slug : null,
+            'tpl_hooks_seen' => $tpl_hooks_seen,
+        ];
+    }
+
+    throw new RuntimeException('unknown block_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

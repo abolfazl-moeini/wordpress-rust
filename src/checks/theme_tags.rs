@@ -10,6 +10,8 @@ use std::path::Path;
 use std::sync::Arc;
 use wprs_theme::classic::{self, datetime, general};
 
+#[path = "block_hooks.rs"]
+mod block_hooks;
 #[path = "comment_template_hooks.rs"]
 mod comment_template_hooks;
 #[path = "cron_hooks.rs"]
@@ -278,6 +280,9 @@ fn call(
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_http_ability_hooks" => {
             http_ability_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_block_hooks" => {
+            block_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
