@@ -4,6 +4,7 @@
 //! registrations made by callbacks are always local to one request.
 
 pub mod functions_php;
+pub mod load_php;
 mod state_map;
 
 pub use state_map::StateMap;

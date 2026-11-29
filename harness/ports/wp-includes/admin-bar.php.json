@@ -1,4 +1,16 @@
 {
+  "function:wp-includes/admin-bar.php:_get_admin_bar_pref": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::get_admin_bar_pref"
+  },
+  "function:wp-includes/admin-bar.php:_wp_admin_bar_init": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::admin_bar_init"
+  },
   "function:wp-includes/admin-bar.php:is_admin_bar_showing": {
     "rust": "wprs-theme::admin_bar::showing (authenticated front-end user preference and show_admin_bar filter)",
     "cases": [
@@ -27,6 +39,12 @@
       "http:front-subscriber-search",
       "http:front-subscriber-404"
     ]
+  },
+  "function:wp-includes/admin-bar.php:show_admin_bar": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::set_show_admin_bar"
   },
   "function:wp-includes/admin-bar.php:wp_admin_bar_render": {
     "rust": "wprs-theme::admin_bar::render (single-site TT5 default bound toolbar tree; custom node callbacks refuse)",
@@ -114,5 +132,41 @@
       "http:front-subscriber-search",
       "http:front-subscriber-404"
     ]
+  },
+  "hook:wp-includes/admin-bar.php:admin_bar_menu": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::dispatch_render_hooks"
+  },
+  "hook:wp-includes/admin-bar.php:show_admin_bar": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::showing"
+  },
+  "hook:wp-includes/admin-bar.php:wp_admin_bar_class": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::admin_bar_init"
+  },
+  "hook:wp-includes/admin-bar.php:wp_admin_bar_show_site_icons": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::show_site_icons"
+  },
+  "hook:wp-includes/admin-bar.php:wp_after_admin_bar_render": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::dispatch_render_hooks"
+  },
+  "hook:wp-includes/admin-bar.php:wp_before_admin_bar_render": {
+    "cases": [
+      "theme:tags-load-adminbar-theme-hooks"
+    ],
+    "rust": "wprs_theme::admin_bar::dispatch_render_hooks"
   }
 }

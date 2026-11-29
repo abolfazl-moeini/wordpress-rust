@@ -4837,6 +4837,289 @@ function wprs_xmlrpc_server_hooks($sc) {
     throw new RuntimeException('unknown xmlrpc_server_hooks op: ' . $op);
 }
 
+/** Differential probe for wp-includes/load.php, admin-bar.php, and class-wp-theme.php hooks. */
+function wprs_load_adminbar_theme_hooks($spec) {
+    $op = $spec['op'] ?? '';
+
+    if ($op === 'load_hooks_and_fns') {
+        $is_ms = (bool) is_multisite();
+        $blog_id = (int) get_current_blog_id();
+        $net_id = (int) get_current_network_id();
+        $admin_flags = [(bool) is_admin(), (bool) is_blog_admin(), (bool) is_network_admin(), (bool) is_user_admin()];
+        $recovery = (bool) wp_is_recovery_mode();
+        $dev_mode = (string) wp_get_development_mode();
+        $is_dev = [(bool) wp_is_development_mode('core'), (bool) wp_is_development_mode('all')];
+        $maint_default = (bool) wp_is_maintenance_mode();
+
+        $inst_0 = (bool) wp_installing();
+        $inst_1 = (bool) wp_installing(true);
+        $inst_2 = (bool) wp_installing();
+        $inst_3 = (bool) wp_installing(false);
+        $inst_4 = (bool) wp_installing();
+
+        $ext_0 = (bool) wp_using_ext_object_cache();
+        $ext_1 = (bool) wp_using_ext_object_cache(true);
+        $ext_2 = (bool) wp_using_ext_object_cache();
+        $ext_3 = (bool) wp_using_ext_object_cache(false);
+        $ext_4 = (bool) wp_using_ext_object_cache();
+
+        // 1. wp_doing_ajax
+        $ajax_default = (bool) wp_doing_ajax();
+        $cb_ajax = static function () { return true; };
+        add_filter('wp_doing_ajax', $cb_ajax, 10, 1);
+        $ajax_filtered = (bool) wp_doing_ajax();
+        remove_filter('wp_doing_ajax', $cb_ajax, 10);
+
+        // 2. wp_using_themes
+        $themes_default = (bool) wp_using_themes();
+        $cb_themes = static function () { return true; };
+        add_filter('wp_using_themes', $cb_themes, 10, 1);
+        $themes_filtered = (bool) wp_using_themes();
+        remove_filter('wp_using_themes', $cb_themes, 10);
+
+        // 3. wp_doing_cron
+        $cron_default = (bool) wp_doing_cron();
+        $cb_cron = static function () { return true; };
+        add_filter('wp_doing_cron', $cb_cron, 10, 1);
+        $cron_filtered = (bool) wp_doing_cron();
+        remove_filter('wp_doing_cron', $cb_cron, 10);
+
+        // 4. is_wp_error & is_wp_error_instance
+        $err_seen = [];
+        $cb_err = static function ($err) use (&$err_seen) {
+            $err_seen[] = $err->get_error_code();
+        };
+        add_action('is_wp_error_instance', $cb_err, 10, 1);
+        $is_err_false = (bool) is_wp_error('not_error');
+        $is_err_true = (bool) is_wp_error(new WP_Error('test_code', 'msg'));
+        remove_action('is_wp_error_instance', $cb_err, 10);
+
+        // 5. wp_protected_ajax_actions & is_protected_ajax_action
+        $orig_req_action = $_REQUEST['action'] ?? null;
+        $had_req_action = array_key_exists('action', $_REQUEST);
+        add_filter('wp_doing_ajax', $cb_ajax, 10, 1);
+        $_REQUEST['action'] = 'heartbeat';
+        $prot_ajax_hb = (bool) is_protected_ajax_action();
+        $_REQUEST['action'] = 'wprs_custom_act';
+        $prot_ajax_custom_before = (bool) is_protected_ajax_action();
+        $prot_ajax_count = 0;
+        $cb_prot_ajax = static function ($actions) use (&$prot_ajax_count) {
+            $prot_ajax_count = count($actions);
+            $actions[] = 'wprs_custom_act';
+            return $actions;
+        };
+        add_filter('wp_protected_ajax_actions', $cb_prot_ajax, 10, 1);
+        $prot_ajax_custom_after = (bool) is_protected_ajax_action();
+        remove_filter('wp_protected_ajax_actions', $cb_prot_ajax, 10);
+        remove_filter('wp_doing_ajax', $cb_ajax, 10);
+        if ($had_req_action) { $_REQUEST['action'] = $orig_req_action; } else { unset($_REQUEST['action']); }
+
+        // 6. is_protected_endpoint
+        $orig_pagenow = $GLOBALS['pagenow'] ?? null;
+        $GLOBALS['pagenow'] = 'index.php';
+        $prot_ep_default = (bool) is_protected_endpoint();
+        $cb_ep = static function () { return true; };
+        add_filter('is_protected_endpoint', $cb_ep, 10, 1);
+        $prot_ep_filtered = (bool) is_protected_endpoint();
+        remove_filter('is_protected_endpoint', $cb_ep, 10);
+
+        // 7. wp_is_site_protected_by_basic_auth
+        $orig_user = $_SERVER['PHP_AUTH_USER'] ?? null;
+        $orig_pw = $_SERVER['PHP_AUTH_PW'] ?? null;
+        unset($_SERVER['PHP_AUTH_USER'], $_SERVER['PHP_AUTH_PW']);
+        $ba_contexts = [];
+        $cb_ba = static function ($protected, $ctx_name) use (&$ba_contexts) {
+            $ba_contexts[] = [(bool) $protected, (string) $ctx_name];
+            return true;
+        };
+        add_filter('wp_is_site_protected_by_basic_auth', $cb_ba, 10, 2);
+        $ba_front = (bool) wp_is_site_protected_by_basic_auth('');
+        $_SERVER['PHP_AUTH_USER'] = 'u';
+        $ba_login = (bool) wp_is_site_protected_by_basic_auth('login');
+        remove_filter('wp_is_site_protected_by_basic_auth', $cb_ba, 10);
+        if ($orig_user !== null) { $_SERVER['PHP_AUTH_USER'] = $orig_user; } else { unset($_SERVER['PHP_AUTH_USER']); }
+        if ($orig_pw !== null) { $_SERVER['PHP_AUTH_PW'] = $orig_pw; } else { unset($_SERVER['PHP_AUTH_PW']); }
+        $GLOBALS['pagenow'] = $orig_pagenow;
+
+        // 8. enable_wp_debug_mode_checks (WP-CLI hooks __return_false; isolate to pinned WP default)
+        $saved_dbg = $GLOBALS['wp_filter']['enable_wp_debug_mode_checks'] ?? null;
+        unset($GLOBALS['wp_filter']['enable_wp_debug_mode_checks']);
+        $dbg_seen = [];
+        $cb_dbg = static function ($enable) use (&$dbg_seen) {
+            $dbg_seen[] = (bool) $enable;
+            return false;
+        };
+        add_filter('enable_wp_debug_mode_checks', $cb_dbg, 10, 1);
+        wp_debug_mode();
+        if ($saved_dbg !== null) { $GLOBALS['wp_filter']['enable_wp_debug_mode_checks'] = $saved_dbg; } else { unset($GLOBALS['wp_filter']['enable_wp_debug_mode_checks']); }
+        $dbg_enabled = false;
+
+        // 9. shutdown_action_hook (isolate shutdown callbacks so WP core shutdown listeners don't run)
+        $saved_shutdown = $GLOBALS['wp_filter']['shutdown'] ?? null;
+        unset($GLOBALS['wp_filter']['shutdown']);
+        $shutdown_fired = 0;
+        $cb_shutdown = static function () use (&$shutdown_fired) { $shutdown_fired++; };
+        add_action('shutdown', $cb_shutdown, 10, 0);
+        shutdown_action_hook();
+        if ($saved_shutdown !== null) { $GLOBALS['wp_filter']['shutdown'] = $saved_shutdown; } else { unset($GLOBALS['wp_filter']['shutdown']); }
+
+        return [
+            'is_multisite' => $is_ms,
+            'blog_id' => $blog_id,
+            'net_id' => $net_id,
+            'admin_flags' => $admin_flags,
+            'recovery' => $recovery,
+            'dev_mode' => $dev_mode,
+            'is_dev' => $is_dev,
+            'maint_default' => $maint_default,
+            'installing' => [$inst_0, $inst_1, $inst_2, $inst_3, $inst_4],
+            'ext_cache' => [$ext_0, $ext_1, $ext_2, $ext_3, $ext_4],
+            'doing_ajax' => [$ajax_default, $ajax_filtered],
+            'using_themes' => [$themes_default, $themes_filtered],
+            'doing_cron' => [$cron_default, $cron_filtered],
+            'is_wp_error' => [$is_err_false, $is_err_true, $err_seen],
+            'protected_ajax' => [$prot_ajax_hb, $prot_ajax_custom_before, $prot_ajax_custom_after, $prot_ajax_count],
+            'protected_ep' => [$prot_ep_default, $prot_ep_filtered],
+            'basic_auth' => [$ba_front, $ba_login, $ba_contexts],
+            'debug_checks' => [$dbg_enabled, $dbg_seen],
+            'shutdown_fired' => $shutdown_fired,
+        ];
+    }
+
+    if ($op === 'admin_bar_hooks') {
+        $orig_uid = get_current_user_id();
+        wp_set_current_user(1);
+        unset($GLOBALS['show_admin_bar']);
+
+        $pref_u1 = (bool) _get_admin_bar_pref('front', 1);
+        $showing_default = (bool) is_admin_bar_showing();
+        show_admin_bar(false);
+        $showing_hidden = (bool) is_admin_bar_showing();
+        show_admin_bar(true);
+
+        $show_seen = [];
+        $cb_show = static function ($show) use (&$show_seen) {
+            $show_seen[] = (bool) $show;
+            return $show;
+        };
+        add_filter('show_admin_bar', $cb_show, 10, 1);
+        $showing_after = (bool) is_admin_bar_showing();
+        remove_filter('show_admin_bar', $cb_show, 10);
+
+        $class_seen = [];
+        $cb_cls = static function ($cls) use (&$class_seen) {
+            $class_seen[] = (string) $cls;
+            return 'WP_Admin_Bar';
+        };
+        add_filter('wp_admin_bar_class', $cb_cls, 10, 1);
+        $init_ok = (bool) _wp_admin_bar_init();
+        remove_filter('wp_admin_bar_class', $cb_cls, 10);
+
+        $order = [];
+        $cb_menu = static function () use (&$order) { $order[] = 'menu'; };
+        $cb_before = static function () use (&$order) { $order[] = 'before'; };
+        $cb_after = static function () use (&$order) { $order[] = 'after'; };
+        add_action('admin_bar_menu', $cb_menu, 10, 1);
+        add_action('wp_before_admin_bar_render', $cb_before, 10, 0);
+        add_action('wp_after_admin_bar_render', $cb_after, 10, 0);
+        ob_start();
+        wp_admin_bar_render();
+        ob_end_clean();
+        remove_action('admin_bar_menu', $cb_menu, 10);
+        remove_action('wp_before_admin_bar_render', $cb_before, 10);
+        remove_action('wp_after_admin_bar_render', $cb_after, 10);
+        $rendered = !empty($order);
+
+        $icon_seen = [];
+        $cb_icons = static function ($show) use (&$icon_seen) {
+            $icon_seen[] = (bool) $show;
+            return false;
+        };
+        add_filter('wp_admin_bar_show_site_icons', $cb_icons, 10, 1);
+        wp_admin_bar_site_menu($GLOBALS['wp_admin_bar']);
+        remove_filter('wp_admin_bar_show_site_icons', $cb_icons, 10);
+        $icons_enabled = false;
+
+        unset($GLOBALS['show_admin_bar']);
+        wp_set_current_user($orig_uid);
+
+        return [
+            'pref_u1' => $pref_u1,
+            'showing' => [$showing_default, $showing_hidden, $showing_after, $show_seen],
+            'init_class' => [$init_ok, $class_seen],
+            'render_order' => [$rendered, $order],
+            'site_icons' => [$icons_enabled, $icon_seen],
+        ];
+    }
+
+    if ($op === 'wp_theme_hooks') {
+        $theme = wp_get_theme('twentytwentyfive');
+
+        // 1. theme_file_path
+        $tfp_seen = [];
+        $cb_tfp = static function ($path, $file) use (&$tfp_seen) {
+            $tfp_seen[] = (string) $file;
+            return $path . '#wprs';
+        };
+        add_filter('theme_file_path', $cb_tfp, 10, 2);
+        $file_path = (string) $theme->get_file_path('style.css');
+        remove_filter('theme_file_path', $cb_tfp, 10);
+
+        // 2. theme_templates & theme_page_templates
+        $tt_seen = [];
+        $cb_tt = static function ($tpls, $th, $post, $pt) use (&$tt_seen) {
+            $tt_seen[] = (string) $pt;
+            $tpls['tpl-generic.php'] = 'Generic Template';
+            return $tpls;
+        };
+        $tpt_seen = [];
+        $cb_tpt = static function ($tpls, $th, $post, $pt) use (&$tpt_seen) {
+            $tpt_seen[] = (string) $pt;
+            $tpls['tpl-page.php'] = 'Page Template';
+            return $tpls;
+        };
+        add_filter('theme_templates', $cb_tt, 10, 4);
+        add_filter('theme_page_templates', $cb_tpt, 10, 4);
+        $templates = $theme->get_page_templates(null, 'page');
+        remove_filter('theme_templates', $cb_tt, 10);
+        remove_filter('theme_page_templates', $cb_tpt, 10);
+
+        // 3. allowed_themes, network_allowed_themes, site_allowed_themes
+        $cb_at = static function ($arr) { $arr['net-theme'] = true; return $arr; };
+        $cb_nat = static function ($arr) { $arr['net2-theme'] = true; return $arr; };
+        $cb_sat = static function ($arr) { $arr['site-theme'] = true; return $arr; };
+        add_filter('allowed_themes', $cb_at, 10, 1);
+        add_filter('network_allowed_themes', $cb_nat, 10, 2);
+        add_filter('site_allowed_themes', $cb_sat, 10, 2);
+        $allowed = WP_Theme::get_allowed();
+        remove_filter('allowed_themes', $cb_at, 10);
+        remove_filter('network_allowed_themes', $cb_nat, 10);
+        remove_filter('site_allowed_themes', $cb_sat, 10);
+        $allowed_keys = array_map('strval', array_keys($allowed));
+        sort($allowed_keys);
+
+        // 4. wp_cache_themes_persistently
+        $persist_seen = [];
+        $cb_persist = static function ($persist, $ctx_name) use (&$persist_seen) {
+            $persist_seen[] = (string) $ctx_name;
+            return false;
+        };
+        add_filter('wp_cache_themes_persistently', $cb_persist, 10, 2);
+        search_theme_directories(true);
+        remove_filter('wp_cache_themes_persistently', $cb_persist, 10);
+
+        return [
+            'file_path_ends' => str_ends_with($file_path, '/twentytwentyfive/style.css#wprs'),
+            'tfp_seen' => $tfp_seen,
+            'templates' => [$templates['tpl-generic.php'] ?? null, $templates['tpl-page.php'] ?? null, $tt_seen, $tpt_seen],
+            'allowed_keys' => $allowed_keys,
+            'persist_seen' => $persist_seen,
+        ];
+    }
+
+    throw new RuntimeException('unknown load_adminbar_theme_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

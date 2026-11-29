@@ -420,6 +420,17 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-xmlrpc-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-load-adminbar-theme-hooks':
+        import instance
+        ops = [
+            _op('wprs_load_adminbar_theme_hooks', {'op': 'load_hooks_and_fns'}),
+            _op('wprs_load_adminbar_theme_hooks', {'op': 'admin_bar_hooks'}),
+            _op('wprs_load_adminbar_theme_hooks', {'op': 'wp_theme_hooks', 'wp_root': str(instance.SHARED / 'wordpress')}),
+        ]
+        items = [
+            {'path': '/', 'ops': ops, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-load-adminbar-theme-hooks', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
