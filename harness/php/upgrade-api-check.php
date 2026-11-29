@@ -2133,6 +2133,148 @@ try {
                     'core_updated_ver' => $core_upd_ver,
                 ];
                 break;
+            case 'misc_admin_all':
+                require_once ABSPATH . 'wp-admin/includes/misc.php';
+                require_once ABSPATH . 'wp-admin/includes/post.php';
+                // 1. update_recently_edited
+                update_recently_edited('a.php');
+                update_recently_edited('b.php');
+                update_recently_edited('c.php');
+                update_recently_edited('d.php');
+                update_recently_edited('e.php');
+                update_recently_edited('f.php');
+                update_recently_edited('d.php');
+                $recent = array_values((array) get_option('recently_edited', []));
+
+                // 2. update_home_siteurl
+                update_option('rewrite_rules', 'dummy');
+                update_home_siteurl('old', 'new');
+                $rw_cleared = !get_option('rewrite_rules');
+
+                // 3. wp_color_scheme_settings
+                $prev_colors = $GLOBALS['_wp_admin_css_colors'] ?? null;
+                $GLOBALS['_wp_admin_css_colors'] = [];
+                ob_start();
+                wp_color_scheme_settings();
+                $color_default = ob_get_clean();
+                $GLOBALS['_wp_admin_css_colors'] = [
+                    'modern' => (object) ['icon_colors' => ['base' => '#111', 'focus' => '#222', 'current' => '#333']],
+                ];
+                ob_start();
+                wp_color_scheme_settings();
+                $color_custom = ob_get_clean();
+                $GLOBALS['_wp_admin_css_colors'] = $prev_colors;
+
+                // 4. wp_admin_viewport_meta
+                ob_start();
+                wp_admin_viewport_meta();
+                $vp_default = ob_get_clean();
+
+                // 5. wp_refresh_heartbeat_nonces & heartbeat_autosave
+                $prev_uid = get_current_user_id();
+                wp_set_current_user(1);
+                $hb_nonces = wp_refresh_heartbeat_nonces([]);
+                $nonces_ok = (strlen((string) ($hb_nonces['rest_nonce'] ?? '')) === 10
+                    && strlen((string) ($hb_nonces['heartbeat_nonce'] ?? '')) === 10);
+                $hb_empty = heartbeat_autosave([], []);
+                $hb_fail = heartbeat_autosave([], ['wp_autosave' => ['post_id' => 1, '_wpnonce' => 'bad']]);
+
+                // 6. Hooks + set_screen_options + wp_admin_canonical_url + wp_check_php_version
+                $cb_vp = static fn() => 'width=900';
+                $cb_doc = static function ($ign) {
+                    $ign[] = 'my_ignored_fn';
+                    return $ign;
+                };
+                $cb_sso = static function ($status, $opt, $v) {
+                    return ($opt === 'custom_items_per_page') ? $v : $status;
+                };
+                $cb_canon = static fn($u) => $u . '&canon=1';
+                $cb_php = static fn() => false;
+                $cb_redir = static function () {
+                    throw new RuntimeException('__wprs_redir__');
+                };
+                add_filter('admin_viewport_meta', $cb_vp, 10, 1);
+                add_filter('documentation_ignore_functions', $cb_doc, 10, 1);
+                add_filter('set-screen-option', $cb_sso, 10, 3);
+                add_filter('wp_admin_canonical_url', $cb_canon, 10, 1);
+                add_filter('wp_is_php_version_acceptable', $cb_php, 10, 2);
+                add_filter('wp_redirect', $cb_redir, 99, 1);
+
+                $prev_post = $_POST;
+                $prev_req = $_REQUEST;
+                $prev_host = $_SERVER['HTTP_HOST'] ?? null;
+                $prev_uri = $_SERVER['REQUEST_URI'] ?? null;
+                try {
+                    ob_start();
+                    wp_admin_viewport_meta();
+                    $vp_filtered = ob_get_clean();
+
+                    $doc_res = wp_doc_link_parse('<?php my_ignored_fn(); kept_fn();');
+                    $doc_has_custom = !in_array('my_ignored_fn', $doc_res, true);
+
+                    $nonce = wp_create_nonce('screen-options-nonce');
+                    $_REQUEST['screenoptionnonce'] = $nonce;
+                    $_POST['screenoptionnonce'] = $nonce;
+                    $_POST['wp_screen_options'] = ['option' => 'edit_post_per_page', 'value' => 42];
+                    $sso_builtin = false;
+                    try {
+                        set_screen_options();
+                    } catch (RuntimeException $e) {
+                        $sso_builtin = ($e->getMessage() === '__wprs_redir__');
+                    }
+                    $_POST['wp_screen_options'] = ['option' => 'custom_items_per_page', 'value' => 77];
+                    $sso_custom = false;
+                    try {
+                        set_screen_options();
+                    } catch (RuntimeException $e) {
+                        $sso_custom = ($e->getMessage() === '__wprs_redir__');
+                    }
+
+                    $_SERVER['HTTP_HOST'] = '127.0.0.1:8081';
+                    $_SERVER['REQUEST_URI'] = '/wp-admin/edit.php?post_type=post&updated=1&trashed=2';
+                    ob_start();
+                    wp_admin_canonical_url();
+                    $canon_html = ob_get_clean();
+
+                    $php_key = md5(PHP_VERSION);
+                    set_site_transient('php_check_' . $php_key, ['is_acceptable' => true, 'recommended_version' => '8.3'], 3600);
+                    $php_check = wp_check_php_version();
+                    delete_site_transient('php_check_' . $php_key);
+                } finally {
+                    remove_filter('admin_viewport_meta', $cb_vp, 10);
+                    remove_filter('documentation_ignore_functions', $cb_doc, 10);
+                    remove_filter('set-screen-option', $cb_sso, 10);
+                    remove_filter('wp_admin_canonical_url', $cb_canon, 10);
+                    remove_filter('wp_is_php_version_acceptable', $cb_php, 10);
+                    remove_filter('wp_redirect', $cb_redir, 99);
+                    $_POST = $prev_post;
+                    $_REQUEST = $prev_req;
+                    if ($prev_host === null) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $prev_host; }
+                    if ($prev_uri === null) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $prev_uri; }
+                    wp_set_current_user($prev_uid);
+                }
+
+                $saved_builtin = (string) get_user_meta(1, 'edit_post_per_page', true);
+                $saved_custom = (string) get_user_meta(1, 'custom_items_per_page', true);
+                $val = [
+                    'recent' => $recent,
+                    'rw_cleared' => $rw_cleared,
+                    'color_default' => $color_default,
+                    'color_custom' => $color_custom,
+                    'vp_default' => $vp_default,
+                    'vp_filtered' => $vp_filtered,
+                    'nonces_ok' => $nonces_ok,
+                    'hb_empty' => $hb_empty,
+                    'hb_fail' => $hb_fail,
+                    'doc_has_custom' => $doc_has_custom,
+                    'sso_builtin' => $sso_builtin,
+                    'sso_custom' => $sso_custom,
+                    'saved_builtin' => $saved_builtin,
+                    'saved_custom' => $saved_custom,
+                    'canon_html' => $canon_html,
+                    'php_check' => $php_check,
+                ];
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

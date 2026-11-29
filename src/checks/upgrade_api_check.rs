@@ -7,6 +7,7 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
+use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
 use wprs_admin::theme as adm_theme;
@@ -4007,6 +4008,270 @@ fn run(
                     Key::from_bytes(b"core_updated_ver".to_vec()),
                     Value::String(core_upd_ver.lock().unwrap().clone().into_bytes()),
                 );
+                Value::Array(out)
+            }
+            "misc_admin_all" => {
+                // 1. update_recently_edited
+                let _ = adm_misc::update_recently_edited(&mut ctx, "a.php")?;
+                let _ = adm_misc::update_recently_edited(&mut ctx, "b.php")?;
+                let _ = adm_misc::update_recently_edited(&mut ctx, "c.php")?;
+                let _ = adm_misc::update_recently_edited(&mut ctx, "d.php")?;
+                let _ = adm_misc::update_recently_edited(&mut ctx, "e.php")?;
+                let _ = adm_misc::update_recently_edited(&mut ctx, "f.php")?;
+                let recent = adm_misc::update_recently_edited(&mut ctx, "d.php")?;
+                let mut recent_arr = PhpArray::new();
+                for (i, s) in recent.iter().enumerate() {
+                    recent_arr.insert(Key::Int(i as i64), Value::String(s.as_bytes().to_vec()));
+                }
+
+                // 2. update_home_siteurl
+                wprs_options::update(
+                    &mut ctx,
+                    "rewrite_rules",
+                    Value::String(b"dummy".to_vec()),
+                    &Value::Null,
+                )?;
+                adm_misc::update_home_siteurl(&mut ctx, "old", "new", false)?;
+                let rw_after = wprs_options::get(&mut ctx, "rewrite_rules", None)?;
+
+                // 3. wp_color_scheme_settings
+                let color_default = adm_misc::wp_color_scheme_settings(None);
+                let mut custom_icons = PhpArray::new();
+                custom_icons.insert(
+                    Key::from_bytes(b"base".to_vec()),
+                    Value::String(b"#111".to_vec()),
+                );
+                custom_icons.insert(
+                    Key::from_bytes(b"focus".to_vec()),
+                    Value::String(b"#222".to_vec()),
+                );
+                custom_icons.insert(
+                    Key::from_bytes(b"current".to_vec()),
+                    Value::String(b"#333".to_vec()),
+                );
+                let color_custom = adm_misc::wp_color_scheme_settings(Some(&custom_icons));
+
+                // 4. wp_admin_viewport_meta (+ admin_viewport_meta hook)
+                let vp_default = adm_misc::wp_admin_viewport_meta(&mut ctx);
+
+                // 5. wp_refresh_heartbeat_nonces & heartbeat_autosave
+                let hb_nonces = adm_misc::wp_refresh_heartbeat_nonces(
+                    PhpArray::new(),
+                    "0123456789",
+                    "abcdef0123",
+                );
+                let nonces_ok = hb_nonces
+                    .get(&Key::from_bytes(b"rest_nonce".to_vec()))
+                    .is_some_and(|v| v.to_string_bytes().len() == 10)
+                    && hb_nonces
+                        .get(&Key::from_bytes(b"heartbeat_nonce".to_vec()))
+                        .is_some_and(|v| v.to_string_bytes().len() == 10);
+                let hb_empty =
+                    adm_misc::heartbeat_autosave(PhpArray::new(), &PhpArray::new(), None, "");
+                let mut as_data = PhpArray::new();
+                let mut inner = PhpArray::new();
+                inner.insert(Key::from_bytes(b"post_id".to_vec()), Value::Int(1));
+                as_data.insert(
+                    Key::from_bytes(b"wp_autosave".to_vec()),
+                    Value::Array(inner),
+                );
+                let hb_fail = adm_misc::heartbeat_autosave(
+                    PhpArray::new(),
+                    &as_data,
+                    Some(&Value::Bool(false)),
+                    "",
+                );
+
+                // 6. set_screen_options (+ set-screen-option hook)
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                reg.add(
+                    "admin_viewport_meta",
+                    "test_vp",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, _| Value::String(b"width=900".to_vec())),
+                    },
+                );
+                reg.add(
+                    "documentation_ignore_functions",
+                    "test_doc_ign",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, fargs| {
+                            let mut a = match fargs.first() {
+                                Some(Value::Array(arr)) => arr.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            a.insert(Key::Int(99), Value::String(b"my_ignored_fn".to_vec()));
+                            Value::Array(a)
+                        }),
+                    },
+                );
+                reg.add(
+                    "set-screen-option",
+                    "test_sso",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_ctx, fargs| {
+                            let opt = fargs
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            if opt == "custom_items_per_page" {
+                                fargs.get(2).cloned().unwrap_or(Value::Bool(false))
+                            } else {
+                                fargs.first().cloned().unwrap_or(Value::Bool(false))
+                            }
+                        }),
+                    },
+                );
+                reg.add(
+                    "wp_admin_canonical_url",
+                    "test_canon",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_ctx, fargs| {
+                            let u = fargs
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            Value::String(format!("{u}&canon=1").into_bytes())
+                        }),
+                    },
+                );
+                reg.add(
+                    "wp_is_php_version_acceptable",
+                    "test_php_acc",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, _| Value::Bool(false)),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let vp_filtered = adm_misc::wp_admin_viewport_meta(&mut ctx);
+                let doc_ignored = adm_misc::filter_documentation_ignore_functions(
+                    &mut ctx,
+                    vec!["array".to_owned()],
+                );
+                let sso_builtin = adm_misc::set_screen_options(
+                    &mut ctx,
+                    1,
+                    "edit_post_per_page",
+                    &Value::Int(42),
+                )?;
+                let sso_custom = adm_misc::set_screen_options(
+                    &mut ctx,
+                    1,
+                    "custom_items_per_page",
+                    &Value::Int(77),
+                )?;
+                let canon_html = adm_misc::wp_admin_canonical_url(
+                    &mut ctx,
+                    "http://127.0.0.1:8081/wp-admin/edit.php?post_type=post&updated=1&trashed=2",
+                );
+                let mut php_cached = PhpArray::new();
+                php_cached.insert(
+                    Key::from_bytes(b"is_acceptable".to_vec()),
+                    Value::Bool(true),
+                );
+                php_cached.insert(
+                    Key::from_bytes(b"recommended_version".to_vec()),
+                    Value::String(b"8.3".to_vec()),
+                );
+                wprs_options::site_transients::set(
+                    &mut ctx,
+                    "php_check_probe",
+                    Value::Array(php_cached),
+                    &Value::Int(3600),
+                )?;
+                let php_check = adm_misc::wp_check_php_version_cached(&mut ctx, "8.3.0", "probe")?;
+                ctx.hooks = prev;
+
+                let usermeta = ctx.upgrade_table("usermeta")?;
+                let saved_builtin = ctx
+                    .upgrade_query_rows(&format!(
+                        "SELECT meta_value FROM {usermeta} WHERE user_id = 1 AND meta_key = 'edit_post_per_page' LIMIT 1"
+                    ))?
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let saved_custom = ctx
+                    .upgrade_query_rows(&format!(
+                        "SELECT meta_value FROM {usermeta} WHERE user_id = 1 AND meta_key = 'custom_items_per_page' LIMIT 1"
+                    ))?
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"recent".to_vec()),
+                    Value::Array(recent_arr),
+                );
+                out.insert(
+                    Key::from_bytes(b"rw_cleared".to_vec()),
+                    Value::Bool(!rw_after.to_bool()),
+                );
+                out.insert(
+                    Key::from_bytes(b"color_default".to_vec()),
+                    Value::String(color_default.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"color_custom".to_vec()),
+                    Value::String(color_custom.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"vp_default".to_vec()),
+                    Value::String(vp_default.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"vp_filtered".to_vec()),
+                    Value::String(vp_filtered.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"nonces_ok".to_vec()),
+                    Value::Bool(nonces_ok),
+                );
+                out.insert(
+                    Key::from_bytes(b"hb_empty".to_vec()),
+                    Value::Array(hb_empty),
+                );
+                out.insert(Key::from_bytes(b"hb_fail".to_vec()), Value::Array(hb_fail));
+                out.insert(
+                    Key::from_bytes(b"doc_has_custom".to_vec()),
+                    Value::Bool(doc_ignored.iter().any(|s| s == "my_ignored_fn")),
+                );
+                out.insert(
+                    Key::from_bytes(b"sso_builtin".to_vec()),
+                    Value::Bool(sso_builtin),
+                );
+                out.insert(
+                    Key::from_bytes(b"sso_custom".to_vec()),
+                    Value::Bool(sso_custom),
+                );
+                out.insert(
+                    Key::from_bytes(b"saved_builtin".to_vec()),
+                    Value::String(saved_builtin.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"saved_custom".to_vec()),
+                    Value::String(saved_custom.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"canon_html".to_vec()),
+                    Value::String(canon_html.into_bytes()),
+                );
+                out.insert(Key::from_bytes(b"php_check".to_vec()), php_check);
                 Value::Array(out)
             }
             "set_option" => {
