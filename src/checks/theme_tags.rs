@@ -48,6 +48,8 @@ mod rest_api_hooks;
 mod script_loader_hooks;
 #[path = "theme_hooks.rs"]
 mod theme_hooks;
+#[path = "widget_wp_hooks.rs"]
+mod widget_wp_hooks;
 #[path = "xmlrpc_server_hooks.rs"]
 mod xmlrpc_server_hooks;
 
@@ -306,6 +308,9 @@ fn call(
         }
         "wprs_rest_api_hooks" => {
             rest_api_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_widget_wp_hooks" => {
+            widget_wp_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

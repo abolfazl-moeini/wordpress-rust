@@ -1,4 +1,28 @@
 {
+  "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:navigation_widgets_format": {
+    "rust": "wprs-model::widget_hooks::widget_recent_comments_hooks (navigation_widgets_format)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:show_recent_comments_widget_style": {
+    "rust": "wprs-model::widget_hooks::widget_recent_comments_hooks (show_recent_comments_widget_style)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:widget_comments_args": {
+    "rust": "wprs-model::widget_hooks::widget_recent_comments_hooks (widget_comments_args)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:widget_title": {
+    "rust": "wprs-model::widget_hooks::widget_recent_comments_hooks (widget_title)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::__construct": {
     "rust": "wprs_model::core_widgets::core_widget",
     "cases": [

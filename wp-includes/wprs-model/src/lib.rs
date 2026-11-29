@@ -50,6 +50,7 @@ pub mod user_save;
 pub mod widget_class;
 #[path = "wp_widget_factory.rs"]
 pub mod widget_factory;
+pub mod widget_hooks;
 #[path = "widgets/runtime.rs"]
 pub mod widget_runtime;
 #[path = "widgets/registry.rs"]

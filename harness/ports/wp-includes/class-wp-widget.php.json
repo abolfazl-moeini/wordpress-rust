@@ -6,6 +6,30 @@
       "admin:core-writes"
     ]
   },
+  "hook:wp-includes/class-wp-widget.php:in_widget_form": {
+    "rust": "wprs-model::widget_class / widget_hooks::wp_widget_callback_hooks (in_widget_form)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "hook:wp-includes/class-wp-widget.php:widget_display_callback": {
+    "rust": "wprs-model::widget_class / widget_hooks::wp_widget_callback_hooks (widget_display_callback)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "hook:wp-includes/class-wp-widget.php:widget_form_callback": {
+    "rust": "wprs-model::widget_class / widget_hooks::wp_widget_callback_hooks (widget_form_callback)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "hook:wp-includes/class-wp-widget.php:widget_update_callback": {
+    "rust": "wprs-model::widget_class / widget_hooks::wp_widget_callback_hooks (widget_update_callback)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
   "method:wp-includes/class-wp-widget.php:WP_Widget::WP_Widget": {
     "rust": "wprs_model::widget_class::WpWidget (deprecated PHP 4 constructor: _deprecated_constructor, then __construct)",
     "cases": [

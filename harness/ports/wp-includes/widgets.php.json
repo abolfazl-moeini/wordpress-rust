@@ -318,6 +318,12 @@
       "suite:the_widget"
     ]
   },
+  "hook:wp-includes/widgets.php:widgets_init": {
+    "rust": "wprs-model::widget_hooks::widgets_init_action (widgets_init)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
   "hook:wp-includes/widgets.php:wp_register_sidebar_widget": {
     "rust": "wprs_model::widgets_api",
     "cases": [

@@ -1,4 +1,10 @@
 {
+  "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_content": {
+    "rust": "wprs-model::widget_hooks::widget_block_hooks (widget_block_content)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
   "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_dynamic_classname": {
     "rust": "src/media_widget_helpers.rs::get_dynamic_classname",
     "cases": [

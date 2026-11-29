@@ -7021,6 +7021,256 @@ function wprs_rest_api_hooks($sc) {
     throw new RuntimeException('unknown rest_api_hooks op: ' . $op);
 }
 
+function wprs_widget_wp_hooks($sc) {
+    $op = (string) ($sc['op'] ?? '');
+
+    if ($op === 'wp_and_widget_base_hooks') {
+        $fired = [];
+        $cbs = [];
+        $hdr_seen = false;
+        foreach ([
+            ['query_string', 1],
+            ['wp_headers', 2],
+            ['send_headers', 1],
+            ['wp', 1],
+            ['widgets_init', 0],
+            ['widget_display_callback', 3],
+            ['widget_update_callback', 4],
+            ['widget_form_callback', 2],
+            ['in_widget_form', 3],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, &$hdr_seen, $h) {
+                $fired[] = $h;
+                if ($h === 'wp_headers') {
+                    $arr = is_array($v) ? $v : [];
+                    $arr['X-WPRS-WP'] = '1';
+                    $hdr_seen = true;
+                    return $arr;
+                }
+                if ($h === 'widget_update_callback') {
+                    return false;
+                }
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+        $cb_dep_no = '__return_false';
+        add_filter('deprecated_hook_trigger_error', $cb_dep_no, 10, 0);
+
+        $saved_wi = $GLOBALS['wp_filter']['widgets_init'] ?? null;
+        $prev_post = $_POST;
+        $orig_opt = get_option('widget_search');
+        try {
+            $wp_obj = new WP();
+            $wp_obj->query_vars = ['p' => '5'];
+            $wp_obj->build_query_string();
+            $qs = (string) $wp_obj->query_string;
+            @$wp_obj->send_headers();
+            do_action_ref_array('wp', [&$wp_obj]);
+
+            do_action('widgets_init');
+
+            update_option('widget_search', [2 => ['title' => 'Search']]);
+            $w = new WP_Widget_Search();
+            $w->_set(2);
+            $args = [
+                'before_widget' => '<div>', 'after_widget' => '</div>',
+                'before_title' => '<h2>', 'after_title' => '</h2>',
+            ];
+            ob_start();
+            try {
+                $w->display_callback($args, ['number' => 2]);
+                $w->form_callback(['number' => 2]);
+            } finally {
+                ob_end_clean();
+            }
+            $_POST['widget-search'] = [2 => ['title' => 'New']];
+            $w->update_callback();
+            $upd_false = true;
+        } finally {
+            $_POST = $prev_post;
+            if ($orig_opt === false) {
+                delete_option('widget_search');
+            } else {
+                update_option('widget_search', $orig_opt);
+            }
+            foreach ($cbs as $h => $cb) {
+                remove_filter($h, $cb, 10);
+            }
+            remove_filter('deprecated_hook_trigger_error', $cb_dep_no, 10);
+            if ($saved_wi !== null) {
+                $GLOBALS['wp_filter']['widgets_init'] = $saved_wi;
+            }
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'qs' => $qs,
+            'has_hdr' => $hdr_seen,
+            'upd_false' => $upd_false,
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'core_widgets_hooks') {
+        $fired = [];
+        $title_bases = [];
+        $cbs = [];
+
+        $cb_t = static function ($title, $instance = [], $id_base = '') use (&$fired, &$title_bases) {
+            $fired[] = 'widget_title';
+            if ($id_base !== '') {
+                $title_bases[] = (string) $id_base;
+            }
+            return ((string) $title) . ' [WT]';
+        };
+        add_filter('widget_title', $cb_t, 10, 3);
+
+        foreach ([
+            ['navigation_widgets_format', 1],
+            ['widget_archives_dropdown_args', 2],
+            ['widget_archives_args', 2],
+            ['show_recent_comments_widget_style', 2],
+            ['widget_comments_args', 2],
+            ['widget_text', 3],
+            ['widget_text_content', 3],
+            ['the_editor_content', 2],
+            ['widget_nav_menu_args', 4],
+            ['widget_custom_html_content', 3],
+            ['widget_meta_poweredby', 2],
+            ['widget_pages_args', 2],
+            ['widget_posts_args', 2],
+            ['rss_widget_feed_link', 2],
+            ['widget_block_content', 3],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                if ($h === 'widget_meta_poweredby') {
+                    return '<li>PoweredByHook</li>';
+                }
+                if ($h === 'rss_widget_feed_link') {
+                    return 'https://feed.example/rss';
+                }
+                if ($h === 'widget_block_content') {
+                    return ((string) $v) . '<!--BLK-->';
+                }
+                if ($h === 'widget_custom_html_content') {
+                    return ((string) $v) . '<!--CH-->';
+                }
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+
+        $cb_nav_obj = static function ($obj) {
+            if ($obj) { return $obj; }
+            return new WP_Term((object) ['term_id' => 99, 'name' => 'FakeMenu', 'slug' => 'fakemenu', 'taxonomy' => 'nav_menu']);
+        };
+        $cb_pre_nav = static fn() => '<nav></nav>';
+        $cb_rss_http = static fn() => [
+            'headers' => ['content-type' => 'application/rss+xml'],
+            'body' => '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>T</title><link>https://example.com</link><item><title>I</title><link>https://example.com/1</link></item></channel></rss>',
+            'response' => ['code' => 200, 'message' => 'OK'],
+            'cookies' => [],
+            'filename' => null,
+        ];
+        add_filter('wp_get_nav_menu_object', $cb_nav_obj, 10, 1);
+        add_filter('pre_wp_nav_menu', $cb_pre_nav, 10, 2);
+        add_filter('pre_http_request', $cb_rss_http, 10, 3);
+
+        $args = [
+            'before_widget' => '<div>', 'after_widget' => '</div>',
+            'before_title' => '<h2>', 'after_title' => '</h2>',
+        ];
+        $cap = static function (callable $fn) {
+            ob_start();
+            try {
+                $fn();
+                return (string) ob_get_clean();
+            } catch (Throwable $e) {
+                ob_end_clean();
+                throw $e;
+            }
+        };
+
+        $had_widgets_support = current_theme_supports('widgets');
+        add_theme_support('widgets');
+        try {
+            $arch = new WP_Widget_Archives();
+            $cap(static fn() => $arch->widget($args, ['title' => 'Arch', 'dropdown' => 1]));
+            $cap(static fn() => $arch->widget($args, ['title' => 'Arch', 'dropdown' => 0]));
+
+            $rc = new WP_Widget_Recent_Comments();
+            $cap(static fn() => $rc->recent_comments_style());
+            $cap(static fn() => $rc->widget($args, ['title' => 'RC', 'number' => 5]));
+            $show_style = true;
+
+            $wt = new WP_Widget_Text();
+            $cap(static fn() => $wt->widget($args, ['title' => 'Txt', 'text' => 'Hello', 'filter' => 'content', 'visual' => true]));
+            $cap(static fn() => $wt->form(['title' => 'Txt', 'text' => 'Hello', 'filter' => 'content', 'visual' => true]));
+
+            $nm = new WP_Nav_Menu_Widget();
+            $cap(static fn() => $nm->widget($args, ['title' => 'Nav', 'nav_menu' => 99]));
+
+            $ch = new WP_Widget_Custom_HTML();
+            $ch_out = $cap(static fn() => $ch->widget($args, ['title' => 'CH', 'content' => '<p>hi</p>']));
+
+            $meta = new WP_Widget_Meta();
+            $meta_out = $cap(static fn() => $meta->widget($args, ['title' => 'Meta']));
+            $powered = str_contains($meta_out, '<li>PoweredByHook</li>') ? '<li>PoweredByHook</li>' : '';
+
+            $pg = new WP_Widget_Pages();
+            $cap(static fn() => $pg->widget($args, ['title' => 'Pages']));
+
+            $rp = new WP_Widget_Recent_Posts();
+            $cap(static fn() => $rp->widget($args, ['title' => 'Posts']));
+
+            $rss = new WP_Widget_RSS();
+            $rss_out = $cap(static fn() => $rss->widget($args, ['title' => 'RSS', 'url' => 'https://example.com/feed', 'items' => 1]));
+            $rss_link = str_contains($rss_out, 'https://feed.example/rss') ? 'https://feed.example/rss' : '';
+
+            $blk = new WP_Widget_Block();
+            $blk_out = $cap(static fn() => $blk->widget($args, ['content' => '<p>block</p>']));
+
+            $cal = new WP_Widget_Calendar();
+            $cap(static fn() => $cal->widget($args, ['title' => 'Cal']));
+
+            $srch = new WP_Widget_Search();
+            $cap(static fn() => $srch->widget($args, ['title' => 'Search']));
+        } finally {
+            if (!$had_widgets_support) {
+                remove_theme_support('widgets');
+            }
+            remove_filter('widget_title', $cb_t, 10);
+            foreach ($cbs as $h => $cb) {
+                remove_filter($h, $cb, 10);
+            }
+            remove_filter('wp_get_nav_menu_object', $cb_nav_obj, 10);
+            remove_filter('pre_wp_nav_menu', $cb_pre_nav, 10);
+            remove_filter('pre_http_request', $cb_rss_http, 10);
+        }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        $uniq_bases = array_values(array_unique($title_bases));
+        sort($uniq_bases);
+        return [
+            'show_style' => $show_style,
+            'powered' => $powered,
+            'rss_link' => $rss_link,
+            'ch_tagged' => str_contains($ch_out, '<!--CH-->'),
+            'blk_tagged' => str_contains($blk_out, '<!--BLK-->'),
+            'title_bases' => $uniq_bases,
+            'fired' => $uniq,
+        ];
+    }
+
+    throw new RuntimeException('unknown widget_wp_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

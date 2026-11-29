@@ -6,6 +6,12 @@
       "theme:tags-core-widgets"
     ]
   },
+  "hook:wp-includes/widgets/class-wp-widget-calendar.php:widget_title": {
+    "rust": "wprs-model::widget_hooks::widget_calendar_search_hooks (widget_title)",
+    "cases": [
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
   "method:wp-includes/widgets/class-wp-widget-calendar.php:WP_Widget_Calendar::__construct": {
     "rust": "wprs_model::core_widgets::core_widget",
     "cases": [
