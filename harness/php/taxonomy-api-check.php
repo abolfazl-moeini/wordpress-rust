@@ -17528,6 +17528,43 @@ endforeach;
             ];
             break;
         }
+        case 'simplepie_extras_api': {
+            require_once ABSPATH . WPINC . '/class-simplepie.php';
+
+            $reg = new \SimplePie\Registry();
+            $enc_utf8 = \SimplePie\Misc::xml_encoding("\xEF\xBB\xBF<rss/>", $reg);
+            $enc_16be = \SimplePie\Misc::xml_encoding("\xFE\xFF<rss/>", $reg);
+            $enc_32be = \SimplePie\Misc::xml_encoding("\x00\x00\xFE\xFF<rss/>", $reg);
+
+            $ua = \SimplePie\Misc::get_default_useragent();
+            $ua_ok = str_starts_with($ua, 'SimplePie/1.9.0');
+
+            $aliases_ok = class_exists('SimplePie')
+                && class_exists('SimplePie_Item')
+                && class_exists('SimplePie_Locator')
+                && class_exists('SimplePie_Misc')
+                && class_exists('SimplePie_Sanitize')
+                && class_exists('SimplePie_IRI')
+                && class_exists('SimplePie_Registry')
+                && interface_exists(\SimplePie\Cache\Base::class)
+                && interface_exists(\SimplePie\Cache\DataCache::class)
+                && interface_exists(\SimplePie\Cache\NameFilter::class)
+                && interface_exists(\SimplePie\HTTP\Client::class)
+                && interface_exists(\SimplePie\RegistryAware::class);
+
+            $nf = new \SimplePie\Cache\BaseDataCache(new \SimplePie\Cache\File(sys_get_temp_dir(), 'test', \SimplePie\Cache\Base::TYPE_FEED));
+            $nf_ok = $nf instanceof \SimplePie\Cache\DataCache;
+
+            $val = [
+                'enc_utf8' => $enc_utf8[0] ?? '',
+                'enc_16be' => $enc_16be[0] ?? '',
+                'enc_32be' => $enc_32be[0] ?? '',
+                'ua_ok' => $ua_ok,
+                'aliases_ok' => $aliases_ok,
+                'nf_ok' => $nf_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

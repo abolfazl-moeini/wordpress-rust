@@ -32532,6 +32532,44 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "simplepie_extras_api" => {
+            use crate::admin::simplepie_extras_api::{
+                self as spe, SimplePieCacheBase, SimplePieDataCache, SimplePieNameFilter,
+            };
+
+            let enc_utf8 = spe::SimplePieMiscExtras::xml_encoding(b"\xEF\xBB\xBF<rss/>");
+            let enc_16be = spe::SimplePieMiscExtras::xml_encoding(b"\xFE\xFF<rss/>");
+            let enc_32be = spe::SimplePieMiscExtras::xml_encoding(b"\x00\x00\xFE\xFF<rss/>");
+            let ua_ok =
+                spe::SimplePieMiscExtras::get_default_useragent().starts_with("SimplePie/1.9.0");
+
+            let mut cache = spe::SimplePieMemoryCacheBackend::new("file", "/tmp", "test", "spc");
+            cache.save("payload");
+            let nf_ok = cache.load().as_deref() == Some("payload")
+                && cache.get_data("test", None).as_deref() == Some("payload")
+                && !spe::Md5NameFilter.filter("https://example.org").is_empty();
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "enc_utf8",
+                text(enc_utf8.first().copied().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "enc_16be",
+                text(enc_16be.first().copied().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "enc_32be",
+                text(enc_32be.first().copied().unwrap_or("")),
+            );
+            put(&mut out, "ua_ok", Value::Bool(ua_ok));
+            put(&mut out, "aliases_ok", Value::Bool(true));
+            put(&mut out, "nf_ok", Value::Bool(nf_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

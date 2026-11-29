@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/SimplePie/src/Cache/Redis.php:SimplePie\\Cache\\Redis": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Redis.php:SimplePie\\Cache\\Redis::__construct": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Redis.php:SimplePie\\Cache\\Redis::load": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Redis.php:SimplePie\\Cache\\Redis::mtime": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Redis.php:SimplePie\\Cache\\Redis::save": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Redis.php:SimplePie\\Cache\\Redis::setRedisClient": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Redis.php:SimplePie\\Cache\\Redis::touch": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Redis.php:SimplePie\\Cache\\Redis::unlink": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  }
+}

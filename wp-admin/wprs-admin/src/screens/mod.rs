@@ -163,6 +163,7 @@ pub(crate) mod script_pluggable_login_hooks_api;
 mod settings;
 pub(crate) mod signup_ajax_rss_install_api;
 pub(crate) mod simplepie_core_api;
+pub(crate) mod simplepie_extras_api;
 mod site_editor;
 mod site_health;
 #[path = "includes/wp_site_icon.rs"]

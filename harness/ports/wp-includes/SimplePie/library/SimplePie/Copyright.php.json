@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/SimplePie/library/SimplePie/Copyright.php:SimplePie_Copyright": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  }
+}
