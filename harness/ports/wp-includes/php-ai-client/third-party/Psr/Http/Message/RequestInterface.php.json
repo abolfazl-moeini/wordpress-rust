@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Psr/Http/Message/RequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/RequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface::getMethod": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/RequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface::getRequestTarget": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/RequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface::getUri": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/RequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface::withMethod": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/RequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface::withRequestTarget": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/RequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestInterface::withUri": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  }
+}

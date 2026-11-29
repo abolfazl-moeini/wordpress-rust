@@ -31951,6 +31951,158 @@ fn dispatch(
             put(&mut out, "params_lead", Value::Int(params_lead as i64));
             Value::Array(out)
         }
+        "psr_interfaces_api" => {
+            use crate::admin::psr_interfaces_api::{
+                self as psr, CacheInterface, ClientInterface, EventDispatcherInterface,
+                MessageInterface, RequestFactoryInterface, RequestInterface,
+                ResponseFactoryInterface, ResponseInterface, ServerRequestFactoryInterface,
+                ServerRequestInterface, StreamFactoryInterface, StreamInterface,
+                UploadedFileFactoryInterface, UploadedFileInterface, UriFactoryInterface,
+                UriInterface,
+            };
+            use std::collections::BTreeMap;
+
+            let factory = psr::Psr17Factory;
+
+            let uri = factory
+                .create_uri("https://user:pass@Example.COM:8443/api/v1?a=1#frag")
+                .with_scheme("http")
+                .with_host("test.local")
+                .with_port(Some(8080))
+                .with_path("/items")
+                .with_query("k=v")
+                .with_fragment("top")
+                .with_user_info("alice", Some("secret"));
+            let uri_str = uri.to_uri_string();
+            let uri_ok = uri.get_scheme() == "http"
+                && uri.get_host() == "test.local"
+                && uri.get_port() == Some(8080)
+                && uri.get_path() == "/items"
+                && uri.get_query() == "k=v"
+                && uri.get_fragment() == "top"
+                && uri.get_user_info() == "alice:secret"
+                && uri.get_authority() == "alice:secret@test.local:8080";
+
+            let mut stream = factory.create_stream("hello");
+            let _ = stream.seek(5, 0);
+            let _ = stream.write(b" world");
+            let _ = stream.rewind();
+            let s_read = stream.read(5).unwrap_or_default();
+            let s_rest = stream.get_contents().unwrap_or_default();
+            let stream_ok = stream.get_size() == Some(11)
+                && stream.is_readable()
+                && stream.is_writable()
+                && stream.is_seekable()
+                && s_read == b"hello"
+                && s_rest == " world"
+                && stream.to_stream_string() == "hello world";
+
+            let req = factory
+                .create_request("GET", "http://example.com/a?x=1")
+                .with_protocol_version("1.0")
+                .with_method("POST")
+                .with_header("X-Test", vec!["v1".to_string()])
+                .with_added_header("X-Test", vec!["v2".to_string()])
+                .with_request_target("/custom?z=9")
+                .with_body(factory.create_stream("payload"));
+            let req_no = req.without_header("X-Test");
+            let mut req_body = req.get_body().clone();
+            let req_ok = req.get_protocol_version() == "1.0"
+                && req.get_method() == "POST"
+                && req.has_header("x-test")
+                && req.get_header_line("x-test") == "v1, v2"
+                && !req_no.has_header("X-Test")
+                && req.get_request_target() == "/custom?z=9"
+                && req_body.to_stream_string() == "payload";
+
+            let resp = factory
+                .create_response(201, "Created")
+                .with_status(200, "OK")
+                .with_header("Content-Type", vec!["text/plain".to_string()]);
+            let resp_ok = resp.get_status_code() == 200
+                && resp.get_reason_phrase() == "OK"
+                && resp.get_header_line("content-type") == "text/plain";
+
+            let uf = factory.create_uploaded_file(
+                factory.create_stream("data"),
+                Some(4),
+                0,
+                Some("a.txt".to_string()),
+                Some("text/plain".to_string()),
+            );
+            let mut sp = BTreeMap::new();
+            sp.insert("SERVER_NAME".to_string(), "example.com".to_string());
+            let mut ck = BTreeMap::new();
+            ck.insert("sid".to_string(), "abc".to_string());
+            let mut qp = BTreeMap::new();
+            qp.insert("q".to_string(), "1".to_string());
+            let mut pb = BTreeMap::new();
+            pb.insert("field".to_string(), "val".to_string());
+            let mut ufs = BTreeMap::new();
+            ufs.insert("f".to_string(), uf.clone());
+            let sreq = factory
+                .create_server_request("POST", "http://example.com/upload", sp)
+                .with_cookie_params(ck)
+                .with_query_params(qp)
+                .with_parsed_body(Some(pb))
+                .with_uploaded_files(ufs)
+                .with_attribute("role", "admin")
+                .with_attribute("tmp", "x")
+                .without_attribute("tmp");
+            let sreq_ok = sreq
+                .get_server_params()
+                .get("SERVER_NAME")
+                .map(String::as_str)
+                == Some("example.com")
+                && sreq.get_cookie_params().get("sid").map(String::as_str) == Some("abc")
+                && sreq.get_query_params().get("q").map(String::as_str) == Some("1")
+                && sreq
+                    .get_parsed_body()
+                    .and_then(|m| m.get("field"))
+                    .map(String::as_str)
+                    == Some("val")
+                && sreq.get_attribute("role", None).as_deref() == Some("admin")
+                && sreq.get_attribute("tmp", Some("def")).as_deref() == Some("def")
+                && uf.get_size() == Some(4)
+                && uf.get_error() == 0
+                && uf.get_client_filename() == Some("a.txt")
+                && uf.get_client_media_type() == Some("text/plain");
+
+            let mut disp = psr::SimpleEventDispatcher::new();
+            disp.add_listener(|_e: bool| true);
+            let event_handled = disp.dispatch(false);
+
+            let mut cache = psr::InMemoryCache::new();
+            cache.set("k1", "v1", None);
+            let mut batch = BTreeMap::new();
+            batch.insert("k2".to_string(), "v2".to_string());
+            batch.insert("k3".to_string(), "v3".to_string());
+            cache.set_multiple(&batch, None);
+            let c_has = cache.has("k1") && cache.get("k2", None).as_deref() == Some("v2");
+            cache.delete_multiple(&["k2", "k3"]);
+            let c_del =
+                !cache.has("k2") && cache.get("k2", Some("miss")).as_deref() == Some("miss");
+            cache.clear();
+            let cache_ok = c_has && c_del && !cache.has("k1");
+
+            let client = psr::StaticResponseClient {
+                response: resp.clone(),
+            };
+            let sent = client.send_request(&req).unwrap();
+            let client_ok = sent.get_status_code() == 200;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "uri_str", text(&uri_str));
+            put(&mut out, "uri_ok", Value::Bool(uri_ok));
+            put(&mut out, "stream_ok", Value::Bool(stream_ok));
+            put(&mut out, "req_ok", Value::Bool(req_ok));
+            put(&mut out, "resp_ok", Value::Bool(resp_ok));
+            put(&mut out, "sreq_ok", Value::Bool(sreq_ok));
+            put(&mut out, "event_handled", Value::Bool(event_handled));
+            put(&mut out, "cache_ok", Value::Bool(cache_ok));
+            put(&mut out, "client_ok", Value::Bool(client_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

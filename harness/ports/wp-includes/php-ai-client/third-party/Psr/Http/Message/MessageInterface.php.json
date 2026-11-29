@@ -1,0 +1,74 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getBody": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeader": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaderLine": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getProtocolVersion": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::hasHeader": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::withAddedHeader": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::withBody": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::withHeader": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::withProtocolVersion": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/MessageInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::withoutHeader": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  }
+}

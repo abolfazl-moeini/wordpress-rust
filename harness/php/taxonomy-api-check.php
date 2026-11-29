@@ -17070,6 +17070,152 @@ endforeach;
             ];
             break;
         }
+        case 'psr_interfaces_api': {
+            $factory = new \WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory();
+
+            // PSR-7 UriInterface + PSR-17 UriFactoryInterface
+            $uri = $factory->createUri('https://user:pass@Example.COM:8443/api/v1?a=1#frag')
+                ->withScheme('http')
+                ->withHost('test.local')
+                ->withPort(8080)
+                ->withPath('/items')
+                ->withQuery('k=v')
+                ->withFragment('top')
+                ->withUserInfo('alice', 'secret');
+            $uri_str = (string) $uri;
+            $uri_ok = $uri->getScheme() === 'http'
+                && $uri->getHost() === 'test.local'
+                && $uri->getPort() === 8080
+                && $uri->getPath() === '/items'
+                && $uri->getQuery() === 'k=v'
+                && $uri->getFragment() === 'top'
+                && $uri->getUserInfo() === 'alice:secret'
+                && $uri->getAuthority() === 'alice:secret@test.local:8080';
+
+            // PSR-7 StreamInterface + PSR-17 StreamFactoryInterface
+            $stream = $factory->createStream('hello');
+            $stream->seek(5);
+            $stream->write(' world');
+            $stream->rewind();
+            $s_read = $stream->read(5);
+            $s_rest = $stream->getContents();
+            $stream_ok = $stream->getSize() === 11
+                && $stream->isReadable() && $stream->isWritable() && $stream->isSeekable()
+                && $s_read === 'hello' && $s_rest === ' world'
+                && (string) $stream === 'hello world';
+
+            // PSR-7 MessageInterface, RequestInterface, ResponseInterface + PSR-17 factories
+            $req = $factory->createRequest('GET', 'http://example.com/a?x=1')
+                ->withProtocolVersion('1.0')
+                ->withMethod('POST')
+                ->withHeader('X-Test', 'v1')
+                ->withAddedHeader('X-Test', 'v2')
+                ->withRequestTarget('/custom?z=9')
+                ->withBody($factory->createStream('payload'));
+            $req_no = $req->withoutHeader('X-Test');
+            $req_ok = $req->getProtocolVersion() === '1.0'
+                && $req->getMethod() === 'POST'
+                && $req->hasHeader('x-test')
+                && $req->getHeaderLine('x-test') === 'v1, v2'
+                && !$req_no->hasHeader('X-Test')
+                && $req->getRequestTarget() === '/custom?z=9'
+                && (string) $req->getBody() === 'payload';
+
+            $resp = $factory->createResponse(201, 'Created')
+                ->withStatus(200, 'OK')
+                ->withHeader('Content-Type', 'text/plain');
+            $resp_ok = $resp->getStatusCode() === 200
+                && $resp->getReasonPhrase() === 'OK'
+                && $resp->getHeaderLine('content-type') === 'text/plain';
+
+            // PSR-7 ServerRequestInterface + UploadedFileInterface + PSR-17 factories
+            $uf = $factory->createUploadedFile($factory->createStream('data'), 4, UPLOAD_ERR_OK, 'a.txt', 'text/plain');
+            $sreq = $factory->createServerRequest('POST', 'http://example.com/upload', ['SERVER_NAME' => 'example.com'])
+                ->withCookieParams(['sid' => 'abc'])
+                ->withQueryParams(['q' => '1'])
+                ->withParsedBody(['field' => 'val'])
+                ->withUploadedFiles(['f' => $uf])
+                ->withAttribute('role', 'admin')
+                ->withAttribute('tmp', 'x')
+                ->withoutAttribute('tmp');
+            $sreq_ok = $sreq->getServerParams()['SERVER_NAME'] === 'example.com'
+                && $sreq->getCookieParams()['sid'] === 'abc'
+                && $sreq->getQueryParams()['q'] === '1'
+                && $sreq->getParsedBody()['field'] === 'val'
+                && $sreq->getAttribute('role') === 'admin'
+                && $sreq->getAttribute('tmp', 'def') === 'def'
+                && $uf->getSize() === 4
+                && $uf->getError() === UPLOAD_ERR_OK
+                && $uf->getClientFilename() === 'a.txt'
+                && $uf->getClientMediaType() === 'text/plain';
+
+            // PSR-14 EventDispatcherInterface
+            $disp = new class implements \WordPress\AiClientDependencies\Psr\EventDispatcher\EventDispatcherInterface {
+                public function dispatch(object $event) {
+                    $event->handled = true;
+                    return $event;
+                }
+            };
+            $ev = (object) ['handled' => false];
+            $disp->dispatch($ev);
+
+            // PSR-16 CacheInterface
+            $cache = new class implements \WordPress\AiClientDependencies\Psr\SimpleCache\CacheInterface {
+                private array $d = [];
+                public function get($key, $default = null) { return $this->d[$key] ?? $default; }
+                public function set($key, $value, $ttl = null) { $this->d[$key] = $value; return true; }
+                public function delete($key) { unset($this->d[$key]); return true; }
+                public function clear() { $this->d = []; return true; }
+                public function getMultiple($keys, $default = null) {
+                    $out = [];
+                    foreach ($keys as $k) { $out[$k] = $this->get($k, $default); }
+                    return $out;
+                }
+                public function setMultiple($values, $ttl = null) {
+                    foreach ($values as $k => $v) { $this->set($k, $v, $ttl); }
+                    return true;
+                }
+                public function deleteMultiple($keys) {
+                    foreach ($keys as $k) { $this->delete($k); }
+                    return true;
+                }
+                public function has($key) { return array_key_exists($key, $this->d); }
+            };
+            $cache->set('k1', 'v1');
+            $cache->setMultiple(['k2' => 'v2', 'k3' => 'v3']);
+            $c_has = $cache->has('k1') && $cache->get('k2') === 'v2';
+            $cache->deleteMultiple(['k2', 'k3']);
+            $c_del = !$cache->has('k2') && $cache->get('k2', 'miss') === 'miss';
+            $cache->clear();
+            $cache_ok = $c_has && $c_del && !$cache->has('k1');
+
+            // PSR-18 ClientInterface + exception interfaces
+            $client = new class($resp) implements \WordPress\AiClientDependencies\Psr\Http\Client\ClientInterface {
+                private $r;
+                public function __construct($r) { $this->r = $r; }
+                public function sendRequest(\WordPress\AiClientDependencies\Psr\Http\Message\RequestInterface $request): \WordPress\AiClientDependencies\Psr\Http\Message\ResponseInterface {
+                    return $this->r;
+                }
+            };
+            $sent = $client->sendRequest($req);
+            $client_ok = $sent->getStatusCode() === 200
+                && interface_exists(\WordPress\AiClientDependencies\Psr\Http\Client\ClientExceptionInterface::class)
+                && interface_exists(\WordPress\AiClientDependencies\Psr\Http\Client\NetworkExceptionInterface::class)
+                && interface_exists(\WordPress\AiClientDependencies\Psr\Http\Client\RequestExceptionInterface::class);
+
+            $val = [
+                'uri_str' => $uri_str,
+                'uri_ok' => $uri_ok,
+                'stream_ok' => $stream_ok,
+                'req_ok' => $req_ok,
+                'resp_ok' => $resp_ok,
+                'sreq_ok' => $sreq_ok,
+                'event_handled' => $ev->handled,
+                'cache_ok' => $cache_ok,
+                'client_ok' => $client_ok,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

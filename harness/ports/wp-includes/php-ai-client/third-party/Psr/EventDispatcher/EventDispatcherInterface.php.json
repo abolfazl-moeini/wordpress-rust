@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Psr/EventDispatcher/EventDispatcherInterface.php:WordPress\\AiClientDependencies\\Psr\\EventDispatcher\\EventDispatcherInterface": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/EventDispatcher/EventDispatcherInterface.php:WordPress\\AiClientDependencies\\Psr\\EventDispatcher\\EventDispatcherInterface::dispatch": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  }
+}

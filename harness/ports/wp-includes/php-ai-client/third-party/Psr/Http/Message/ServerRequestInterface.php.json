@@ -1,0 +1,86 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::getAttribute": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::getAttributes": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::getCookieParams": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::getParsedBody": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::getQueryParams": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::getServerParams": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::getUploadedFiles": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::withAttribute": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::withCookieParams": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::withParsedBody": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::withQueryParams": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::withUploadedFiles": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/ServerRequestInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\ServerRequestInterface::withoutAttribute": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  }
+}

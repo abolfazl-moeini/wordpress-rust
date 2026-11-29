@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::clear": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::delete": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::deleteMultiple": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::get": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::getMultiple": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::has": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::set": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Psr/SimpleCache/CacheInterface.php:WordPress\\AiClientDependencies\\Psr\\SimpleCache\\CacheInterface::setMultiple": {
+    "cases": [
+      "taxonomy-api:psr-interfaces"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs"
+  }
+}
