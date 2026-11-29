@@ -62,3 +62,19 @@ pub(crate) fn get_delete_post_link(
     )
     .map(Some)
 }
+
+/// get_edit_bookmark_link( $link ): None when the current user cannot `manage_links`.
+pub(crate) fn get_edit_bookmark_link(ctx: &mut Ctx, link_id: i64) -> Result<Option<Vec<u8>>> {
+    if !wprs_query::QueryContext::query_can(ctx, "manage_links", &[]).map_err(|e| e.to_string())? {
+        return Ok(None);
+    }
+    let mut location = login::admin_url(ctx, "link.php?action=edit&amp;link_id=", "admin")?;
+    location.extend_from_slice(link_id.to_string().as_bytes());
+    login::filter(
+        ctx,
+        "get_edit_bookmark_link",
+        &location,
+        &[Value::Int(link_id)],
+    )
+    .map(Some)
+}

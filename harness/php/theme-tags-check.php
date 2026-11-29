@@ -3366,6 +3366,321 @@ function wprs_general_template_hooks($sc) {
     throw new RuntimeException('unknown general_template_hooks op: ' . $op);
 }
 
+function wprs_link_template_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ('lt_core_urls' === $op) {
+        $cb_sus = static fn($v) => $v . '#sus';
+        add_filter('set_url_scheme', $cb_sus, 20, 3);
+        try {
+            $sus = (string) set_url_scheme('http://example.test/a', 'https');
+        } finally {
+            remove_filter('set_url_scheme', $cb_sus, 20);
+        }
+
+        $cb_su = static fn($v) => $v . '?su=1';
+        add_filter('site_url', $cb_su, 20, 4);
+        try {
+            $su = (string) site_url('/s', 'http');
+        } finally {
+            remove_filter('site_url', $cb_su, 20);
+        }
+
+        $cb_hu = static fn($v) => $v . '?hu=1';
+        add_filter('home_url', $cb_hu, 20, 4);
+        try {
+            $hu = (string) home_url('/h', 'http');
+        } finally {
+            remove_filter('home_url', $cb_hu, 20);
+        }
+
+        $cb_au = static fn($v) => $v . '?au=1';
+        add_filter('admin_url', $cb_au, 20, 4);
+        try {
+            $au = (string) admin_url('index.php', 'admin');
+        } finally {
+            remove_filter('admin_url', $cb_au, 20);
+        }
+
+        $cb_iu = static fn($v) => $v . '?iu=1';
+        add_filter('includes_url', $cb_iu, 20, 3);
+        try {
+            $iu = (string) includes_url('js/a.js');
+        } finally {
+            remove_filter('includes_url', $cb_iu, 20);
+        }
+
+        $cb_cu = static fn($v) => $v . '?cu=1';
+        add_filter('content_url', $cb_cu, 20, 2);
+        try {
+            $cu = (string) content_url('uploads/a.png');
+        } finally {
+            remove_filter('content_url', $cb_cu, 20);
+        }
+
+        $cb_uau = static fn($v) => $v . '?uau=1';
+        add_filter('user_admin_url', $cb_uau, 20, 3);
+        try {
+            $uau = (string) user_admin_url('profile.php', 'admin');
+        } finally {
+            remove_filter('user_admin_url', $cb_uau, 20);
+        }
+
+        $cb_sau = static fn($v) => $v . '?sau=1';
+        add_filter('self_admin_url', $cb_sau, 20, 3);
+        try {
+            $sau = (string) self_admin_url('tools.php', 'admin');
+        } finally {
+            remove_filter('self_admin_url', $cb_sau, 20);
+        }
+
+        $cb_ptfu = static fn($v) => $v . '?ptfu=1';
+        add_filter('parent_theme_file_uri', $cb_ptfu, 20, 2);
+        try {
+            $ptfu = (string) get_parent_theme_file_uri('style.css');
+        } finally {
+            remove_filter('parent_theme_file_uri', $cb_ptfu, 20);
+        }
+
+        $cb_tfu = static fn($v) => $v . '?tfu=1';
+        add_filter('theme_file_uri', $cb_tfu, 20, 2);
+        try {
+            $tfu = (string) get_theme_file_uri('style.css');
+        } finally {
+            remove_filter('theme_file_uri', $cb_tfu, 20);
+        }
+
+        $cb_ih = static function ($hosts) {
+            $hosts[] = 'cdn.example.test';
+            return $hosts;
+        };
+        add_filter('wp_internal_hosts', $cb_ih, 20, 1);
+        try {
+            $internal_cdn = (bool) wp_is_internal_link('https://cdn.example.test/x');
+            $internal_ext = (bool) wp_is_internal_link('https://other.example.test/x');
+        } finally {
+            remove_filter('wp_internal_hosts', $cb_ih, 20);
+        }
+
+        $cb_ppu = static fn() => 'http://example.test/privacy';
+        $cb_ppl = static fn($link, $url) => '<a href="' . $url . '">Policy</a>';
+        add_filter('privacy_policy_url', $cb_ppu, 20, 2);
+        add_filter('the_privacy_policy_link', $cb_ppl, 20, 2);
+        try {
+            $ppu = (string) get_privacy_policy_url();
+            $ppl = (string) get_the_privacy_policy_link('[', ']');
+        } finally {
+            remove_filter('privacy_policy_url', $cb_ppu, 20);
+            remove_filter('the_privacy_policy_link', $cb_ppl, 20);
+        }
+
+        return [
+            'set_url_scheme' => $sus,
+            'site_url' => $su,
+            'home_url' => $hu,
+            'admin_url' => $au,
+            'includes_url' => $iu,
+            'content_url' => $cu,
+            'user_admin_url' => $uau,
+            'self_admin_url' => $sau,
+            'parent_theme_file_uri' => $ptfu,
+            'theme_file_uri' => $tfu,
+            'internal_cdn' => $internal_cdn,
+            'internal_ext' => $internal_ext,
+            'privacy_policy_url' => $ppu,
+            'the_privacy_policy_link' => $ppl,
+        ];
+    }
+    if ('lt_edit_delete_shortlink' === $op) {
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        try {
+            $cb_gepl = static fn($v) => $v . '&gepl=1';
+            $cb_epl = static fn($v) => $v . '<!--EPL-->';
+            add_filter('get_edit_post_link', $cb_gepl, 20, 3);
+            add_filter('edit_post_link', $cb_epl, 20, 3);
+            try {
+                $gepl = (string) get_edit_post_link(5, 'display');
+                ob_start();
+                edit_post_link('Edit', '[', ']', 5);
+                $epl = (string) ob_get_clean();
+            } finally {
+                remove_filter('get_edit_post_link', $cb_gepl, 20);
+                remove_filter('edit_post_link', $cb_epl, 20);
+            }
+
+            $cb_gdpl = static fn($v, $id, $force) => 'http://example.test/del?id=' . (int) $id . '&f=' . ($force ? 1 : 0);
+            add_filter('get_delete_post_link', $cb_gdpl, 20, 3);
+            try {
+                $gdpl = (string) get_delete_post_link(5, '', false);
+            } finally {
+                remove_filter('get_delete_post_link', $cb_gdpl, 20);
+            }
+
+            $cb_gebl = static fn($v) => $v . '&gebl=1';
+            add_filter('get_edit_bookmark_link', $cb_gebl, 20, 2);
+            try {
+                $gebl = (string) get_edit_bookmark_link((object) ['link_id' => 7]);
+            } finally {
+                remove_filter('get_edit_bookmark_link', $cb_gebl, 20);
+            }
+
+            $cb_ecl = static fn($v) => $v . '<!--ECL-->';
+            add_filter('edit_comment_link', $cb_ecl, 20, 3);
+            ob_start();
+            try {
+                edit_comment_link('EditC', '[', ']');
+            } finally {
+                $ecl = (string) ob_get_clean();
+                remove_filter('edit_comment_link', $cb_ecl, 20);
+            }
+
+            $cb_pgs = static fn() => 'http://example.test/pre-short';
+            add_filter('pre_get_shortlink', $cb_pgs, 20, 4);
+            try {
+                $pre_sl = (string) wp_get_shortlink(5, 'post', true);
+            } finally {
+                remove_filter('pre_get_shortlink', $cb_pgs, 20);
+            }
+
+            $cb_gs = static fn($v) => $v . '&sl=1';
+            $cb_ts = static fn($v) => $v . '<!--TS-->';
+            add_filter('get_shortlink', $cb_gs, 20, 4);
+            add_filter('the_shortlink', $cb_ts, 20, 4);
+            ob_start();
+            try {
+                the_shortlink('Short', '', '<', '>');
+            } finally {
+                $the_sl = (string) ob_get_clean();
+                remove_filter('get_shortlink', $cb_gs, 20);
+                remove_filter('the_shortlink', $cb_ts, 20);
+            }
+
+            return [
+                'get_edit_post_link' => $gepl,
+                'edit_post_link' => $epl,
+                'get_delete_post_link' => $gdpl,
+                'get_edit_bookmark_link' => $gebl,
+                'edit_comment_link' => $ecl,
+                'pre_shortlink' => $pre_sl,
+                'the_shortlink' => $the_sl,
+            ];
+        } finally {
+            wp_set_current_user($prev_user);
+        }
+    }
+    if ('lt_avatar_hooks' === $op) {
+        $cb_gact = static function ($types) {
+            $types[] = 'pingback';
+            return $types;
+        };
+        add_filter('get_avatar_comment_types', $cb_gact, 20, 1);
+        try {
+            $pingback_allowed = (bool) is_avatar_comment_type('pingback');
+            $trackback_allowed = (bool) is_avatar_comment_type('trackback');
+        } finally {
+            remove_filter('get_avatar_comment_types', $cb_gact, 20);
+        }
+
+        $cb_pgad = static function ($args) {
+            $args['url'] = 'https://example.test/pre.png';
+            return $args;
+        };
+        add_filter('pre_get_avatar_data', $cb_pgad, 20, 2);
+        try {
+            $pre_av = get_avatar_data(1);
+            $pre_url = (string) ($pre_av['url'] ?? '');
+        } finally {
+            remove_filter('pre_get_avatar_data', $cb_pgad, 20);
+        }
+
+        $cb_gau = static fn($url) => $url . '&au=1';
+        $cb_gad = static function ($args) {
+            $args['url'] = ($args['url'] ?? '') . '&ad=1';
+            return $args;
+        };
+        add_filter('get_avatar_url', $cb_gau, 20, 3);
+        add_filter('get_avatar_data', $cb_gad, 20, 2);
+        try {
+            $av = get_avatar_data('alice@example.test', ['size' => 64]);
+            $av_url = (string) ($av['url'] ?? '');
+            $av_found = (bool) ($av['found_avatar'] ?? false);
+        } finally {
+            remove_filter('get_avatar_url', $cb_gau, 20);
+            remove_filter('get_avatar_data', $cb_gad, 20);
+        }
+
+        return [
+            'pingback_allowed' => $pingback_allowed,
+            'trackback_allowed' => $trackback_allowed,
+            'pre_url' => $pre_url,
+            'av_url' => $av_url,
+            'av_found' => $av_found,
+        ];
+    }
+    if ('lt_posts_pagination' === $op) {
+        $saved_max = $GLOBALS['wp_query']->max_num_pages;
+        $saved_paged = $GLOBALS['wp_query']->get('paged');
+        $GLOBALS['wp_query']->max_num_pages = 3;
+        $GLOBALS['wp_query']->set('paged', 2);
+        $GLOBALS['paged'] = 2;
+        try {
+            $cb_npla = static fn() => 'class="next-link"';
+            $cb_ppla = static fn() => 'class="prev-link"';
+            add_filter('next_posts_link_attributes', $cb_npla, 20, 1);
+            add_filter('previous_posts_link_attributes', $cb_ppla, 20, 1);
+            try {
+                $next_posts = (string) get_next_posts_link('Next', 3);
+                $prev_posts = (string) get_previous_posts_link('Prev');
+            } finally {
+                remove_filter('next_posts_link_attributes', $cb_npla, 20);
+                remove_filter('previous_posts_link_attributes', $cb_ppla, 20);
+            }
+
+            $cb_tppa = static function ($a) {
+                $a['class'] = 'custom-pag';
+                return $a;
+            };
+            $cb_nmt = static fn() => '<nav class="nav %1$s" aria-label="%4$s"><h3>%2$s</h3><div>%3$s</div></nav>';
+            add_filter('the_posts_pagination_args', $cb_tppa, 20, 1);
+            add_filter('navigation_markup_template', $cb_nmt, 20, 2);
+            try {
+                $pagination = (string) get_the_posts_pagination();
+            } finally {
+                remove_filter('the_posts_pagination_args', $cb_tppa, 20);
+                remove_filter('navigation_markup_template', $cb_nmt, 20);
+            }
+
+            return [
+                'next_posts' => $next_posts,
+                'prev_posts' => $prev_posts,
+                'pagination' => $pagination,
+            ];
+        } finally {
+            $GLOBALS['wp_query']->max_num_pages = $saved_max;
+            $GLOBALS['wp_query']->set('paged', $saved_paged);
+            $GLOBALS['paged'] = $saved_paged;
+        }
+    }
+    if ('lt_comments_pagination' === $op) {
+        $cb_pcla = static fn() => 'class="prev-c"';
+        $cb_ncla = static fn() => 'class="next-c"';
+        add_filter('previous_comments_link_attributes', $cb_pcla, 20, 1);
+        add_filter('next_comments_link_attributes', $cb_ncla, 20, 1);
+        try {
+            $prev_c = (string) get_previous_comments_link('Older', 2);
+            $next_c = (string) get_next_comments_link('Newer', 3, 1);
+        } finally {
+            remove_filter('previous_comments_link_attributes', $cb_pcla, 20);
+            remove_filter('next_comments_link_attributes', $cb_ncla, 20);
+        }
+        return [
+            'prev_comments' => $prev_c,
+            'next_comments' => $next_c,
+        ];
+    }
+    throw new RuntimeException('unknown link_template_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

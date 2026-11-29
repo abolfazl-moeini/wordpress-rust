@@ -1057,6 +1057,247 @@ fn avatar_data<C: ThemeContext>(
     avatar_url(ctx, &email, size).map(Some)
 }
 
+/// is_avatar_comment_type( $comment_type ) (`wp-includes/link-template.php`).
+pub fn is_avatar_comment_type<C: ThemeContext>(ctx: &mut C, comment_type: &[u8]) -> bool {
+    let mut defaults = PhpArray::new();
+    defaults.insert(Key::Int(0), text(b"comment"));
+    defaults.insert(Key::Int(1), text(b"note"));
+    let allowed = apply_filters(ctx, "get_avatar_comment_types", Value::Array(defaults), &[]);
+    match allowed {
+        Value::Array(arr) => arr.iter().any(|(_, v)| v.to_string_bytes() == comment_type),
+        other => other.to_string_bytes() == comment_type,
+    }
+}
+
+/// get_avatar_data( $id_or_email, $args ) (`wp-includes/link-template.php`).
+pub fn get_avatar_data<C: ThemeContext>(
+    ctx: &mut C,
+    id_or_email: &Value,
+    args_in: PhpArray,
+) -> Result<PhpArray, ThemeError> {
+    let mut args = PhpArray::new();
+    args.insert(key("size"), Value::Int(96));
+    args.insert(key("height"), Value::Null);
+    args.insert(key("width"), Value::Null);
+    let default_opt = wprs_options::get(ctx, "avatar_default", Some(text(b"mystery")))?;
+    args.insert(key("default"), default_opt);
+    args.insert(key("force_default"), Value::Bool(false));
+    let rating_opt = wprs_options::get(ctx, "avatar_rating", Some(text(b"G")))?;
+    args.insert(key("rating"), rating_opt);
+    args.insert(key("scheme"), Value::Null);
+    args.insert(key("processed_args"), Value::Null);
+    args.insert(key("extra_attr"), text(b""));
+    for (k, v) in args_in.iter() {
+        args.insert(k.clone(), v.clone());
+    }
+    let size = args.get(&key("size")).map_or(96, |v| {
+        let n = v.to_int().abs();
+        if n == 0 { 96 } else { n }
+    });
+    args.insert(key("size"), Value::Int(size));
+    let height = args
+        .get(&key("height"))
+        .filter(|v| !matches!(v, Value::Null))
+        .map_or(size, |v| {
+            let n = v.to_int().abs();
+            if n == 0 { size } else { n }
+        });
+    let width = args
+        .get(&key("width"))
+        .filter(|v| !matches!(v, Value::Null))
+        .map_or(size, |v| {
+            let n = v.to_int().abs();
+            if n == 0 { size } else { n }
+        });
+    args.insert(key("height"), Value::Int(height));
+    args.insert(key("width"), Value::Int(width));
+    let def_val = args
+        .get(&key("default"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let norm_def = match def_val.as_slice() {
+        b"" | b"mm" | b"mystery" | b"mysteryman" => text(b"mm"),
+        b"gravatar_default" => Value::Bool(false),
+        other => text(other),
+    };
+    args.insert(key("default"), norm_def);
+    let force_default = args.get(&key("force_default")).is_some_and(Value::to_bool);
+    args.insert(key("force_default"), Value::Bool(force_default));
+    let rating = args
+        .get(&key("rating"))
+        .map(|v| v.to_string_bytes().to_ascii_lowercase())
+        .unwrap_or_default();
+    args.insert(key("rating"), text(&rating));
+    args.insert(key("found_avatar"), Value::Bool(false));
+
+    let pre = apply_filters(
+        ctx,
+        "pre_get_avatar_data",
+        Value::Array(args.clone()),
+        std::slice::from_ref(id_or_email),
+    );
+    let mut args = match pre {
+        Value::Array(a) => a,
+        _ => args,
+    };
+    if args
+        .get(&key("url"))
+        .is_some_and(|v| !matches!(v, Value::Null))
+    {
+        let out = apply_filters(
+            ctx,
+            "get_avatar_data",
+            Value::Array(args.clone()),
+            std::slice::from_ref(id_or_email),
+        );
+        return Ok(match out {
+            Value::Array(a) => a,
+            _ => args,
+        });
+    }
+    let email = match id_or_email {
+        Value::Int(uid) => {
+            wprs_query::cache::get_user_field(ctx, *uid, "user_email")?.unwrap_or_default()
+        }
+        Value::String(s) => {
+            if let Ok(uid) = String::from_utf8_lossy(s).parse::<i64>() {
+                wprs_query::cache::get_user_field(ctx, uid, "user_email")?.unwrap_or_default()
+            } else {
+                s.clone()
+            }
+        }
+        _ => Vec::new(),
+    };
+    let hash = if email.is_empty() || email == b"0" {
+        String::new()
+    } else {
+        use sha2::Digest;
+        let trimmed = wprs_formatting::protocols::trim(&email).to_ascii_lowercase();
+        sha2::Sha256::digest(&trimmed)
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    if !hash.is_empty() {
+        args.insert(key("found_avatar"), Value::Bool(true));
+    }
+    let mut url_args: Vec<(Vec<u8>, Value)> =
+        vec![(b"s".to_vec(), text(size.to_string().as_bytes()))];
+    if let Some(d) = args.get(&key("default"))
+        && d.to_bool()
+    {
+        let db = d.to_string_bytes();
+        url_args.push((
+            b"d".to_vec(),
+            text(&wprs_formatting::query_arg::rawurlencode(&db)),
+        ));
+    }
+    if force_default {
+        url_args.push((b"f".to_vec(), text(b"y")));
+    }
+    if !rating.is_empty() && rating != b"0" {
+        url_args.push((
+            b"r".to_vec(),
+            text(&wprs_formatting::query_arg::rawurlencode(&rating)),
+        ));
+    }
+    let base = format!("https://secure.gravatar.com/avatar/{hash}");
+    let url = add_query_arg(ctx, &url_args, base.as_bytes())?;
+    let filtered_url = apply_filters(
+        ctx,
+        "get_avatar_url",
+        Value::String(url),
+        &[id_or_email.clone(), Value::Array(args.clone())],
+    );
+    args.insert(key("url"), filtered_url);
+    let out = apply_filters(
+        ctx,
+        "get_avatar_data",
+        Value::Array(args.clone()),
+        std::slice::from_ref(id_or_email),
+    );
+    Ok(match out {
+        Value::Array(a) => a,
+        _ => args,
+    })
+}
+
+/// get_previous_comments_link( $label, $page ) (`wp-includes/link-template.php`).
+pub fn get_previous_comments_link<C: ThemeContext>(
+    ctx: &mut C,
+    label: &str,
+    page: Option<i64>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    if !is_singular(ctx) {
+        return Ok(None);
+    }
+    let page = page.unwrap_or_else(|| query_var(ctx, "cpage").to_int());
+    if page <= 1 {
+        return Ok(None);
+    }
+    let prevpage = page - 1;
+    let label = if label.is_empty() {
+        "&laquo; Older Comments"
+    } else {
+        label
+    };
+    let attrs =
+        apply_filters(ctx, "previous_comments_link_attributes", text(b""), &[]).to_string_bytes();
+    let href = comments_pagenum_link(ctx, prevpage, 0)?;
+    Ok(Some(
+        [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &href)?,
+            b"\" ",
+            &attrs,
+            b">",
+            label.as_bytes(),
+            b"</a>",
+        ]
+        .concat(),
+    ))
+}
+
+/// get_next_comments_link( $label, $max_page, $page ) (`wp-includes/link-template.php`).
+pub fn get_next_comments_link<C: ThemeContext>(
+    ctx: &mut C,
+    label: &str,
+    max_page: i64,
+    page: Option<i64>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    if !is_singular(ctx) {
+        return Ok(None);
+    }
+    let mut page = page.unwrap_or_else(|| query_var(ctx, "cpage").to_int());
+    if page == 0 {
+        page = 1;
+    }
+    let nextpage = page + 1;
+    if nextpage > max_page {
+        return Ok(None);
+    }
+    let label = if label.is_empty() {
+        "Newer Comments &raquo;"
+    } else {
+        label
+    };
+    let attrs =
+        apply_filters(ctx, "next_comments_link_attributes", text(b""), &[]).to_string_bytes();
+    let href = comments_pagenum_link(ctx, nextpage, max_page)?;
+    Ok(Some(
+        [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &href)?,
+            b"\" ",
+            &attrs,
+            b">",
+            label.as_bytes(),
+            b"</a>",
+        ]
+        .concat(),
+    ))
+}
+
 fn require_avatar_data_unhooked<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     require_unhooked(
         ctx,

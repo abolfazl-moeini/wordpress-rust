@@ -89,8 +89,9 @@ pub fn previous_posts<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeErro
 }
 
 fn link_attributes<C: ThemeContext>(ctx: &mut C, hook: &str) -> Result<Vec<u8>, ThemeError> {
-    crate::comments::require_unhooked(ctx, &[hook])?;
-    Ok(Vec::new())
+    let filtered = wprs_hooks::apply_filters(ctx, hook, Value::String(Vec::new()), &[]);
+    crate::classic::take_hook_error(ctx)?;
+    Ok(filtered.to_string_bytes())
 }
 
 fn anchor(href: &[u8], attr: &[u8], label: &[u8]) -> Vec<u8> {

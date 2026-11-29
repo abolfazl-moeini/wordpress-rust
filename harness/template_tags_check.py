@@ -382,6 +382,13 @@ def cases(native, root, local, binary, config, selected):
             {'path': '/', 'ops': GENERAL_TEMPLATE_HOOK_OPS[3:], 'the_post': False},
         ]
         out.append(_run(native, root, local, binary, config, 'theme:tags-general-template-hooks', GENERAL_TEMPLATE_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-link-template-hooks':
+        items = [
+            {'path': '/', 'ops': LINK_TEMPLATE_HOOK_OPS[:1] + LINK_TEMPLATE_HOOK_OPS[2:3], 'the_post': False},
+            {'path': '/?p=5', 'ops': LINK_TEMPLATE_HOOK_OPS[1:2] + LINK_TEMPLATE_HOOK_OPS[4:5], 'the_post': True, 'comment': 1},
+            {'path': '/?paged=2', 'ops': LINK_TEMPLATE_HOOK_OPS[3:4], 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-link-template-hooks', LINK_TEMPLATE_HOOK_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -846,6 +853,14 @@ GENERAL_TEMPLATE_HOOK_OPS = [
     _op('wprs_general_template_hooks', {'op': 'gt_search_login_register'}),
     _op('wprs_general_template_hooks', {'op': 'gt_archives_calendar_generator'}),
     _op('wprs_general_template_hooks', {'op': 'gt_head_footer_editor_admin'}),
+]
+
+LINK_TEMPLATE_HOOK_OPS = [
+    _op('wprs_link_template_hooks', {'op': 'lt_core_urls'}),
+    _op('wprs_link_template_hooks', {'op': 'lt_edit_delete_shortlink'}),
+    _op('wprs_link_template_hooks', {'op': 'lt_avatar_hooks'}),
+    _op('wprs_link_template_hooks', {'op': 'lt_posts_pagination'}),
+    _op('wprs_link_template_hooks', {'op': 'lt_comments_pagination'}),
 ]
 
 

@@ -49,21 +49,79 @@ pub fn permalink_anchor<C: ThemeContext>(ctx: &mut C, mode: &str) -> Result<(), 
     Ok(())
 }
 
+/// wp_get_shortlink( $id, $context, $allow_slugs ).
+pub fn wp_get_shortlink<C: ThemeContext>(
+    ctx: &mut C,
+    id: i64,
+    context: &str,
+    allow_slugs: bool,
+) -> Result<Vec<u8>, ThemeError> {
+    let pre = wprs_hooks::apply_filters(
+        ctx,
+        "pre_get_shortlink",
+        Value::Bool(false),
+        &[
+            Value::Int(id),
+            Value::String(context.as_bytes().to_vec()),
+            Value::Bool(allow_slugs),
+        ],
+    );
+    if !matches!(pre, Value::Bool(false)) {
+        return Ok(pre.to_string_bytes());
+    }
+    let post = if context == "query" {
+        let main = crate::classic::conditional::main_query(ctx)?;
+        if main.flags.is_singular {
+            let (_, qid) = wprs_query::wp_query::get_queried_object(ctx, &main)?;
+            if qid > 0 {
+                permalinks::post_row(ctx, qid)?
+            } else {
+                None
+            }
+        } else {
+            None
+        }
+    } else if context == "post" {
+        if id == 0 {
+            ctx.feed_state().post.clone()
+        } else {
+            permalinks::post_row(ctx, id)?
+        }
+    } else {
+        None
+    };
+
+    let mut shortlink = Vec::new();
+    if let Some(post) = post {
+        let pid = post_id(&post);
+        if pid != 0 {
+            let post_type = content::field(&post, "post_type");
+            if post_type == b"page"
+                && crate::page::option(ctx, "show_on_front")? == b"page"
+                && Value::String(crate::page::option(ctx, "page_on_front")?).to_int() == pid
+            {
+                shortlink = content::home_url(ctx, b"/")?;
+            } else if wprs_model::registry::post_type(&post_type).is_some_and(|t| t.public) {
+                shortlink = content::home_url(ctx, format!("?p={pid}").as_bytes())?;
+            }
+        }
+    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "get_shortlink",
+        Value::String(shortlink),
+        &[
+            Value::Int(id),
+            Value::String(context.as_bytes().to_vec()),
+            Value::Bool(allow_slugs),
+        ],
+    );
+    Ok(filtered.to_string_bytes())
+}
+
 /// wp_get_shortlink( $post->ID ) in the `post` context.
 fn shortlink<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
-    crate::comments::require_unhooked(ctx, &["get_shortlink"])?;
-    let id = post_id(post);
-    let post_type = content::field(post, "post_type");
-    if post_type == b"page"
-        && crate::page::option(ctx, "show_on_front")? == b"page"
-        && Value::String(crate::page::option(ctx, "page_on_front")?).to_int() == id
-    {
-        return Ok(content::home_url(ctx, b"/")?);
-    }
-    if wprs_model::registry::post_type(&post_type).is_some_and(|t| t.public) {
-        return Ok(content::home_url(ctx, format!("?p={id}").as_bytes())?);
-    }
-    Ok(Vec::new())
+    wp_get_shortlink(ctx, post_id(post), "post", true)
 }
 
 /// the_shortlink( $text, $title, $before, $after ).
@@ -73,7 +131,6 @@ pub fn the_shortlink<C: ThemeContext>(
     before: &str,
     after: &str,
 ) -> Result<(), ThemeError> {
-    crate::comments::require_unhooked(ctx, &["the_shortlink"])?;
     let post = global_post(ctx)?;
     let text = if empty(text.as_bytes()) {
         "This is the short link."
@@ -91,7 +148,25 @@ pub fn the_shortlink<C: ThemeContext>(
             b"</a>",
         ]
         .concat();
-        echo(ctx, [before.as_bytes(), &link, after.as_bytes()].concat());
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "the_shortlink",
+            Value::String(link),
+            &[
+                Value::String(shortlink),
+                Value::String(text.as_bytes().to_vec()),
+                Value::String(Vec::new()),
+            ],
+        );
+        echo(
+            ctx,
+            [
+                before.as_bytes(),
+                &filtered.to_string_bytes(),
+                after.as_bytes(),
+            ]
+            .concat(),
+        );
     }
     Ok(())
 }
