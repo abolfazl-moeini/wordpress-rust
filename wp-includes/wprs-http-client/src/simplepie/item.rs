@@ -8,6 +8,7 @@ use crate::simplepie::misc::{
     is_isegment_nz_nc,
 };
 use crate::simplepie::registry::{CLASS as REGISTRY_CLASS, Registry};
+use crate::simplepie::registry_aware::RegistryAware;
 use crate::simplepie::sanitize::{CLASS as SANITIZE_CLASS, Sanitize};
 use crate::simplepie::source::{
     CONSTRUCT_HTML, CONSTRUCT_IRI, CONSTRUCT_MAYBE_HTML, CONSTRUCT_TEXT,
@@ -447,10 +448,10 @@ impl Item {
     pub fn set_registry(&mut self, args: &[Value]) -> Result<(), Thrown> {
         let f = format!("{ITEM_CLASS}::set_registry");
         let a0 = args.first().unwrap_or(&Value::Null);
-        if Registry::from_value(a0).is_none() {
+        let Some(registry) = Registry::from_value(a0) else {
             return Err(type_err(&f, 1, "registry", REGISTRY_CLASS, a0));
-        }
-        self.registry = Some(a0.clone());
+        };
+        RegistryAware::set_registry(self, &registry);
         Ok(())
     }
 
@@ -1797,5 +1798,11 @@ impl Item {
             registry,
             sanitize,
         })
+    }
+}
+
+impl RegistryAware for Item {
+    fn set_registry(&mut self, registry: &Registry) {
+        self.registry = Some(registry.to_value());
     }
 }

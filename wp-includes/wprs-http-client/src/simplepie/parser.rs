@@ -4,6 +4,7 @@ use crate::requests::{Thrown, zend_type};
 use crate::simplepie::decode_entities::DecodeHtmlEntities;
 use crate::simplepie::misc::absolutize_url;
 use crate::simplepie::registry::{CLASS as REGISTRY_CLASS, Registry};
+use crate::simplepie::registry_aware::RegistryAware;
 use crate::simplepie::source::{
     NAMESPACE_ATOM_03, NAMESPACE_ATOM_10, NAMESPACE_ITUNES, NAMESPACE_MEDIARSS,
     NAMESPACE_MEDIARSS_WRONG, NAMESPACE_MEDIARSS_WRONG2, NAMESPACE_MEDIARSS_WRONG3,
@@ -172,10 +173,10 @@ impl Parser {
     pub fn set_registry(&mut self, args: &[Value]) -> Result<(), Thrown> {
         let f = format!("{PARSER_CLASS}::set_registry");
         let a0 = args.first().unwrap_or(&Value::Null);
-        if Registry::from_value(a0).is_none() {
+        let Some(registry) = Registry::from_value(a0) else {
             return Err(type_err(&f, 1, "registry", REGISTRY_CLASS, a0));
-        }
-        self.registry = Some(a0.clone());
+        };
+        RegistryAware::set_registry(self, &registry);
         Ok(())
     }
 
@@ -1065,4 +1066,10 @@ fn line_col(xml: &[u8], pos: usize) -> (i64, i64) {
         }
     }
     (line, col)
+}
+
+impl RegistryAware for Parser {
+    fn set_registry(&mut self, registry: &Registry) {
+        self.registry = Some(registry.to_value());
+    }
 }

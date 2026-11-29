@@ -15,6 +15,7 @@ pub mod item;
 pub mod misc;
 pub mod parser;
 pub mod registry;
+pub mod registry_aware;
 pub mod sanitize;
 pub mod simple_pie;
 pub mod sniffer;

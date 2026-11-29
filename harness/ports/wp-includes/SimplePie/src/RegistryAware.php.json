@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/SimplePie/src/RegistryAware.php:SimplePie\\RegistryAware": {
+    "rust": "wprs_http_client::simplepie::registry_aware::RegistryAware",
+    "cases": [
+      "suite:SimplePie\\RegistryAware::set_registry"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/RegistryAware.php:SimplePie\\RegistryAware::set_registry": {
+    "rust": "wprs_http_client::simplepie::registry_aware::RegistryAware::set_registry",
+    "cases": [
+      "suite:SimplePie\\RegistryAware::set_registry"
+    ]
+  }
+}

@@ -4,6 +4,7 @@
 //! The oracle calls these methods from a weak-mode file; the library's own calls are strict.
 use crate::requests::{Thrown, zend_type};
 use crate::simplepie::registry::Registry;
+use crate::simplepie::registry_aware::RegistryAware;
 use wprs_php::{Key, PhpArray, Value};
 
 pub const CLASS: &str = "SimplePie\\Sanitize";
@@ -237,7 +238,7 @@ impl Sanitize {
 
     pub fn set_registry(&mut self, args: &[Value]) -> Result<(), Thrown> {
         let a0 = args.first().unwrap_or(&Value::Null);
-        if Registry::from_value(a0).is_none() {
+        let Some(registry) = Registry::from_value(a0) else {
             return Err(type_error(
                 "set_registry",
                 1,
@@ -245,8 +246,8 @@ impl Sanitize {
                 "SimplePie\\Registry",
                 a0,
             ));
-        }
-        self.registry = a0.clone();
+        };
+        RegistryAware::set_registry(self, &registry);
         Ok(())
     }
 
@@ -638,5 +639,11 @@ impl Sanitize {
 impl Default for Sanitize {
     fn default() -> Self {
         Self::new()
+    }
+}
+
+impl RegistryAware for Sanitize {
+    fn set_registry(&mut self, registry: &Registry) {
+        self.registry = registry.to_value();
     }
 }

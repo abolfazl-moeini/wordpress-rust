@@ -1,0 +1,11 @@
+{"reference_version":"7.1.4","reference":"wp-includes/SimplePie/src/RegistryAware.php::SimplePie\\RegistryAware::set_registry","function":"SimplePie\\RegistryAware::set_registry",
+"cases":[
+{"id":"golden:SimplePie\\RegistryAware::set_registry:0000","input":{"type":"Parser","custom":false},"expected":{"class":"SimplePie\\Parser","registry":"SimplePie\\Registry","author":"SimplePie\\Author"}},
+{"id":"golden:SimplePie\\RegistryAware::set_registry:0001","input":{"type":"Parser","custom":true},"expected":{"class":"SimplePie\\Parser","registry":"SimplePie\\Registry","author":"Wprs_Sp_Sub_Author"}},
+{"id":"golden:SimplePie\\RegistryAware::set_registry:0002","input":{"type":"Sanitize","custom":false},"expected":{"class":"SimplePie\\Sanitize","registry":"SimplePie\\Registry","author":"SimplePie\\Author"}},
+{"id":"golden:SimplePie\\RegistryAware::set_registry:0003","input":{"type":"Sanitize","custom":true},"expected":{"class":"SimplePie\\Sanitize","registry":"SimplePie\\Registry","author":"Wprs_Sp_Sub_Author"}},
+{"id":"golden:SimplePie\\RegistryAware::set_registry:0004","input":{"type":"Item","custom":false},"expected":{"class":"SimplePie\\Item","registry":"SimplePie\\Registry","author":"SimplePie\\Author"}},
+{"id":"golden:SimplePie\\RegistryAware::set_registry:0005","input":{"type":"Item","custom":true},"expected":{"class":"SimplePie\\Item","registry":"SimplePie\\Registry","author":"Wprs_Sp_Sub_Author"}},
+{"id":"golden:SimplePie\\RegistryAware::set_registry:0006","input":{"type":"Source","custom":false},"expected":{"class":"SimplePie\\Source","registry":"SimplePie\\Registry","author":"SimplePie\\Author"}},
+{"id":"golden:SimplePie\\RegistryAware::set_registry:0007","input":{"type":"Source","custom":true},"expected":{"class":"SimplePie\\Source","registry":"SimplePie\\Registry","author":"Wprs_Sp_Sub_Author"}}
+]}
