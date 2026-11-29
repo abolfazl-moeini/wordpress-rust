@@ -29881,6 +29881,141 @@ fn dispatch(
             put(&mut out, "ok", Value::Bool(um_ok));
             Value::Array(out)
         }
+        "rest_remaining_controllers_api" => {
+            use crate::admin::rest_remaining_controllers_api as rrc;
+            use std::collections::BTreeMap;
+
+            let mut bd = rrc::WpRestBlockDirectoryController::default();
+            bd.installed_plugins
+                .insert("foo".to_string(), "foo/foo.php".to_string());
+            let bd_ok = bd.find_plugin_for_slug("foo") == "foo/foo.php"
+                && bd.prepare_links("foo", "http://e").len() == 2
+                && bd.prepare_item_for_response("foo", "ns/foo", "Foo").len() == 3
+                && bd.get_item_schema().len() == 13;
+
+            let mut br = rrc::WpRestBlockRendererController::new();
+            br.dynamic_blocks
+                .insert("core/latest-posts".to_string(), "<ul></ul>".to_string());
+            let br_ok = br.register_routes().len() == 1
+                && br.get_item_permissions_check(0, true).is_ok()
+                && br.get_item("core/latest-posts").is_ok()
+                && br.get_item_schema() == vec!["rendered"];
+
+            let mut bt = rrc::WpRestBlockTypesController::new();
+            bt.blocks
+                .insert("core/paragraph".to_string(), "Paragraph".to_string());
+            let bt_ok = bt.register_routes().len() == 3
+                && bt.get_items_permissions_check(true).is_ok()
+                && bt.get_item_permissions_check(true).is_ok()
+                && bt.get_items(Some("core")).len() == 1
+                && bt.get_item("core/paragraph").is_ok()
+                && bt.prepare_links("core/paragraph", "http://e").len() == 2
+                && bt.get_item_schema().len() == 12
+                && bt.get_collection_params().len() == 2;
+
+            let blk = rrc::WpRestBlocksController;
+            let blk_f = blk.filter_response_by_context(BTreeMap::from([
+                ("title.rendered".to_string(), "T".to_string()),
+                ("content.rendered".to_string(), "C".to_string()),
+                (
+                    "meta.wp_pattern_sync_status".to_string(),
+                    "unsynced".to_string(),
+                ),
+            ]));
+            let blk_ok = blk.check_read_permission(true)
+                && !blk_f.contains_key("title.rendered")
+                && blk_f.get("wp_pattern_sync_status").map(String::as_str) == Some("unsynced")
+                && blk.get_item_schema().len() == 5;
+
+            let exp = rrc::WpRestEditSiteExportController::new();
+            let exp_ok = exp.register_routes().len() == 1
+                && exp.permissions_check(true).is_ok()
+                && exp.export("tt5").get("Content-Type").map(String::as_str)
+                    == Some("application/zip");
+
+            let gsr = rrc::WpRestGlobalStylesRevisionsController::default();
+            let gsr_ok = gsr.register_routes().len() == 2
+                && gsr.get_decoded_global_styles_json("{}").is_ok()
+                && gsr.get_items(&[(1, "{}".to_string())]).len() == 1
+                && gsr.get_item_schema().len() == 9
+                && gsr.get_collection_params().len() == 4;
+
+            let mut mc = rrc::WpRestMenusController::default();
+            mc.menus.insert(1, ("Main".to_string(), false));
+            let mc_ok = mc.get_items_permissions_check(true, false).is_ok()
+                && mc.get_item_permissions_check(false, true).is_ok()
+                && mc.get_term(1).is_ok()
+                && mc.prepare_item_for_database(" Main ", true) == ("Main".to_string(), true)
+                && mc.prepare_links(1, "http://e").len() == 2
+                && mc.get_item_schema().len() == 7;
+
+            let pd = rrc::WpRestPatternDirectoryController::new();
+            let pd_ok = pd.register_routes().len() == 1
+                && pd.get_items_permissions_check(true).is_ok()
+                && pd.get_transient_key(vec!["b".to_string(), "a".to_string()])
+                    == pd.get_transient_key(vec!["a".to_string(), "b".to_string()])
+                && pd.get_items(&[(1, "Hero".to_string())]).len() == 1
+                && pd.get_item_schema().len() == 8
+                && pd.get_collection_params().len() == 10;
+
+            let pt = rrc::WpRestPostTypesController::new();
+            let pt_ok = pt.register_routes().len() == 2
+                && pt.get_items().len() == 2
+                && pt.get_item("post").is_ok()
+                && pt.prepare_links("post", "http://e").len() == 2
+                && pt.get_item_schema().len() == 12
+                && pt.get_collection_params().len() == 1;
+
+            let sc = rrc::WpRestSettingsController::new();
+            let sc_sch = sc.set_additional_properties_to_false(BTreeMap::from([(
+                "type".to_string(),
+                "object".to_string(),
+            )]));
+            let sc_ok = sc.register_routes().len() == 1
+                && sc.get_item_schema().len() == 7
+                && sc.sanitize_callback(None).is_none()
+                && sc.sanitize_callback(Some(" hi ")).as_deref() == Some("hi")
+                && sc_sch.get("additionalProperties").map(String::as_str) == Some("false");
+
+            let sh = rrc::WpRestSiteHealthController::new();
+            let sh_ok = sh.get_item_schema().len() == 6 && sh.load_admin_textdomain();
+
+            let ta = rrc::WpRestTemplateAutosavesController::new("wp_template");
+            let ta_ok = ta.register_routes().len() == 2
+                && ta.get_item("tt5//single", 5).is_ok()
+                && ta.prepare_links("tt5//single", 5, "http://e").len() == 2
+                && ta.get_item_schema().len() == 8;
+
+            let tr = rrc::WpRestTemplateRevisionsController::new("wp_template");
+            let tr_ok = tr.register_routes().len() == 2
+                && tr.get_parent("tt5//single").is_ok()
+                && tr.delete_item_permissions_check(true).is_ok()
+                && tr.prepare_item_for_response("tt5//single", 5).len() == 2
+                && tr.prepare_links("tt5//single", 5, "http://e").len() == 2
+                && tr.get_item_schema().len() == 8;
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "all_ok",
+                Value::Bool(
+                    bd_ok
+                        && br_ok
+                        && bt_ok
+                        && blk_ok
+                        && exp_ok
+                        && gsr_ok
+                        && mc_ok
+                        && pd_ok
+                        && pt_ok
+                        && sc_ok
+                        && sh_ok
+                        && ta_ok
+                        && tr_ok,
+                ),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -4064,6 +4064,12 @@ def includes_deprecated_part2_calls():
     ]
 
 
+def rest_remaining_controllers_calls():
+    return [
+        {'fn': 'rest_remaining_controllers_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4184,6 +4190,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:admin-deprecated', native, root, local, binary, config, selected, admin_deprecated_calls())
         + run_suite('taxonomy-api:includes-deprecated-part1', native, root, local, binary, config, selected, includes_deprecated_part1_calls())
         + run_suite('taxonomy-api:includes-deprecated-part2', native, root, local, binary, config, selected, includes_deprecated_part2_calls())
+        + run_suite('taxonomy-api:rest-remaining-controllers', native, root, local, binary, config, selected, rest_remaining_controllers_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

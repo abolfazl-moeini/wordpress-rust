@@ -16427,6 +16427,23 @@ endforeach;
             ];
             break;
         }
+        case 'rest_remaining_controllers_api': {
+            $ok = class_exists('WP_REST_Block_Directory_Controller')
+                && class_exists('WP_REST_Block_Renderer_Controller')
+                && class_exists('WP_REST_Block_Types_Controller')
+                && class_exists('WP_REST_Blocks_Controller')
+                && class_exists('WP_REST_Edit_Site_Export_Controller')
+                && class_exists('WP_REST_Global_Styles_Revisions_Controller')
+                && class_exists('WP_REST_Menus_Controller')
+                && class_exists('WP_REST_Pattern_Directory_Controller')
+                && class_exists('WP_REST_Post_Types_Controller')
+                && class_exists('WP_REST_Settings_Controller')
+                && class_exists('WP_REST_Site_Health_Controller')
+                && class_exists('WP_REST_Template_Autosaves_Controller')
+                && class_exists('WP_REST_Template_Revisions_Controller');
+            $val = ['all_ok' => $ok];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

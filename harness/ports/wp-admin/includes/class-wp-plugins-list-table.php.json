@@ -1,8 +1,7 @@
 {
   "class:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
@@ -97,156 +96,134 @@
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::__construct": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::_order_callback": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::_search_callback": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::add_dependencies_to_dependent_plugin_row": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::add_dependents_to_dependency_plugin_row": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::ajax_user_can": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::bulk_actions": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::current_action": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::display_rows": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::extra_tablenav": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_bulk_actions": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_columns": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_dependency_view_details_link": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_primary_column_name": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_sortable_columns": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_table_classes": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_view_details_link": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_views": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::no_items": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::prepare_items": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::search_box": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::single_row": {
-    "status": "verified",
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
-    "tests": [
+    "cases": [
       "taxonomy-api:list-tables-diff-atom"
     ]
   }
