@@ -17628,6 +17628,41 @@ endforeach;
             ];
             break;
         }
+        case 'edit_site_export_api': {
+            $controller = new WP_REST_Edit_Site_Export_Controller();
+            $prev_user = get_current_user_id();
+            wp_set_current_user(0);
+            $anon_perm = $controller->permissions_check();
+            $anon_code = is_wp_error($anon_perm) ? $anon_perm->get_error_code() : '';
+            $anon_status = is_wp_error($anon_perm) ? ($anon_perm->get_error_data()['status'] ?? 0) : 200;
+            wp_set_current_user($prev_user);
+
+            $zip_file = wp_generate_block_templates_export_file();
+            $is_err = is_wp_error($zip_file);
+            $entries = [];
+            if (!$is_err) {
+                $za = new ZipArchive();
+                if ($za->open($zip_file) === true) {
+                    for ($i = 0; $i < $za->numFiles; $i++) {
+                        $entries[] = $za->getNameIndex($i);
+                    }
+                    $za->close();
+                }
+                @unlink($zip_file);
+            }
+            sort($entries);
+            $val = [
+                'anon_code' => $anon_code,
+                'anon_status' => $anon_status,
+                'theme_name' => basename(get_stylesheet()),
+                'has_templates_dir' => in_array('templates/', $entries, true),
+                'has_parts_dir' => in_array('parts/', $entries, true),
+                'has_theme_json' => in_array('theme.json', $entries, true),
+                'has_style_css' => in_array('style.css', $entries, true),
+                'entry_count' => count($entries),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

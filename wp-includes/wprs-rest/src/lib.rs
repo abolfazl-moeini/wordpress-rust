@@ -171,6 +171,8 @@ pub mod attachments_controller;
 #[path = "endpoints/wp_rest_block_directory_controller.rs"]
 mod block_directory;
 pub mod block_patterns_controller;
+#[path = "endpoints/wp_rest_edit_site_export_controller.rs"]
+pub mod edit_site_export;
 pub mod font_collections_controller;
 pub mod icons_controllers;
 pub mod navigation_fallback_controller;
@@ -476,6 +478,8 @@ pub(crate) struct RestResponse {
     /// The handler already applied the `_fields` link check itself
     /// (WP_REST_Server::get_index), so every link it added is output.
     pub links_checked: bool,
+    /// Optional raw binary body (e.g. application/zip for site export), bypassing JSON encoding.
+    pub raw_body: Option<Vec<u8>>,
 }
 impl RestResponse {
     pub fn new(data: Value) -> Self {
@@ -486,6 +490,7 @@ impl RestResponse {
             links: Links::new(),
             matched_route: None,
             links_checked: false,
+            raw_body: None,
         }
     }
     /// WP_REST_Response::header($key, $value, $replace).
@@ -1803,6 +1808,13 @@ pub fn serve<C: RestContext + 'static>(
             status,
             headers,
             body: Vec::new(),
+        });
+    }
+    if let Some(body) = result.raw_body {
+        return Ok(Response {
+            status,
+            headers,
+            body,
         });
     }
     let data = if enveloped {

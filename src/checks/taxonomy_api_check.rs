@@ -32696,6 +32696,74 @@ fn dispatch(
             put(&mut out, "distinct", Value::Bool(auth_pw != nopriv_pw));
             Value::Array(out)
         }
+        "edit_site_export_api" => {
+            let prev_user = std::mem::replace(&mut ctx.current_user, 0);
+            let prev_method = std::mem::replace(&mut ctx.method, "GET".to_string());
+            let anon_resp =
+                wprs_rest::serve(ctx, &text("/wp-block-editor/v1/export"), &PhpArray::new());
+            ctx.current_user = prev_user;
+            ctx.method = prev_method;
+            let anon_resp =
+                anon_resp.map_err(|_| QueryError::Unsupported("edit_site_export anon"))?;
+            let anon_json: serde_json::Value = serde_json::from_slice(&anon_resp.body)
+                .map_err(|_| QueryError::Unsupported("edit_site_export anon json"))?;
+            let anon_code = anon_json["code"].as_str().unwrap_or("").to_string();
+            let anon_status = i64::from(anon_resp.status);
+
+            let _ = crate::login::INSTALL_ROOT.set(std::path::PathBuf::from("reference/wordpress"));
+            let (theme_name, zip_bytes) = wprs_rest::edit_site_export::export_theme_zip(ctx)
+                .map_err(|_| QueryError::Unsupported("edit_site_export zip"))?;
+            // Parse ZIP central directory entries (signature 0x02014b50).
+            let mut entries = Vec::new();
+            let mut pos = 0usize;
+            while pos + 46 <= zip_bytes.len() {
+                if &zip_bytes[pos..pos + 4] == b"PK\x01\x02" {
+                    let name_len =
+                        u16::from_le_bytes([zip_bytes[pos + 28], zip_bytes[pos + 29]]) as usize;
+                    let extra_len =
+                        u16::from_le_bytes([zip_bytes[pos + 30], zip_bytes[pos + 31]]) as usize;
+                    let comment_len =
+                        u16::from_le_bytes([zip_bytes[pos + 32], zip_bytes[pos + 33]]) as usize;
+                    if pos + 46 + name_len <= zip_bytes.len() {
+                        let name =
+                            String::from_utf8_lossy(&zip_bytes[pos + 46..pos + 46 + name_len])
+                                .into_owned();
+                        entries.push(name);
+                        pos += 46 + name_len + extra_len + comment_len;
+                        continue;
+                    }
+                }
+                pos += 1;
+            }
+            entries.sort();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "anon_code", text(&anon_code));
+            put(&mut out, "anon_status", Value::Int(anon_status));
+            put(&mut out, "theme_name", text(&theme_name));
+            put(
+                &mut out,
+                "has_templates_dir",
+                Value::Bool(entries.iter().any(|e| e == "templates/")),
+            );
+            put(
+                &mut out,
+                "has_parts_dir",
+                Value::Bool(entries.iter().any(|e| e == "parts/")),
+            );
+            put(
+                &mut out,
+                "has_theme_json",
+                Value::Bool(entries.iter().any(|e| e == "theme.json")),
+            );
+            put(
+                &mut out,
+                "has_style_css",
+                Value::Bool(entries.iter().any(|e| e == "style.css")),
+            );
+            put(&mut out, "entry_count", Value::Int(entries.len() as i64));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

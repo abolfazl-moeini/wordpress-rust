@@ -64,14 +64,7 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
 /// success path is not, so that a logged-in request reaches the permission
 /// check (and its WP_Error) before the Unsupported handler.
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
-    use crate::handlers::{Handler, READABLE};
-    vec![
-        // WP_REST_Edit_Site_Export_Controller::export: a ZIP of the theme
-        // files, templates and theme.json (ZipArchive output is not ported).
-        Handler::new("/wp-block-editor/v1/export", READABLE, |_, _| {
-            crate::unsupported("the site export ZIP (WP_REST_Edit_Site_Export_Controller::export)")
-        }),
-    ]
+    Vec::new()
 }
 
 /// What a gated route's permission_callback checks.

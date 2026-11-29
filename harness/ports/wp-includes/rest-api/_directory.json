@@ -361,6 +361,15 @@
     ],
     "rust": "wprs-rest::index::get_namespace_index"
   },
+  "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1/export": {
+    "cases": [
+      "editor:anonymous:matrix-export",
+      "editor:subscriber:matrix-export",
+      "editor:editor:matrix-export",
+      "taxonomy-api:edit-site-export"
+    ],
+    "rust": "wprs-rest::edit_site_export::export (export capability check and active theme ZIP archive generation)"
+  },
   "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1/navigation-fallback": {
     "cases": [
       "editor:administrator:navigation-fallback-classic-menu",
