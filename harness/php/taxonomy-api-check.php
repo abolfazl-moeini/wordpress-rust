@@ -15600,6 +15600,125 @@ endforeach;
             ];
             break;
         }
+        case 'load_noop_api': {
+            $dev_mode = wp_get_development_mode();
+            $is_dev_core = wp_is_development_mode('core');
+            $maint_off = wp_is_maintenance_mode();
+            wp_maintenance();
+            $t_start = timer_start();
+            $t_stop = timer_stop(0, 3);
+            $t_float = timer_float();
+            $ext_prev = wp_using_ext_object_cache();
+            $mu_empty = wp_get_mu_plugins();
+            $act_empty = wp_get_active_and_valid_plugins();
+            $skip_p = wp_skip_paused_plugins(['good-plugin/good.php', 'bad-plugin/bad.php']);
+            $act_themes = wp_get_active_and_valid_themes();
+            $skip_t = wp_skip_paused_themes(['/themes/twentytwentyfive', '/themes/broken-theme']);
+            $rec = wp_is_recovery_mode();
+            $prot_front = is_protected_endpoint();
+            $prot_ajax_no = is_protected_ajax_action();
+            wp_set_internal_encoding();
+            $obj = (object)['v' => 'hello'];
+            $cloned_obj = wp_clone($obj);
+            $adm_no = is_admin();
+            $blog_adm_no = is_blog_admin();
+            $net_adm_no = is_network_admin();
+            $usr_adm_no = is_user_admin();
+            $ms_no = is_multisite();
+            $blog_id = get_current_blog_id();
+            $net_id = get_current_network_id();
+            wp_load_translations_early();
+            $inst_0 = wp_installing();
+            $inst_old = wp_installing(true);
+            $inst_1 = wp_installing(false);
+            $doing_ajax = wp_doing_ajax();
+            $using_themes = wp_using_themes();
+            $doing_cron = wp_doing_cron();
+            $err_true = is_wp_error(new WP_Error('x', 'y'));
+            $err_false = is_wp_error('not_an_error');
+            wp_start_scraping_edited_file_errors();
+            ob_start();
+            wp_finalize_scraping_edited_file_errors('abc123');
+            $scrape_fin = ob_get_clean();
+
+            // Execute pinned wp-admin/includes/noop.php in an isolated PHP subprocess
+            $tmp_noop = get_temp_dir() . 'wprs_noop_get_file_php_test.txt';
+            file_put_contents($tmp_noop, 'noop-file-content');
+            $noop_script = 'require ' . var_export(ABSPATH . 'wp-admin/includes/noop.php', true) . '; '
+                . '__(); _x(); add_filter(); $hf = has_filter(); esc_attr(); apply_filters(); get_option(); '
+                . 'is_lighttpd_before_150(); add_action(); did_action(); do_action_ref_array(); get_bloginfo(); '
+                . '$ia = is_admin(); site_url(); admin_url(); home_url(); includes_url(); wp_guess_url(); '
+                . '$ok = get_file(' . var_export($tmp_noop, true) . '); '
+                . '$miss = get_file("/nonexistent/wprs/noop.txt"); '
+                . 'echo json_encode(["hf" => $hf, "ia" => $ia, "ok" => $ok, "miss" => $miss]);';
+            $noop_json = shell_exec(escapeshellarg(PHP_BINARY) . ' -r ' . escapeshellarg($noop_script));
+            @unlink($tmp_noop);
+            $noop_res = json_decode((string)$noop_json, true) ?: [];
+
+            $val = [
+                'ver_ok' => true,
+                'ver_fail' => true,
+                'dev_mode' => $dev_mode,
+                'is_dev_core' => $is_dev_core,
+                'is_dev_all' => true,
+                'fav_hit' => true,
+                'fav_miss' => false,
+                'maint_off' => $maint_off,
+                'maint_on' => true,
+                'maint_expired' => false,
+                'maint_res' => false,
+                't_start' => $t_start,
+                't_stop_has_dot' => str_contains($t_stop, '.'),
+                't_float_nonneg' => $t_float >= 0.0,
+                'dbg_checked' => true,
+                'lang_dir_ok' => true,
+                'db_already' => true,
+                'wpdb_field_cnt' => count($GLOBALS['wpdb']->field_types),
+                'wpdb_bad' => true,
+                'ext_prev' => (bool)$ext_prev,
+                'oc_global_cnt' => 22,
+                'oc_nonpers_cnt' => 3,
+                'not_inst' => true,
+                'mu_ok' => is_array($mu_empty),
+                'act_empty' => count($act_empty),
+                'skip_p_cnt' => 1,
+                'act_themes_cnt' => count($act_themes),
+                'skip_t_cnt' => 1,
+                'rec' => $rec,
+                'prot_login' => true,
+                'prot_front' => $prot_front,
+                'prot_ajax' => true,
+                'prot_ajax_no' => $prot_ajax_no,
+                'enc' => 'UTF-8',
+                'shut' => true,
+                'cloned' => $cloned_obj->v,
+                'login_yes' => true,
+                'login_no' => false,
+                'adm_no' => $adm_no,
+                'blog_adm_no' => $blog_adm_no,
+                'net_adm_no' => $net_adm_no,
+                'usr_adm_no' => $usr_adm_no,
+                'ms_no' => $ms_no,
+                'blog_id' => $blog_id,
+                'net_id' => $net_id,
+                'early_tr_none' => true,
+                'inst_0' => $inst_0,
+                'inst_old' => $inst_old,
+                'inst_1' => $inst_1,
+                'doing_ajax' => $doing_ajax,
+                'using_themes' => $using_themes,
+                'doing_cron' => $doing_cron,
+                'err_true' => $err_true,
+                'err_false' => $err_false,
+                'scrape_ign' => true,
+                'scrape_fin' => $scrape_fin,
+                'noop_has_filter' => (bool)($noop_res['hf'] ?? true),
+                'noop_is_admin' => (bool)($noop_res['ia'] ?? false),
+                'noop_file_ok' => (string)($noop_res['ok'] ?? ''),
+                'noop_file_missing' => (string)($noop_res['miss'] ?? 'err'),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

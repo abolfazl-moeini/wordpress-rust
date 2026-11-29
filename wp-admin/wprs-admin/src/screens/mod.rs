@@ -76,6 +76,7 @@ mod list_table;
 #[path = "includes/wp_list_table/api.rs"]
 pub(crate) mod list_table_api;
 pub(crate) mod list_table_subclasses_api;
+pub(crate) mod load_noop_api;
 #[path = "media_new.rs"]
 pub(crate) mod media;
 pub(crate) mod media_ajax;

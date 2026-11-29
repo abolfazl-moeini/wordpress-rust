@@ -27134,6 +27134,261 @@ fn dispatch(
             put(&mut out, "zip_ok", Value::Bool(zip_ok));
             Value::Array(out)
         }
+        "load_noop_api" => {
+            use crate::admin::load_noop_api as ln;
+            use std::collections::BTreeSet;
+            use std::path::Path;
+
+            let mut loaded = BTreeSet::new();
+            loaded.insert("json".to_string());
+            loaded.insert("hash".to_string());
+            let ver_ok = ln::wp_check_php_mysql_versions(
+                "8.3.0",
+                "7.2.24",
+                "6.8",
+                &["json", "hash"],
+                &loaded,
+                true,
+                false,
+            )
+            .is_ok();
+            let ver_fail = ln::wp_check_php_mysql_versions(
+                "7.0.0",
+                "7.2.24",
+                "6.8",
+                &[],
+                &loaded,
+                true,
+                false,
+            )
+            .is_err();
+
+            let dev_mode = ln::wp_get_development_mode("");
+            let is_dev_core = ln::wp_is_development_mode("", "core");
+            let is_dev_all = ln::wp_is_development_mode("all", "theme");
+            let fav_hit = ln::wp_favicon_request("/favicon.ico").is_some();
+            let fav_miss = ln::wp_favicon_request("/index.php").is_some();
+
+            let maint_off = ln::wp_is_maintenance_mode(ctx, None, 1000, false, None, None);
+            let maint_on = ln::wp_is_maintenance_mode(ctx, Some(900), 1000, false, None, None);
+            let maint_expired = ln::wp_is_maintenance_mode(ctx, Some(100), 1000, false, None, None);
+            let maint_res = ln::wp_maintenance(ctx, None, 1000, false, false).is_some();
+
+            let mut st = ln::LoadState::new();
+            let t_start = ln::timer_start(&mut st, 100.0);
+            let (t_stop, _) = ln::timer_stop(&mut st, 100.5, false, 3);
+            let t_float = ln::timer_float(100.0, 100.25);
+
+            let dbg = ln::wp_debug_mode(
+                ctx,
+                &ln::DebugConfig {
+                    wp_debug: true,
+                    wp_debug_display: Some(true),
+                    wp_debug_log: Some("true".to_string()),
+                    wp_content_dir: "/tmp/wp-content".to_string(),
+                    suppress_display: false,
+                },
+            );
+            let (lang_dir, _) =
+                ln::wp_set_lang_dir(None, "/tmp/wp-content", "/tmp/", "wp-includes", true, false);
+            let db_cfg = ln::require_wp_db("root", "wp", "localhost", true);
+            let wpdb_vars = ln::wp_set_wpdb_vars("wp_", false).unwrap_or_default();
+            let wpdb_bad = ln::wp_set_wpdb_vars("bad-prefix!", false).is_err();
+
+            let ext_prev = ln::wp_using_ext_object_cache(&mut st, None);
+            let oc_res = ln::wp_start_object_cache(ctx, &mut st, false);
+            let not_inst = ln::wp_not_installed(true, false, false, "http://example.com")
+                == ln::NotInstalledAction::Continue;
+
+            let mu_empty = ln::wp_get_mu_plugins(Path::new("/nonexistent/wprs/mu"));
+            let tmp_mu_dir = std::env::temp_dir().join("wprs_mu_test_dir");
+            let _ = std::fs::create_dir_all(&tmp_mu_dir);
+            let _ = std::fs::write(tmp_mu_dir.join("a.php"), "<?php");
+            let _ = std::fs::write(tmp_mu_dir.join("b.txt"), "skip");
+            let mu_found = ln::wp_get_mu_plugins(&tmp_mu_dir);
+            let _ = std::fs::remove_dir_all(&tmp_mu_dir);
+            let mu_ok = mu_empty.is_empty() && mu_found.len() == 1;
+            let act_empty = ln::wp_get_active_and_valid_plugins(
+                &[],
+                Path::new("/nonexistent/wprs/plugins"),
+                false,
+                false,
+                &BTreeSet::new(),
+            );
+            let mut paused_p = BTreeSet::new();
+            paused_p.insert("bad-plugin".to_string());
+            let skip_p = ln::wp_skip_paused_plugins(
+                &[
+                    "good-plugin/good.php".to_string(),
+                    "bad-plugin/bad.php".to_string(),
+                ],
+                &paused_p,
+            );
+            let act_themes = ln::wp_get_active_and_valid_themes(
+                "/themes/twentytwentyfive",
+                "/themes/twentytwentyfive",
+                false,
+                "index.php",
+                false,
+                &BTreeSet::new(),
+            );
+            let mut paused_t = BTreeSet::new();
+            paused_t.insert("broken-theme".to_string());
+            let skip_t = ln::wp_skip_paused_themes(
+                &[
+                    "/themes/twentytwentyfive".to_string(),
+                    "/themes/broken-theme".to_string(),
+                ],
+                &paused_t,
+            );
+
+            let rec = ln::wp_is_recovery_mode(false);
+            let prot_login = ln::is_protected_endpoint(ctx, "wp-login.php", false, false, None);
+            let prot_front = ln::is_protected_endpoint(ctx, "index.php", false, false, None);
+            let prot_ajax = ln::is_protected_ajax_action(ctx, true, Some("heartbeat"));
+            let prot_ajax_no = ln::is_protected_ajax_action(ctx, false, Some("heartbeat"));
+
+            let enc = ln::wp_set_internal_encoding("UTF-8");
+            let shut = ln::shutdown_action_hook(ctx);
+            let cloned = ln::wp_clone(&"hello".to_string());
+
+            let login_yes = ln::is_login("http://example.com/wp-login.php", "/wp-login.php");
+            let login_no = ln::is_login("http://example.com/wp-login.php", "/index.php");
+            let adm_no = ln::is_admin(None, Some(false));
+            let blog_adm_no = ln::is_blog_admin(None, Some(false));
+            let net_adm_no = ln::is_network_admin(None, Some(false));
+            let usr_adm_no = ln::is_user_admin(None, Some(false));
+            let ms_no = ln::is_multisite(Some(false), false, false, false);
+            let blog_id = ln::get_current_blog_id(1);
+            let net_id = ln::get_current_network_id(false, None, 1);
+
+            let early_tr = ln::wp_load_translations_early(&mut st, true, None, None, &[]);
+            let inst_0 = ln::wp_installing(&mut st, false, None);
+            let inst_old = ln::wp_installing(&mut st, false, Some(true));
+            let inst_1 = ln::wp_installing(&mut st, false, Some(false));
+
+            let doing_ajax = ln::wp_doing_ajax(ctx, false);
+            let using_themes = ln::wp_using_themes(ctx, false);
+            let doing_cron = ln::wp_doing_cron(ctx, false);
+            let err_true = ln::is_wp_error(ctx, true);
+            let err_false = ln::is_wp_error(ctx, false);
+
+            let scrape_ign = ln::wp_start_scraping_edited_file_errors(None, None, None)
+                == ln::ScrapeStartResult::Ignored;
+            let scrape_fin = ln::wp_finalize_scraping_edited_file_errors("abc123", None);
+
+            // noop.php (19 functions)
+            ln::noop::__();
+            ln::noop::_x();
+            ln::noop::add_filter();
+            let noop_has_filter = ln::noop::has_filter();
+            ln::noop::esc_attr();
+            ln::noop::apply_filters();
+            ln::noop::get_option();
+            ln::noop::is_lighttpd_before_150();
+            ln::noop::add_action();
+            ln::noop::did_action();
+            ln::noop::do_action_ref_array();
+            ln::noop::get_bloginfo();
+            let noop_is_admin = ln::noop::is_admin();
+            ln::noop::site_url();
+            ln::noop::admin_url();
+            ln::noop::home_url();
+            ln::noop::includes_url();
+            ln::noop::wp_guess_url();
+            let tmp_noop = std::env::temp_dir().join("wprs_noop_get_file_test.txt");
+            let _ = std::fs::write(&tmp_noop, "noop-file-content");
+            let noop_file_ok = ln::noop::get_file(&tmp_noop);
+            let _ = std::fs::remove_file(&tmp_noop);
+            let noop_file_missing = ln::noop::get_file(Path::new("/nonexistent/wprs/noop.txt"));
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ver_ok", Value::Bool(ver_ok));
+            put(&mut out, "ver_fail", Value::Bool(ver_fail));
+            put(&mut out, "dev_mode", text(dev_mode));
+            put(&mut out, "is_dev_core", Value::Bool(is_dev_core));
+            put(&mut out, "is_dev_all", Value::Bool(is_dev_all));
+            put(&mut out, "fav_hit", Value::Bool(fav_hit));
+            put(&mut out, "fav_miss", Value::Bool(fav_miss));
+            put(&mut out, "maint_off", Value::Bool(maint_off));
+            put(&mut out, "maint_on", Value::Bool(maint_on));
+            put(&mut out, "maint_expired", Value::Bool(maint_expired));
+            put(&mut out, "maint_res", Value::Bool(maint_res));
+            put(&mut out, "t_start", Value::Bool(t_start));
+            put(
+                &mut out,
+                "t_stop_has_dot",
+                Value::Bool(t_stop.contains('.')),
+            );
+            put(&mut out, "t_float_nonneg", Value::Bool(t_float >= 0.0));
+            put(&mut out, "dbg_checked", Value::Bool(dbg.checked));
+            put(
+                &mut out,
+                "lang_dir_ok",
+                Value::Bool(lang_dir.ends_with("/languages")),
+            );
+            put(&mut out, "db_already", Value::Bool(!db_cfg.initialized));
+            put(
+                &mut out,
+                "wpdb_field_cnt",
+                Value::Int(wpdb_vars.len() as i64),
+            );
+            put(&mut out, "wpdb_bad", Value::Bool(wpdb_bad));
+            put(&mut out, "ext_prev", Value::Bool(ext_prev));
+            put(
+                &mut out,
+                "oc_global_cnt",
+                Value::Int(oc_res.global_groups.len() as i64),
+            );
+            put(
+                &mut out,
+                "oc_nonpers_cnt",
+                Value::Int(oc_res.non_persistent_groups.len() as i64),
+            );
+            put(&mut out, "not_inst", Value::Bool(not_inst));
+            put(&mut out, "mu_ok", Value::Bool(mu_ok));
+            put(&mut out, "act_empty", Value::Int(act_empty.len() as i64));
+            put(&mut out, "skip_p_cnt", Value::Int(skip_p.len() as i64));
+            put(
+                &mut out,
+                "act_themes_cnt",
+                Value::Int(act_themes.len() as i64),
+            );
+            put(&mut out, "skip_t_cnt", Value::Int(skip_t.len() as i64));
+            put(&mut out, "rec", Value::Bool(rec));
+            put(&mut out, "prot_login", Value::Bool(prot_login));
+            put(&mut out, "prot_front", Value::Bool(prot_front));
+            put(&mut out, "prot_ajax", Value::Bool(prot_ajax));
+            put(&mut out, "prot_ajax_no", Value::Bool(prot_ajax_no));
+            put(&mut out, "enc", text(&enc));
+            put(&mut out, "shut", Value::Bool(shut));
+            put(&mut out, "cloned", text(&cloned));
+            put(&mut out, "login_yes", Value::Bool(login_yes));
+            put(&mut out, "login_no", Value::Bool(login_no));
+            put(&mut out, "adm_no", Value::Bool(adm_no));
+            put(&mut out, "blog_adm_no", Value::Bool(blog_adm_no));
+            put(&mut out, "net_adm_no", Value::Bool(net_adm_no));
+            put(&mut out, "usr_adm_no", Value::Bool(usr_adm_no));
+            put(&mut out, "ms_no", Value::Bool(ms_no));
+            put(&mut out, "blog_id", Value::Int(blog_id as i64));
+            put(&mut out, "net_id", Value::Int(net_id as i64));
+            put(&mut out, "early_tr_none", Value::Bool(early_tr.is_none()));
+            put(&mut out, "inst_0", Value::Bool(inst_0));
+            put(&mut out, "inst_old", Value::Bool(inst_old));
+            put(&mut out, "inst_1", Value::Bool(inst_1));
+            put(&mut out, "doing_ajax", Value::Bool(doing_ajax));
+            put(&mut out, "using_themes", Value::Bool(using_themes));
+            put(&mut out, "doing_cron", Value::Bool(doing_cron));
+            put(&mut out, "err_true", Value::Bool(err_true));
+            put(&mut out, "err_false", Value::Bool(err_false));
+            put(&mut out, "scrape_ign", Value::Bool(scrape_ign));
+            put(&mut out, "scrape_fin", text(&scrape_fin));
+            put(&mut out, "noop_has_filter", Value::Bool(noop_has_filter));
+            put(&mut out, "noop_is_admin", Value::Bool(noop_is_admin));
+            put(&mut out, "noop_file_ok", text(&noop_file_ok));
+            put(&mut out, "noop_file_missing", text(&noop_file_missing));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

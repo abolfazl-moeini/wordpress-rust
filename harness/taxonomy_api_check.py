@@ -3980,6 +3980,12 @@ def admin_bar_block_templates_calls():
     ]
 
 
+def load_noop_calls():
+    return [
+        {'fn': 'load_noop_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4086,6 +4092,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:compat-cache', native, root, local, binary, config, selected, compat_cache_calls())
         + run_suite('taxonomy-api:feed-connectors', native, root, local, binary, config, selected, feed_connectors_calls())
         + run_suite('taxonomy-api:admin-bar-block-templates', native, root, local, binary, config, selected, admin_bar_block_templates_calls())
+        + run_suite('taxonomy-api:load-noop', native, root, local, binary, config, selected, load_noop_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
