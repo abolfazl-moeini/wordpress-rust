@@ -16401,6 +16401,32 @@ endforeach;
             ];
             break;
         }
+        case 'includes_deprecated_part2_api': {
+            add_filter('deprecated_function_trigger_error', '__return_false');
+            $sa = wp_sanitize_script_attributes(['id' => 'app-js', 'async' => true, 'defer' => false]);
+            $typ_preset = wp_typography_get_css_variable_inline_style(
+                ['style' => ['typography' => ['fontSize' => 'var:preset|font-size|large']]],
+                'fontSize',
+                'font-size'
+            );
+            $typ_raw = wp_typography_get_css_variable_inline_style(
+                ['style' => ['typography' => ['fontSize' => '16px']]],
+                'fontSize',
+                'font-size'
+            );
+            $dec = wp_img_tag_add_decoding_attr('<img src="a.jpg" />', 'the_content');
+            $load = wp_img_tag_add_loading_attr('<img src="a.jpg" width="10" height="10" />', 'the_content');
+            remove_filter('deprecated_function_trigger_error', '__return_false');
+            $val = [
+                'script_attrs' => $sa,
+                'typ_preset' => $typ_preset,
+                'typ_raw' => $typ_raw,
+                'dec' => $dec,
+                'load' => $load,
+                'ok' => true,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

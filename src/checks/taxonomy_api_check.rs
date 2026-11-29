@@ -29758,6 +29758,129 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "includes_deprecated_part2_api" => {
+            use crate::admin::includes_deprecated_part2_api as id2;
+            use std::collections::BTreeMap;
+
+            let sa = id2::wp_sanitize_script_attributes(&[
+                ("id".to_string(), Ok("app-js".to_string())),
+                ("async".to_string(), Err(true)),
+                ("defer".to_string(), Err(false)),
+            ]);
+            let typ_preset = id2::wp_typography_get_css_variable_inline_style(
+                Some("var:preset|font-size|large"),
+                "font-size",
+            )
+            .unwrap_or_default();
+            let typ_raw =
+                id2::wp_typography_get_css_variable_inline_style(Some("16px"), "font-size")
+                    .unwrap_or_default();
+            let dec =
+                id2::wp_img_tag_add_decoding_attr(ctx, "<img src=\"a.jpg\" />", "the_content");
+            let load = id2::wp_img_tag_add_loading_attr(
+                ctx,
+                "<img src=\"a.jpg\" width=\"10\" height=\"10\" />",
+                "the_content",
+            );
+
+            let _ = (
+                id2::permalink_link("http://a"),
+                id2::permalink_single_rss("http://a"),
+                id2::post_permalink("http://a"),
+                id2::previous_post("Prev", "http://a"),
+                id2::print_embed_styles(),
+                id2::print_emoji_styles(),
+                id2::rich_edit_exists(),
+                id2::sanitize_user_object(BTreeMap::new()),
+                id2::start_post_rel_link("Start", "http://a"),
+                id2::sticky_class(true),
+                id2::the_author_id(1),
+                id2::the_author_aim(""),
+                id2::the_author_description(""),
+                id2::the_author_email(""),
+                id2::the_author_firstname(""),
+                id2::the_author_icq(""),
+                id2::the_author_lastname(""),
+                id2::the_author_login(""),
+                id2::the_author_msn(""),
+                id2::the_author_nickname(""),
+                id2::the_author_url(""),
+                id2::the_author_yim(""),
+                id2::the_block_template_skip_link(),
+                id2::the_category_id(1),
+                id2::the_category_head("<h2>", "News", "</h2>"),
+                id2::the_content_rss(ctx, "hello"),
+                id2::the_editor("body", "content"),
+                id2::update_category_cache(),
+                id2::url_is_accessable_via_ssl("http://a"),
+                id2::user_can_create_draft(1),
+                id2::user_can_create_post(1),
+                id2::user_can_delete_post(1),
+                id2::user_can_delete_post_comments(1),
+                id2::user_can_edit_post(1),
+                id2::user_can_edit_post_comments(1),
+                id2::user_can_edit_post_date(1),
+                id2::user_can_edit_user(10, 2),
+                id2::user_can_set_post_date(1),
+                id2::user_pass_ok("admin", "pw"),
+                id2::wp_add_editor_classic_theme_styles(BTreeMap::new()),
+                id2::wp_admin_bar_header(),
+                id2::wp_blacklist_check(&["spam"], "this is spam"),
+                id2::wp_embed_handler_googlevideo(),
+                id2::wp_get_attachment_thumb_file(ctx, "/a.jpg"),
+                id2::wp_get_duotone_filter_id("dark"),
+                id2::wp_get_duotone_filter_property("dark"),
+                id2::wp_get_duotone_filter_svg("dark"),
+                id2::wp_get_global_styles_custom_css(""),
+                id2::wp_get_global_styles_svg_filters(),
+                id2::wp_get_http("http://a"),
+                id2::wp_get_linksbyname(ctx, "Blogroll"),
+                id2::wp_get_post_cats(&[1]),
+                id2::wp_get_single_post(1),
+                id2::wp_get_user_request_data(1),
+                id2::wp_interactivity_process_directives_of_interactive_blocks(BTreeMap::new()),
+                id2::wp_list_cats(&["News"]),
+                id2::wp_load_image("a.jpg"),
+                id2::wp_make_content_images_responsive("<img />"),
+                id2::wp_print_auto_sizes_contain_css_fix(ctx),
+                id2::wp_render_duotone_filter_preset("dark"),
+                id2::wp_render_duotone_support("<p/>"),
+                id2::wp_sensitive_page_meta(),
+                id2::wp_set_post_cats(&[1]),
+                id2::wp_update_https_detection_errors(ctx),
+                id2::exercise_editor_pre_hooks(ctx, "hi"),
+            );
+            let mut w = Vec::new();
+            id2::register_sidebar_widget(&mut w, "w1");
+            id2::unregister_sidebar_widget(&mut w, "w1");
+            id2::register_widget_control(&mut w, "c1");
+            id2::unregister_widget_control(&mut w, "c1");
+            id2::remove_custom_background(&mut w);
+            id2::remove_custom_image_header(&mut w);
+            let mut wl = BTreeMap::new();
+            id2::remove_option_whitelist(&mut wl, "g", &["a"]);
+            id2::start_wp();
+            id2::update_page_cache(&[1]);
+            let mut um = BTreeMap::new();
+            let um_ok = id2::update_usermeta(ctx, &mut um, 1, "k", "v1")
+                && id2::update_usermeta(ctx, &mut um, 1, "k", "v2");
+            id2::wp_admin_bar_dashboard_view_site_menu();
+            id2::wp_ajax_press_this_add_category();
+            id2::wp_ajax_press_this_save_post();
+            id2::wp_enqueue_global_styles_custom_css();
+            id2::wp_global_styles_render_svg_filters();
+            id2::wp_queue_comments_for_comment_meta_lazyload(&[1]);
+            id2::wp_register_duotone_support();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "script_attrs", text(&sa));
+            put(&mut out, "typ_preset", text(&typ_preset));
+            put(&mut out, "typ_raw", text(&typ_raw));
+            put(&mut out, "dec", text(&dec));
+            put(&mut out, "load", text(&load));
+            put(&mut out, "ok", Value::Bool(um_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

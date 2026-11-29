@@ -74,6 +74,7 @@ pub(crate) mod image_edit;
 #[path = "import.rs"]
 mod importers;
 pub(crate) mod includes_deprecated_part1_api;
+pub(crate) mod includes_deprecated_part2_api;
 pub(crate) mod links;
 pub(crate) mod list_block_upgrader_hooks_api;
 #[path = "includes/wp_list_table/base.rs"]
