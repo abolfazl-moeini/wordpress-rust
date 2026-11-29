@@ -2,7 +2,7 @@
 //! URL settings, and non-DOM content sanitization.
 //!
 //! The oracle calls these methods from a weak-mode file; the library's own calls are strict.
-use super::misc::absolutize_url;
+use super::misc::{absolutize_url, entities_decode};
 use super::parser::html_escape_compat;
 use crate::requests::{Thrown, zend_type};
 use crate::simplepie::registry::Registry;
@@ -601,10 +601,50 @@ impl Sanitize {
             data = engine.decode(&data).expect("filtered PHP base64 alphabet");
         }
         if construct_type & (HTML | XHTML) != 0 {
-            return Err(Thrown {
-                class: "Unsupported",
-                message: "SimplePie DOM sanitization is not ported".into(),
-            });
+            if construct_type & XHTML != 0
+                || data.contains(&b'<')
+                || data.contains(&0)
+                || std::str::from_utf8(&data).is_err()
+            {
+                return Err(Thrown {
+                    class: "Unsupported",
+                    message: "SimplePie DOM sanitization is not ported".into(),
+                });
+            }
+            // A plain HTML wrapper contains one text node. Decode only complete
+            // references as libxml's HTML parser does, then serialize that node.
+            let (decoded, _) = wprs_php::pcre::preg_replace_callback(
+                br"/&(?:#[0-9]+|#[xX][0-9a-fA-F]+|[a-zA-Z][a-zA-Z0-9]*);/",
+                &data,
+                None,
+                |subject, groups, output| {
+                    if let Some(Some((start, end))) = groups.first() {
+                        let reference = &subject[*start..*end];
+                        output.extend(
+                            entities_decode(&Value::String(reference.to_vec()))
+                                .unwrap_or_else(|_| reference.to_vec()),
+                        );
+                    }
+                },
+            )
+            .expect("valid HTML text reference pattern");
+            let mut html = if self.remove_div {
+                Vec::new()
+            } else {
+                b"<div>".to_vec()
+            };
+            for byte in decoded {
+                match byte {
+                    b'&' => html.extend(b"&amp;"),
+                    b'<' => html.extend(b"&lt;"),
+                    b'>' => html.extend(b"&gt;"),
+                    _ => html.push(byte),
+                }
+            }
+            if !self.remove_div {
+                html.extend(b"</div>");
+            }
+            data = html;
         }
         if construct_type & IRI != 0
             && let Value::String(absolute) =

@@ -7,6 +7,7 @@ use super::http::client::{Client, METHOD_GET};
 use super::http_client::CLIENT_EXCEPTION_CLASS;
 use super::item::{Item, NAMESPACE_RDF, parse_georss_point};
 use super::locator;
+use super::misc::{atom_03_construct_type, atom_10_construct_type};
 use super::misc::{fix_protocol, is_remote_uri, transcode_to_utf8, xml_encoding};
 use super::parser::Parser;
 use super::registry::Registry;
@@ -16,7 +17,7 @@ use super::sniffer::Sniffer;
 use super::source::{
     NAMESPACE_ATOM_03, NAMESPACE_ATOM_10, NAMESPACE_RSS_10, NAMESPACE_RSS_20, NAMESPACE_RSS_090,
 };
-use super::source::{NAMESPACE_GEORSS, NAMESPACE_W3C_BASIC_GEO};
+use super::source::{NAMESPACE_DC_10, NAMESPACE_DC_11, NAMESPACE_GEORSS, NAMESPACE_W3C_BASIC_GEO};
 use super::strings::truthy;
 use crate::requests::Thrown;
 use wprs_php::functions::{md5_hex, trim_default};
@@ -58,6 +59,7 @@ pub struct SimplePie {
     order_by_date: bool,
     items: Option<Vec<Item>>,
     ordered_items: Option<Vec<Item>>,
+    sanitizer: Sanitize,
     input_encoding: Option<Vec<u8>>,
     error: Option<Vec<u8>>,
 }
@@ -81,6 +83,7 @@ impl Default for SimplePie {
             order_by_date: true,
             items: None,
             ordered_items: None,
+            sanitizer: Sanitize::new(),
         }
     }
 }
@@ -676,7 +679,7 @@ impl SimplePie {
         };
         let mut item = Item::new(&[feed, Value::Array(data)])?;
         RegistryAware::set_registry(&mut item, &Registry::default());
-        item.set_sanitize(&[Sanitize::new().to_value()])?;
+        item.set_sanitize(&[self.sanitizer.to_value()])?;
         Ok(item)
     }
 
@@ -783,4 +786,121 @@ fn date_key(item: &mut Item) -> Result<Option<i64>, Thrown> {
         Value::Int(date) if date != 0 => Some(date),
         _ => None,
     })
+}
+
+impl SimplePie {
+    /// `SimplePie::get_encoding()`.
+    pub fn get_encoding(&self) -> Vec<u8> {
+        self.sanitizer.output_encoding.to_string_bytes()
+    }
+
+    /// `SimplePie::set_output_encoding()`.
+    pub fn set_output_encoding(&mut self, encoding: &[u8]) -> Result<(), Thrown> {
+        self.sanitizer
+            .set_output_encoding(&[Value::String(encoding.to_vec())])
+    }
+
+    /// `SimplePie::get_title()` with the currently supported sanitizer constructs.
+    pub fn get_title(&mut self) -> Result<Option<Vec<u8>>, Thrown> {
+        for (namespace, default_construct) in [
+            (NAMESPACE_ATOM_10, 1),
+            (NAMESPACE_ATOM_03, 1),
+            (NAMESPACE_RSS_10, 32),
+            (NAMESPACE_RSS_090, 32),
+            (NAMESPACE_RSS_20, 32),
+            (NAMESPACE_DC_11, 1),
+            (NAMESPACE_DC_10, 1),
+        ] {
+            let Some(tags) = self.get_channel_tags(namespace, b"title") else {
+                continue;
+            };
+            let Some(node) = first(&tags) else {
+                continue;
+            };
+            let empty = PhpArray::new();
+            let attributes = node.get_bytes(b"attribs").and_then(array).unwrap_or(&empty);
+            let kind = match namespace {
+                NAMESPACE_ATOM_10 => atom_10_construct_type(attributes),
+                NAMESPACE_ATOM_03 => atom_03_construct_type(attributes),
+                _ => default_construct,
+            };
+            let data = node
+                .get_bytes(b"data")
+                .cloned()
+                .unwrap_or(Value::Null)
+                .to_string_bytes();
+            return self.sanitizer.sanitize(&data, kind, b"").map(Some);
+        }
+        Ok(None)
+    }
+
+    /// `SimplePie::get_language()`.
+    pub fn get_language(&mut self) -> Result<Option<Vec<u8>>, Thrown> {
+        for namespace in [NAMESPACE_RSS_20, NAMESPACE_DC_11, NAMESPACE_DC_10] {
+            if let Some(tags) = self.get_channel_tags(namespace, b"language")
+                && let Some(node) = first(&tags)
+                && let Some(value) = node.get_bytes(b"data")
+            {
+                return self.sanitize_metadata_text(value).map(Some);
+            }
+        }
+        for &(_, namespace, tag) in &FEED_ELEMENTS[..3] {
+            if let Some(node) = tags(&self.data, namespace, tag).and_then(first)
+                && let Some(Value::String(language)) = node.get_bytes(b"xml_lang")
+            {
+                return self.sanitizer.sanitize(language, 1, b"").map(Some);
+            }
+        }
+        array_at(&self.data, &[b"headers"])
+            .and_then(|head| head.get_bytes(b"content-language"))
+            .filter(|value| !matches!(value, Value::Null))
+            .map(|value| self.sanitize_metadata_text(value))
+            .transpose()
+    }
+
+    /// `SimplePie::get_image_title()`.
+    pub fn get_image_title(&mut self) -> Result<Option<Vec<u8>>, Thrown> {
+        for namespace in [
+            NAMESPACE_RSS_10,
+            NAMESPACE_RSS_090,
+            NAMESPACE_RSS_20,
+            NAMESPACE_DC_11,
+            NAMESPACE_DC_10,
+        ] {
+            if let Some(tags) = self.get_image_tags(namespace, b"title")
+                && let Some(node) = first(&tags)
+                && let Some(value) = node.get_bytes(b"data")
+            {
+                return self.sanitize_metadata_text(value).map(Some);
+            }
+        }
+        Ok(None)
+    }
+
+    /// `SimplePie::get_image_width()` and the RSS default.
+    pub fn get_image_width(&mut self) -> Option<i64> {
+        self.image_dimension(b"width", 88)
+    }
+
+    /// `SimplePie::get_image_height()` and the RSS default.
+    pub fn get_image_height(&mut self) -> Option<i64> {
+        self.image_dimension(b"height", 31)
+    }
+
+    fn image_dimension(&mut self, tag: &[u8], fallback: i64) -> Option<i64> {
+        if let Some(tags) = self.get_image_tags(NAMESPACE_RSS_20, tag)
+            && let Some(node) = first(&tags)
+        {
+            return Some(node.get_bytes(b"data").unwrap_or(&Value::Null).to_int());
+        }
+        (self.get_type() & TYPE_RSS_SYNDICATION != 0
+            && self
+                .get_image_tags(NAMESPACE_RSS_20, b"url")
+                .is_some_and(|entries| !entries.is_empty()))
+        .then_some(fallback)
+    }
+
+    fn sanitize_metadata_text(&self, value: &Value) -> Result<Vec<u8>, Thrown> {
+        self.sanitizer.sanitize(&value.to_string_bytes(), 1, b"")
+    }
 }

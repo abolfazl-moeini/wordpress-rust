@@ -112,5 +112,38 @@
     "cases": [
       "suite:SimplePie\\SimplePie::get_items"
     ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_title": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_title"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_language": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_language"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_image_title": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_image_title"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_image_width": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_image_width",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_language"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_image_height": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_image_height",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_language"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_encoding": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_encoding",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_language"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::set_output_encoding": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::set_output_encoding",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_language"
+    ]
   }
 }
