@@ -6,6 +6,7 @@ pub mod admin_extras;
 pub mod class_ftp;
 pub mod class_ftp_transports;
 pub mod community_credits;
+pub mod dashboard_api;
 pub mod install;
 pub mod menu;
 pub mod meta_boxes;

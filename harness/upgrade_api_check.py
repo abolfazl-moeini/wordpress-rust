@@ -1351,6 +1351,26 @@ def meta_boxes_payload():
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def dashboard_api_payload():
+    setup = [
+        "DELETE FROM {prefix}posts WHERE ID IN (90401, 90402, 90403, 90404)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90401, 1, '2026-01-01 10:00:00', '2026-01-01 10:00:00', 'one two three four five six seven eight nine ten eleven twelve', 'Draft One', '', 'draft', 'open', 'open', '', '', '', '', '2026-01-01 10:00:00', '2026-01-01 10:00:00', '', 0, '', 0, 'post', '', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90402, 1, '2026-01-02 10:00:00', '2026-01-02 10:00:00', 'Short draft two', 'Draft Two', '', 'draft', 'open', 'open', '', '', '', '', '2026-01-02 10:00:00', '2026-01-02 10:00:00', '', 0, '', 0, 'post', '', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90403, 1, '2026-01-03 10:00:00', '2026-01-03 10:00:00', '', '', '', 'draft', 'open', 'open', '', '', '', '', '2026-01-03 10:00:00', '2026-01-03 10:00:00', '', 0, '', 0, 'post', '', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90404, 1, '2026-01-04 10:00:00', '2026-01-04 10:00:00', 'Fourth draft body', 'Draft Four', '', 'draft', 'open', 'open', '', '', '', '', '2026-01-04 10:00:00', '2026-01-04 10:00:00', '', 0, '', 0, 'post', '', 0)",
+        "DELETE FROM {prefix}options WHERE option_name IN ('dashboard_widget_options', '_transient_dash_v2_test')",
+    ]
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'dashboard_api_all', 'args': []},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}posts WHERE ID IN (90401, 90402, 90403, 90404) OR post_status = 'auto-draft'",
+        "DELETE FROM {prefix}options WHERE option_name = 'dashboard_widget_options' OR option_name LIKE '_transient_dash_v2_%' OR option_name LIKE '_transient_timeout_dash_v2_%'",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1376,4 +1396,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:admin-extras', native, root, local, binary, config, selected, admin_extras_payload()))
     out.extend(run_suite('upgrade-api:community-credits', native, root, local, binary, config, selected, community_credits_payload()))
     out.extend(run_suite('upgrade-api:meta-boxes', native, root, local, binary, config, selected, meta_boxes_payload()))
+    out.extend(run_suite('upgrade-api:dashboard-api', native, root, local, binary, config, selected, dashboard_api_payload()))
     return out

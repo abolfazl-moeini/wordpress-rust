@@ -3693,6 +3693,306 @@ try {
                     remove_action('do_meta_boxes', $cb_dmb, 10);
                 }
                 break;
+            case 'dashboard_api_all':
+                require_once ABSPATH . 'wp-admin/includes/dashboard.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+                require_once ABSPATH . 'wp-includes/ms-functions.php';
+                $events = [];
+                $cb_http = static fn($pre, $args, $url) => new WP_Error('wprs_offline', 'offline');
+                $cb_setup = static function () use (&$events) { $events[] = 'wp_dashboard_setup'; };
+                $cb_widgets = static function ($w) use (&$events) { $events[] = 'wp_dashboard_widgets'; return $w; };
+                $cb_net_setup = static function () use (&$events) { $events[] = 'wp_network_dashboard_setup'; };
+                $cb_net_widgets = static function ($w) use (&$events) { $events[] = 'wp_network_dashboard_widgets'; return $w; };
+                $cb_usr_setup = static function () use (&$events) { $events[] = 'wp_user_dashboard_setup'; };
+                $cb_usr_widgets = static function ($w) use (&$events) { $events[] = 'wp_user_dashboard_widgets'; return $w; };
+                $cb_dmb = static function ($scr, $ctx, $obj) use (&$events) { $events[] = "do_meta_boxes:{$scr}:{$ctx}"; };
+                $cb_glance = static function ($items) use (&$events) {
+                    $events[] = 'dashboard_glance_items';
+                    $items[] = '<a href="#">1 Custom</a>';
+                    return $items;
+                };
+                $cb_priv_t = static function ($t) use (&$events) { $events[] = 'privacy_on_link_title'; return 'Custom Privacy Title'; };
+                $cb_priv_txt = static function ($t) use (&$events) { $events[] = 'privacy_on_link_text'; return 'Robots blocked'; };
+                $cb_rn_end = static function () use (&$events) { $events[] = 'rightnow_end'; };
+                $cb_ab_end = static function () use (&$events) { $events[] = 'activity_box_end'; };
+                $cb_wpmu_res = static function () use (&$events) { $events[] = 'wpmuadminresult'; };
+                $cb_mu_rn = static function () use (&$events) { $events[] = 'mu_rightnow_end'; };
+                $cb_mu_ab = static function () use (&$events) { $events[] = 'mu_activity_box_end'; };
+                $cb_eth = static function ($t, $p) use (&$events) { $events[] = 'enter_title_here'; return 'Enter custom title'; };
+                $cb_drd = static function ($q) use (&$events) { $events[] = 'dashboard_recent_drafts_query_args'; return $q; };
+                $cb_cra = static function ($acts, $c) use (&$events) {
+                    $events[] = 'comment_row_actions';
+                    $acts['wprs_custom'] = '<a href="#">Custom</a>';
+                    return $acts;
+                };
+                $cb_drp = static function ($q) use (&$events) { $events[] = 'dashboard_recent_posts_query_args'; return $q; };
+                $cb_pl = static function ($v) use (&$events) { $events[] = 'dashboard_primary_link'; return 'https://example.test/news/'; };
+                $cb_pf = static function ($v) use (&$events) { $events[] = 'dashboard_primary_feed'; return 'https://example.test/news/feed/'; };
+                $cb_pt = static function ($v) use (&$events) { $events[] = 'dashboard_primary_title'; return 'Primary Title'; };
+                $cb_sl = static function ($v) use (&$events) { $events[] = 'dashboard_secondary_link'; return 'https://example.test/planet/'; };
+                $cb_sf = static function ($v) use (&$events) { $events[] = 'dashboard_secondary_feed'; return 'https://example.test/planet/feed/'; };
+                $cb_st = static function ($v) use (&$events) { $events[] = 'dashboard_secondary_title'; return 'Secondary Title'; };
+                $cb_si = static function ($v) use (&$events) { $events[] = 'dashboard_secondary_items'; return 5; };
+                $cb_bhn = static function ($n, $r) use (&$events) { $events[] = 'browse-happy-notice'; return $n . '<p>extra-nag</p>'; };
+                $cb_dmd = static function ($d, $pt) use (&$events) { $events[] = "disable_months_dropdown:{$pt}"; return $pt === 'page'; };
+                $cb_pmq = static function ($m, $pt) use (&$events) {
+                    $events[] = "pre_months_dropdown_query:{$pt}";
+                    return [(object) ['year' => '2026', 'month' => '2']];
+                };
+                $cb_mdr = static function ($m, $pt) use (&$events) {
+                    $events[] = "months_dropdown_results:{$pt}";
+                    $m[] = (object) ['year' => '2026', 'month' => '1'];
+                    return $m;
+                };
+                $cb_ltpc = static function ($col, $scr) use (&$events) {
+                    $events[] = "list_table_primary_column:{$col}:{$scr}";
+                    return 'author';
+                };
+
+                add_filter('pre_http_request', $cb_http, 10, 3);
+                add_action('wp_dashboard_setup', $cb_setup, 10);
+                add_filter('wp_dashboard_widgets', $cb_widgets, 10);
+                add_action('wp_network_dashboard_setup', $cb_net_setup, 10);
+                add_filter('wp_network_dashboard_widgets', $cb_net_widgets, 10);
+                add_action('wp_user_dashboard_setup', $cb_usr_setup, 10);
+                add_filter('wp_user_dashboard_widgets', $cb_usr_widgets, 10);
+                add_action('do_meta_boxes', $cb_dmb, 10, 3);
+                add_filter('dashboard_glance_items', $cb_glance, 10);
+                add_filter('privacy_on_link_title', $cb_priv_t, 10);
+                add_filter('privacy_on_link_text', $cb_priv_txt, 10);
+                add_action('rightnow_end', $cb_rn_end, 10);
+                add_action('activity_box_end', $cb_ab_end, 10);
+                add_action('wpmuadminresult', $cb_wpmu_res, 10);
+                add_action('mu_rightnow_end', $cb_mu_rn, 10);
+                add_action('mu_activity_box_end', $cb_mu_ab, 10);
+                add_filter('enter_title_here', $cb_eth, 10, 2);
+                add_filter('dashboard_recent_drafts_query_args', $cb_drd, 10);
+                add_filter('comment_row_actions', $cb_cra, 10, 2);
+                add_filter('dashboard_recent_posts_query_args', $cb_drp, 10);
+                add_filter('dashboard_primary_link', $cb_pl, 10);
+                add_filter('dashboard_primary_feed', $cb_pf, 10);
+                add_filter('dashboard_primary_title', $cb_pt, 10);
+                add_filter('dashboard_secondary_link', $cb_sl, 10);
+                add_filter('dashboard_secondary_feed', $cb_sf, 10);
+                add_filter('dashboard_secondary_title', $cb_st, 10);
+                add_filter('dashboard_secondary_items', $cb_si, 10);
+                add_filter('browse-happy-notice', $cb_bhn, 10, 2);
+                add_filter('disable_months_dropdown', $cb_dmd, 10, 2);
+                add_filter('pre_months_dropdown_query', $cb_pmq, 10, 2);
+                add_filter('months_dropdown_results', $cb_mdr, 10, 2);
+                add_filter('list_table_primary_column', $cb_ltpc, 10, 2);
+
+                $prev_scr = $GLOBALS['current_screen'] ?? null;
+                $prev_mb = $GLOBALS['wp_meta_boxes'] ?? null;
+                $prev_blog_public = get_option('blog_public');
+                $prev_method = $_SERVER['REQUEST_METHOD'] ?? null;
+                $prev_post_super = $_POST;
+                $prev_ua = $_SERVER['HTTP_USER_AGENT'] ?? null;
+                unset($_SERVER['HTTP_USER_AGENT']);
+                try {
+                    // 1. wp_dashboard_setup across blog, network, user screens
+                    $GLOBALS['wp_meta_boxes'] = [];
+                    set_current_screen('dashboard');
+                    wp_dashboard_setup();
+                    $blog_widgets = [];
+                    foreach (($GLOBALS['wp_meta_boxes']['dashboard'] ?? []) as $ctx_b) {
+                        foreach ($ctx_b as $prio_b) {
+                            foreach ($prio_b as $bid => $bdef) {
+                                if ($bdef !== false) { $blog_widgets[] = $bid; }
+                            }
+                        }
+                    }
+                    sort($blog_widgets);
+
+                    $GLOBALS['wp_meta_boxes'] = [];
+                    set_current_screen('dashboard-network');
+                    wp_dashboard_setup();
+
+                    $GLOBALS['wp_meta_boxes'] = [];
+                    set_current_screen('dashboard-user');
+                    wp_dashboard_setup();
+
+                    // 2. wp_dashboard_right_now hooks (with blog_public=0)
+                    set_current_screen('dashboard');
+                    update_option('blog_public', '0');
+                    ob_start();
+                    wp_dashboard_right_now();
+                    $rn_html = ob_get_clean();
+                    $rn_has_glance = str_contains($rn_html, '<li><a href="#">1 Custom</a></li>');
+                    $rn_has_privacy = str_contains($rn_html, "<p class='search-engines-info'><a href='options-reading.php' title='Custom Privacy Title'>Robots blocked</a></p>");
+
+                    // 3. wp_network_dashboard_right_now
+                    ob_start();
+                    wp_network_dashboard_right_now();
+                    $net_rn_html = ob_get_clean();
+                    $net_rn_ok = str_contains($net_rn_html, 'class="youhave"')
+                        && str_contains($net_rn_html, 'id="search-users"')
+                        && str_contains($net_rn_html, 'id="search-sites"');
+
+                    // 4. wp_dashboard_quick_press (enter_title_here)
+                    ob_start();
+                    wp_dashboard_quick_press();
+                    $qp_html = ob_get_clean();
+                    $qp_has_title = str_contains($qp_html, 'Enter custom title');
+
+                    // 5. wp_dashboard_recent_drafts
+                    ob_start();
+                    wp_dashboard_recent_drafts();
+                    $drafts_html = ob_get_clean();
+
+                    // 6. _wp_dashboard_recent_comments_row (comment_row_actions)
+                    $c1 = get_comment(1);
+                    ob_start();
+                    _wp_dashboard_recent_comments_row($c1);
+                    $comm_row_html = ob_get_clean();
+                    $comm_row_has_custom = str_contains($comm_row_html, 'wprs_custom');
+
+                    // 7. wp_dashboard_recent_posts (dashboard_recent_posts_query_args)
+                    ob_start();
+                    wp_dashboard_recent_posts([
+                        'max' => 5,
+                        'status' => 'publish',
+                        'order' => 'DESC',
+                        'title' => 'Recently Published',
+                        'id' => 'published-posts',
+                    ]);
+                    ob_end_clean();
+
+                    // 8. wp_dashboard_events_news & wp_dashboard_primary_output
+                    ob_start();
+                    wp_dashboard_events_news();
+                    $ev_news_html = ob_get_clean();
+                    $ev_news_ok = str_contains($ev_news_html, 'class="wordpress-news hide-if-no-js"')
+                        && str_contains($ev_news_html, 'class="community-events-footer"')
+                        && str_contains($ev_news_html, 'WordCamps');
+
+                    ob_start();
+                    wp_dashboard_primary_output('dashboard_primary', [
+                        'news' => ['url' => 'http://127.0.0.1/invalid-feed', 'items' => 1],
+                    ]);
+                    $prim_out_html = ob_get_clean();
+                    $prim_out_ok = str_starts_with($prim_out_html, '<div class="rss-widget">')
+                        && str_ends_with($prim_out_html, '</div>');
+
+                    // 9. wp_dashboard_rss_control & wp_dashboard_rss_output
+                    $cache_key = 'dash_v2_' . md5('wprs_rss_test_' . get_user_locale());
+                    set_transient($cache_key, 'stale', 3600);
+                    $_SERVER['REQUEST_METHOD'] = 'POST';
+                    $_POST['widget-rss'] = [
+                        1 => [
+                            'url' => 'https://example.test/feed/',
+                            'title' => 'My Feed',
+                            'items' => 7,
+                            'show_summary' => 1,
+                            'show_author' => 0,
+                            'show_date' => 1,
+                        ],
+                    ];
+                    ob_start();
+                    wp_dashboard_rss_control('wprs_rss_test', []);
+                    $rss_ctrl_html = ob_get_clean();
+                    $rss_transient_cleared = get_transient($cache_key) === false;
+                    $rss_opts = get_option('dashboard_widget_options');
+                    $rss_saved = $rss_opts['wprs_rss_test'] ?? null;
+
+                    ob_start();
+                    wp_dashboard_rss_output('wprs_rss_test');
+                    $rss_out_html = ob_get_clean();
+                    $rss_out_ok = str_starts_with($rss_out_html, '<div class="rss-widget">')
+                        && str_ends_with($rss_out_html, '</div>');
+
+                    // 10. wp_dashboard_quota (single-site returns true)
+                    ob_start();
+                    $quota_ret = wp_dashboard_quota();
+                    $quota_html = ob_get_clean();
+
+                    // 11. wp_dashboard_browser_nag (browse-happy-notice)
+                    ob_start();
+                    wp_dashboard_browser_nag();
+                    $bnag_html = ob_get_clean();
+
+                    // 12. WP_List_Table months_dropdown & get_primary_column
+                    set_current_screen('edit-post');
+                    $lt = new class(['screen' => get_current_screen()]) extends WP_List_Table {
+                        public function get_columns() {
+                            return ['cb' => 'CB', 'title' => 'Title', 'author' => 'Author'];
+                        }
+                        public function pub_months($pt) {
+                            ob_start();
+                            $this->months_dropdown($pt);
+                            return ob_get_clean();
+                        }
+                    };
+                    $months_disabled = $lt->pub_months('page');
+                    $months_post = $lt->pub_months('post');
+                    $prim_col = $lt->get_primary_column();
+
+                    $val = [
+                        'blog_widgets' => $blog_widgets,
+                        'rn_has_glance' => $rn_has_glance,
+                        'rn_has_privacy' => $rn_has_privacy,
+                        'net_rn_ok' => $net_rn_ok,
+                        'qp_has_title' => $qp_has_title,
+                        'drafts_html' => $drafts_html,
+                        'comm_row_has_custom' => $comm_row_has_custom,
+                        'ev_news_ok' => $ev_news_ok,
+                        'prim_out_ok' => $prim_out_ok,
+                        'rss_ctrl_has_fields' => str_contains($rss_ctrl_html, 'value="https://example.test/feed/"')
+                            && str_contains($rss_ctrl_html, 'value="My Feed"')
+                            && str_contains($rss_ctrl_html, "<option value='7'  selected='selected'>7</option>"),
+                        'rss_transient_cleared' => $rss_transient_cleared,
+                        'rss_saved_title' => $rss_saved['title'] ?? null,
+                        'rss_saved_items' => (int) ($rss_saved['items'] ?? 0),
+                        'rss_out_ok' => $rss_out_ok,
+                        'quota_ret' => $quota_ret,
+                        'quota_html' => $quota_html,
+                        'bnag_html' => $bnag_html,
+                        'months_disabled' => $months_disabled,
+                        'months_post' => $months_post,
+                        'prim_col' => $prim_col,
+                        'events' => $events,
+                    ];
+                } finally {
+                    update_option('blog_public', $prev_blog_public);
+                    if ($prev_method === null) { unset($_SERVER['REQUEST_METHOD']); } else { $_SERVER['REQUEST_METHOD'] = $prev_method; }
+                    if ($prev_ua !== null) { $_SERVER['HTTP_USER_AGENT'] = $prev_ua; }
+                    $_POST = $prev_post_super;
+                    $GLOBALS['wp_meta_boxes'] = $prev_mb;
+                    $GLOBALS['current_screen'] = $prev_scr;
+                    remove_filter('pre_http_request', $cb_http, 10);
+                    remove_action('wp_dashboard_setup', $cb_setup, 10);
+                    remove_filter('wp_dashboard_widgets', $cb_widgets, 10);
+                    remove_action('wp_network_dashboard_setup', $cb_net_setup, 10);
+                    remove_filter('wp_network_dashboard_widgets', $cb_net_widgets, 10);
+                    remove_action('wp_user_dashboard_setup', $cb_usr_setup, 10);
+                    remove_filter('wp_user_dashboard_widgets', $cb_usr_widgets, 10);
+                    remove_action('do_meta_boxes', $cb_dmb, 10);
+                    remove_filter('dashboard_glance_items', $cb_glance, 10);
+                    remove_filter('privacy_on_link_title', $cb_priv_t, 10);
+                    remove_filter('privacy_on_link_text', $cb_priv_txt, 10);
+                    remove_action('rightnow_end', $cb_rn_end, 10);
+                    remove_action('activity_box_end', $cb_ab_end, 10);
+                    remove_action('wpmuadminresult', $cb_wpmu_res, 10);
+                    remove_action('mu_rightnow_end', $cb_mu_rn, 10);
+                    remove_action('mu_activity_box_end', $cb_mu_ab, 10);
+                    remove_filter('enter_title_here', $cb_eth, 10);
+                    remove_filter('dashboard_recent_drafts_query_args', $cb_drd, 10);
+                    remove_filter('comment_row_actions', $cb_cra, 10);
+                    remove_filter('dashboard_recent_posts_query_args', $cb_drp, 10);
+                    remove_filter('dashboard_primary_link', $cb_pl, 10);
+                    remove_filter('dashboard_primary_feed', $cb_pf, 10);
+                    remove_filter('dashboard_primary_title', $cb_pt, 10);
+                    remove_filter('dashboard_secondary_link', $cb_sl, 10);
+                    remove_filter('dashboard_secondary_feed', $cb_sf, 10);
+                    remove_filter('dashboard_secondary_title', $cb_st, 10);
+                    remove_filter('dashboard_secondary_items', $cb_si, 10);
+                    remove_filter('browse-happy-notice', $cb_bhn, 10);
+                    remove_filter('disable_months_dropdown', $cb_dmd, 10);
+                    remove_filter('pre_months_dropdown_query', $cb_pmq, 10);
+                    remove_filter('months_dropdown_results', $cb_mdr, 10);
+                    remove_filter('list_table_primary_column', $cb_ltpc, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

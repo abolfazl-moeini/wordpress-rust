@@ -7,6 +7,30 @@
       "admin:users"
     ]
   },
+  "hook:wp-admin/includes/class-wp-list-table.php:disable_months_dropdown": {
+    "rust": "wp-admin/wprs-admin/src/dashboard_api.rs::list_table_months_dropdown",
+    "cases": [
+      "upgrade-api:dashboard-api"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:list_table_primary_column": {
+    "rust": "wp-admin/wprs-admin/src/dashboard_api.rs::list_table_primary_column",
+    "cases": [
+      "upgrade-api:dashboard-api"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:months_dropdown_results": {
+    "rust": "wp-admin/wprs-admin/src/dashboard_api.rs::list_table_months_dropdown",
+    "cases": [
+      "upgrade-api:dashboard-api"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:pre_months_dropdown_query": {
+    "rust": "wp-admin/wprs-admin/src/dashboard_api.rs::list_table_months_dropdown",
+    "cases": [
+      "upgrade-api:dashboard-api"
+    ]
+  },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::__call": {
     "rust": "src/admin/list_table_api.rs::WpListTable::magic_call",
     "cases": [

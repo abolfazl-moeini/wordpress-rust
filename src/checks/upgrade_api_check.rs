@@ -9,6 +9,7 @@ use std::{
 };
 use wprs_admin::admin_extras as adm_ex;
 use wprs_admin::community_credits as adm_cc;
+use wprs_admin::dashboard_api as adm_dash;
 use wprs_admin::menu as adm_menu;
 use wprs_admin::meta_boxes as adm_mb;
 use wprs_admin::misc as adm_misc;
@@ -7416,6 +7417,673 @@ fn run(
                 out.insert(k("sub_ok"), Value::Bool(sub_ok));
                 out.insert(k("reg_ids"), Value::Array(reg_ids));
                 out.insert(k("events"), Value::Array(ev_arr));
+                Value::Array(out)
+            }
+            "dashboard_api_all" => {
+                let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+                let mut reg = Registry::<Ctx>::default();
+
+                let push_action =
+                    |reg: &mut Registry<Ctx>, hook: &'static str, tag: &'static str| {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            hook,
+                            tag,
+                            10,
+                            Callback {
+                                accepted_args: 0,
+                                function: Arc::new(move |_ctx, _args| {
+                                    ev.lock().unwrap().push(hook.to_owned());
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    };
+                let push_id_filter =
+                    |reg: &mut Registry<Ctx>, hook: &'static str, tag: &'static str| {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            hook,
+                            tag,
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_ctx, fargs| {
+                                    ev.lock().unwrap().push(hook.to_owned());
+                                    fargs.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    };
+                let push_const_filter =
+                    |reg: &mut Registry<Ctx>, hook: &'static str, tag: &'static str, ret: Value| {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            hook,
+                            tag,
+                            10,
+                            Callback {
+                                accepted_args: 2,
+                                function: Arc::new(move |_ctx, _fargs| {
+                                    ev.lock().unwrap().push(hook.to_owned());
+                                    ret.clone()
+                                }),
+                            },
+                        );
+                    };
+
+                push_action(&mut reg, "wp_dashboard_setup", "da_s");
+                push_id_filter(&mut reg, "wp_dashboard_widgets", "da_w");
+                push_action(&mut reg, "wp_network_dashboard_setup", "da_ns");
+                push_id_filter(&mut reg, "wp_network_dashboard_widgets", "da_nw");
+                push_action(&mut reg, "wp_user_dashboard_setup", "da_us");
+                push_id_filter(&mut reg, "wp_user_dashboard_widgets", "da_uw");
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "do_meta_boxes",
+                        "da_dmb",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let scr = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let c = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("do_meta_boxes:{scr}:{c}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "dashboard_glance_items",
+                        "da_gl",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_ctx, fargs| {
+                                ev.lock().unwrap().push("dashboard_glance_items".to_owned());
+                                let mut a = match fargs.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                let idx = a.iter().count() as i64;
+                                a.insert(
+                                    Key::Int(idx),
+                                    Value::String(b"<a href=\"#\">1 Custom</a>".to_vec()),
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                }
+                push_const_filter(
+                    &mut reg,
+                    "privacy_on_link_title",
+                    "da_pt",
+                    Value::String(b"Custom Privacy Title".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "privacy_on_link_text",
+                    "da_ptx",
+                    Value::String(b"Robots blocked".to_vec()),
+                );
+                push_action(&mut reg, "rightnow_end", "da_rn");
+                push_action(&mut reg, "activity_box_end", "da_ab");
+                push_action(&mut reg, "wpmuadminresult", "da_wmu");
+                push_action(&mut reg, "mu_rightnow_end", "da_mrn");
+                push_action(&mut reg, "mu_activity_box_end", "da_mab");
+                push_const_filter(
+                    &mut reg,
+                    "enter_title_here",
+                    "da_eth",
+                    Value::String(b"Enter custom title".to_vec()),
+                );
+                push_id_filter(&mut reg, "dashboard_recent_drafts_query_args", "da_drd");
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "comment_row_actions",
+                        "da_cra",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                ev.lock().unwrap().push("comment_row_actions".to_owned());
+                                let mut a = match fargs.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                a.insert(
+                                    Key::from_bytes(b"wprs_custom".to_vec()),
+                                    Value::String(b"<a href=\"#\">Custom</a>".to_vec()),
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                }
+                push_id_filter(&mut reg, "dashboard_recent_posts_query_args", "da_drp");
+                push_const_filter(
+                    &mut reg,
+                    "dashboard_primary_link",
+                    "da_pl",
+                    Value::String(b"https://example.test/news/".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "dashboard_primary_feed",
+                    "da_pf",
+                    Value::String(b"https://example.test/news/feed/".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "dashboard_primary_title",
+                    "da_pti",
+                    Value::String(b"Primary Title".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "dashboard_secondary_link",
+                    "da_sl",
+                    Value::String(b"https://example.test/planet/".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "dashboard_secondary_feed",
+                    "da_sf",
+                    Value::String(b"https://example.test/planet/feed/".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "dashboard_secondary_title",
+                    "da_sti",
+                    Value::String(b"Secondary Title".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "dashboard_secondary_items",
+                    "da_si",
+                    Value::Int(5),
+                );
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "browse-happy-notice",
+                        "da_bhn",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                ev.lock().unwrap().push("browse-happy-notice".to_owned());
+                                let s = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s}<p>extra-nag</p>").into_bytes())
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "disable_months_dropdown",
+                        "da_dmd",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pt = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("disable_months_dropdown:{pt}"));
+                                Value::Bool(pt == "page")
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "pre_months_dropdown_query",
+                        "da_pmq",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pt = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("pre_months_dropdown_query:{pt}"));
+                                let mut props = PhpArray::new();
+                                props.insert(
+                                    Key::from_bytes(b"year".to_vec()),
+                                    Value::String(b"2026".to_vec()),
+                                );
+                                props.insert(
+                                    Key::from_bytes(b"month".to_vec()),
+                                    Value::String(b"2".to_vec()),
+                                );
+                                let mut arr = PhpArray::new();
+                                arr.insert(
+                                    Key::Int(0),
+                                    Value::Object {
+                                        class: "stdClass".into(),
+                                        properties: props,
+                                    },
+                                );
+                                Value::Array(arr)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "months_dropdown_results",
+                        "da_mdr",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pt = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("months_dropdown_results:{pt}"));
+                                let mut a = match fargs.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                let mut props = PhpArray::new();
+                                props.insert(
+                                    Key::from_bytes(b"year".to_vec()),
+                                    Value::String(b"2026".to_vec()),
+                                );
+                                props.insert(
+                                    Key::from_bytes(b"month".to_vec()),
+                                    Value::String(b"1".to_vec()),
+                                );
+                                let idx = a.iter().count() as i64;
+                                a.insert(
+                                    Key::Int(idx),
+                                    Value::Object {
+                                        class: "stdClass".into(),
+                                        properties: props,
+                                    },
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "list_table_primary_column",
+                        "da_ltpc",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let col = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let scr = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("list_table_primary_column:{col}:{scr}"));
+                                Value::String(b"author".to_vec())
+                            }),
+                        },
+                    );
+                }
+
+                let prev_hooks =
+                    std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                let siteurl = String::from_utf8_lossy(
+                    &wprs_options::get(&mut ctx, "siteurl", None)?.to_string_bytes(),
+                )
+                .trim_end_matches('/')
+                .to_owned();
+                let admin_base = format!("{siteurl}/wp-admin");
+
+                // 1. wp_dashboard_setup across blog, network, user
+                let blog_setup = adm_dash::wp_dashboard_setup(
+                    &mut ctx,
+                    &adm_dash::DashboardSetupInput::default(),
+                );
+                let mut blog_widgets = blog_setup.widget_ids;
+                blog_widgets.sort();
+
+                let _ = adm_dash::wp_dashboard_setup(
+                    &mut ctx,
+                    &adm_dash::DashboardSetupInput {
+                        screen_id: "dashboard-network".to_owned(),
+                        is_network_admin: true,
+                        is_user_admin: false,
+                        is_blog_admin: false,
+                        ..Default::default()
+                    },
+                );
+                let _ = adm_dash::wp_dashboard_setup(
+                    &mut ctx,
+                    &adm_dash::DashboardSetupInput {
+                        screen_id: "dashboard-user".to_owned(),
+                        is_network_admin: false,
+                        is_user_admin: true,
+                        is_blog_admin: false,
+                        ..Default::default()
+                    },
+                );
+
+                // 2. wp_dashboard_right_now hooks
+                let rn =
+                    adm_dash::wp_dashboard_right_now_hooks(&mut ctx, false, false, true, false);
+                let rn_has_glance = rn
+                    .glance_items_html
+                    .contains("<li><a href=\"#\">1 Custom</a></li>");
+                let rn_has_privacy = rn.privacy_html
+                    == "<p class='search-engines-info'><a href='options-reading.php' title='Custom Privacy Title'>Robots blocked</a></p>";
+
+                // 3. wp_network_dashboard_right_now
+                let net_rn_html = adm_dash::wp_network_dashboard_right_now(
+                    &mut ctx,
+                    &adm_dash::NetworkRightNowInput {
+                        can_create_sites: false,
+                        can_create_users: true,
+                        network_admin_base_url: admin_base.clone(),
+                        user_count: 1,
+                        blog_count: 1,
+                    },
+                );
+                let net_rn_ok = net_rn_html.contains("class=\"youhave\"")
+                    && net_rn_html.contains("id=\"search-users\"")
+                    && net_rn_html.contains("id=\"search-sites\"");
+
+                // 4. wp_dashboard_quick_press (enter_title_here + recent drafts inside quick_press)
+                let qp_title =
+                    adm_dash::wp_dashboard_quick_press_title_label(&mut ctx, &Value::Null);
+                let qp_has_title = qp_title == "Enter custom title";
+                let _ = adm_dash::wp_dashboard_recent_drafts(&mut ctx, None, &admin_base, 1)?;
+
+                // 5. wp_dashboard_recent_drafts
+                let drafts_html =
+                    adm_dash::wp_dashboard_recent_drafts(&mut ctx, None, &admin_base, 1)?;
+
+                // 6. _wp_dashboard_recent_comments_row comment_row_actions
+                let mut base_acts = PhpArray::new();
+                base_acts.insert(
+                    Key::from_bytes(b"view".to_vec()),
+                    Value::String(b"<a href=\"#\">View</a>".to_vec()),
+                );
+                let comm_acts = adm_dash::filter_dashboard_comment_row_actions(
+                    &mut ctx,
+                    base_acts,
+                    &Value::Null,
+                );
+                let comm_row_has_custom = comm_acts
+                    .get(&Key::from_bytes(b"wprs_custom".to_vec()))
+                    .is_some();
+
+                // 7. wp_dashboard_recent_posts
+                let _ =
+                    adm_dash::wp_dashboard_recent_posts_query_args(&mut ctx, "publish", "DESC", 5);
+
+                // 8. wp_dashboard_events_news & wp_dashboard_primary_output
+                let _feeds = adm_dash::wp_dashboard_primary_feeds(&mut ctx);
+                let ev_news_html = adm_dash::wp_dashboard_events_news(
+                    &mut ctx,
+                    "<div id=\"community-events\"></div>",
+                    "<p class=\"widget-loading hide-if-no-js\">Loading&hellip;</p>",
+                );
+                let ev_news_ok = ev_news_html.contains("class=\"wordpress-news hide-if-no-js\"")
+                    && ev_news_html.contains("class=\"community-events-footer\"")
+                    && ev_news_html.contains("WordCamps");
+
+                let mut single_feed = PhpArray::new();
+                let mut news_cfg = PhpArray::new();
+                news_cfg.insert(
+                    Key::from_bytes(b"url".to_vec()),
+                    Value::String(b"http://127.0.0.1/invalid-feed".to_vec()),
+                );
+                news_cfg.insert(Key::from_bytes(b"items".to_vec()), Value::Int(1));
+                single_feed.insert(Key::from_bytes(b"news".to_vec()), Value::Array(news_cfg));
+                let prim_out_html = adm_dash::wp_dashboard_primary_output(
+                    "dashboard_primary",
+                    &single_feed,
+                    |_url, _a| "<p><strong>RSS Error:</strong> offline</p>".to_owned(),
+                );
+                let prim_out_ok = prim_out_html.starts_with("<div class=\"rss-widget\">")
+                    && prim_out_html.ends_with("</div>");
+
+                // 9. wp_dashboard_rss_control & wp_dashboard_rss_output
+                let cache_key = adm_dash::dashboard_rss_cache_key("wprs_rss_test", "en_US");
+                wprs_options::transients::set(
+                    &mut ctx,
+                    &cache_key,
+                    Value::String(b"stale".to_vec()),
+                    &Value::Int(3600),
+                )?;
+                let mut post_rss = PhpArray::new();
+                post_rss.insert(
+                    Key::from_bytes(b"url".to_vec()),
+                    Value::String(b"https://example.test/feed/".to_vec()),
+                );
+                post_rss.insert(
+                    Key::from_bytes(b"title".to_vec()),
+                    Value::String(b"My Feed".to_vec()),
+                );
+                post_rss.insert(Key::from_bytes(b"items".to_vec()), Value::Int(7));
+                post_rss.insert(Key::from_bytes(b"show_summary".to_vec()), Value::Int(1));
+                post_rss.insert(Key::from_bytes(b"show_author".to_vec()), Value::Int(0));
+                post_rss.insert(Key::from_bytes(b"show_date".to_vec()), Value::Int(1));
+                let rss_ctrl_html = adm_dash::wp_dashboard_rss_control(
+                    &mut ctx,
+                    "wprs_rss_test",
+                    Some(&post_rss),
+                    &PhpArray::new(),
+                    "en_US",
+                )?;
+                let rss_transient_cleared =
+                    wprs_options::transients::get(&mut ctx, &cache_key)? == Value::Bool(false);
+                let rss_opts = wprs_options::get(&mut ctx, "dashboard_widget_options", None)?;
+                let (rss_saved_title, rss_saved_items) = match &rss_opts {
+                    Value::Array(a) => match a.get(&Key::from_bytes(b"wprs_rss_test".to_vec())) {
+                        Some(Value::Array(e)) => (
+                            e.get(&Key::from_bytes(b"title".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            e.get(&Key::from_bytes(b"items".to_vec()))
+                                .map(Value::to_int)
+                                .unwrap_or(0),
+                        ),
+                        _ => (Value::Null, 0),
+                    },
+                    _ => (Value::Null, 0),
+                };
+                let rss_out_html =
+                    adm_dash::wp_dashboard_rss_output(&mut ctx, "wprs_rss_test", |_entry| {
+                        "<p><strong>RSS Error:</strong> offline</p>".to_owned()
+                    })?;
+                let rss_out_ok = rss_out_html.starts_with("<div class=\"rss-widget\">")
+                    && rss_out_html.ends_with("</div>");
+
+                // 10. wp_dashboard_quota
+                let (quota_ret, quota_html) = adm_dash::wp_dashboard_quota(
+                    &mut ctx,
+                    false,
+                    true,
+                    false,
+                    100.0,
+                    25.0,
+                    &format!("{admin_base}/upload.php"),
+                );
+
+                // 11. wp_dashboard_browser_nag (browse-happy-notice)
+                let bnag_html =
+                    adm_dash::filter_browse_happy_notice(&mut ctx, "", Value::Bool(false));
+
+                // 12. WP_List_Table months_dropdown & get_primary_column
+                let months_disabled = adm_dash::list_table_months_dropdown(
+                    &mut ctx,
+                    "page",
+                    None,
+                    0,
+                    "Filter by date",
+                )?;
+                let months_post = adm_dash::list_table_months_dropdown(
+                    &mut ctx,
+                    "post",
+                    None,
+                    0,
+                    "Filter by date",
+                )?;
+                let cols = vec![
+                    ("cb".to_owned(), "CB".to_owned()),
+                    ("title".to_owned(), "Title".to_owned()),
+                    ("author".to_owned(), "Author".to_owned()),
+                ];
+                let prim_col =
+                    adm_dash::list_table_primary_column(&mut ctx, &cols, "title", "edit-post");
+
+                ctx.hooks = prev_hooks;
+
+                let mut bw_arr = PhpArray::new();
+                for (i, s) in blog_widgets.iter().enumerate() {
+                    bw_arr.insert(Key::Int(i as i64), Value::String(s.as_bytes().to_vec()));
+                }
+                let mut ev_arr = PhpArray::new();
+                for (i, s) in events.lock().unwrap().iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), Value::String(s.as_bytes().to_vec()));
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"blog_widgets".to_vec()),
+                    Value::Array(bw_arr),
+                );
+                out.insert(
+                    Key::from_bytes(b"rn_has_glance".to_vec()),
+                    Value::Bool(rn_has_glance),
+                );
+                out.insert(
+                    Key::from_bytes(b"rn_has_privacy".to_vec()),
+                    Value::Bool(rn_has_privacy),
+                );
+                out.insert(
+                    Key::from_bytes(b"net_rn_ok".to_vec()),
+                    Value::Bool(net_rn_ok),
+                );
+                out.insert(
+                    Key::from_bytes(b"qp_has_title".to_vec()),
+                    Value::Bool(qp_has_title),
+                );
+                out.insert(
+                    Key::from_bytes(b"drafts_html".to_vec()),
+                    Value::String(drafts_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"comm_row_has_custom".to_vec()),
+                    Value::Bool(comm_row_has_custom),
+                );
+                out.insert(
+                    Key::from_bytes(b"ev_news_ok".to_vec()),
+                    Value::Bool(ev_news_ok),
+                );
+                out.insert(
+                    Key::from_bytes(b"prim_out_ok".to_vec()),
+                    Value::Bool(prim_out_ok),
+                );
+                out.insert(
+                    Key::from_bytes(b"rss_ctrl_has_fields".to_vec()),
+                    Value::Bool(
+                        rss_ctrl_html.contains("value=\"https://example.test/feed/\"")
+                            && rss_ctrl_html.contains("value=\"My Feed\"")
+                            && rss_ctrl_html
+                                .contains("<option value='7'  selected='selected'>7</option>"),
+                    ),
+                );
+                out.insert(
+                    Key::from_bytes(b"rss_transient_cleared".to_vec()),
+                    Value::Bool(rss_transient_cleared),
+                );
+                out.insert(
+                    Key::from_bytes(b"rss_saved_title".to_vec()),
+                    rss_saved_title,
+                );
+                out.insert(
+                    Key::from_bytes(b"rss_saved_items".to_vec()),
+                    Value::Int(rss_saved_items),
+                );
+                out.insert(
+                    Key::from_bytes(b"rss_out_ok".to_vec()),
+                    Value::Bool(rss_out_ok),
+                );
+                out.insert(
+                    Key::from_bytes(b"quota_ret".to_vec()),
+                    quota_ret.map(Value::Bool).unwrap_or(Value::Null),
+                );
+                out.insert(
+                    Key::from_bytes(b"quota_html".to_vec()),
+                    Value::String(quota_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"bnag_html".to_vec()),
+                    Value::String(bnag_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"months_disabled".to_vec()),
+                    Value::String(months_disabled.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"months_post".to_vec()),
+                    Value::String(months_post.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"prim_col".to_vec()),
+                    Value::String(prim_col.into_bytes()),
+                );
+                out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
                 Value::Array(out)
             }
             "set_option" => {
