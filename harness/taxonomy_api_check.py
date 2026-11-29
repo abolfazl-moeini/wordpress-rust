@@ -4034,6 +4034,12 @@ def list_tables_diff_atom_calls():
     ]
 
 
+def rest_plugins_apppass_fonts_calls():
+    return [
+        {'fn': 'rest_plugins_apppass_fonts_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4149,6 +4155,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:final-small-files-functions', native, root, local, binary, config, selected, final_small_files_functions_calls())
         + run_suite('taxonomy-api:core-adminbar-ability-recovery-deps', native, root, local, binary, config, selected, core_adminbar_ability_recovery_deps_calls())
         + run_suite('taxonomy-api:list-tables-diff-atom', native, root, local, binary, config, selected, list_tables_diff_atom_calls())
+        + run_suite('taxonomy-api:rest-plugins-apppass-fonts', native, root, local, binary, config, selected, rest_plugins_apppass_fonts_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

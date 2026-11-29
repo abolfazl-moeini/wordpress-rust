@@ -29151,6 +29151,177 @@ fn dispatch(
             put(&mut out, "atom_ok", Value::Bool(atom_ok));
             Value::Array(out)
         }
+        "rest_plugins_apppass_fonts_api" => {
+            use crate::admin::rest_plugins_apppass_fonts_api as rpaf;
+            use std::collections::BTreeMap;
+
+            // 1. WP_REST_Plugins_Controller
+            let mut pc = rpaf::WpRestPluginsController::new();
+            let p_routes = pc.register_routes();
+            let p_val =
+                pc.validate_plugin_param("akismet/akismet") && !pc.validate_plugin_param("../evil");
+            let p_san = pc.sanitize_plugin_param("akismet/akismet");
+            let p_created = pc.create_item("demo", "inactive").is_ok();
+            let p_upd = pc.update_item("demo/demo.php", "active").is_ok();
+            let p_del_act = pc.delete_item("demo/demo.php").is_err();
+            let p_deact = pc.update_item("demo/demo.php", "inactive").is_ok();
+            let p_items = pc.get_items(Some("demo"), &["inactive".to_string()]);
+            let p_item = pc.get_item("demo/demo.php").is_ok();
+            let p_links = pc.prepare_links("demo/demo.php", "http://example.org/wp-json");
+            let p_del = pc.delete_item("demo/demo.php").is_ok();
+            let p_perm = pc.get_items_permissions_check(true, true).is_ok()
+                && pc
+                    .get_item_permissions_check("missing.php", true, true, true)
+                    .is_err()
+                && pc
+                    .create_item_permissions_check("inactive", true, false, true)
+                    .is_ok()
+                && pc
+                    .update_item_permissions_check("x.php", "active", true, true, true)
+                    .is_ok()
+                && pc
+                    .delete_item_permissions_check("missing.php", true, true)
+                    .is_err();
+            let plugins_ok = p_routes.len() == 2
+                && p_val
+                && p_san == "akismet/akismet.php"
+                && p_created
+                && p_upd
+                && p_del_act
+                && p_deact
+                && p_items.len() == 1
+                && p_item
+                && p_links.contains_key("self")
+                && p_del
+                && p_perm
+                && pc.get_item_schema().len() == 12
+                && pc.get_collection_params().len() == 3;
+
+            // 2. WP_REST_Application_Passwords_Controller
+            let mut apc = rpaf::WpRestApplicationPasswordsController::new();
+            let a_routes = apc.register_routes();
+            let a_c = apc.create_item(ctx, "me", "CLI App", "123e4567-e89b-12d3-a456-426614174000");
+            let uuid = a_c
+                .as_ref()
+                .ok()
+                .and_then(|m| m.get("uuid"))
+                .cloned()
+                .unwrap_or_default();
+            apc.authenticated_uuid = Some(uuid.clone());
+            let a_cur = apc.get_current_item("me").is_ok();
+            let a_list = apc.get_items("me").map(|v| v.len()).unwrap_or(0);
+            let a_one = apc.get_item("me", &uuid).is_ok();
+            let a_upd = apc.update_item(ctx, "me", &uuid, "Renamed App").is_ok();
+            let a_links = apc.prepare_links(1, &uuid, "http://example.org/wp-json");
+            let a_del1 = apc.delete_item("me", &uuid).is_ok();
+            let a_del_all = apc.delete_items("me").unwrap_or(99);
+            let a_perms = apc.get_items_permissions_check("me", true).is_ok()
+                && apc.get_item_permissions_check("me", true).is_ok()
+                && apc.create_item_permissions_check("me", true).is_ok()
+                && apc.update_item_permissions_check("me", true).is_ok()
+                && apc.delete_items_permissions_check("me", true).is_ok()
+                && apc.delete_item_permissions_check("me", true).is_ok()
+                && apc.get_current_item_permissions_check("me", true).is_ok()
+                && apc.do_permissions_check("me", true).is_ok();
+            let apppass_ok = a_routes.len() == 3
+                && !uuid.is_empty()
+                && a_cur
+                && a_list == 1
+                && a_one
+                && a_upd
+                && a_links.contains_key("self")
+                && a_del1
+                && a_del_all == 0
+                && a_perms
+                && apc.get_collection_params().len() == 1
+                && apc.get_item_schema().len() == 7;
+
+            // 3. WP_REST_Font_Faces_Controller
+            let mut ffc = rpaf::WpRestFontFacesController::new();
+            ffc.families.push(10);
+            let mut fs = BTreeMap::new();
+            fs.insert("fontFamily".to_string(), "Inter".to_string());
+            fs.insert(
+                "src".to_string(),
+                "https://example.org/inter.woff2".to_string(),
+            );
+            let ff_val = ffc.validate_create_font_face_settings(&fs, &[]).is_ok();
+            let ff_c = ffc.create_item(10, &fs).ok();
+            let ff_id: u64 = ff_c
+                .as_ref()
+                .and_then(|m| m.get("id"))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let ff_items = ffc.get_items(10).map(|v| v.len()).unwrap_or(0);
+            let ff_item = ffc.get_item(10, ff_id).is_ok();
+            let ff_up = ffc.handle_font_file_upload("inter.woff2").is_ok()
+                && ffc.handle_font_file_upload("bad.exe").is_err();
+            let ff_rel = ffc.relative_fonts_path("/var/www/wp-content/uploads/fonts/inter.woff2");
+            let ff_links = ffc
+                .faces
+                .get(&ff_id)
+                .map(|p| ffc.prepare_links(p, "http://example.org/wp-json").len())
+                .unwrap_or(0);
+            let ff_del_no_force = ffc.delete_item(10, ff_id, false).is_err();
+            let ff_del = ffc.delete_item(10, ff_id, true).is_ok();
+            let ff_ok = ffc.register_routes().len() == 2
+                && ffc.get_items_permissions_check(true).is_ok()
+                && ffc.get_item_permissions_check(ff_id, true).is_err()
+                && ff_val
+                && ff_id > 0
+                && ff_items == 1
+                && ff_item
+                && ff_up
+                && ff_rel == "inter.woff2"
+                && ff_links == 3
+                && ff_del_no_force
+                && ff_del
+                && ffc.get_public_item_schema().len() == 4
+                && ffc.get_collection_params().len() == 5
+                && ffc.get_create_params().len() == 2;
+
+            // 4. WP_REST_Font_Families_Controller
+            let mut fmc = rpaf::WpRestFontFamiliesController::new();
+            let mut fam = BTreeMap::new();
+            fam.insert("name".to_string(), "Inter".to_string());
+            fam.insert("slug".to_string(), "Inter Font".to_string());
+            fam.insert("fontFamily".to_string(), "Inter, sans-serif".to_string());
+            let fm_val = fmc.validate_font_family_settings(&fam, false).is_ok()
+                && fmc.validate_font_family_settings(&fam, true).is_err();
+            let fm_c = fmc.create_item(&fam).ok();
+            let fm_dup = fmc.create_item(&fam).is_err();
+            let fm_id: u64 = fm_c
+                .as_ref()
+                .and_then(|m| m.get("id"))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            fmc.face_ids.insert(fm_id, vec![100]);
+            let fm_links = fmc
+                .families
+                .get(&fm_id)
+                .map(|p| fmc.prepare_links(p, "http://example.org/wp-json").len())
+                .unwrap_or(0);
+            let fm_del_nf = fmc.delete_item(fm_id, false).is_err();
+            let fm_del = fmc.delete_item(fm_id, true).is_ok();
+            let fm_ok = fmc.get_items_permissions_check(true).is_ok()
+                && fmc.get_item_permissions_check(fm_id, true).is_err()
+                && fm_val
+                && fm_id > 0
+                && fm_dup
+                && fm_links == 3
+                && fm_del_nf
+                && fm_del
+                && fmc.get_public_item_schema().len() == 3
+                && fmc.get_collection_params().len() == 7
+                && fmc.get_endpoint_args_for_item_schema("POST").len() == 2;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "plugins_ok", Value::Bool(plugins_ok));
+            put(&mut out, "apppass_ok", Value::Bool(apppass_ok));
+            put(&mut out, "ff_ok", Value::Bool(ff_ok));
+            put(&mut out, "fm_ok", Value::Bool(fm_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

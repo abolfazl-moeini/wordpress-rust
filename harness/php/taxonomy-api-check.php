@@ -16295,6 +16295,35 @@ endforeach;
             ];
             break;
         }
+        case 'rest_plugins_apppass_fonts_api': {
+            $pc = new WP_REST_Plugins_Controller();
+            $p_val = $pc->validate_plugin_param('akismet/akismet') && !$pc->validate_plugin_param('../evil');
+            $p_san = $pc->sanitize_plugin_param('akismet/akismet');
+            $p_schema = $pc->get_item_schema();
+            $p_params = $pc->get_collection_params();
+
+            $apc = new WP_REST_Application_Passwords_Controller();
+            $a_schema = $apc->get_item_schema();
+            $a_params = $apc->get_collection_params();
+
+            $ffc = new WP_REST_Font_Faces_Controller('wp_font_face');
+            $ff_schema = $ffc->get_public_item_schema();
+            $ff_params = $ffc->get_collection_params();
+            $ff_cparams = $ffc->get_create_params();
+
+            $fmc = new WP_REST_Font_Families_Controller('wp_font_family');
+            $fm_schema = $fmc->get_public_item_schema();
+            $fm_params = $fmc->get_collection_params();
+            $fm_args = $fmc->get_endpoint_args_for_item_schema('POST');
+
+            $val = [
+                'plugins_ok' => $p_val && $p_san === 'akismet/akismet.php' && count($p_schema['properties']) >= 12 && isset($p_params['status']),
+                'apppass_ok' => count($a_schema['properties']) >= 7 && isset($a_params['context']),
+                'ff_ok' => isset($ff_schema['properties']['font_face_settings']) && isset($ff_params['orderby']) && isset($ff_cparams['font_face_settings']),
+                'fm_ok' => isset($fm_schema['properties']['font_family_settings']) && isset($fm_params['orderby']) && isset($fm_args['font_family_settings']),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

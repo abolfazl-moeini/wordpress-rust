@@ -126,6 +126,7 @@ mod privacy_export;
 mod privacy_requests;
 pub(crate) mod profile;
 pub(crate) mod rest_ajax_plugins_hooks_api;
+pub(crate) mod rest_plugins_apppass_fonts_api;
 mod revision;
 mod routes;
 #[path = "includes/wp_screen/state.rs"]
