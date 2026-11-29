@@ -21786,6 +21786,344 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "customize_nav_menu_settings_ops" => {
+            use crate::admin::customize_nav_menus::{
+                WpCustomizeNavMenuItemSetting, WpCustomizeNavMenuSetting,
+            };
+            use crate::admin::nav_menu_api::wp_delete_nav_menu;
+            use std::collections::BTreeMap;
+
+            let key = |k: &str| Key::from_bytes(k.as_bytes().to_vec());
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            for hn in [
+                "customize_sanitize_nav_menu[-1]",
+                "customize_sanitize_nav_menu_item[-1]",
+                "title_save_pre",
+                "excerpt_save_pre",
+                "content_save_pre",
+                "nav_menu_attr_title",
+                "nav_menu_description",
+                "wp_setup_nav_menu_item",
+            ] {
+                let seen_c = Arc::clone(&seen);
+                let h = hn.to_string();
+                let cid = format!("probe_cnms_{h}");
+                let h2 = h.clone();
+                ctx.hooks.add(
+                    &h,
+                    &cid,
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            seen_c.lock().unwrap().insert(h2.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                        accepted_args: 2,
+                    },
+                );
+                toks.push((h, cid));
+            }
+
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errs)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = errs.iter().next()
+                {
+                    let ks = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return s(&ks);
+                }
+                Value::Null
+            };
+
+            // 1. WP_Customize_Nav_Menu_Setting
+            let bad_menu_id_err = WpCustomizeNavMenuSetting::new("bad_id")
+                .err()
+                .map_or(Value::Null, |e| s(&e));
+
+            let mut ms = WpCustomizeNavMenuSetting::new("nav_menu[-1]")
+                .map_err(|_| QueryError::Unsupported("ms_new"))?;
+            let ms_default = ms
+                .value(ctx)
+                .map_err(|_| QueryError::Unsupported("ms_default"))?;
+            let ms_san_false = ms
+                .sanitize(ctx, &Value::Bool(false))
+                .map_err(|_| QueryError::Unsupported("ms_san_false"))?;
+            let ms_san_invalid = ms
+                .sanitize(ctx, &s("not_array"))
+                .map_err(|_| QueryError::Unsupported("ms_san_invalid"))?;
+
+            let mut a_empty = PhpArray::new();
+            put(&mut a_empty, "name", s("   "));
+            put(&mut a_empty, "description", s("  Desc <b>x</b> "));
+            put(&mut a_empty, "parent", Value::Int(-5));
+            put(&mut a_empty, "auto_add", Value::Int(1));
+            let ms_san_empty_name = ms
+                .sanitize(ctx, &Value::Array(a_empty))
+                .map_err(|_| QueryError::Unsupported("ms_san_empty"))?;
+
+            let mut a_ok = PhpArray::new();
+            put(&mut a_ok, "name", s("Custom & Menu"));
+            put(&mut a_ok, "description", s("My desc"));
+            put(&mut a_ok, "parent", Value::Int(2));
+            put(&mut a_ok, "auto_add", Value::Bool(true));
+            let ms_san_ok = ms
+                .sanitize(ctx, &Value::Array(a_ok))
+                .map_err(|_| QueryError::Unsupported("ms_san_ok"))?;
+
+            let mut pv = PhpArray::new();
+            put(&mut pv, "name", s("Preview Menu"));
+            put(&mut pv, "description", s("Pdesc"));
+            put(&mut pv, "parent", Value::Int(0));
+            put(&mut pv, "auto_add", Value::Bool(true));
+            ms.post_value = Some(Value::Array(pv));
+            let ms_preview_first = ms
+                .preview(ctx)
+                .map_err(|_| QueryError::Unsupported("ms_preview1"))?;
+            let ms_preview_second = ms
+                .preview(ctx)
+                .map_err(|_| QueryError::Unsupported("ms_preview2"))?;
+            let mut fargs = PhpArray::new();
+            put(&mut fargs, "orderby", s("name"));
+            let ms_filtered_menus = ms
+                .filter_wp_get_nav_menus(ctx, &PhpArray::new(), &fargs)
+                .map_err(|_| QueryError::Unsupported("ms_fmenus"))?;
+            let ms_filtered_menus_count = ms_filtered_menus.iter().count() as i64;
+            let ms_filtered_obj = ms
+                .filter_wp_get_nav_menu_object(ctx, Value::Null, &Value::Int(-1))
+                .map_err(|_| QueryError::Unsupported("ms_fobj"))?;
+            let ms_filtered_obj_slug = match &ms_filtered_obj {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"slug")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let mut init_opts = PhpArray::new();
+            put(&mut init_opts, "auto_add", Value::Array(PhpArray::new()));
+            let ms_opts = ms
+                .filter_nav_menu_options(ctx, &init_opts)
+                .map_err(|_| QueryError::Unsupported("ms_opts"))?;
+            let ms_opts_has_neg1 = match ms_opts.get_bytes(b"auto_add") {
+                Some(Value::Array(a)) => a.iter().any(|(_, v)| *v == Value::Int(-1)),
+                _ => false,
+            };
+
+            let mut upd_val = PhpArray::new();
+            put(&mut upd_val, "name", s("Customize Saved Menu"));
+            put(&mut upd_val, "description", s("Saved desc"));
+            put(&mut upd_val, "parent", Value::Int(0));
+            put(&mut upd_val, "auto_add", Value::Bool(true));
+            let ms_upd_ok = ms
+                .update(ctx, &Value::Array(upd_val))
+                .map_err(|_| QueryError::Unsupported("ms_upd"))?;
+            let ms_resp = ms
+                .amend_customize_save_response(ctx, &PhpArray::new())
+                .map_err(|_| QueryError::Unsupported("ms_resp"))?;
+            let (ms_status, ms_prev_id) = match ms_resp.get_bytes(b"nav_menu_updates") {
+                Some(Value::Array(u)) => match u.get(&Key::Int(0)) {
+                    Some(Value::Array(e)) => (
+                        e.get_bytes(b"status").cloned().unwrap_or(Value::Null),
+                        e.get_bytes(b"previous_term_id")
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                    ),
+                    _ => (Value::Null, Value::Null),
+                },
+                _ => (Value::Null, Value::Null),
+            };
+            let saved_menu_id = ms.term_id;
+
+            // 2. WP_Customize_Nav_Menu_Item_Setting
+            let bad_item_id_err = WpCustomizeNavMenuItemSetting::new("bad_item", None)
+                .err()
+                .map_or(Value::Null, |e| s(&e));
+            let mut is = WpCustomizeNavMenuItemSetting::new("nav_menu_item[-1]", None)
+                .map_err(|_| QueryError::Unsupported("is_new"))?;
+            let is_val = is
+                .value(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("is_val"))?;
+            let is_val_type_label = match &is_val {
+                Value::Array(a) => a.get_bytes(b"type_label").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let is_js_val = is
+                .js_value(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("is_js_val"))?;
+            let is_js_val_orig_title = match &is_js_val {
+                Value::Array(a) => a
+                    .get_bytes(b"original_title")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let mut bad_url_a = PhpArray::new();
+            put(&mut bad_url_a, "url", s("http://"));
+            let is_san_bad_url = is
+                .sanitize(ctx, &Value::Array(bad_url_a))
+                .map_err(|_| QueryError::Unsupported("is_san_bad_url"))?;
+            let is_san_bad_url_code = err_code(&is_san_bad_url);
+
+            let mut item_ok_a = PhpArray::new();
+            put(&mut item_ok_a, "title", s("Item Title"));
+            put(&mut item_ok_a, "url", s("https://example.org/item"));
+            put(&mut item_ok_a, "attr_title", s("Attr"));
+            put(&mut item_ok_a, "description", s("Desc"));
+            let mut cls_l = PhpArray::new();
+            cls_l.insert(Key::Int(0), s("foo-bar"));
+            cls_l.insert(Key::Int(1), s("baz"));
+            put(&mut item_ok_a, "classes", Value::Array(cls_l));
+            put(&mut item_ok_a, "xfn", s("noopener"));
+            put(&mut item_ok_a, "status", s("other"));
+            put(
+                &mut item_ok_a,
+                "nav_menu_term_id",
+                Value::Int(saved_menu_id),
+            );
+            put(&mut item_ok_a, "position", Value::Int(2));
+            let is_san_ok = is
+                .sanitize(ctx, &Value::Array(item_ok_a))
+                .map_err(|_| QueryError::Unsupported("is_san_ok"))?;
+            let (is_san_ok_status, is_san_ok_classes) = match &is_san_ok {
+                Value::Array(a) => (
+                    a.get_bytes(b"status").cloned().unwrap_or(Value::Null),
+                    a.get_bytes(b"classes").cloned().unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null),
+            };
+
+            let mut is_pv = PhpArray::new();
+            put(&mut is_pv, "title", s("Preview Item"));
+            put(&mut is_pv, "url", s("https://example.org/p"));
+            put(&mut is_pv, "attr_title", s("PAttr"));
+            put(&mut is_pv, "description", s("PDesc"));
+            put(&mut is_pv, "classes", s("c1 c2"));
+            put(&mut is_pv, "nav_menu_term_id", Value::Int(saved_menu_id));
+            put(&mut is_pv, "position", Value::Int(1));
+            is.post_value = Some(Value::Array(is_pv));
+            let is_preview_first = is
+                .preview(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("is_preview"))?;
+            let is_post_obj = is
+                .value_as_wp_post_nav_menu_item(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("is_post_obj"))?;
+            let (is_post_type, is_post_db_id) = match &is_post_obj {
+                Value::Object { properties, .. } => (
+                    properties
+                        .get_bytes(b"post_type")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    properties
+                        .get_bytes(b"db_id")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null),
+            };
+            let is_filtered_items = is
+                .filter_wp_get_nav_menu_items(ctx, reg, &PhpArray::new(), saved_menu_id)
+                .map_err(|_| QueryError::Unsupported("is_fitems"))?;
+            let is_filtered_count = is_filtered_items.iter().count() as i64;
+
+            let make_sort_obj = |mo: i64, title: &str| -> Value {
+                let mut p = PhpArray::new();
+                put(&mut p, "menu_order", Value::Int(mo));
+                put(&mut p, "_invalid", Value::Bool(false));
+                put(&mut p, "title", s(title));
+                Value::Object {
+                    class: "stdClass".into(),
+                    properties: p,
+                }
+            };
+            let mut to_sort = PhpArray::new();
+            to_sort.insert(Key::Int(0), make_sort_obj(5, "B"));
+            to_sort.insert(Key::Int(1), make_sort_obj(1, "A"));
+            let sorted_items = WpCustomizeNavMenuItemSetting::sort_wp_get_nav_menu_items(
+                &to_sort,
+                "ARRAY_A",
+                "menu_order",
+                false,
+            );
+            let (sorted_first_title, sorted_first_order) = match sorted_items.get(&Key::Int(0)) {
+                Some(Value::Object { properties, .. }) => (
+                    properties
+                        .get_bytes(b"title")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    properties
+                        .get_bytes(b"menu_order")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null),
+            };
+
+            is.flush_cached_value(saved_menu_id, -1);
+            let is_resp = is.amend_customize_save_response(&PhpArray::new());
+            let is_resp_post_id = match is_resp.get_bytes(b"nav_menu_item_updates") {
+                Some(Value::Array(u)) => match u.get(&Key::Int(0)) {
+                    Some(Value::Array(e)) => {
+                        e.get_bytes(b"post_id").cloned().unwrap_or(Value::Null)
+                    }
+                    _ => Value::Null,
+                },
+                _ => Value::Null,
+            };
+
+            let _ = wp_delete_nav_menu(ctx, &Value::Int(saved_menu_id));
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "bad_menu_id_err", bad_menu_id_err);
+            put(&mut out, "ms_default", ms_default);
+            put(&mut out, "ms_san_false", ms_san_false);
+            put(&mut out, "ms_san_invalid", ms_san_invalid);
+            put(&mut out, "ms_san_empty_name", ms_san_empty_name);
+            put(&mut out, "ms_san_ok", ms_san_ok);
+            put(&mut out, "ms_preview_first", Value::Bool(ms_preview_first));
+            put(
+                &mut out,
+                "ms_preview_second",
+                Value::Bool(ms_preview_second),
+            );
+            put(
+                &mut out,
+                "ms_filtered_menus_count",
+                Value::Int(ms_filtered_menus_count),
+            );
+            put(&mut out, "ms_filtered_obj_slug", ms_filtered_obj_slug);
+            put(&mut out, "ms_opts_has_neg1", Value::Bool(ms_opts_has_neg1));
+            put(&mut out, "ms_upd_ok", Value::Bool(ms_upd_ok));
+            put(&mut out, "ms_status", ms_status);
+            put(&mut out, "ms_prev_id", ms_prev_id);
+            put(&mut out, "bad_item_id_err", bad_item_id_err);
+            put(&mut out, "is_val_type_label", is_val_type_label);
+            put(&mut out, "is_js_val_orig_title", is_js_val_orig_title);
+            put(&mut out, "is_san_bad_url_code", is_san_bad_url_code);
+            put(&mut out, "is_san_ok_status", is_san_ok_status);
+            put(&mut out, "is_san_ok_classes", is_san_ok_classes);
+            put(&mut out, "is_preview_first", Value::Bool(is_preview_first));
+            put(&mut out, "is_post_type", is_post_type);
+            put(&mut out, "is_post_db_id", is_post_db_id);
+            put(&mut out, "is_filtered_count", Value::Int(is_filtered_count));
+            put(&mut out, "sorted_first_title", sorted_first_title);
+            put(&mut out, "sorted_first_order", sorted_first_order);
+            put(&mut out, "is_resp_post_id", is_resp_post_id);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -10972,6 +10972,173 @@ endforeach;
             ];
             break;
         }
+        case 'customize_nav_menu_settings_ops': {
+            wp_set_current_user(1);
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-nav-menus.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-setting.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-nav-menu-item-setting.php';
+
+            $manager = new WP_Customize_Manager();
+            $seen = [];
+            $rec = function ($name) use (&$seen) {
+                return function ($v) use (&$seen, $name) { $seen[$name] = true; return $v; };
+            };
+            $hooks = [
+                'customize_sanitize_nav_menu[-1]',
+                'customize_sanitize_nav_menu_item[-1]',
+                'title_save_pre',
+                'excerpt_save_pre',
+                'content_save_pre',
+                'nav_menu_attr_title',
+                'nav_menu_description',
+                'wp_setup_nav_menu_item',
+            ];
+            $cbs = [];
+            foreach ($hooks as $hn) {
+                $cb = $rec($hn);
+                add_filter($hn, $cb, 10, 2);
+                $cbs[] = [$hn, $cb];
+            }
+
+            // 1. WP_Customize_Nav_Menu_Setting
+            $bad_menu_id_err = null;
+            try {
+                new WP_Customize_Nav_Menu_Setting($manager, 'bad_id');
+            } catch (Exception $e) {
+                $bad_menu_id_err = $e->getMessage();
+            }
+
+            $ms = new WP_Customize_Nav_Menu_Setting($manager, 'nav_menu[-1]');
+            $ms_default = $ms->value();
+            $ms_san_false = $ms->sanitize(false);
+            $ms_san_invalid = $ms->sanitize('not_array');
+            $ms_san_empty_name = $ms->sanitize(['name' => '   ', 'description' => '  Desc <b>x</b> ', 'parent' => -5, 'auto_add' => 1]);
+            $ms_san_ok = $ms->sanitize(['name' => 'Custom & Menu', 'description' => 'My desc', 'parent' => 2, 'auto_add' => true]);
+
+            $manager->set_post_value('nav_menu[-1]', ['name' => 'Preview Menu', 'description' => 'Pdesc', 'parent' => 0, 'auto_add' => true]);
+            $ms_preview_first = $ms->preview();
+            $ms_preview_second = $ms->preview();
+            $ms_filtered_menus = $ms->filter_wp_get_nav_menus([], ['orderby' => 'name']);
+            $ms_filtered_menus_count = count($ms_filtered_menus);
+            $ms_filtered_obj = $ms->filter_wp_get_nav_menu_object(null, -1);
+            $ms_filtered_obj_slug = $ms_filtered_obj ? $ms_filtered_obj->slug : null;
+            $ms_opts = $ms->filter_nav_menu_options(['auto_add' => []]);
+
+            // Test update (insert) + amend_customize_save_response
+            $ref_upd = new ReflectionMethod($ms, 'update');
+            $ref_upd->setAccessible(true);
+            $ms_upd_ok = $ref_upd->invoke($ms, ['name' => 'Customize Saved Menu', 'description' => 'Saved desc', 'parent' => 0, 'auto_add' => true]);
+            $ms_resp = $ms->amend_customize_save_response([]);
+            $ms_status = $ms_resp['nav_menu_updates'][0]['status'];
+            $ms_prev_id = $ms_resp['nav_menu_updates'][0]['previous_term_id'];
+            $saved_menu_id = $ms->term_id;
+
+            // Clean up preview filters on $ms
+            remove_filter('wp_get_nav_menus', [$ms, 'filter_wp_get_nav_menus'], 10);
+            remove_filter('wp_get_nav_menu_object', [$ms, 'filter_wp_get_nav_menu_object'], 10);
+            remove_filter('default_option_nav_menu_options', [$ms, 'filter_nav_menu_options']);
+            remove_filter('option_nav_menu_options', [$ms, 'filter_nav_menu_options']);
+            remove_filter('customize_save_response', [$ms, 'amend_customize_save_response']);
+
+            // 2. WP_Customize_Nav_Menu_Item_Setting
+            $bad_item_id_err = null;
+            try {
+                new WP_Customize_Nav_Menu_Item_Setting($manager, 'bad_item');
+            } catch (Exception $e) {
+                $bad_item_id_err = $e->getMessage();
+            }
+
+            $is = new WP_Customize_Nav_Menu_Item_Setting($manager, 'nav_menu_item[-1]');
+            $is_val = $is->value();
+            $is_js_val = $is->js_value();
+            $is_san_bad_url = $is->sanitize(['url' => 'http://']);
+            $is_san_bad_url_code = is_wp_error($is_san_bad_url) ? $is_san_bad_url->get_error_code() : null;
+            $is_san_ok = $is->sanitize([
+                'title' => 'Item Title',
+                'url' => 'https://example.org/item',
+                'attr_title' => 'Attr',
+                'description' => 'Desc',
+                'classes' => ['foo-bar', 'baz'],
+                'xfn' => 'noopener',
+                'status' => 'other',
+                'nav_menu_term_id' => $saved_menu_id,
+                'position' => 2,
+            ]);
+
+            $manager->set_post_value('nav_menu_item[-1]', [
+                'title' => 'Preview Item',
+                'url' => 'https://example.org/p',
+                'attr_title' => 'PAttr',
+                'description' => 'PDesc',
+                'classes' => 'c1 c2',
+                'nav_menu_term_id' => $saved_menu_id,
+                'position' => 1,
+            ]);
+            $is_preview_first = $is->preview();
+            $is_post_obj = $is->value_as_wp_post_nav_menu_item();
+            $is_post_type = $is_post_obj->post_type;
+            $is_post_db_id = $is_post_obj->db_id;
+
+            $is_filtered_items = $is->filter_wp_get_nav_menu_items([], (object) ['term_id' => $saved_menu_id], []);
+            $is_filtered_count = count($is_filtered_items);
+            $sorted_items = WP_Customize_Nav_Menu_Item_Setting::sort_wp_get_nav_menu_items(
+                [
+                    (object) ['menu_order' => 5, '_invalid' => false, 'title' => 'B'],
+                    (object) ['menu_order' => 1, '_invalid' => false, 'title' => 'A'],
+                ],
+                (object) ['term_id' => $saved_menu_id],
+                ['output' => ARRAY_A, 'output_key' => 'menu_order']
+            );
+            $sorted_first_title = $sorted_items[0]->title;
+            $sorted_first_order = $sorted_items[0]->menu_order;
+
+            $is->flush_cached_value($saved_menu_id, -1);
+            $is_resp = $is->amend_customize_save_response([]);
+            $is_resp_post_id = $is_resp['nav_menu_item_updates'][0]['post_id'];
+
+            // Cleanup hooks & menu
+            remove_filter('wp_get_nav_menu_items', [$is, 'filter_wp_get_nav_menu_items'], 10);
+            remove_action('wp_update_nav_menu_item', [$is, 'flush_cached_value'], 10);
+            wp_delete_nav_menu($saved_menu_id);
+            foreach ($cbs as [$hn, $cb]) {
+                remove_filter($hn, $cb, 10);
+            }
+
+            ksort($seen);
+            $val = [
+                'bad_menu_id_err' => $bad_menu_id_err,
+                'ms_default' => $ms_default,
+                'ms_san_false' => $ms_san_false,
+                'ms_san_invalid' => $ms_san_invalid,
+                'ms_san_empty_name' => $ms_san_empty_name,
+                'ms_san_ok' => $ms_san_ok,
+                'ms_preview_first' => $ms_preview_first,
+                'ms_preview_second' => $ms_preview_second,
+                'ms_filtered_menus_count' => $ms_filtered_menus_count,
+                'ms_filtered_obj_slug' => $ms_filtered_obj_slug,
+                'ms_opts_has_neg1' => in_array(-1, $ms_opts['auto_add'] ?? [], true),
+                'ms_upd_ok' => $ms_upd_ok,
+                'ms_status' => $ms_status,
+                'ms_prev_id' => $ms_prev_id,
+                'bad_item_id_err' => $bad_item_id_err,
+                'is_val_type_label' => $is_val['type_label'],
+                'is_js_val_orig_title' => $is_js_val['original_title'],
+                'is_san_bad_url_code' => $is_san_bad_url_code,
+                'is_san_ok_status' => $is_san_ok['status'],
+                'is_san_ok_classes' => $is_san_ok['classes'],
+                'is_preview_first' => $is_preview_first,
+                'is_post_type' => $is_post_type,
+                'is_post_db_id' => $is_post_db_id,
+                'is_filtered_count' => $is_filtered_count,
+                'sorted_first_title' => $sorted_first_title,
+                'sorted_first_order' => $sorted_first_order,
+                'is_resp_post_id' => $is_resp_post_id,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
