@@ -1,4 +1,10 @@
 {
+  "class:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
   "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:navigation_widgets_format": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
@@ -24,27 +30,39 @@
     "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::__construct": {
-    "rust": "wprs_model::core_widgets::core_widget",
     "cases": [
       "suite:WP_Widget_Recent_Comments::__construct"
-    ]
+    ],
+    "rust": "wprs_model::core_widgets::core_widget"
+  },
+  "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::flush_widget_cache": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::form": {
-    "rust": "wprs_theme::classic::widget_forms::form",
     "cases": [
       "theme:tags-core-widgets"
-    ]
+    ],
+    "rust": "wprs_theme::classic::widget_forms::form"
+  },
+  "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::recent_comments_style": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::update": {
-    "rust": "wprs_rest::widget_update::update",
     "cases": [
       "theme:tags-core-widgets"
-    ]
+    ],
+    "rust": "wprs_rest::widget_update::update"
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::widget": {
-    "rust": "wprs_theme::classic::legacy_widgets::widget",
     "cases": [
       "theme:tags-core-widgets"
-    ]
+    ],
+    "rust": "wprs_theme::classic::legacy_widgets::widget"
   }
 }

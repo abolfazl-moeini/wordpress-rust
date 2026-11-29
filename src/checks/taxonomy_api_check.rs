@@ -30873,6 +30873,94 @@ fn dispatch(
             put(&mut out, "sl_ok", Value::Bool(sl_ok));
             Value::Array(out)
         }
+        "core_final_remaining_classes_hooks_api" => {
+            use crate::admin::core_final_remaining_classes_hooks_api as cf;
+            use std::collections::BTreeMap;
+
+            let ai_ok = cf::WpAiClientDiscoveryStrategy::createClient()
+                == "WP_AI_Client_HTTP_Client"
+                && cf::WpAiClientEventDispatcher::dispatch(ctx, "Ns\\BeforeGenerateResultEvent")
+                    == "wp_ai_client_before_generate_result";
+
+            let dep = cf::WpDependency::new("h", "s.js", vec!["jquery".to_string()], None, None);
+            let _exc = cf::WpException {
+                message: "err".to_string(),
+                code: 1,
+            };
+            let _sent = cf::WpFilterSentinel;
+            let misc_ok = cf::RequestsCompat::autoloader("Requests_IRI")
+                && cf::RequestsCompat::register_autoloader()
+                && dep.handle == "h";
+
+            let mut mailer = cf::WpPhpMailer::new(true);
+            let rh = cf::WpHttpRequestsHooks::new("https://example.org", BTreeMap::new());
+            let app_ok = cf::WpApplicationPasswordsCompat::chunk_password("abcd1234efgh")
+                == "abcd 1234 efgh"
+                && cf::WpApplicationPasswordsCompat::create_new_application_password("My App")
+                    .is_ok()
+                && cf::WpApplicationPasswordsCompat::create_new_application_password("").is_err()
+                && rh.dispatch(ctx, "curl.before_send")
+                && mailer.setLanguage("en")
+                && mailer.exceptions;
+
+            let mut sm = cf::WpScriptModulesCompat::default();
+            sm.add_hooks();
+            let pref = cf::WpUrlPatternPrefixerCompat::new(BTreeMap::from([(
+                "home".to_string(),
+                "/blog".to_string(),
+            )]));
+            let mut wp_core = cf::WpCoreCompat::default();
+            wp_core.main(Some(("p", "1")));
+            let core_ok = cf::WpFeedCacheCompat::create("x") == "feed_x"
+                && cf::WpSimplePieFile::new("https://example.org/feed").success
+                && cf::WpSimplePieSanitizeKses::sanitize("  hi  ") == "hi"
+                && sm.hooks_added
+                && cf::WpFontFaceResolverCompat::get_fonts_from_theme_json(&["Inter"]).len() == 1
+                && cf::WpFontFaceResolverCompat::get_fonts_from_style_variations(&["Dark"]).len()
+                    == 1
+                && pref.contexts.get("home").map(String::as_str) == Some("/blog/")
+                && cf::WpUrlPatternPrefixerCompat::escape_pattern_string("a+b?") == "a\\+b\\?"
+                && wp_core.initialized
+                && wp_core.globals_registered
+                && wp_core.query_vars.get("p").map(String::as_str) == Some("1");
+
+            let mut wr = cf::WpWidgetsRemainingCompat::default();
+            wr.custom_html_register_one(1);
+            wr.recent_comments_flush_widget_cache();
+            let widgets_ok = cf::WpPrivacyRequestsTableCompat::column_default(
+                &BTreeMap::from([("email".to_string(), "a@b.com".to_string())]),
+                "email",
+            ) == "a@b.com"
+                && cf::WpPrivacyRequestsTableCompat::get_admin_url("export_personal_data")
+                    == "export-personal-data.php"
+                && !cf::WpAtomServer::__call("foo")
+                && !cf::WpAtomServer::__callStatic("bar")
+                && cf::PlaylistBlockHelper::block_core_playlist_insert_after(
+                    "<figure></figure>",
+                    8,
+                    "<div></div>",
+                ) == "<figure><div></div></figure>"
+                && cf::WpWidgetsRemainingCompat::widget_base_render("T").contains("widget")
+                && cf::WpWidgetsRemainingCompat::widget_block_render("B").contains("widget_block")
+                && wr.custom_html_registered
+                && !cf::WpWidgetsRemainingCompat::custom_html_enqueue_admin_scripts().is_empty()
+                && !cf::WpWidgetsRemainingCompat::custom_html_add_help_text().is_empty()
+                && wr.recent_comments_flushed
+                && cf::WpWidgetsRemainingCompat::recent_comments_style()
+                    .contains(".recentcomments")
+                && cf::WpWidgetsRemainingCompat::rss_widget_render("RSS").contains("widget_rss");
+
+            let hooks_fired = cf::fire_remaining_template_update_signup_hooks(ctx);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ai_ok", Value::Bool(ai_ok));
+            put(&mut out, "misc_ok", Value::Bool(misc_ok));
+            put(&mut out, "app_ok", Value::Bool(app_ok));
+            put(&mut out, "core_ok", Value::Bool(core_ok));
+            put(&mut out, "widgets_ok", Value::Bool(widgets_ok));
+            put(&mut out, "hooks_fired", Value::Int(hooks_fired as i64));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

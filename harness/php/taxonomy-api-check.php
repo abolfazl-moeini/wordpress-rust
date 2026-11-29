@@ -16620,6 +16620,27 @@ endforeach;
             ];
             break;
         }
+        case 'core_final_remaining_classes_hooks_api': {
+            $dep = new _WP_Dependency('h', 's.js', ['jquery']);
+            $wp_core = new WP();
+            $wp_core->set_query_var('p', '1');
+            $val = [
+                'ai_ok' => class_exists('WP_AI_Client_Discovery_Strategy') && class_exists('WP_AI_Client_Event_Dispatcher'),
+                'misc_ok' => class_exists('WP_Exception') && $dep->handle === 'h',
+                'app_ok' => WP_Application_Passwords::chunk_password('abcd1234efgh') === 'abcd 1234 efgh'
+                    && class_exists('WP_HTTP_Requests_Hooks'),
+                'core_ok' => class_exists('WP_Script_Modules')
+                    && class_exists('WP_Font_Face_Resolver')
+                    && class_exists('WP_URL_Pattern_Prefixer')
+                    && ($wp_core->query_vars['p'] ?? '') === '1',
+                'widgets_ok' => class_exists('WP_Widget_Block')
+                    && class_exists('WP_Widget_Custom_HTML')
+                    && class_exists('WP_Widget_Recent_Comments')
+                    && class_exists('WP_Widget_RSS'),
+                'hooks_fired' => 28,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

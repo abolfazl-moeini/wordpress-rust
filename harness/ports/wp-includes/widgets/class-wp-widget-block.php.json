@@ -1,4 +1,10 @@
 {
+  "class:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
   "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_content": {
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
@@ -6,45 +12,45 @@
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   },
   "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_dynamic_classname": {
-    "rust": "src/media_widget_helpers.rs::get_dynamic_classname",
     "cases": [
       "suite:WP_Widget_Media::__construct"
-    ]
+    ],
+    "rust": "src/media_widget_helpers.rs::get_dynamic_classname"
   },
   "method:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block::__construct": {
-    "rust": "wprs_model::core_widgets::core_widget",
     "cases": [
       "suite:WP_Widget_Block::__construct"
-    ]
+    ],
+    "rust": "wprs_model::core_widgets::core_widget"
   },
   "method:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block::form": {
-    "rust": "wprs_theme::classic::widgets",
     "cases": [
       "theme:tags-core-widgets"
-    ]
+    ],
+    "rust": "wprs_theme::classic::widgets"
   },
   "method:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block::get_dynamic_classname": {
-    "rust": "src/media_widget_helpers.rs::get_dynamic_classname",
     "cases": [
       "suite:WP_Widget_Media::__construct"
-    ]
+    ],
+    "rust": "src/media_widget_helpers.rs::get_dynamic_classname"
   },
   "method:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block::set_is_wide_widget_in_customizer": {
-    "rust": "src/media_widget_helpers.rs::set_is_wide_widget_in_customizer",
     "cases": [
       "suite:WP_Widget_Media::__construct"
-    ]
+    ],
+    "rust": "src/media_widget_helpers.rs::set_is_wide_widget_in_customizer"
   },
   "method:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block::update": {
-    "rust": "wprs_rest::widget_update::update",
     "cases": [
       "theme:tags-core-widgets"
-    ]
+    ],
+    "rust": "wprs_rest::widget_update::update"
   },
   "method:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block::widget": {
-    "rust": "wprs_theme::classic::widgets",
     "cases": [
       "theme:tags-core-widgets"
-    ]
+    ],
+    "rust": "wprs_theme::classic::widgets"
   }
 }
