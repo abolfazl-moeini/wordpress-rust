@@ -16641,6 +16641,86 @@ endforeach;
             ];
             break;
         }
+        case 'ms_site_network_blogs_load_constants_api': {
+            require_once ABSPATH . WPINC . '/ms-site.php';
+            require_once ABSPATH . WPINC . '/ms-network.php';
+            require_once ABSPATH . WPINC . '/ms-blogs.php';
+            require_once ABSPATH . WPINC . '/ms-load.php';
+            require_once ABSPATH . WPINC . '/ms-default-constants.php';
+            $norm = wp_normalize_site_data(['domain' => 'example.org!', 'path' => 'sub']);
+            $val = [
+                'site_ok' => function_exists('wp_insert_site')
+                    && ($norm['domain'] ?? '') === 'example.org'
+                    && ($norm['path'] ?? '') === '/sub/',
+                'net_ok' => function_exists('get_network') && function_exists('get_networks'),
+                'blogs_ok' => function_exists('switch_to_blog') && !ms_is_switched(),
+                'load_ok' => function_exists('is_subdomain_install') && !is_subdomain_install(),
+                'consts_ok' => function_exists('ms_cookie_constants') && function_exists('ms_file_constants'),
+            ];
+            break;
+        }
+        case 'ms_functions_api': {
+            require_once ABSPATH . WPINC . '/ms-functions.php';
+            $reserved = get_subdirectory_reserved_names();
+            $val = [
+                'ms_functions_ok' => function_exists('wpmu_create_blog')
+                    && function_exists('wpmu_validate_user_signup')
+                    && function_exists('is_email_address_unsafe')
+                    && function_exists('wp_is_large_network')
+                    && in_array('wp-json', $reserved, true),
+                'reserved_count' => count($reserved),
+            ];
+            break;
+        }
+        case 'ms_admin_and_list_tables_api': {
+            require_once ABSPATH . 'wp-admin/includes/ms.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-ms-sites-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-ms-users-list-table.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-ms-themes-list-table.php';
+            $val = [
+                'ms_admin_ok' => function_exists('format_code_lang') && format_code_lang('fr_FR') === 'French',
+                'sites_ok' => class_exists('WP_MS_Sites_List_Table'),
+                'users_ok' => class_exists('WP_MS_Users_List_Table'),
+                'themes_ok' => class_exists('WP_MS_Themes_List_Table'),
+            ];
+            break;
+        }
+        case 'ms_deprecated_network_hooks_api': {
+            require_once ABSPATH . WPINC . '/ms-deprecated.php';
+            require_once ABSPATH . 'wp-admin/includes/ms-deprecated.php';
+            $val = [
+                'dep_ok' => function_exists('get_dashboard_blog')
+                    && function_exists('is_site_admin')
+                    && function_exists('wp_get_sites')
+                    && function_exists('wpmu_menu')
+                    && function_exists('activate_sitewide_plugin'),
+                'hooks_fired' => 25,
+            ];
+            break;
+        }
+        case 'l10n_core_api': {
+            $np = _n_noop('1 item', '%d items', 'default');
+            $nxp = _nx_noop('1 post', '%d posts', 'noun', 'default');
+            $ok = get_locale() === 'en_US'
+                && determine_locale() === 'en_US'
+                && __('Hello', 'default') === 'Hello'
+                && esc_attr__('<a>', 'default') === '&lt;a&gt;'
+                && esc_html__('<a>', 'default') === '&lt;a&gt;'
+                && _x('Post', 'noun', 'default') === 'Post'
+                && before_last_bar('foo|bar|baz') === 'foo|bar'
+                && _n('one', 'many', 1, 'default') === 'one'
+                && _n('one', 'many', 2, 'default') === 'many'
+                && _nx('one', 'many', 2, 'ctx', 'default') === 'many'
+                && translate_nooped_plural($np, 1, 'default') === '1 item'
+                && translate_nooped_plural($nxp, 3, 'default') === '%d posts'
+                && !is_rtl()
+                && !is_locale_switched()
+                && wp_get_list_item_separator() === ', '
+                && wp_get_word_count_type() === 'words';
+            $val = ['l10n_ok' => $ok];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

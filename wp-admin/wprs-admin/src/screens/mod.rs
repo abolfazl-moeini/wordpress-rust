@@ -80,6 +80,7 @@ pub(crate) mod image_edit;
 mod importers;
 pub(crate) mod includes_deprecated_part1_api;
 pub(crate) mod includes_deprecated_part2_api;
+pub(crate) mod l10n_core_api;
 pub(crate) mod links;
 pub(crate) mod list_block_upgrader_hooks_api;
 #[path = "includes/wp_list_table/base.rs"]
@@ -108,6 +109,10 @@ mod misc;
 pub(crate) mod misc_rewrite;
 pub(crate) mod misc_three_two_hooks_api;
 pub(crate) mod misc_two_one_hooks_api;
+pub(crate) mod ms_admin_and_list_tables_api;
+pub(crate) mod ms_deprecated_network_hooks_api;
+pub(crate) mod ms_functions_api;
+pub(crate) mod ms_site_network_blogs_load_constants_api;
 pub(crate) mod nav_menu_api;
 mod nav_menus;
 pub(crate) mod option_meta_hooks_api;

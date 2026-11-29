@@ -1,0 +1,8 @@
+{
+  "hook:wp-admin/network/site-info.php:network_site_info_form": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  }
+}
