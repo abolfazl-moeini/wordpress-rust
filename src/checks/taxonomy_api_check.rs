@@ -31076,6 +31076,107 @@ fn dispatch(
             put(&mut out, "consts_ok", Value::Bool(consts_ok));
             Value::Array(out)
         }
+        "ms_functions_api" => {
+            use crate::admin::ms_functions_api as msf;
+            use std::collections::BTreeMap;
+
+            let mut store = msf::MsFunctionsStore::new();
+            store.banned_email_domains.push("spam.example".to_string());
+
+            let _ = store.add_user_to_blog(ctx, 1, 2, "editor");
+            let _ = store.add_existing_user_to_blog(ctx, 1, 3, "author");
+            let _ = store.add_new_user_to_blog(ctx, 1, 4, "subscriber");
+            let _ = store.remove_user_from_blog(ctx, 4, 1);
+
+            let key_blog = store.wpmu_signup_blog(
+                ctx,
+                "sub.example.org",
+                "/",
+                "Sub",
+                "alice",
+                "alice@good.org",
+            );
+            let key_user = store.wpmu_signup_user(ctx, "bob", "bob@good.org");
+            let act_ok = store.wpmu_activate_signup(ctx, &key_blog).as_deref() == Ok("alice")
+                && store.wpmu_activate_signup(ctx, &key_blog).is_err()
+                && store.wp_delete_signup_on_user_delete("bob@good.org") == 1
+                && !key_user.is_empty();
+
+            let uid = store.wpmu_create_user(ctx, "charlie");
+            let bid = store.wpmu_create_blog(ctx, "new.example.org", "/");
+            store.wpmu_log_new_registrations(bid, uid);
+            store.update_blog_public(1, 0);
+            store.wp_schedule_update_network_counts();
+            store.wp_update_network_counts();
+            store.wp_maybe_update_network_site_counts();
+            store.wp_maybe_update_network_user_counts();
+            store.update_network_option_new_admin_email(ctx);
+            store.wp_network_admin_email_change_notification(ctx);
+            let _ = store.wpmu_welcome_user_notification(ctx, uid);
+            let _ = store.newblog_notify_siteadmin(ctx, bid);
+            let _ = store.newuser_notify_siteadmin(ctx, uid);
+            let _ = store.maybe_redirect_404(ctx);
+            let _ = store.fire_newblogname_filter(ctx, "myblog");
+            store.force_ssl_content(Some(true));
+
+            let mimes = BTreeMap::from([
+                ("jpg|jpeg".to_string(), "image/jpeg".to_string()),
+                ("exe".to_string(), "application/octet-stream".to_string()),
+            ]);
+
+            let reserved = store.get_subdirectory_reserved_names(ctx);
+            let ok = store.get_sitestats().get("blogs") == Some(&2)
+                && store.get_active_blog_for_user(2) == Some(1)
+                && store.get_blog_post(1, 1) == Some((1, 1))
+                && store.get_blog_permalink(1, 5).contains("p=5")
+                && store.get_blog_id_from_url("example.org", "/") == 1
+                && store.is_email_address_unsafe(ctx, "u@spam.example")
+                && store.is_email_address_unsafe(ctx, "u@sub.spam.example")
+                && !store.is_email_address_unsafe(ctx, "u@good.org")
+                && store
+                    .wpmu_validate_user_signup(ctx, "validuser", "u@good.org")
+                    .is_ok()
+                && store
+                    .wpmu_validate_user_signup(ctx, "ab", "u@good.org")
+                    .is_err()
+                && store
+                    .wpmu_validate_blog_signup(ctx, "myblog", "My Blog")
+                    .is_ok()
+                && store
+                    .wpmu_validate_blog_signup(ctx, "wp-admin", "Bad")
+                    .is_err()
+                && act_ok
+                && store.domain_exists(ctx, "new.example.org", "/") == Some(1)
+                && store.get_current_site().0 == "example.org"
+                && store.get_most_recent_post_of_user(1) == Some(1)
+                && msf::MsFunctionsStore::check_upload_mimes(&mimes, "jpg png").len() == 1
+                && store.update_posts_count() == 1
+                && msf::MsFunctionsStore::fix_phpmailer_messageid("example.org") == "@example.org"
+                && msf::MsFunctionsStore::is_user_spammy(true)
+                && msf::MsFunctionsStore::users_can_register_signup_filter("all")
+                && msf::MsFunctionsStore::welcome_user_msg_filter("hi") == "hi"
+                && store.filter_SSL("http://example.org", true) == "https://example.org"
+                && store.network_counts_scheduled
+                && store.is_upload_space_available(ctx)
+                && store.upload_size_limit_filter(ctx, 10_000_000) == 1500 * 1024
+                && !store.wp_is_large_network(ctx, "sites")
+                && !store.wp_is_large_network(ctx, "users")
+                && reserved.len() == 10
+                && !store.maybe_add_existing_user_to_blog()
+                && msf::MsFunctionsStore::redirect_this_site(&["a".to_string()]).len() == 1
+                && msf::MsFunctionsStore::signup_nonce_fields("123").contains("123")
+                && msf::MsFunctionsStore::signup_nonce_check("123", "123")
+                && msf::MsFunctionsStore::upload_is_file_too_big(200, 100);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ms_functions_ok", Value::Bool(ok));
+            put(
+                &mut out,
+                "reserved_count",
+                Value::Int(reserved.len() as i64),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

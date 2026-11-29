@@ -108,6 +108,7 @@ mod misc;
 pub(crate) mod misc_rewrite;
 pub(crate) mod misc_three_two_hooks_api;
 pub(crate) mod misc_two_one_hooks_api;
+pub(crate) mod ms_functions_api;
 pub(crate) mod ms_site_network_blogs_load_constants_api;
 pub(crate) mod nav_menu_api;
 mod nav_menus;

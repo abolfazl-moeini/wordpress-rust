@@ -16659,6 +16659,19 @@ endforeach;
             ];
             break;
         }
+        case 'ms_functions_api': {
+            require_once ABSPATH . WPINC . '/ms-functions.php';
+            $reserved = get_subdirectory_reserved_names();
+            $val = [
+                'ms_functions_ok' => function_exists('wpmu_create_blog')
+                    && function_exists('wpmu_validate_user_signup')
+                    && function_exists('is_email_address_unsafe')
+                    && function_exists('wp_is_large_network')
+                    && in_array('wp-json', $reserved, true),
+                'reserved_count' => count($reserved),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
