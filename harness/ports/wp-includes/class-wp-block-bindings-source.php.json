@@ -5,6 +5,12 @@
       "suite:WP_Block_Bindings_Registry::register"
     ]
   },
+  "hook:wp-includes/class-wp-block-bindings-source.php:block_bindings_source_value": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "method:wp-includes/class-wp-block-bindings-source.php:WP_Block_Bindings_Source::__construct": {
     "rust": "wprs_blocks::registries::BlockBindingsSource::__construct",
     "cases": [

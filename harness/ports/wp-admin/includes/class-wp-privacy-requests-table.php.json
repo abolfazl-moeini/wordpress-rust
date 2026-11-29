@@ -5,6 +5,12 @@
       "admin:privacy-requests"
     ]
   },
+  "hook:wp-admin/includes/class-wp-privacy-requests-table.php:dynamic: \"manage_{$this->screen->id}_custom_column\", $column_name, $item ); } /** * Returns the markup for the Created timestamp column. Overridden by children. * * @since 5.7.0 * * @param WP_User_Request $item Item being shown. * @return string Human readable date. */ public function column_created_timestamp( $item ) { return $this->get_timestamp_as_date( $item->created_timestamp ); } /** * Actions column. Overridden by children. * * @since 4.9.6 * * @param WP_User_Request $item Item being shown. * @return string Email column markup. */ public function column_email( $item ) { return sprintf( '<a href=\"%1$s\">%2$s</a> %3$s', esc_url( 'mailto:' . $item->email": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_cb": {
     "rust": "src/admin/privacy_requests.rs (row_html)",
     "cases": [

@@ -24,5 +24,11 @@
     "cases": [
       "theme:dynamic-blocks"
     ]
+  },
+  "hook:wp-includes/blocks/latest-posts.php:excerpt_length": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

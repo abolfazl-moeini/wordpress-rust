@@ -10,5 +10,11 @@
     "cases": [
       "theme:comment-blocks"
     ]
+  },
+  "hook:wp-includes/blocks/comments.php:block_type_metadata": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

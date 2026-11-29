@@ -215,6 +215,12 @@
       "editor:administrator:menu-item-autosave-create"
     ]
   },
+  "hook:wp-includes/revision.php:dynamic: \"wp_{$post->post_type}_revisions_to_keep\", $num, $post ); return (int) $num; } /** * Sets up the post object for preview based on the post autosave. * * @since 2.7.0 * @access private * * @param WP_Post $post * @return WP_Post|false */ function _set_preview( $post ) { if ( ! is_object( $post": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "hook:wp-includes/revision.php:wp_delete_post_revision": {
     "rust": "wprs-rest::revisions::wp_delete_post_revision and wprs-rest::post_deletes::delete_checks_with",
     "cases": [

@@ -5,6 +5,12 @@
       "http:rest-block-directory-context-array"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:rest_block_directory_collection_params": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::__construct": {
     "rust": "wprs-rest::block_directory (route registration)",
     "cases": [

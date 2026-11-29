@@ -9,5 +9,11 @@
       "http:date",
       "http:page-two"
     ]
+  },
+  "hook:wp-includes/fonts.php:font_dir": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

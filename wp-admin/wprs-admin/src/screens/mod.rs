@@ -56,6 +56,7 @@ pub(crate) mod file_upload_upgrader;
 #[path = "includes/wp_filesystem_direct.rs"]
 pub(crate) mod filesystem_direct;
 pub(crate) mod filesystem_remote;
+pub(crate) mod final_single_hooks_api;
 #[path = "options_general.rs"]
 mod general;
 pub(crate) mod general_template_hooks_api;

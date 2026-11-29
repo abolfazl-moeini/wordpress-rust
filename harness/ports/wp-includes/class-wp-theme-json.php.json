@@ -9,6 +9,12 @@
       "theme:dynamic-blocks"
     ]
   },
+  "hook:wp-includes/class-wp-theme-json.php:wp_theme_json_get_style_nodes": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::__construct": {
     "cases": [
       "theme:json-data",

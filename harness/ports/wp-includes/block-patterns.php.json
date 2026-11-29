@@ -28,5 +28,11 @@
     "cases": [
       "suite:WP_Block::__construct"
     ]
+  },
+  "hook:wp-includes/block-patterns.php:should_load_remote_block_patterns": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

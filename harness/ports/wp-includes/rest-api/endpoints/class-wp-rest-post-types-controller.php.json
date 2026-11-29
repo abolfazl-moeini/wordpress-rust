@@ -6,6 +6,12 @@
       "http:rest-type-post"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php:rest_prepare_post_type": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-post-types-controller.php:WP_REST_Post_Types_Controller::get_items_permissions_check": {
     "rust": "wp-includes/wprs-rest/src/discovery.rs::types_permission",
     "cases": [
