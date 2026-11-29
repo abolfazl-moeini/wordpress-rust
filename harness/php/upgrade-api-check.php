@@ -5950,6 +5950,223 @@ try {
                     remove_filter('wp_create_thumbnail', $cb_wct, 10);
                 }
                 break;
+            case 'ms_admin_all':
+                require_once ABSPATH . WPINC . '/ms-load.php';
+                require_once ABSPATH . WPINC . '/ms-functions.php';
+                require_once ABSPATH . 'wp-admin/includes/network.php';
+                require_once ABSPATH . 'wp-admin/includes/ms-deprecated.php';
+                require_once ABSPATH . 'wp-admin/includes/ms.php';
+                $events = [];
+                $prev_site = $wpdb->site ?? null;
+                $prev_sitemeta = $wpdb->sitemeta ?? null;
+                $prev_pagenow = $GLOBALS['pagenow'] ?? null;
+                $prev_docroot = $_SERVER['DOCUMENT_ROOT'] ?? null;
+                $prev_uid = get_current_user_id();
+                $wpdb->site = $prefix . 'site';
+                $wpdb->sitemeta = $prefix . 'sitemeta';
+                if (empty($_SERVER['DOCUMENT_ROOT'])) {
+                    $_SERVER['DOCUMENT_ROOT'] = rtrim(ABSPATH, '/');
+                }
+                add_filter('deprecated_function_trigger_error', '__return_false', 999);
+                $cb_subdir = static function ($allow) use (&$events) {
+                    $events[] = 'allow_subdirectory_install';
+                    return true;
+                };
+                $cb_lang = static function ($codes, $code) use (&$events) {
+                    $events[] = 'lang_codes:' . $code;
+                    $codes['zz'] = 'Zedland';
+                    return $codes;
+                };
+                $cb_mu_dd = static function ($out) use (&$events) {
+                    $events[] = 'mu_dropdown_languages';
+                    return $out;
+                };
+                $cb_can_edit = static function ($res, $nid) use (&$events) {
+                    $events[] = 'can_edit_network:' . $nid;
+                    return $res;
+                };
+                $cb_nav = static function ($links) use (&$events) {
+                    $events[] = 'network_edit_site_nav_links';
+                    return $links;
+                };
+                try {
+                    // network.php
+                    $ndc = network_domain_check();
+                    $asub = allow_subdomain_install();
+                    $adir_raw = allow_subdirectory_install();
+                    add_filter('allow_subdirectory_install', $cb_subdir, 10, 1);
+                    $adir_filt = allow_subdirectory_install();
+                    remove_filter('allow_subdirectory_install', $cb_subdir, 10);
+                    $basedom = get_clean_basedomain();
+
+                    add_filter('pre_option_active_plugins', '__return_empty_array', 999);
+                    ob_start();
+                    network_step1();
+                    $s1 = ob_get_clean();
+                    remove_filter('pre_option_active_plugins', '__return_empty_array', 999);
+                    $s1_ok = str_contains($s1, '<form method="post">')
+                        && str_contains($s1, 'Welcome to the Network installation process!')
+                        && str_contains($s1, "name='sitename'")
+                        && str_contains($s1, "name='email'");
+
+                    $GLOBALS['is_nginx'] = false;
+                    $prev_post = $_POST;
+                    $_POST = ['subdomain_install' => '0'];
+                    ob_start();
+                    network_step2();
+                    $s2 = ob_get_clean();
+                    $_POST = $prev_post;
+                    $s2_ok = str_contains($s2, "define( 'MULTISITE', true );")
+                        && str_contains($s2, "define( 'DOMAIN_CURRENT_SITE', '{$basedom}' );")
+                        && str_contains($s2, 'RewriteEngine On');
+
+                    // ms-deprecated.php
+                    wpmu_menu();
+                    $mu_opts = mu_options(['a' => 1]);
+                    $act_sw = activate_sitewide_plugin();
+                    deactivate_sitewide_plugin('foo.php');
+                    $is_sw = @is_wpmu_sitewide_plugin('hello.php');
+                    $site_themes = get_site_allowed_themes();
+                    $blog_themes = wpmu_get_blog_allowedthemes(1);
+                    ms_deprecated_blogs_file();
+                    install_global_terms();
+                    $sync_t = sync_category_tag_slugs(['slug' => 'alpha'], 'category');
+
+                    // ms.php
+                    $f_fr = format_code_lang('fr_FR');
+                    $f_de = format_code_lang('de');
+                    $f_xx = format_code_lang('xx');
+                    add_filter('lang_codes', $cb_lang, 10, 2);
+                    $f_zz = format_code_lang('zz_ZZ');
+                    remove_filter('lang_codes', $cb_lang, 10);
+
+                    add_filter('mu_dropdown_languages', $cb_mu_dd, 10, 3);
+                    ob_start();
+                    mu_dropdown_languages(['fr_FR.mo', 'en_US.mo', 'de_DE.mo'], 'fr_FR');
+                    $mu_dd = ob_get_clean();
+                    remove_filter('mu_dropdown_languages', $cb_mu_dd, 10);
+
+                    add_filter('can_edit_network', $cb_can_edit, 10, 2);
+                    $ce1 = can_edit_network(1);
+                    $ce2 = can_edit_network(2);
+                    remove_filter('can_edit_network', $cb_can_edit, 10);
+
+                    $GLOBALS['pagenow'] = 'site-info.php';
+                    add_filter('network_edit_site_nav_links', $cb_nav, 10, 1);
+                    ob_start();
+                    network_edit_site_nav(['blog_id' => 1, 'selected' => 'site-users']);
+                    $nav_html = ob_get_clean();
+                    remove_filter('network_edit_site_nav_links', $cb_nav, 10);
+                    $nav_ok = str_contains($nav_html, 'class="nav-tab-wrapper wp-clearfix"')
+                        && str_contains($nav_html, 'id="site-users" class="nav-tab nav-tab-active"');
+
+                    $help_tab = get_site_screen_help_tab_args();
+                    $help_tab_ok = ($help_tab['id'] ?? '') === 'overview'
+                        && ($help_tab['title'] ?? '') === 'Overview'
+                        && str_contains((string) ($help_tab['content'] ?? ''), '<strong>Themes</strong>');
+                    $help_sidebar = get_site_screen_help_sidebar_content();
+
+                    ob_start();
+                    network_settings_add_js();
+                    $ns_js = trim(ob_get_clean());
+
+                    ob_start();
+                    _thickbox_path_admin_subfolder();
+                    $tb_js = trim(ob_get_clean());
+                    $tb_ok = str_contains($tb_js, 'var tb_pathToImage =')
+                        && str_contains($tb_js, 'loadingAnimation.gif');
+
+                    $imp_admin = check_import_new_users('x');
+                    $ref1 = refresh_user_details(1);
+                    $ref_bad = refresh_user_details(999999);
+
+                    $coll = avoid_blog_page_permalink_collision(
+                        ['post_type' => 'post', 'post_name' => 'about', 'post_parent' => 0],
+                        []
+                    );
+                    $coll_parent = avoid_blog_page_permalink_collision(
+                        ['post_type' => 'page', 'post_name' => 'child', 'post_parent' => 5],
+                        []
+                    );
+
+                    // Space quota functions with upload_space_check_disabled=1
+                    $cb_dis = static fn() => 1;
+                    add_filter('pre_site_option_upload_space_check_disabled', $cb_dis);
+                    wpmu_checkAvailableSpace();
+                    $over_q = upload_is_user_over_quota(false);
+                    $chk_file = check_upload_size(['error' => 0, 'tmp_name' => __FILE__]);
+                    remove_filter('pre_site_option_upload_space_check_disabled', $cb_dis);
+
+                    wp_ensure_editable_role('editor');
+                    $editable_ok = true;
+
+                    $GLOBALS['pagenow'] = 'upgrade.php';
+                    ob_start();
+                    site_admin_notice();
+                    $san_skip = ob_get_clean();
+
+                    wp_set_current_user(0);
+                    $imp_anon = check_import_new_users('x');
+                    ob_start();
+                    _access_denied_splash();
+                    $splash_anon = ob_get_clean();
+                    wp_set_current_user(1);
+
+                    $cdu_empty = confirm_delete_users([]);
+                    $del_bad_id = wpmu_delete_user('not-numeric');
+                    $del_missing = wpmu_delete_user(999999);
+
+                    $val = [
+                        'ndc' => $ndc,
+                        'asub' => $asub,
+                        'adir_raw' => $adir_raw,
+                        'adir_filt' => $adir_filt,
+                        'basedom' => $basedom,
+                        's1_ok' => $s1_ok,
+                        's2_ok' => $s2_ok,
+                        'mu_opts' => $mu_opts,
+                        'act_sw' => $act_sw,
+                        'is_sw' => $is_sw,
+                        'site_themes' => $site_themes,
+                        'blog_themes' => $blog_themes,
+                        'sync_t' => $sync_t,
+                        'f_fr' => $f_fr,
+                        'f_de' => $f_de,
+                        'f_xx' => $f_xx,
+                        'f_zz' => $f_zz,
+                        'mu_dd' => $mu_dd,
+                        'ce1' => $ce1,
+                        'ce2' => $ce2,
+                        'nav_ok' => $nav_ok,
+                        'help_tab_ok' => $help_tab_ok,
+                        'help_sidebar' => $help_sidebar,
+                        'ns_js' => $ns_js,
+                        'tb_ok' => $tb_ok,
+                        'imp_admin' => $imp_admin,
+                        'imp_anon' => $imp_anon,
+                        'ref1' => $ref1,
+                        'ref_bad' => $ref_bad,
+                        'coll' => $coll,
+                        'coll_parent' => $coll_parent,
+                        'over_q' => $over_q,
+                        'chk_err' => $chk_file['error'] ?? null,
+                        'editable_ok' => $editable_ok,
+                        'san_skip' => $san_skip,
+                        'splash_anon' => $splash_anon,
+                        'cdu_empty' => $cdu_empty,
+                        'del_bad_id' => $del_bad_id,
+                        'del_missing' => $del_missing,
+                        'events' => $events,
+                    ];
+                } finally {
+                    $wpdb->site = $prev_site;
+                    $wpdb->sitemeta = $prev_sitemeta;
+                    $GLOBALS['pagenow'] = $prev_pagenow;
+                    $_SERVER['DOCUMENT_ROOT'] = $prev_docroot;
+                    wp_set_current_user($prev_uid);
+                    remove_filter('deprecated_function_trigger_error', '__return_false', 999);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

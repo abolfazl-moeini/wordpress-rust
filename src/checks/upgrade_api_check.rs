@@ -11820,6 +11820,322 @@ fn run(
                     out.insert(k("events"), str_arr(&uniq_events));
                     Value::Array(out)
                 }
+                "ms_admin_all" => {
+                    use wprs_admin::ms_admin::{
+                        NetworkStep1Config, NetworkStep2Config, QuotaConfig, access_denied_splash,
+                        activate_sitewide_plugin, allow_subdirectory_install,
+                        allow_subdomain_install, avoid_blog_page_permalink_collision,
+                        can_edit_network, check_import_new_users, check_upload_size,
+                        confirm_delete_users, deactivate_sitewide_plugin, format_code_lang,
+                        get_clean_basedomain, get_site_allowed_themes,
+                        get_site_screen_help_sidebar_content, get_site_screen_help_tab_args,
+                        install_global_terms, is_wpmu_sitewide_plugin, ms_deprecated_blogs_file,
+                        mu_dropdown_languages, mu_options, network_domain_check,
+                        network_edit_site_nav, network_settings_add_js, network_step1,
+                        network_step2, refresh_user_details, site_admin_notice,
+                        sync_category_tag_slugs, thickbox_path_admin_subfolder,
+                        upload_is_user_over_quota, wp_ensure_editable_role,
+                        wpmu_check_available_space, wpmu_delete_user, wpmu_get_blog_allowedthemes,
+                        wpmu_menu,
+                    };
+                    let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                    let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+                    let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+
+                    let ndc = network_domain_check(&mut ctx)?;
+                    let asub = allow_subdomain_install(&mut ctx)?;
+                    let adir_raw = allow_subdirectory_install(&mut ctx, false)?;
+
+                    let ev_sub = Arc::clone(&events);
+                    let mut reg = Registry::<Ctx>::default();
+                    reg.add(
+                        "allow_subdirectory_install",
+                        "t1",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c, _a| {
+                                ev_sub
+                                    .lock()
+                                    .unwrap()
+                                    .push("allow_subdirectory_install".to_string());
+                                Value::Bool(true)
+                            }),
+                        },
+                    );
+                    let prev_hooks =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let adir_filt = allow_subdirectory_install(&mut ctx, false)?;
+                    ctx.hooks = prev_hooks;
+
+                    let basedom = get_clean_basedomain(&mut ctx)?;
+                    let s1 = network_step1(&mut ctx, &NetworkStep1Config::default())?;
+                    let s1_ok = s1.contains("<form method=\"post\">")
+                        && s1.contains("Welcome to the Network installation process!")
+                        && s1.contains("name='sitename'")
+                        && s1.contains("name='email'");
+                    let s2 = network_step2(
+                        &mut ctx,
+                        &NetworkStep2Config {
+                            subdomain_install: false,
+                            is_multisite: false,
+                            is_nginx: false,
+                            abspath: String::new(),
+                            login_url: "/wp-login.php".to_string(),
+                        },
+                    )?;
+                    let s2_ok = s2.contains("define( 'MULTISITE', true );")
+                        && s2.contains(&format!("define( 'DOMAIN_CURRENT_SITE', '{basedom}' );"))
+                        && s2.contains("RewriteEngine On");
+
+                    // ms-deprecated.php
+                    wpmu_menu();
+                    let mut mu_in = PhpArray::new();
+                    mu_in.insert(k("a"), Value::Int(1));
+                    let mu_opts = mu_options(Value::Array(mu_in));
+                    let act_sw = activate_sitewide_plugin();
+                    deactivate_sitewide_plugin(Some("foo.php"));
+                    let is_sw = is_wpmu_sitewide_plugin("");
+                    let site_themes = get_site_allowed_themes(&mut ctx)?;
+                    let blog_themes = wpmu_get_blog_allowedthemes(&mut ctx, 1)?;
+                    ms_deprecated_blogs_file();
+                    install_global_terms();
+                    let mut sync_in = PhpArray::new();
+                    sync_in.insert(k("slug"), sv("alpha"));
+                    let sync_t = sync_category_tag_slugs(Value::Array(sync_in), "category");
+
+                    // ms.php
+                    let f_fr = format_code_lang(&mut ctx, "fr_FR");
+                    let f_de = format_code_lang(&mut ctx, "de");
+                    let f_xx = format_code_lang(&mut ctx, "xx");
+
+                    let ev_lang = Arc::clone(&events);
+                    let mut reg = Registry::<Ctx>::default();
+                    reg.add(
+                        "lang_codes",
+                        "t2",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, a| {
+                                let code = a
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev_lang.lock().unwrap().push(format!("lang_codes:{code}"));
+                                let mut map = match a.first() {
+                                    Some(Value::Array(m)) => m.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                map.insert(
+                                    Key::from_bytes(b"zz".to_vec()),
+                                    Value::String(b"Zedland".to_vec()),
+                                );
+                                Value::Array(map)
+                            }),
+                        },
+                    );
+                    let prev_hooks =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let f_zz = format_code_lang(&mut ctx, "zz_ZZ");
+                    ctx.hooks = prev_hooks;
+
+                    let ev_dd = Arc::clone(&events);
+                    let mut reg = Registry::<Ctx>::default();
+                    reg.add(
+                        "mu_dropdown_languages",
+                        "t3",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_c, a| {
+                                ev_dd
+                                    .lock()
+                                    .unwrap()
+                                    .push("mu_dropdown_languages".to_string());
+                                a.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    let prev_hooks =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let mu_dd = mu_dropdown_languages(
+                        &mut ctx,
+                        &[
+                            "fr_FR.mo".to_string(),
+                            "en_US.mo".to_string(),
+                            "de_DE.mo".to_string(),
+                        ],
+                        "fr_FR",
+                    );
+                    ctx.hooks = prev_hooks;
+
+                    let ev_ce = Arc::clone(&events);
+                    let mut reg = Registry::<Ctx>::default();
+                    reg.add(
+                        "can_edit_network",
+                        "t4",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, a| {
+                                let nid = a.get(1).map(Value::to_int).unwrap_or(0);
+                                ev_ce
+                                    .lock()
+                                    .unwrap()
+                                    .push(format!("can_edit_network:{nid}"));
+                                a.first().cloned().unwrap_or(Value::Bool(false))
+                            }),
+                        },
+                    );
+                    let prev_hooks =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let ce1 = can_edit_network(&mut ctx, 1, 1);
+                    let ce2 = can_edit_network(&mut ctx, 1, 2);
+                    ctx.hooks = prev_hooks;
+
+                    let ev_nav = Arc::clone(&events);
+                    let mut reg = Registry::<Ctx>::default();
+                    reg.add(
+                        "network_edit_site_nav_links",
+                        "t5",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c, a| {
+                                ev_nav
+                                    .lock()
+                                    .unwrap()
+                                    .push("network_edit_site_nav_links".to_string());
+                                a.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                    let prev_hooks =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let can_manage_sites = ctx.upgrade_current_user_can("manage_sites");
+                    let nav_html = network_edit_site_nav(
+                        &mut ctx,
+                        1,
+                        "site-users",
+                        "site-info.php",
+                        "http://example.test/wp-admin/network",
+                        can_manage_sites,
+                    );
+                    ctx.hooks = prev_hooks;
+                    let nav_ok = nav_html.contains("class=\"nav-tab-wrapper wp-clearfix\"")
+                        && nav_html.contains("id=\"site-users\" class=\"nav-tab nav-tab-active\"");
+
+                    let help_tab = get_site_screen_help_tab_args(
+                        "http://example.test/wp-admin/network/themes.php",
+                    );
+                    let help_tab_ok = help_tab.get(&k("id")).is_some_and(|v| v == &sv("overview"))
+                        && help_tab
+                            .get(&k("title"))
+                            .is_some_and(|v| v == &sv("Overview"))
+                        && help_tab.get(&k("content")).is_some_and(|v| {
+                            String::from_utf8_lossy(&v.to_string_bytes())
+                                .contains("<strong>Themes</strong>")
+                        });
+                    let help_sidebar = get_site_screen_help_sidebar_content();
+
+                    let ns_js = network_settings_add_js().trim().to_string();
+                    let tb_js = thickbox_path_admin_subfolder(
+                        "/wp-includes/js/thickbox/loadingAnimation.gif",
+                    );
+                    let tb_ok = tb_js.contains("var tb_pathToImage =")
+                        && tb_js.contains("loadingAnimation.gif");
+
+                    let can_manage_net_users = ctx.upgrade_current_user_can("manage_network_users");
+                    let imp_admin = check_import_new_users(can_manage_net_users, "x");
+                    let imp_anon = check_import_new_users(false, "x");
+                    let ref1 = refresh_user_details(&mut ctx, 1)?;
+                    let ref_bad = refresh_user_details(&mut ctx, 999_999)?;
+
+                    let mut c1 = PhpArray::new();
+                    c1.insert(k("post_type"), sv("post"));
+                    c1.insert(k("post_name"), sv("about"));
+                    c1.insert(k("post_parent"), Value::Int(0));
+                    let coll = avoid_blog_page_permalink_collision(c1, false, true, &[]);
+
+                    let mut c2 = PhpArray::new();
+                    c2.insert(k("post_type"), sv("page"));
+                    c2.insert(k("post_name"), sv("child"));
+                    c2.insert(k("post_parent"), Value::Int(5));
+                    let coll_parent = avoid_blog_page_permalink_collision(c2, false, true, &[]);
+
+                    let quota_disabled = QuotaConfig {
+                        upload_space_check_disabled: true,
+                        ..QuotaConfig::default()
+                    };
+                    wpmu_check_available_space(true, 100, 0.0)?;
+                    let over_q = upload_is_user_over_quota(&quota_disabled, false).0;
+                    let mut f_arr = PhpArray::new();
+                    f_arr.insert(k("error"), Value::Int(0));
+                    let chk_file = check_upload_size(&quota_disabled, f_arr, 100);
+                    let chk_err = chk_file.get(&k("error")).cloned().unwrap_or(Value::Null);
+
+                    wp_ensure_editable_role(&["administrator".into(), "editor".into()], "editor")?;
+                    let editable_ok = true;
+
+                    let san_skip =
+                        site_admin_notice(true, "upgrade.php", 0, 1, "").unwrap_or_default();
+                    let splash_anon =
+                        access_denied_splash(false, false, 1, "Site", &[]).unwrap_or_default();
+                    let (cdu_empty, _) = confirm_delete_users(&mut ctx, &[], 1, &[])?;
+                    let del_bad_id = wpmu_delete_user(&mut ctx, 0, &[])?;
+                    let del_missing = wpmu_delete_user(&mut ctx, 999_999, &[])?;
+
+                    let mut ev_php = PhpArray::new();
+                    for (i, e) in events.lock().unwrap().iter().enumerate() {
+                        ev_php.insert(Key::Int(i as i64), sv(e));
+                    }
+
+                    let mut out = PhpArray::new();
+                    out.insert(k("ndc"), ndc);
+                    out.insert(k("asub"), Value::Bool(asub));
+                    out.insert(k("adir_raw"), Value::Bool(adir_raw));
+                    out.insert(k("adir_filt"), Value::Bool(adir_filt));
+                    out.insert(k("basedom"), sv(&basedom));
+                    out.insert(k("s1_ok"), Value::Bool(s1_ok));
+                    out.insert(k("s2_ok"), Value::Bool(s2_ok));
+                    out.insert(k("mu_opts"), mu_opts);
+                    out.insert(k("act_sw"), Value::Bool(act_sw));
+                    out.insert(k("is_sw"), Value::Bool(is_sw));
+                    out.insert(k("site_themes"), Value::Array(site_themes));
+                    out.insert(k("blog_themes"), Value::Array(blog_themes));
+                    out.insert(k("sync_t"), sync_t);
+                    out.insert(k("f_fr"), sv(&f_fr));
+                    out.insert(k("f_de"), sv(&f_de));
+                    out.insert(k("f_xx"), sv(&f_xx));
+                    out.insert(k("f_zz"), sv(&f_zz));
+                    out.insert(k("mu_dd"), sv(&mu_dd));
+                    out.insert(k("ce1"), Value::Bool(ce1));
+                    out.insert(k("ce2"), Value::Bool(ce2));
+                    out.insert(k("nav_ok"), Value::Bool(nav_ok));
+                    out.insert(k("help_tab_ok"), Value::Bool(help_tab_ok));
+                    out.insert(k("help_sidebar"), sv(&help_sidebar));
+                    out.insert(k("ns_js"), sv(&ns_js));
+                    out.insert(k("tb_ok"), Value::Bool(tb_ok));
+                    out.insert(k("imp_admin"), Value::Bool(imp_admin));
+                    out.insert(k("imp_anon"), Value::Bool(imp_anon));
+                    out.insert(k("ref1"), ref1);
+                    out.insert(k("ref_bad"), ref_bad);
+                    out.insert(k("coll"), Value::Array(coll));
+                    out.insert(k("coll_parent"), Value::Array(coll_parent));
+                    out.insert(k("over_q"), Value::Bool(over_q));
+                    out.insert(k("chk_err"), chk_err);
+                    out.insert(k("editable_ok"), Value::Bool(editable_ok));
+                    out.insert(k("san_skip"), sv(&san_skip));
+                    out.insert(k("splash_anon"), sv(&splash_anon));
+                    out.insert(k("cdu_empty"), Value::Bool(cdu_empty));
+                    out.insert(k("del_bad_id"), Value::Bool(del_bad_id));
+                    out.insert(k("del_missing"), Value::Bool(del_missing));
+                    out.insert(k("events"), Value::Array(ev_php));
+                    Value::Array(out)
+                }
                 "set_option" => {
                     let oname = args.first().and_then(Json::as_str).unwrap_or_default();
                     let oval = args.get(1).map(value_from_json).unwrap_or(Value::Null);

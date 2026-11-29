@@ -14,6 +14,7 @@ pub mod install;
 pub mod menu;
 pub mod meta_boxes;
 pub mod misc;
+pub mod ms_admin;
 pub mod noop;
 pub mod plugin;
 pub mod plugin_install;

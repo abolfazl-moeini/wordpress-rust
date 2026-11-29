@@ -1,0 +1,68 @@
+{
+  "function:wp-admin/includes/ms-deprecated.php:activate_sitewide_plugin": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function activate_sitewide_plugin)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:deactivate_sitewide_plugin": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function deactivate_sitewide_plugin)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:get_site_allowed_themes": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function get_site_allowed_themes)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:install_global_terms": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function install_global_terms)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:is_wpmu_sitewide_plugin": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function is_wpmu_sitewide_plugin)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:ms_deprecated_blogs_file": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function ms_deprecated_blogs_file)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:mu_options": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function mu_options)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:sync_category_tag_slugs": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function sync_category_tag_slugs)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:wpmu_checkAvailableSpace": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function wpmu_checkAvailableSpace)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:wpmu_get_blog_allowedthemes": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function wpmu_get_blog_allowedthemes)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/ms-deprecated.php:wpmu_menu": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function wpmu_menu)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  }
+}

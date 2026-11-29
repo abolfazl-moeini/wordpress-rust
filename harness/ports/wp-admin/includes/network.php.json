@@ -1,0 +1,44 @@
+{
+  "function:wp-admin/includes/network.php:allow_subdirectory_install": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function allow_subdirectory_install)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/network.php:allow_subdomain_install": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function allow_subdomain_install)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/network.php:get_clean_basedomain": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function get_clean_basedomain)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/network.php:network_domain_check": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function network_domain_check)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/network.php:network_step1": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function network_step1)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "function:wp-admin/includes/network.php:network_step2": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (function network_step2)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  },
+  "hook:wp-admin/includes/network.php:allow_subdirectory_install": {
+    "rust": "wp-admin/wprs-admin/src/ms_admin.rs (hook allow_subdirectory_install)",
+    "cases": [
+      "upgrade-api:ms-admin"
+    ]
+  }
+}
