@@ -31336,6 +31336,76 @@ fn dispatch(
             put(&mut out, "hooks_fired", Value::Int(hooks_fired as i64));
             Value::Array(out)
         }
+        "l10n_core_api" => {
+            use crate::admin::l10n_core_api as l10n;
+            use std::collections::BTreeMap;
+
+            let mut st = l10n::L10nState::new();
+            let np = l10n::L10nState::_n_noop("1 item", "%d items", Some("default"));
+            let nxp = l10n::L10nState::_nx_noop("1 post", "%d posts", "noun", Some("default"));
+            let loaded = st.load_default_textdomain(ctx)
+                && st.load_plugin_textdomain(ctx, "p1")
+                && st.load_muplugin_textdomain(ctx, "m1")
+                && st.load_theme_textdomain(ctx, "t1")
+                && st.load_child_theme_textdomain(ctx, "c1")
+                && st.is_textdomain_loaded("p1")
+                && st.has_translation("p1")
+                && st._load_textdomain_just_in_time("p1")
+                && st.unload_textdomain(ctx, "p1")
+                && !st.is_textdomain_loaded("p1");
+
+            let sw1 = st.switch_to_locale("fr_FR");
+            let sw2 = st.switch_to_user_locale("de_DE");
+            let is_sw = st.is_locale_switched();
+            let prev = st.restore_previous_locale();
+            let orig = st.restore_current_locale();
+
+            let ok = st.get_locale(ctx) == "en_US"
+                && st.determine_locale(ctx) == "en_US"
+                && st.__(ctx, "Hello", "default") == "Hello"
+                && st.esc_attr__(ctx, "<a>", "default") == "&lt;a&gt;"
+                && st.esc_html__(ctx, "<a>", "default") == "&lt;a&gt;"
+                && st._e(ctx, "Hi", "default") == "Hi"
+                && st.esc_attr_e(ctx, "<b>", "default") == "&lt;b&gt;"
+                && st.esc_html_e(ctx, "<b>", "default") == "&lt;b&gt;"
+                && st._x(ctx, "Post", "noun", "default") == "Post"
+                && st._ex(ctx, "Post", "noun", "default") == "Post"
+                && st.esc_attr_x(ctx, "<p>", "tag", "default") == "&lt;p&gt;"
+                && st.esc_html_x(ctx, "<p>", "tag", "default") == "&lt;p&gt;"
+                && l10n::L10nState::before_last_bar("foo|bar|baz") == "foo|bar"
+                && st._n(ctx, "one", "many", 1, "default") == "one"
+                && st._n(ctx, "one", "many", 2, "default") == "many"
+                && st._nx(ctx, "one", "many", 2, "ctx", "default") == "many"
+                && st.translate_nooped_plural(ctx, &np, 1, "default") == "1 item"
+                && st.translate_nooped_plural(ctx, &nxp, 3, "default") == "%d posts"
+                && loaded
+                && st.load_script_textdomain(ctx, "h", "default").is_none()
+                && st.load_script_translations("f", "h", "default").is_none()
+                && st
+                    ._load_script_textdomain_from_src("s", "default")
+                    .is_none()
+                && st.load_script_module_textdomain("id", "default").is_none()
+                && st.get_translations_for_domain("default").is_empty()
+                && st.get_available_languages(ctx).is_empty()
+                && st.wp_get_installed_translations().is_empty()
+                && st.wp_get_pomo_file_data("").is_empty()
+                && st.wp_get_l10n_php_file_data("").is_empty()
+                && !st.is_rtl()
+                && sw1
+                && sw2
+                && is_sw
+                && prev.as_deref() == Some("fr_FR")
+                && orig.as_deref() == Some("en_US")
+                && !st.is_locale_switched()
+                && l10n::L10nState::translate_settings_using_i18n_schema(BTreeMap::new())
+                    .is_empty()
+                && l10n::L10nState::wp_get_list_item_separator() == ", "
+                && l10n::L10nState::wp_get_word_count_type() == "words";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "l10n_ok", Value::Bool(ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

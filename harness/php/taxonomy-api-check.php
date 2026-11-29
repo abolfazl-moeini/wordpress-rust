@@ -16699,6 +16699,28 @@ endforeach;
             ];
             break;
         }
+        case 'l10n_core_api': {
+            $np = _n_noop('1 item', '%d items', 'default');
+            $nxp = _nx_noop('1 post', '%d posts', 'noun', 'default');
+            $ok = get_locale() === 'en_US'
+                && determine_locale() === 'en_US'
+                && __('Hello', 'default') === 'Hello'
+                && esc_attr__('<a>', 'default') === '&lt;a&gt;'
+                && esc_html__('<a>', 'default') === '&lt;a&gt;'
+                && _x('Post', 'noun', 'default') === 'Post'
+                && before_last_bar('foo|bar|baz') === 'foo|bar'
+                && _n('one', 'many', 1, 'default') === 'one'
+                && _n('one', 'many', 2, 'default') === 'many'
+                && _nx('one', 'many', 2, 'ctx', 'default') === 'many'
+                && translate_nooped_plural($np, 1, 'default') === '1 item'
+                && translate_nooped_plural($nxp, 3, 'default') === '%d posts'
+                && !is_rtl()
+                && !is_locale_switched()
+                && wp_get_list_item_separator() === ', '
+                && wp_get_word_count_type() === 'words';
+            $val = ['l10n_ok' => $ok];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

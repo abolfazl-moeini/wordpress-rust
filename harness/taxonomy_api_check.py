@@ -4130,6 +4130,12 @@ def ms_deprecated_network_hooks_calls():
     ]
 
 
+def l10n_core_calls():
+    return [
+        {'fn': 'l10n_core_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4261,6 +4267,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:ms-functions', native, root, local, binary, config, selected, ms_functions_calls())
         + run_suite('taxonomy-api:ms-admin-and-list-tables', native, root, local, binary, config, selected, ms_admin_and_list_tables_calls())
         + run_suite('taxonomy-api:ms-deprecated-network-hooks', native, root, local, binary, config, selected, ms_deprecated_network_hooks_calls())
+        + run_suite('taxonomy-api:l10n-core', native, root, local, binary, config, selected, l10n_core_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
