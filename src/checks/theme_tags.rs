@@ -30,6 +30,8 @@ mod core_classes_batch12;
 mod core_classes_batch13;
 #[path = "core_classes_batch14.rs"]
 mod core_classes_batch14;
+#[path = "core_classes_batch15.rs"]
+mod core_classes_batch15;
 #[path = "core_classes_batch2.rs"]
 mod core_classes_batch2;
 #[path = "core_classes_batch3.rs"]
@@ -390,6 +392,9 @@ fn call(
         }
         "wprs_core_classes_batch14" => {
             core_classes_batch14::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch15" => {
+            core_classes_batch15::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

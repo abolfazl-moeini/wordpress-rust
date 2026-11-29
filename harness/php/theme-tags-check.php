@@ -12946,6 +12946,234 @@ function wprs_core_classes_batch14($args) {
     throw new RuntimeException('unknown core_classes_batch14 op: ' . $op);
 }
 
+/** Differential check for Slice 50 (theme:tags-core-classes-batch15): wp-includes/deprecated.php part 3 (final). */
+function wprs_core_classes_batch15($args) {
+    $op = $args['op'] ?? '';
+
+    if ('deprecated_part3_meta_media' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+
+        $thumb_hook_seen = false;
+        $cb_thumb = static function ($path) use (&$thumb_hook_seen) { $thumb_hook_seen = true; return $path . '#ok'; };
+        $cb_meta = static function ($val, $obj_id, $meta_key) {
+            if (5 === (int) $obj_id && '_wp_attachment_metadata' === $meta_key) {
+                return [['thumb' => 'style.css']];
+            }
+            return $val;
+        };
+        $cb_afile = static function ($file, $post_id) {
+            if (5 === (int) $post_id) {
+                return WP_CONTENT_DIR . '/themes/twentytwentyfive/index.php';
+            }
+            return $file;
+        };
+        $load_hook_seen = false;
+        $cb_load = static function () use (&$load_hook_seen) { $load_hook_seen = true; return 'eager'; };
+        $dec_hook_seen = false;
+        $cb_dec = static function () use (&$dec_hook_seen) { $dec_hook_seen = true; return 'sync'; };
+        $https_hook_seen = false;
+        $cb_https = static function () use (&$https_hook_seen) { $https_hook_seen = true; return new WP_Error('mock_err', 'mock'); };
+        $auto_hook_seen = false;
+        $cb_auto = static function () use (&$auto_hook_seen) { $auto_hook_seen = true; return true; };
+
+        $saved_https_opt = get_option('https_detection_errors', '__WPRS_MISSING__');
+        try {
+            ob_start(); wp_sensitive_page_meta(); $spm = ob_get_clean();
+            $col_exc = (string) _excerpt_render_inner_columns_blocks(['innerBlocks' => []], []);
+            $duo_preset = (string) wp_render_duotone_filter_preset(['slug' => 'midnight', 'colors' => ['#000000', '#ffffff']]);
+
+            add_filter('get_post_metadata', $cb_meta, 20, 3);
+            add_filter('get_attached_file', $cb_afile, 20, 2);
+            add_filter('wp_get_attachment_thumb_file', $cb_thumb, 20, 2);
+            $thumb_file = wp_get_attachment_thumb_file(5);
+            $thumb_none = wp_get_attachment_thumb_file(999999);
+            remove_filter('get_post_metadata', $cb_meta, 20);
+            remove_filter('get_attached_file', $cb_afile, 20);
+            remove_filter('wp_get_attachment_thumb_file', $cb_thumb, 20);
+
+            $tr1 = _get_path_to_translation('wprs-missing', true);
+            $tr2 = _get_path_to_translation_from_lang_dir('wprs-missing');
+
+            $typo_none = wp_typography_get_css_variable_inline_style([], 'textDecoration', 'text-decoration');
+            $typo_raw = wp_typography_get_css_variable_inline_style(['style' => ['typography' => ['textDecoration' => 'underline']]], 'textDecoration', 'text-decoration');
+            $typo_var = wp_typography_get_css_variable_inline_style(['style' => ['typography' => ['fontSize' => 'var:preset|font-size|large']]], 'fontSize', 'font-size');
+
+            $clauses_out = _filter_query_attachment_filenames(['where' => '1=1']);
+            $page_missing = get_page_by_title('Wprs Missing Page Title XYZ');
+            $home_tpl = _resolve_home_block_template();
+            wp_queue_comments_for_comment_meta_lazyload([]);
+
+            $load_tpl = wp_get_loading_attr_default('template');
+            $load_hdr = wp_get_loading_attr_default('template_part_header');
+            $load_ctx = wp_get_loading_attr_default('the_content');
+
+            add_filter('wp_img_tag_add_loading_attr', $cb_load, 20, 3);
+            $img_load = (string) wp_img_tag_add_loading_attr('<img src="x.jpg" width="10" height="10" />', 'the_content');
+            remove_filter('wp_img_tag_add_loading_attr', $cb_load, 20);
+
+            add_filter('wp_img_tag_add_decoding_attr', $cb_dec, 20, 3);
+            $img_dec = (string) wp_img_tag_add_decoding_attr('<img src="x.jpg" />', 'the_content');
+            remove_filter('wp_img_tag_add_decoding_attr', $cb_dec, 20);
+
+            add_filter('pre_wp_update_https_detection_errors', $cb_https, 20, 1);
+            wp_update_https_detection_errors();
+            remove_filter('pre_wp_update_https_detection_errors', $cb_https, 20);
+
+            add_filter('wp_img_tag_add_auto_sizes', $cb_auto, 20, 1);
+            ob_start(); wp_print_auto_sizes_contain_css_fix(); $auto_css = ob_get_clean();
+            remove_filter('wp_img_tag_add_auto_sizes', $cb_auto, 20);
+        } finally {
+            if ('__WPRS_MISSING__' === $saved_https_opt) {
+                delete_option('https_detection_errors');
+            } else {
+                update_option('https_detection_errors', $saved_https_opt, false);
+            }
+            remove_filter('get_post_metadata', $cb_meta, 20);
+            remove_filter('get_attached_file', $cb_afile, 20);
+            remove_filter('wp_get_attachment_thumb_file', $cb_thumb, 20);
+            remove_filter('wp_img_tag_add_loading_attr', $cb_load, 20);
+            remove_filter('wp_img_tag_add_decoding_attr', $cb_dec, 20);
+            remove_filter('pre_wp_update_https_detection_errors', $cb_https, 20);
+            remove_filter('wp_img_tag_add_auto_sizes', $cb_auto, 20);
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+
+        return [
+            'meta' => [
+                str_contains($spm, 'noindex,noarchive') && str_contains($spm, 'strict-origin-when-cross-origin'),
+                $col_exc,
+                $duo_preset,
+                is_string($thumb_file) && str_ends_with($thumb_file, 'style.css#ok'),
+                $thumb_none === false,
+                $thumb_hook_seen,
+            ],
+            'tr_typo' => [
+                $tr1 === false,
+                $tr2 === false,
+                $typo_none === null,
+                $typo_raw,
+                $typo_var,
+                $clauses_out['where'] ?? null,
+                $page_missing === null,
+                is_array($home_tpl) ? ($home_tpl['postType'] ?? null) : null,
+                true,
+            ],
+            'img_https' => [
+                $load_tpl === false,
+                $load_hdr === false,
+                $load_ctx,
+                $img_load,
+                $load_hook_seen,
+                $img_dec,
+                $dec_hook_seen,
+                $https_hook_seen,
+                trim($auto_css),
+                $auto_hook_seen,
+            ],
+            'seen' => $seen,
+        ];
+    }
+
+    if ('deprecated_part3_blocks_styles' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+
+        $saved_wp_loaded = $GLOBALS['wp_filter']['wp_loaded'] ?? null;
+        $saved_enqueue = $GLOBALS['wp_filter']['wp_enqueue_scripts'] ?? null;
+        $saved_admin_init = $GLOBALS['wp_filter']['admin_init'] ?? null;
+        $saved_wp_head = $GLOBALS['wp_filter']['wp_head'] ?? null;
+        $saved_tpl_content = $GLOBALS['_wp_current_template_content'] ?? null;
+        try {
+            $preset = ['slug' => 'midnight', 'colors' => ['#000000', '#ffffff']];
+            $d_id = (string) wp_get_duotone_filter_id($preset);
+            $d_prop = (string) wp_get_duotone_filter_property($preset);
+            $d_unset = (string) wp_get_duotone_filter_property(['slug' => 'unset', 'colors' => 'unset']);
+            $d_svg = (string) wp_get_duotone_filter_svg($preset);
+            wp_register_duotone_support(new WP_Block_Type('wprs/test-duotone'));
+            $d_ren = (string) wp_render_duotone_support('<p>hi</p>', ['blockName' => 'core/paragraph', 'attrs' => []]);
+
+            $gs_svg = (string) wp_get_global_styles_svg_filters();
+            ob_start(); wp_global_styles_render_svg_filters(); $gs_svg_out = ob_get_clean();
+
+            $nav = block_core_navigation_submenu_build_css_colors(
+                ['textColor' => 'contrast', 'customBackgroundColor' => '#112233'],
+                [],
+                false
+            );
+
+            _wp_theme_json_webfonts_handler();
+            $wf_ran = wp_theme_has_theme_json();
+            ob_start(); print_embed_styles(); $embed_css = ob_get_clean();
+            ob_start(); print_emoji_styles(); $emoji1 = ob_get_clean();
+            ob_start(); print_emoji_styles(); $emoji2 = ob_get_clean();
+            ob_start(); wp_admin_bar_header(); $ab_hdr = ob_get_clean();
+            ob_start(); _admin_bar_bump_cb(); $ab_bump = ob_get_clean();
+
+            $tpl_raw = '<!-- wp:template-part {"slug":"header"} /-->';
+            $tpl_inj = (string) _inject_theme_attribute_in_block_template_content($tpl_raw);
+            $tpl_rem = (string) _remove_theme_attribute_in_block_template_content($tpl_inj);
+            $GLOBALS['_wp_current_template_content'] = '';
+            ob_start(); the_block_template_skip_link(); $skip_empty = ob_get_clean();
+
+            $blk_out = wp_interactivity_process_directives_of_interactive_blocks(['blockName' => 'core/paragraph']);
+            $blk_name = (string) ($blk_out['blockName'] ?? '');
+
+            $gs_ccss = (string) wp_get_global_styles_custom_css();
+            wp_enqueue_global_styles_custom_css();
+            $can_blog_0 = (bool) current_user_can_for_blog(1, 'manage_options');
+            $ed_settings = wp_add_editor_classic_theme_styles([]);
+            $script_attrs = (string) wp_sanitize_script_attributes(['id' => 'app-js', 'async' => true, 'defer' => false]);
+        } finally {
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+            if (null === $saved_wp_loaded) { unset($GLOBALS['wp_filter']['wp_loaded']); } else { $GLOBALS['wp_filter']['wp_loaded'] = $saved_wp_loaded; }
+            if (null === $saved_enqueue) { unset($GLOBALS['wp_filter']['wp_enqueue_scripts']); } else { $GLOBALS['wp_filter']['wp_enqueue_scripts'] = $saved_enqueue; }
+            if (null === $saved_admin_init) { unset($GLOBALS['wp_filter']['admin_init']); } else { $GLOBALS['wp_filter']['admin_init'] = $saved_admin_init; }
+            if (null === $saved_wp_head) { unset($GLOBALS['wp_filter']['wp_head']); } else { $GLOBALS['wp_filter']['wp_head'] = $saved_wp_head; }
+            if (null === $saved_tpl_content) { unset($GLOBALS['_wp_current_template_content']); } else { $GLOBALS['_wp_current_template_content'] = $saved_tpl_content; }
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+
+        return [
+            'duotone' => [$d_id, $d_prop, $d_unset, str_contains($d_svg, 'wp-duotone-midnight'), $d_ren],
+            'styles' => [
+                $gs_svg_out === $gs_svg,
+                $nav['css_classes'],
+                $nav['inline_styles'],
+                $wf_ran,
+                str_contains($embed_css, '<style>') && str_contains($embed_css, '</style>'),
+                str_contains($emoji1, 'img.wp-smiley'),
+                $emoji2 === '',
+                trim($ab_hdr),
+                str_contains($ab_bump, 'margin-top: 32px !important;'),
+            ],
+            'blocks_misc' => [
+                str_contains($tpl_inj, '"theme":"twentytwentyfive"'),
+                !str_contains($tpl_rem, '"theme"'),
+                $skip_empty,
+                $blk_name,
+                is_string($gs_ccss),
+                true,
+                $can_blog_0,
+                empty($ed_settings),
+                $script_attrs,
+            ],
+            'seen' => $seen,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch15 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
