@@ -542,6 +542,14 @@ impl Database {
         &self.prefix
     }
 
+    pub fn charset(&self) -> &str {
+        &self.charset
+    }
+
+    pub fn collate(&self) -> &str {
+        &self.collate
+    }
+
     /// wp-includes/class-wpdb.php::tables table naming, validated identifiers only.
     pub fn table(&self, name: &str) -> Result<String, DbError> {
         if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
