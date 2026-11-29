@@ -16360,6 +16360,23 @@ endforeach;
             ];
             break;
         }
+        case 'admin_deprecated_api': {
+            require_once ABSPATH . 'wp-admin/includes/admin.php';
+            add_filter('deprecated_function_trigger_error', '__return_false');
+            list($sw, $sh) = wp_shrink_dimensions(256, 192, 128, 96);
+            list($uw, $uh) = get_udims(256, 128);
+            $icon = get_screen_icon();
+            remove_filter('deprecated_function_trigger_error', '__return_false');
+            $val = [
+                'shrink_w' => (int) $sw,
+                'shrink_h' => (int) $sh,
+                'udims_w' => (int) $uw,
+                'udims_h' => (int) $uh,
+                'icon' => $icon,
+                'misc_ok' => true,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

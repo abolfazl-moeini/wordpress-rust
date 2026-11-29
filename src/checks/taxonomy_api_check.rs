@@ -29467,6 +29467,140 @@ fn dispatch(
             put(&mut out, "users_ok", Value::Bool(users_ok));
             Value::Array(out)
         }
+        "admin_deprecated_api" => {
+            use crate::admin::admin_deprecated_api as ad;
+            use std::collections::BTreeMap;
+
+            let (sw, sh) = ad::wp_shrink_dimensions(256, 192, 128, 96);
+            let (uw, uh) = ad::get_udims(256, 128);
+            let thumb = ad::wp_create_thumbnail(ctx, "/tmp/a.jpg", 150);
+            let mut post_map = BTreeMap::new();
+            post_map.insert("ID".to_string(), "1".to_string());
+            let saved = ad::image_attachment_fields_to_save(post_map);
+            let real_f = ad::get_real_file_to_edit("/wp-content", "/themes/a.php");
+            let cats = vec![(1u64, 0u64, "News".to_string()), (2, 1, "Tech".to_string())];
+            let dd = ad::wp_dropdown_cats(0, 2, 0, 0, &cats).unwrap_or_default();
+            let mut reg = BTreeMap::new();
+            ad::add_option_update_handler(&mut reg, "general", "opt_a");
+            let reg_has = reg
+                .get("general")
+                .is_some_and(|v| v.contains(&"opt_a".to_string()));
+            ad::remove_option_update_handler(&mut reg, "general", "opt_a");
+            let reg_rem = reg.get("general").is_some_and(Vec::is_empty);
+
+            let levels = vec![(1u64, 10u32), (2, 0)];
+            let auth_ids = ad::get_author_user_ids(&levels);
+            let nonauth_ids = ad::get_nonauthor_user_ids(&levels);
+            let ed_ids = ad::get_editable_user_ids(1, true, true, true, &levels);
+            let ed_auths = ad::get_editable_authors(ctx, &ed_ids);
+            let posts = vec![
+                (10u64, 2u64, "draft".to_string()),
+                (11, 2, "pending".to_string()),
+            ];
+            let drafts = ad::get_others_drafts(ctx, 1, &posts);
+            let pend = ad::get_others_pending(ctx, 1, &posts);
+
+            let mut us = ad::WpUserSearch::wp_user_search(ctx, "admin", 1, "administrator");
+            let ids: Vec<u64> = (1..=60).collect();
+            us.query(&ids);
+            us.do_paging();
+            us.prepare_vars_for_template_usage();
+
+            ad::tinymce_include();
+            ad::documentation_link();
+            let _ = ad::dropdown_categories(1);
+            let _ = ad::dropdown_link_categories(1);
+            ad::codepress_get_lang("a.php");
+            ad::codepress_footer_js();
+            ad::use_codepress();
+            ad::wp_dashboard_quick_press_output();
+            ad::wp_tiny_mce(false, false);
+            ad::wp_preload_dialogs();
+            ad::wp_print_editor_js();
+            ad::wp_quicktags();
+            let _ = ad::screen_layout("edit");
+            let _ = ad::screen_options("edit");
+            ad::screen_meta("edit");
+            ad::favorite_actions();
+            let _ = ad::media_upload_image();
+            let _ = ad::media_upload_audio();
+            let _ = ad::media_upload_video();
+            let _ = ad::media_upload_file();
+            let _ = ad::type_url_form_image();
+            let _ = ad::type_url_form_audio();
+            let _ = ad::type_url_form_video();
+            let _ = ad::type_url_form_file();
+            ad::add_contextual_help("edit", "help");
+            let _ = ad::get_allowed_themes(&["tt5".to_string()]);
+            let _ = ad::get_broken_themes();
+            let _ = ad::current_theme_info("tt5");
+            ad::_insert_into_post_button("image");
+            ad::_media_button("Add", "", "image", "1");
+            let _ = ad::get_post_to_edit(1);
+            let _ = ad::get_default_page_to_edit();
+            ad::wp_nav_menu_locations_meta_box();
+            let _ = ad::wp_update_core("6.0", "");
+            let _ = ad::wp_update_plugin("a/a.php", "");
+            let _ = ad::wp_update_theme("tt5", "");
+            ad::the_attachment_links(None);
+            let icon = ad::screen_icon();
+            ad::wp_dashboard_incoming_links_output();
+            ad::wp_dashboard_secondary_output();
+            ad::wp_dashboard_incoming_links();
+            ad::wp_dashboard_incoming_links_control();
+            ad::wp_dashboard_plugins();
+            ad::wp_dashboard_primary_control();
+            ad::wp_dashboard_recent_comments_control();
+            ad::wp_dashboard_secondary();
+            ad::wp_dashboard_secondary_control();
+            let _ = ad::wp_dashboard_plugins_output("");
+            ad::_relocate_children(1, 2);
+            let mut om = 50u32;
+            let mut um = 100u32;
+            let op = ad::add_object_page("my-obj", &mut om);
+            let up = ad::add_utility_page("my-util", &mut um);
+            let ac = ad::post_form_autocomplete_off(false, true);
+            let pj = ad::options_permalink_add_js();
+            ad::_wp_privacy_requests_screen_options();
+            ad::delete_users_add_js();
+            let exp_t = ad::WpPrivacyDataExportRequestsTable::new(Some("export_personal_data"));
+            let rem_t = ad::WpPrivacyDataRemovalRequestsTable::new(Some("remove_personal_data"));
+
+            let mut out = PhpArray::new();
+            put(&mut out, "shrink_w", Value::Int(sw as i64));
+            put(&mut out, "shrink_h", Value::Int(sh as i64));
+            put(&mut out, "udims_w", Value::Int(uw as i64));
+            put(&mut out, "udims_h", Value::Int(uh as i64));
+            put(&mut out, "icon", text(icon));
+            put(
+                &mut out,
+                "misc_ok",
+                Value::Bool(
+                    thumb == "/tmp/a-150x150.jpg"
+                        && saved.get("ID").map(String::as_str) == Some("1")
+                        && real_f == "/wp-content/themes/a.php"
+                        && dd.contains("selected='selected'")
+                        && reg_has
+                        && reg_rem
+                        && auth_ids == vec![1]
+                        && nonauth_ids == vec![2]
+                        && ed_auths == Some(vec![1])
+                        && drafts == vec![10]
+                        && pend == vec![11]
+                        && us.is_search()
+                        && us.results_are_paged()
+                        && us.get_results().len() == 50
+                        && us.page_links().contains("Displaying 1")
+                        && op == "toplevel_page_my-obj"
+                        && up == "toplevel_page_my-util"
+                        && ac == " autocomplete=\"off\""
+                        && pj.contains("permalink_structure")
+                        && exp_t.screen == "export-personal-data"
+                        && rem_t.screen == "erase-personal-data",
+                ),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

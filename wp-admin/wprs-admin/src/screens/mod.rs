@@ -3,6 +3,7 @@
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
 mod about;
 pub(crate) mod admin_bar_block_templates_api;
+pub(crate) mod admin_deprecated_api;
 pub(crate) mod admin_screens_remaining_hooks_api;
 pub(crate) mod admin_template_post_hooks_api;
 #[path = "admin_ajax.rs"]
