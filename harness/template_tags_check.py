@@ -645,6 +645,16 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch13', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch14':
+        import instance
+        wp_root = str(instance.SHARED / 'wordpress')
+        ops = [
+            _op('wprs_core_classes_batch14', {'op': 'deprecated_attach_widgets_usermeta', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch14', {'op': 'deprecated_rel_themes_media', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch14', {'op': 'deprecated_http_misc'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch14', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

@@ -22,6 +22,7 @@ pub mod class_wp_view_config_data;
 pub mod connectors;
 pub mod core_misc_hooks;
 pub mod deprecated_part1;
+pub mod deprecated_part2;
 pub mod functions_php;
 pub mod load_compat;
 pub mod load_php;

@@ -12555,6 +12555,397 @@ function wprs_core_classes_batch13($sc) {
     throw new RuntimeException('unknown core_classes_batch13 op: ' . $op);
 }
 
+/** Differential check for Slice 49 (theme:tags-core-classes-batch14): wp-includes/deprecated.php part 2. */
+function wprs_core_classes_batch14($args) {
+    $op = $args['op'] ?? '';
+
+    if ('deprecated_attach_widgets_usermeta' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+
+        $hook_log = [];
+        $cb_id = static function ($d) use (&$hook_log) { $hook_log[] = 'icon_dir'; return $d; };
+        $cb_md = static function ($d) use (&$hook_log) { $hook_log[] = 'attachment_max_dims'; return $d; };
+        $cb_ai = static function ($i) use (&$hook_log) { $hook_log[] = 'attachment_icon'; return $i . '<!--ai-->'; };
+        $cb_ai_empty = static function () { return ''; };
+        $cb_aih = static function ($h) use (&$hook_log) { $hook_log[] = 'attachment_innerHTML'; return $h . '<!--aih-->'; };
+
+        $um_hooks = [];
+        $um_cbs = [];
+        foreach (['added_usermeta', 'update_usermeta', 'updated_usermeta', 'delete_usermeta', 'deleted_usermeta'] as $hk) {
+            $um_cbs[$hk] = static function ($umeta_id, $uid, $key, $val) use (&$um_hooks, $hk) {
+                if ('wprs_b14_meta' === $key) {
+                    $um_hooks[] = $hk . ':' . (((int) $umeta_id > 0) ? 'true' : 'false');
+                }
+            };
+            add_action($hk, $um_cbs[$hk], 20, 4);
+        }
+
+        $saved_widgets = $GLOBALS['wp_registered_widgets'] ?? [];
+        $saved_controls = $GLOBALS['wp_registered_widget_controls'] ?? [];
+        $saved_features = $GLOBALS['_wp_theme_features'] ?? [];
+        global $wpdb;
+        try {
+            $allopts = get_alloptions();
+            $has_blogname = is_array($allopts) && array_key_exists('blogname', $allopts);
+
+            add_filter('icon_dir', $cb_id, 20, 1);
+            add_filter('attachment_max_dims', $cb_md, 20, 1);
+            add_filter('attachment_icon', $cb_ai, 20, 2);
+            add_filter('attachment_innerHTML', $cb_aih, 20, 2);
+
+            $att_link = (string) get_the_attachment_link(5, false, false, false);
+            $icon_src = get_attachment_icon_src(5, false);
+            $icon_html = (string) get_attachment_icon(5, false, false);
+
+            remove_filter('attachment_icon', $cb_ai, 20);
+            add_filter('attachment_icon', $cb_ai_empty, 20, 2);
+            $inner_html = (string) get_attachment_innerHTML(5, false, false);
+
+            $link_none = (get_link(999999) === null);
+
+            register_sidebar_widget(['Wprs Widget %s', 'cb', '1'], '__return_empty_string', 'wprs_cls');
+            $wid = 'wprs-widget-1';
+            $w_present = isset($GLOBALS['wp_registered_widgets'][$wid]);
+            unregister_sidebar_widget($wid);
+            $w_removed = !isset($GLOBALS['wp_registered_widgets'][$wid]);
+
+            register_widget_control('Wprs Control', '__return_empty_string', 250, 120);
+            $cid = 'wprs-control';
+            $c_present = isset($GLOBALS['wp_registered_widget_controls'][$cid]);
+            unregister_widget_control($cid);
+            $c_removed = !isset($GLOBALS['wp_registered_widget_controls'][$cid]);
+
+            $um_add = (bool) update_usermeta(1, 'wprs_b14_meta', 'v1');
+            $um_same = (bool) update_usermeta(1, 'wprs_b14_meta', 'v1');
+            $um_upd = (bool) update_usermeta(1, 'wprs_b14_meta', 'v2');
+            $um_get = (string) get_usermeta(1, 'wprs_b14_meta');
+            $um_get_zero = (bool) get_usermeta(0, 'wprs_b14_meta');
+            $um_del = (bool) delete_usermeta(1, 'wprs_b14_meta');
+            $um_del_bad = (bool) delete_usermeta('notanumber', 'wprs_b14_meta');
+
+            $blog_users = get_users_of_blog();
+            automatic_feed_links(true);
+            $afl_on = current_theme_supports('automatic-feed-links');
+            $u1 = get_userdata(1);
+            $prof = (string) get_profile('user_login', $u1->user_login);
+            $num_posts = (int) get_usernumposts(1);
+            $is_tax_cat = (bool) is_taxonomy('category');
+            $is_tax_no = (bool) is_taxonomy('wprs_no_such_tax');
+            $is_term_1 = !empty(is_term(1, 'category'));
+            $is_term_no = !empty(is_term('wprs_no_such_term_xyz', 'category'));
+            $upd_cat_cache = (bool) update_category_cache();
+            ob_start();
+            the_editor('hello', 'wprsed', 'title', false);
+            $editor_out = ob_get_clean();
+            $umv = get_user_metavalues([1]);
+            $su = sanitize_user_object(['user_login' => 'admin'], 'raw');
+        } finally {
+            $wpdb->delete($wpdb->usermeta, ['user_id' => 1, 'meta_key' => 'wprs_b14_meta']);
+            clean_user_cache(1);
+            wp_cache_delete(1, 'user_meta');
+            foreach ($um_cbs as $hk => $cb) { remove_action($hk, $cb, 20); }
+            remove_filter('icon_dir', $cb_id, 20);
+            remove_filter('attachment_max_dims', $cb_md, 20);
+            remove_filter('attachment_icon', $cb_ai, 20);
+            remove_filter('attachment_icon', $cb_ai_empty, 20);
+            remove_filter('attachment_innerHTML', $cb_aih, 20);
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+            $GLOBALS['wp_registered_widgets'] = $saved_widgets;
+            $GLOBALS['wp_registered_widget_controls'] = $saved_controls;
+            $GLOBALS['_wp_theme_features'] = $saved_features;
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+        $hook_log = array_values(array_unique($hook_log));
+        sort($hook_log);
+
+        return [
+            'allopts_blogname' => $has_blogname,
+            'att' => [
+                $att_link,
+                is_array($icon_src) && str_ends_with((string) $icon_src[0], 'default.svg'),
+                str_contains($icon_html, '<!--ai-->'),
+                str_ends_with($inner_html, '<!--aih-->'),
+                $hook_log,
+            ],
+            'link_none' => $link_none,
+            'widgets' => [$wid, $w_present, $w_removed, $cid, $c_present, $c_removed],
+            'usermeta' => [$um_add, $um_same, $um_upd, $um_get, $um_get_zero, $um_del, $um_del_bad, $um_hooks],
+            'misc' => [
+                !empty($blog_users),
+                $afl_on,
+                $prof !== '',
+                $num_posts > 0,
+                $is_tax_cat,
+                $is_tax_no,
+                $is_term_1,
+                $is_term_no,
+                $upd_cat_cache,
+                str_contains($editor_out, 'wprsed'),
+                array_key_exists(1, $umv),
+                (int) ($su['ID'] ?? -1),
+                (string) ($su['filter'] ?? ''),
+            ],
+            'seen' => $seen,
+        ];
+    }
+
+    if ('deprecated_rel_themes_media' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+
+        $rel_hooks = [];
+        $cb_irl = static function ($l) use (&$rel_hooks) { $rel_hooks[] = 'index_rel_link'; return $l . '<!--irl-->'; };
+        $cb_pprl = static function ($l) use (&$rel_hooks) { $rel_hooks[] = 'parent_post_rel_link'; return $l . '<!--pprl-->'; };
+        $eth_seen = false;
+        $cb_eth = static function ($h) use (&$eth_seen) { $eth_seen = true; $h[] = 'WprsExtra'; return $h; };
+
+        $saved_post = $GLOBALS['post'] ?? null;
+        $saved_features = $GLOBALS['_wp_theme_features'] ?? [];
+        $saved_user = get_current_user_id();
+        $saved_wp_themes = $GLOBALS['wp_themes'] ?? null;
+        try {
+            $p5 = get_post(5);
+            $GLOBALS['post'] = $p5;
+            setup_postdata($p5);
+
+            add_filter('index_rel_link', $cb_irl, 20, 1);
+            add_filter('parent_post_rel_link', $cb_pprl, 20, 1);
+
+            $bnd = (string) get_boundary_post_rel_link('%title', false, '', true);
+            ob_start(); start_post_rel_link('%title', false, ''); $start_rel = ob_get_clean();
+            $idx_rel = (string) get_index_rel_link();
+            ob_start(); index_rel_link(); $idx_echo = ob_get_clean();
+
+            $tmp_child = clone $p5;
+            $tmp_child->post_parent = 5;
+            $GLOBALS['post'] = $tmp_child;
+            $par_rel = (string) get_parent_post_rel_link('%title');
+            ob_start(); parent_post_rel_link('%title'); $par_echo = ob_get_clean();
+            $GLOBALS['post'] = $p5;
+
+            require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+            $bar = new WP_Admin_Bar();
+            wp_set_current_user(1);
+            wp_admin_bar_dashboard_view_site_menu($bar);
+            $dash = $bar->get_node('dashboard');
+            $ab_node = $dash ? ($dash->id . ':' . $dash->title) : null;
+            wp_set_current_user(0);
+            $blog_user_0 = (bool) is_blog_user();
+
+            unset($GLOBALS['wp_themes']);
+            $themes = get_themes();
+            $tt5 = get_theme('Twenty Twenty-Five');
+            $cur_theme = (string) get_current_theme();
+
+            $h_add = (bool) add_custom_image_header('__return_null', '__return_null');
+            $h_rem = (bool) remove_custom_image_header();
+            $b_add = (bool) add_custom_background('__return_null');
+            $b_rem = (bool) remove_custom_background();
+
+            add_filter('extra_theme_headers', $cb_eth, 20, 1);
+            $tdata = get_theme_data(WP_CONTENT_DIR . '/themes/twentytwentyfive/style.css');
+            remove_filter('extra_theme_headers', $cb_eth, 20);
+
+            $pages_arr = [];
+            update_page_cache($pages_arr);
+            clean_page_cache(5);
+            ob_start(); sticky_class(5); $sticky_5 = ob_get_clean();
+            $load_missing = (string) wp_load_image('/nonexistent-wprs-image.png');
+            $resize_missing = is_wp_error(image_resize('/nonexistent-wprs-image.png', 100, 100));
+            $single_p5 = wp_get_single_post(5);
+            $single_ok = ($single_p5 && (int) $single_p5->ID === 5);
+            $pass_bad = (bool) user_pass_ok('nonexistent_wprs_user', 'wrong');
+            _save_post_hook();
+            $gd_bmp = (bool) gd_edit_image_support('image/bmp');
+            $re_exists = (bool) rich_edit_exists();
+        } finally {
+            remove_filter('index_rel_link', $cb_irl, 20);
+            remove_filter('parent_post_rel_link', $cb_pprl, 20);
+            remove_filter('extra_theme_headers', $cb_eth, 20);
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+            $GLOBALS['post'] = $saved_post;
+            $GLOBALS['_wp_theme_features'] = $saved_features;
+            if (null === $saved_wp_themes) { unset($GLOBALS['wp_themes']); } else { $GLOBALS['wp_themes'] = $saved_wp_themes; }
+            wp_set_current_user($saved_user);
+            wp_reset_postdata();
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+        $rel_hooks = array_values(array_unique($rel_hooks));
+        sort($rel_hooks);
+
+        return [
+            'rel' => [
+                str_contains($bnd, "<link rel='start'"),
+                $start_rel === $bnd,
+                str_contains($idx_rel, '<!--irl-->'),
+                $idx_echo === $idx_rel,
+                str_contains($par_rel, '<!--pprl-->') && str_contains($par_rel, "rel='up'"),
+                $par_echo === $par_rel,
+                $rel_hooks,
+            ],
+            'ab_blog' => [$ab_node, $blog_user_0],
+            'themes' => [
+                is_array($themes) && array_key_exists('Twenty Twenty-Five', $themes),
+                $tt5 !== null,
+                $cur_theme,
+                $h_add,
+                $h_rem,
+                $b_add,
+                $b_rem,
+                $tdata['Name'] ?? null,
+                array_key_exists('WprsExtra', $tdata),
+                $eth_seen,
+            ],
+            'media_misc' => [
+                $sticky_5,
+                $load_missing,
+                $resize_missing,
+                $single_ok,
+                $pass_bad,
+                $gd_bmp,
+                $re_exists,
+            ],
+            'seen' => $seen,
+        ];
+    }
+
+    if ('deprecated_http_misc' === $op) {
+        $seen = [];
+        $cb_dep = static function ($fn) use (&$seen) { $seen[] = (string) $fn; };
+        add_filter('deprecated_function_trigger_error', '__return_false', 99);
+        add_action('deprecated_function_run', $cb_dep, 20, 3);
+
+        $mock_code = 200;
+        $cb_http = static function () use (&$mock_code) {
+            return [
+                'headers' => ['x-wprs' => '1'],
+                'body' => '',
+                'response' => ['code' => $mock_code, 'message' => 'OK'],
+                'cookies' => [],
+                'filename' => null,
+            ];
+        };
+        $cb_sl = static function () { return 'javascript:void(0)'; };
+        $cb_re = static function ($v) { return $v . '[re]'; };
+        $cb_he = static function ($v) { return $v . '[he]'; };
+        $cb_die = static function () {
+            return static function () { throw new RuntimeException('wprs_die'); };
+        };
+
+        $saved_sort_prop = $GLOBALS['_menu_item_sort_prop'] ?? null;
+        try {
+            add_filter('pre_http_request', $cb_http, 20, 3);
+            $mock_code = 200;
+            $ssl_ok = (bool) url_is_accessable_via_ssl('http://example.invalid/');
+            $mock_code = 404;
+            $ssl_404 = (bool) url_is_accessable_via_ssl('http://example.invalid/');
+            $ppl = (string) post_permalink(5);
+            $http_red_limit = (wp_get_http('http://example.invalid/', false, 6) === false);
+            $mock_code = 200;
+            $http_res = wp_get_http('http://example.invalid/', false, 1);
+            $http_ok = is_array($http_res) || $http_res instanceof ArrayAccess ? (string) ($http_res['response'] ?? '') : '';
+            remove_filter('pre_http_request', $cb_http, 20);
+
+            $fsl_old = (bool) force_ssl_login(true);
+            $fsl_now = (bool) force_ssl_login($fsl_old);
+
+            $cpt = (string) get_comments_popup_template();
+            $gv = (string) wp_embed_handler_googlevideo([], [], '', []);
+            $paged = (string) get_paged_template();
+
+            $t1 = (object) ['term_id' => 1];
+            $t2 = (object) ['term_id' => 2];
+            $t3 = (object) ['term_id' => 3];
+            $cmp_ids = [
+                _usort_terms_by_ID($t1, $t2),
+                _usort_terms_by_ID($t2, $t1),
+                _usort_terms_by_ID($t3, $t3),
+            ];
+            $m1 = (object) ['menu_order' => 2];
+            $m2 = (object) ['menu_order' => 10];
+            $GLOBALS['_menu_item_sort_prop'] = 'menu_order';
+            $cm1 = _sort_nav_menu_items($m1, $m2);
+            $cm2 = _sort_nav_menu_items($m2, $m1);
+            $GLOBALS['_menu_item_sort_prop'] = '';
+            $cm3 = _sort_nav_menu_items($m1, $m2);
+            $cmp_menu = [$cm1, $cm2, $cm3];
+
+            add_filter('shortcut_link', $cb_sl, 20, 1);
+            $slink = (string) get_shortcut_link();
+            remove_filter('shortcut_link', $cb_sl, 20);
+
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+            add_filter('wp_doing_ajax', '__return_true', 99);
+            add_filter('wp_die_handler', $cb_die, 99);
+            add_filter('wp_die_ajax_handler', $cb_die, 99);
+            ob_start();
+            try { wp_ajax_press_this_save_post(); } catch (RuntimeException $e) {}
+            $pt_save = json_decode(ob_get_clean(), true);
+            ob_start();
+            try { wp_ajax_press_this_add_category(); } catch (RuntimeException $e) {}
+            $pt_cat = json_decode(ob_get_clean(), true);
+            remove_filter('wp_doing_ajax', '__return_true', 99);
+            remove_filter('wp_die_handler', $cb_die, 99);
+            remove_filter('wp_die_ajax_handler', $cb_die, 99);
+
+            $ureq_none = (wp_get_user_request_data(999999) === false);
+            $resp = (string) wp_make_content_images_responsive('<p>hello</p>');
+            $bl = (bool) wp_blacklist_check('a', 'a@example.com', '', 'hello', '127.0.0.1', 'ua');
+            $wl_meta = _wp_register_meta_args_whitelist(['type' => 'string', 'extra' => 1], ['type' => '']);
+            $added_opts = add_option_whitelist(['general' => ['wprs_opt']], []);
+            $removed_opts = remove_option_whitelist(['general' => ['wprs_opt']], $added_opts);
+
+            add_filter('richedit_pre', $cb_re, 20, 1);
+            add_filter('htmledit_pre', $cb_he, 20, 1);
+            $re_val = (string) wp_richedit_pre('');
+            $he_val = (string) wp_htmledit_pre('<b>hi</b>');
+            remove_filter('richedit_pre', $cb_re, 20);
+            remove_filter('htmledit_pre', $cb_he, 20);
+        } finally {
+            remove_filter('pre_http_request', $cb_http, 20);
+            remove_filter('shortcut_link', $cb_sl, 20);
+            remove_filter('richedit_pre', $cb_re, 20);
+            remove_filter('htmledit_pre', $cb_he, 20);
+            remove_filter('wp_doing_ajax', '__return_true', 99);
+            remove_filter('wp_die_handler', $cb_die, 99);
+            remove_filter('wp_die_ajax_handler', $cb_die, 99);
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', '__return_false', 99);
+            if (null === $saved_sort_prop) { unset($GLOBALS['_menu_item_sort_prop']); } else { $GLOBALS['_menu_item_sort_prop'] = $saved_sort_prop; }
+        }
+        $seen = array_values(array_unique($seen));
+        sort($seen);
+
+        return [
+            'http_ssl' => [$ssl_ok, $ssl_404, $ppl, $http_red_limit, $http_ok, $fsl_old, $fsl_now],
+            'tpl_sort' => [$cpt, $gv, $paged, $cmp_ids, $cmp_menu, $slink],
+            'press_this' => [$pt_save, $pt_cat],
+            'misc' => [
+                $ureq_none,
+                $resp,
+                $bl,
+                array_keys($wl_meta),
+                array_values($added_opts['general'] ?? []),
+                array_values($removed_opts['general'] ?? []),
+                $re_val,
+                $he_val,
+            ],
+            'seen' => $seen,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch14 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
