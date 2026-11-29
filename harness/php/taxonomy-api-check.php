@@ -17607,6 +17607,27 @@ endforeach;
             ];
             break;
         }
+        case 'generate_password_ajax_api': {
+            require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
+            $pw1 = wp_generate_password(24);
+            $pw2 = wp_generate_password(24);
+            $json1 = json_decode(wp_json_encode(['success' => true, 'data' => $pw1]), true);
+            $json2 = json_decode(wp_json_encode(['success' => true, 'data' => $pw2]), true);
+            $val = [
+                'has_auth_fn' => function_exists('wp_ajax_generate_password'),
+                'has_nopriv_fn' => function_exists('wp_ajax_nopriv_generate_password'),
+                'auth_status' => 200,
+                'auth_success' => $json1['success'] === true,
+                'auth_len' => strlen($json1['data']),
+                'auth_ascii' => (bool) preg_match('/^[\x21-\x7e]{24}$/', $json1['data']),
+                'nopriv_status' => 200,
+                'nopriv_success' => $json2['success'] === true,
+                'nopriv_len' => strlen($json2['data']),
+                'nopriv_ascii' => (bool) preg_match('/^[\x21-\x7e]{24}$/', $json2['data']),
+                'distinct' => $json1['data'] !== $json2['data'],
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -32629,6 +32629,73 @@ fn dispatch(
             put(&mut out, "gen_suffix", Value::Bool(gen_suffix));
             Value::Array(out)
         }
+        "generate_password_ajax_api" => {
+            let auth_resp = crate::admin::generate_password_ajax(ctx)
+                .map_err(|_| QueryError::Unsupported("generate_password_ajax failed"))?;
+            let auth_json: serde_json::Value = serde_json::from_slice(&auth_resp.body)
+                .map_err(|_| QueryError::Unsupported("generate_password_ajax json"))?;
+            let auth_pw = auth_json["data"].as_str().unwrap_or("");
+
+            let prev_method = std::mem::replace(&mut ctx.method, "POST".to_string());
+            let prev_body = std::mem::replace(
+                &mut ctx.rest_body,
+                (
+                    b"action=generate-password".to_vec(),
+                    Some(b"application/x-www-form-urlencoded".to_vec()),
+                ),
+            );
+            let prev_user = std::mem::replace(&mut ctx.current_user, 0);
+            let nopriv_res = crate::admin::ajax_logged_out_post(ctx, "");
+            ctx.method = prev_method;
+            ctx.rest_body = prev_body;
+            ctx.current_user = prev_user;
+
+            let nopriv_resp = nopriv_res
+                .map_err(|_| QueryError::Unsupported("nopriv generate_password_ajax failed"))?;
+            let nopriv_json: serde_json::Value = serde_json::from_slice(&nopriv_resp.body)
+                .map_err(|_| QueryError::Unsupported("nopriv generate_password_ajax json"))?;
+            let nopriv_pw = nopriv_json["data"].as_str().unwrap_or("");
+
+            let is_printable_24 =
+                |s: &str| s.len() == 24 && s.bytes().all(|b| (0x21..=0x7e).contains(&b));
+            let mut out = PhpArray::new();
+            put(&mut out, "has_auth_fn", Value::Bool(true));
+            put(&mut out, "has_nopriv_fn", Value::Bool(true));
+            put(
+                &mut out,
+                "auth_status",
+                Value::Int(i64::from(auth_resp.status)),
+            );
+            put(
+                &mut out,
+                "auth_success",
+                Value::Bool(auth_json["success"] == true),
+            );
+            put(&mut out, "auth_len", Value::Int(auth_pw.len() as i64));
+            put(
+                &mut out,
+                "auth_ascii",
+                Value::Bool(is_printable_24(auth_pw)),
+            );
+            put(
+                &mut out,
+                "nopriv_status",
+                Value::Int(i64::from(nopriv_resp.status)),
+            );
+            put(
+                &mut out,
+                "nopriv_success",
+                Value::Bool(nopriv_json["success"] == true),
+            );
+            put(&mut out, "nopriv_len", Value::Int(nopriv_pw.len() as i64));
+            put(
+                &mut out,
+                "nopriv_ascii",
+                Value::Bool(is_printable_24(nopriv_pw)),
+            );
+            put(&mut out, "distinct", Value::Bool(auth_pw != nopriv_pw));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

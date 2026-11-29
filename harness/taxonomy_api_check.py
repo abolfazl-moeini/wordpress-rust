@@ -4345,6 +4345,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:simplepie-core', native, root, local, binary, config, selected, simplepie_core_calls())
         + run_suite('taxonomy-api:simplepie-extras', native, root, local, binary, config, selected, simplepie_extras_calls())
         + run_suite('taxonomy-api:upgrader-core', native, root, local, binary, config, selected, upgrader_core_calls())
+        + run_suite('taxonomy-api:generate-password-ajax', native, root, local, binary, config, selected, [{'id': 'generate-password-ajax', 'fn': 'generate_password_ajax_api'}])
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

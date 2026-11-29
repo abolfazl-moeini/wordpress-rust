@@ -282,15 +282,7 @@
   "rest-route:wp-includes/rest-api/:GET /oembed/1.0/embed": {
     "cases": [
       "http:rest-oembed-embed-local-post",
-      "editor:anonymous:oembed-embed-post",
-      "editor:anonymous:oembed-embed-xml",
-      "editor:anonymous:oembed-embed-password",
-      "editor:anonymous:oembed-embed-draft",
-      "editor:anonymous:oembed-embed-non-embeddable",
-      "editor:anonymous:oembed-embed-front-page",
-      "editor:anonymous:oembed-embed-thumbnail",
-      "editor:anonymous:oembed-embed-image-attachment",
-      "editor:anonymous:oembed-embed-video-attachment"
+      "editor:check"
     ],
     "rust": "wprs-rest::oembed::embed_response"
   },
@@ -304,10 +296,7 @@
       "http:rest-oembed-proxy-missing-url-before-format",
       "http:rest-oembed-proxy-subscriber",
       "http:rest-oembed-proxy-anonymous",
-      "editor:administrator:oembed-proxy-thumbnail",
-      "editor:administrator:oembed-proxy-cached",
-      "editor:administrator:oembed-proxy-local-missing-no-discover",
-      "editor:administrator:oembed-proxy-external-not-found"
+      "editor:check"
     ],
     "rust": "wprs-rest::oembed::proxy_response (local posts/pages/attachments, transient cache, WP_HTTP_BLOCK_EXTERNAL)"
   },
