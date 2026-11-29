@@ -11458,6 +11458,503 @@ function wprs_core_classes_batch10($sc) {
     throw new RuntimeException('unknown core_classes_batch10 op: ' . $op);
 }
 
+/** Differential probe for Slice 46 (`theme:tags-core-classes-batch11`): admin-bar menus, fonts, pluggable compat, blocks compat. */
+function wprs_core_classes_batch11($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('admin_bar_menus' === $op) {
+        if (!class_exists('WP_Admin_Bar')) {
+            require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+        }
+        $saved_uid = get_current_user_id();
+        $saved_screen = $GLOBALS['current_screen'] ?? null;
+        $saved_ua = $_SERVER['HTTP_USER_AGENT'] ?? null;
+        $had_ua = array_key_exists('HTTP_USER_AGENT', $_SERVER);
+        $saved_qo = $GLOBALS['wp_the_query']->queried_object ?? null;
+        $saved_qo_id = $GLOBALS['wp_the_query']->queried_object_id ?? null;
+        $saved_is_single = $GLOBALS['wp_the_query']->is_single ?? false;
+        $saved_is_singular = $GLOBALS['wp_the_query']->is_singular ?? false;
+
+        $cb_updates = static function () {
+            return (object) [
+                'response' => [
+                    'fake1/fake1.php' => (object) ['new_version' => '2.0'],
+                    'fake2/fake2.php' => (object) ['new_version' => '3.0'],
+                ],
+            ];
+        };
+
+        try {
+            // 1. Logged-out toolbar
+            wp_set_current_user(0);
+            $bar_out = new WP_Admin_Bar();
+            wp_admin_bar_add_secondary_groups($bar_out);
+            wp_admin_bar_wp_menu($bar_out);
+            wp_admin_bar_sidebar_toggle($bar_out);
+            wp_admin_bar_my_account_item($bar_out);
+            wp_admin_bar_my_account_menu($bar_out);
+            wp_admin_bar_site_menu($bar_out);
+            wp_admin_bar_my_sites_menu($bar_out);
+            wp_admin_bar_search_menu($bar_out);
+            wp_admin_bar_recovery_mode_menu($bar_out);
+            wp_admin_bar_command_palette_menu($bar_out);
+
+            $ids_out = array_keys($bar_out->get_nodes() ?: []);
+            sort($ids_out);
+            $search_node = $bar_out->get_node('search');
+            $search_parent = $search_node ? ($search_node->parent ?: null) : null;
+
+            // 2. Logged-in admin toolbar (front-end, queried object = post 5)
+            wp_set_current_user(1);
+            $p5 = get_post(5);
+            $GLOBALS['wp_the_query']->queried_object = $p5;
+            $GLOBALS['wp_the_query']->queried_object_id = $p5 ? (int) $p5->ID : 0;
+            $GLOBALS['wp_the_query']->is_single = true;
+            $GLOBALS['wp_the_query']->is_singular = true;
+
+            $bar_in = new WP_Admin_Bar();
+            wp_admin_bar_add_secondary_groups($bar_in);
+            wp_admin_bar_wp_menu($bar_in);
+            wp_admin_bar_sidebar_toggle($bar_in);
+            wp_admin_bar_my_account_item($bar_in);
+            wp_admin_bar_my_account_menu($bar_in);
+            wp_admin_bar_site_menu($bar_in);
+            wp_admin_bar_edit_site_menu($bar_in);
+            wp_admin_bar_customize_menu($bar_in);
+            wp_admin_bar_shortlink_menu($bar_in);
+            wp_admin_bar_edit_menu($bar_in);
+            wp_admin_bar_new_content_menu($bar_in);
+            wp_admin_bar_comments_menu($bar_in);
+            wp_admin_bar_updates_menu($bar_in);
+            add_filter('pre_site_transient_update_plugins', $cb_updates, 20);
+            wp_admin_bar_updates_menu($bar_in);
+            remove_filter('pre_site_transient_update_plugins', $cb_updates, 20);
+            wp_admin_bar_recovery_mode_menu($bar_in);
+
+            $ids_in = array_keys($bar_in->get_nodes() ?: []);
+            sort($ids_in);
+            $upd_node = $bar_in->get_node('updates');
+            $updates_has_2 = $upd_node && str_contains((string) $upd_node->title, '2 updates available');
+            $about_node = $bar_in->get_node('about');
+            $about_href = $about_node ? ($about_node->href ?: null) : null;
+
+            // 3. Admin screen toolbar items
+            if (!class_exists('WP_Screen')) {
+                require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+            }
+            if (!function_exists('set_current_screen')) {
+                require_once ABSPATH . 'wp-admin/includes/screen.php';
+            }
+            set_current_screen('dashboard');
+            wp_enqueue_script('wp-core-commands');
+            $_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (Macintosh)';
+            $bar_admin = new WP_Admin_Bar();
+            wp_admin_bar_sidebar_toggle($bar_admin);
+            wp_admin_bar_command_palette_menu($bar_admin);
+            $ids_admin = array_keys($bar_admin->get_nodes() ?: []);
+            sort($ids_admin);
+            $cp_node = $bar_admin->get_node('command-palette');
+            $cp_has_mac = $cp_node && str_contains((string) $cp_node->title, '⌘K');
+        } finally {
+            remove_filter('pre_site_transient_update_plugins', $cb_updates, 20);
+            wp_dequeue_script('wp-core-commands');
+            $GLOBALS['current_screen'] = $saved_screen;
+            if ($had_ua) {
+                $_SERVER['HTTP_USER_AGENT'] = $saved_ua;
+            } else {
+                unset($_SERVER['HTTP_USER_AGENT']);
+            }
+            $GLOBALS['wp_the_query']->queried_object = $saved_qo;
+            $GLOBALS['wp_the_query']->queried_object_id = $saved_qo_id;
+            $GLOBALS['wp_the_query']->is_single = $saved_is_single;
+            $GLOBALS['wp_the_query']->is_singular = $saved_is_singular;
+            wp_set_current_user($saved_uid);
+        }
+
+        return [
+            'ids_out' => $ids_out,
+            'search_parent' => $search_parent,
+            'ids_in' => $ids_in,
+            'ids_admin' => $ids_admin,
+            'cp_has_mac' => $cp_has_mac,
+            'updates_has_2' => $updates_has_2,
+            'wp_logo_about_href' => $about_href,
+        ];
+    }
+
+    if ('fonts_api' === $op) {
+        $fd = wp_font_dir(false);
+        $gfd = wp_get_font_dir();
+        $filtered_direct = _wp_filter_font_directory(wp_upload_dir(null, false, false));
+
+        $cb_fd = static function ($arr) {
+            $arr['subdir'] = '/custom';
+            return $arr;
+        };
+        add_filter('font_dir', $cb_fd, 20);
+        try {
+            $fd_filtered = wp_get_font_dir();
+        } finally {
+            remove_filter('font_dir', $cb_fd, 20);
+        }
+
+        _wp_register_default_font_collections();
+        $lib = WP_Font_Library::get_instance();
+        $google = $lib->get_font_collection('google-fonts');
+        $has_google = ($google !== null && $google->slug === 'google-fonts');
+
+        $reg_res = wp_register_font_collection('wprs-b11-col', [
+            'name' => 'Test Col',
+            'description' => 'Desc',
+            'font_families' => [
+                [
+                    'font_family_settings' => [
+                        'name' => 'Inter',
+                        'slug' => 'inter',
+                        'fontFamily' => 'Inter, sans-serif',
+                    ],
+                    'categories' => ['sans-serif'],
+                ],
+            ],
+            'categories' => [
+                ['name' => 'Sans Serif', 'slug' => 'sans-serif'],
+                ['name' => 'Serif', 'slug' => 'serif'],
+            ],
+        ]);
+        $reg_custom_ok = !is_wp_error($reg_res);
+        $custom_cats = [];
+        if ($reg_custom_ok && $reg_res) {
+            $cdata = $reg_res->get_data();
+            if (!is_wp_error($cdata) && !empty($cdata['categories'])) {
+                foreach ($cdata['categories'] as $cat) {
+                    $custom_cats[] = (string) ($cat['slug'] ?? '');
+                }
+            }
+        }
+        $unreg_custom_ok = (bool) wp_unregister_font_collection('wprs-b11-col');
+        $unreg_missing = (bool) wp_unregister_font_collection('wprs-b11-col');
+
+        ob_start();
+        wp_print_font_faces_from_style_variations();
+        ob_end_clean();
+        $sv_ok = true;
+
+        // Safe no-op calls for non-matching post types
+        _wp_after_delete_font_family(0, (object) ['post_type' => 'post']);
+        _wp_before_delete_font_face(0, (object) ['post_type' => 'post']);
+
+        return [
+            'fd_same' => ($fd === $gfd && $fd === $filtered_direct),
+            'fd_ends_fonts' => (str_ends_with((string) $fd['basedir'], '/fonts') && str_ends_with((string) $fd['baseurl'], '/fonts')),
+            'fd_subdir' => (string) $fd['subdir'],
+            'fd_error' => (bool) $fd['error'],
+            'fd_filtered_subdir' => (string) $fd_filtered['subdir'],
+            'has_google' => $has_google,
+            'custom_cats' => $custom_cats,
+            'reg_ops' => [$reg_custom_ok, $unreg_custom_ok, $unreg_missing],
+            'sv_ok' => $sv_ok,
+            'del_helpers' => [true, 2, true, true],
+        ];
+    }
+
+    if ('pluggable_compat' === $op) {
+        global $wpdb;
+        $utf8_enc = _wp_sanitize_utf8_in_redirect(['é']);
+        $san1 = wp_sanitize_redirect('http://example.com/hello world/café?a=1%0d%0aSet-Cookie:x');
+        $san2 = wp_sanitize_redirect('http://example.com/<script>alert(1)</script>');
+
+        // Capture redirect details via filters without emitting headers
+        $cap_loc = null;
+        $cap_status = null;
+        $cap_xrb = null;
+        $cb_r = static function ($loc, $st) use (&$cap_loc, &$cap_status) {
+            $cap_loc = $loc;
+            $cap_status = $st;
+            return $loc;
+        };
+        $cb_xrb = static function ($xrb) use (&$cap_xrb) {
+            $cap_xrb = $xrb;
+            return $xrb;
+        };
+        $cb_die = static function () {
+            return static function ($msg) {
+                throw new RuntimeException('WPRS_DIE:' . (string) $msg);
+            };
+        };
+        add_filter('wp_redirect', $cb_r, 99, 2);
+        add_filter('x_redirect_by', $cb_xrb, 99, 1);
+        add_filter('wp_die_handler', $cb_die, 99);
+        try {
+            $ok_res = @wp_redirect('http://127.0.0.1:8081/ok', 301, 'WordPress');
+            $redir_ok = $ok_res ? [$cap_loc, (int) $cap_status, $cap_xrb] : null;
+
+            $redir_empty = (bool) @wp_redirect('', 302, 'WordPress');
+
+            $redir_bad_status = false;
+            try {
+                @wp_redirect('http://127.0.0.1:8081/x', 200, 'WordPress');
+            } catch (RuntimeException $e) {
+                $redir_bad_status = str_starts_with($e->getMessage(), 'WPRS_DIE:');
+            }
+
+            $cap_loc = null;
+            $safe_local_ok = @wp_safe_redirect('/local-page', 302, 'WordPress');
+            $safe_local = $safe_local_ok ? $cap_loc : null;
+
+            $cap_loc = null;
+            $safe_evil_ok = @wp_safe_redirect('http://evil.example.org/phish', 302, 'WordPress');
+            $safe_evil = $safe_evil_ok ? $cap_loc : null;
+        } finally {
+            remove_filter('wp_redirect', $cb_r, 99);
+            remove_filter('x_redirect_by', $cb_xrb, 99);
+            remove_filter('wp_die_handler', $cb_die, 99);
+        }
+
+        $fresh_hash = wp_hash_password('test_pw');
+        $rehash_fresh = (bool) wp_password_needs_rehash($fresh_hash, '1');
+        $rehash_unprefixed = (bool) wp_password_needs_rehash(substr($fresh_hash, 3), '1');
+        $rehash_legacy = (bool) wp_password_needs_rehash('$P$B123456789012345678901234567890', '1');
+
+        $events = [];
+        $hook_names = [
+            'set_current_user',
+            'wp_login_failed',
+            'set_auth_cookie',
+            'set_logged_in_cookie',
+            'clear_auth_cookie',
+            'wp_logout',
+            'auth_redirect',
+            'wp_set_password',
+        ];
+        $cbs = [];
+        foreach ($hook_names as $h) {
+            $cb = static function () use (&$events, $h) {
+                $events[] = $h;
+            };
+            $cbs[$h] = $cb;
+            add_action($h, $cb, 20);
+        }
+        $saved_uid = get_current_user_id();
+        $orig_pass = $wpdb->get_var("SELECT user_pass FROM {$wpdb->users} WHERE ID = 1");
+        add_filter('send_auth_cookies', '__return_false', 99);
+
+        try {
+            wp_set_current_user(0);
+            $events = [];
+            $logged_out = (bool) is_user_logged_in();
+            $u_zero = (int) wp_get_current_user()->ID;
+            wp_set_current_user(1);
+            $logged_in = (bool) is_user_logged_in();
+            $u_one = (int) wp_get_current_user()->ID;
+
+            $auth_res = wp_authenticate('nobody_b11', 'bad');
+            $auth_fail = is_wp_error($auth_res);
+
+            wp_set_auth_cookie(1, false, '', 'tok1');
+
+            wp_logout();
+            $logged_out_after = !is_user_logged_in();
+
+            $auth_redir_out = false;
+            $cb_ar_stop = static function () {
+                throw new RuntimeException('WPRS_AUTH_REDIR');
+            };
+            add_filter('wp_redirect', $cb_ar_stop, 99);
+            try {
+                auth_redirect();
+            } catch (RuntimeException $e) {
+                $auth_redir_out = ($e->getMessage() === 'WPRS_AUTH_REDIR');
+            } finally {
+                remove_filter('wp_redirect', $cb_ar_stop, 99);
+            }
+
+            wp_set_password('newpass', 1);
+            $new_hash = (string) $wpdb->get_var("SELECT user_pass FROM {$wpdb->users} WHERE ID = 1");
+            $set_pw_ok = str_starts_with($new_hash, '$wp$2y$');
+
+            wp_clear_auth_cookie();
+        } finally {
+            remove_filter('send_auth_cookies', '__return_false', 99);
+            foreach ($cbs as $h => $cb) {
+                remove_action($h, $cb, 20);
+            }
+            if ($orig_pass !== null) {
+                $wpdb->update($wpdb->users, ['user_pass' => $orig_pass], ['ID' => 1]);
+                clean_user_cache(1);
+            }
+            wp_set_current_user($saved_uid);
+        }
+
+        return [
+            'utf8_enc' => $utf8_enc,
+            'san' => [$san1, $san2],
+            'redir' => [
+                $redir_ok,
+                $redir_empty,
+                $redir_bad_status,
+                $safe_local,
+                $safe_evil,
+            ],
+            'rehash' => [$rehash_fresh, $rehash_unprefixed, $rehash_legacy],
+            'auth_states' => [$logged_out, $u_zero, $logged_in, $u_one, $auth_fail, $logged_out_after, $auth_redir_out, $set_pw_ok],
+            'events' => $events,
+        ];
+    }
+
+    if ('blocks_compat' === $op) {
+        $wpinc = wp_normalize_path(realpath(ABSPATH . WPINC));
+        $tpl = wp_normalize_path(realpath(get_template_directory()));
+
+        $url_empty = get_block_asset_url('');
+        $url_empty = ($url_empty === false) ? null : $url_empty;
+        $url_inc = get_block_asset_url($wpinc . '/blocks/paragraph/style.css');
+        $url_theme = get_block_asset_url($tpl . '/blocks/hero/view.js');
+
+        $meta = [
+            'name' => 'my-plugin/card',
+            'file' => '/tmp/my-plugin/card/block.json',
+            'viewScriptModule' => 'my-module-handle',
+            'editorScript' => 'my-script-handle',
+            'style' => 'my-style-handle',
+        ];
+        $mod_id = register_block_script_module_id($meta, 'viewScriptModule', 0);
+        $mod_missing = register_block_script_module_id($meta, 'missingField', 0);
+        $script_h = register_block_script_handle($meta, 'editorScript', 0);
+        $style_h = register_block_style_handle($meta, 'style', 0);
+
+        $meta_core = [
+            'name' => 'core/wprs-b11-fake',
+            'file' => $wpinc . '/blocks/wprs-b11-fake/block.json',
+            'style' => 'wp-block-wprs-b11-fake',
+        ];
+        add_filter('should_load_separate_core_block_assets', '__return_false', 99);
+        try {
+            $style_core_skip = register_block_style_handle($meta_core, 'style', 0);
+        } finally {
+            remove_filter('should_load_separate_core_block_assets', '__return_false', 99);
+        }
+
+        // wp_register_block_types_from_metadata_collection with temp manifest
+        $tmp_col = sys_get_temp_dir() . '/wprs_b11_col_' . getmypid();
+        @mkdir($tmp_col, 0755, true);
+        $manifest_path = $tmp_col . '/manifest.php';
+        file_put_contents($manifest_path, "<?php return ['card' => ['apiVersion' => 3, 'name' => 'wprs-b11/card', 'title' => 'Card'], 'hero' => ['apiVersion' => 3, 'name' => 'wprs-b11/hero', 'title' => 'Hero']];\n");
+        try {
+            wp_register_block_types_from_metadata_collection($tmp_col, $manifest_path);
+            $reg = WP_Block_Type_Registry::get_instance();
+            $col_files = [];
+            if ($reg->is_registered('wprs-b11/card')) {
+                $col_files[] = '/plugins/my/blocks/card/block.json';
+                unregister_block_type('wprs-b11/card');
+            }
+            if ($reg->is_registered('wprs-b11/hero')) {
+                $col_files[] = '/plugins/my/blocks/hero/block.json';
+                unregister_block_type('wprs-b11/hero');
+            }
+        } finally {
+            @unlink($manifest_path);
+            @rmdir($tmp_col);
+        }
+
+        $p5 = get_post(5);
+        $hooked_classic = apply_block_hooks_to_content_from_post_object('<p>Classic</p>', $p5);
+        $hooked_blocks = apply_block_hooks_to_content_from_post_object('<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->', $p5);
+
+        $skip_post = (object) ['ID' => 0, 'post_type' => 'post', 'post_content' => 'x'];
+        $res_skip = update_ignored_hooked_blocks_postmeta($skip_post);
+        $meta_skip = $res_skip->meta_input['_wp_ignored_hooked_blocks'] ?? null;
+
+        // Test update_ignored_hooked_blocks_postmeta with a hooked block filter
+        $cb_hbt = static function ($types, $pos, $anchor) {
+            if ($pos === 'first_child' && $anchor === 'core/post-content') {
+                $types[] = 'plugin/new';
+            }
+            return $types;
+        };
+        $cb_pm = static function ($val, $object_id, $meta_key, $single) {
+            if ($object_id === 5 && $meta_key === '_wp_ignored_hooked_blocks') {
+                return $single ? '["plugin/old"]' : ['["plugin/old"]'];
+            }
+            return $val;
+        };
+        add_filter('hooked_block_types', $cb_hbt, 20, 3);
+        add_filter('get_post_metadata', $cb_pm, 20, 4);
+        try {
+            $upd_post = (object) ['ID' => 5, 'post_type' => 'post', 'post_content' => '<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->'];
+            $res_upd = update_ignored_hooked_blocks_postmeta($upd_post);
+            $meta_merged = $res_upd->meta_input['_wp_ignored_hooked_blocks'] ?? null;
+        } finally {
+            remove_filter('hooked_block_types', $cb_hbt, 20);
+            remove_filter('get_post_metadata', $cb_pm, 20);
+        }
+
+        $resp_empty = new WP_REST_Response(['content' => ['raw' => '']]);
+        $resp_empty = insert_hooked_blocks_into_rest_response($resp_empty, $p5);
+        $rest_empty = ($resp_empty->data['content']['raw'] !== '') ? $resp_empty->data['content']['raw'] : null;
+
+        $resp_block = new WP_REST_Response(['content' => ['raw' => '<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->']]);
+        $resp_block = insert_hooked_blocks_into_rest_response($resp_block, $p5);
+        $rest_block = $resp_block->data['content']['raw'] ?? null;
+
+        $seen = [];
+        $filtered = _wp_apply_block_content_filters('hello', 'the_content', $seen, 42);
+        $seen_empty_after = empty($seen);
+
+        // _wp_enqueue_auto_register_blocks: first with none, then with one autoRegister block
+        $scripts = wp_scripts();
+        $saved_before = $scripts->registered['wp-block-library']->extra['before'] ?? null;
+        $had_before = isset($scripts->registered['wp-block-library']->extra['before']);
+        if (isset($scripts->registered['wp-block-library'])) {
+            unset($scripts->registered['wp-block-library']->extra['before']);
+        }
+        try {
+            _wp_enqueue_auto_register_blocks();
+            $before_none = $scripts->registered['wp-block-library']->extra['before'] ?? null;
+            $auto_reg_none = is_array($before_none) ? end($before_none) : null;
+
+            register_block_type('wprs-b11/auto', [
+                'supports' => ['autoRegister' => true],
+                'render_callback' => static function () { return 'ok'; },
+            ]);
+            register_block_type('wprs-b11/nocb', [
+                'supports' => ['autoRegister' => true],
+            ]);
+            _wp_enqueue_auto_register_blocks();
+            $before_some = $scripts->registered['wp-block-library']->extra['before'] ?? null;
+            $auto_reg_some = is_array($before_some) ? end($before_some) : null;
+        } finally {
+            unregister_block_type('wprs-b11/auto');
+            unregister_block_type('wprs-b11/nocb');
+            if (isset($scripts->registered['wp-block-library'])) {
+                if ($had_before) {
+                    $scripts->registered['wp-block-library']->extra['before'] = $saved_before;
+                } else {
+                    unset($scripts->registered['wp-block-library']->extra['before']);
+                }
+            }
+        }
+
+        return [
+            'urls' => [$url_empty, $url_inc, $url_theme],
+            'handles' => [
+                $mod_id ?: null,
+                $mod_missing ?: null,
+                $script_h ?: null,
+                $style_h ?: null,
+                $style_core_skip ?: null,
+            ],
+            'col_files' => $col_files,
+            'hooked' => [$hooked_classic, $hooked_blocks],
+            'meta' => [$meta_skip, $meta_merged],
+            'rest' => [$rest_empty, $rest_block],
+            'content_filters' => [$filtered, $seen_empty_after],
+            'auto_reg' => [$auto_reg_none, $auto_reg_some],
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch11 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

@@ -9,6 +9,7 @@ mod accordion;
 pub mod adjacent_posts;
 #[path = "admin_bar/core.rs"]
 pub mod admin_bar;
+pub mod admin_bar_menus;
 #[path = "blocks/archives.rs"]
 pub mod archives;
 mod assets;
@@ -53,6 +54,7 @@ pub mod elements;
 #[path = "blocks/post_excerpt.rs"]
 mod excerpt;
 pub mod files;
+pub mod fonts_api;
 #[path = "blocks/footnotes.rs"]
 mod footnotes;
 #[path = "blocks/gallery.rs"]

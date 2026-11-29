@@ -12,7 +12,6 @@
     "rust": "wprs_theme::admin_bar::admin_bar_init"
   },
   "function:wp-includes/admin-bar.php:is_admin_bar_showing": {
-    "rust": "wprs-theme::admin_bar::showing (authenticated front-end user preference and show_admin_bar filter)",
     "cases": [
       "http:front-administrator-home",
       "http:front-administrator-post",
@@ -38,7 +37,8 @@
       "http:front-subscriber-archive",
       "http:front-subscriber-search",
       "http:front-subscriber-404"
-    ]
+    ],
+    "rust": "wprs-theme::admin_bar::showing (authenticated front-end user preference and show_admin_bar filter)"
   },
   "function:wp-includes/admin-bar.php:show_admin_bar": {
     "cases": [
@@ -46,8 +46,79 @@
     ],
     "rust": "wprs_theme::admin_bar::set_show_admin_bar"
   },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_add_secondary_groups": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_add_secondary_groups"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_appearance_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_appearance_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_command_palette_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_command_palette_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_comments_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_comments_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_customize_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_customize_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_edit_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_edit_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_edit_site_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_edit_site_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_my_account_item": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_my_account_item"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_my_account_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_my_account_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_my_sites_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_my_sites_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_new_content_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_new_content_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_recovery_mode_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_recovery_mode_menu"
+  },
   "function:wp-includes/admin-bar.php:wp_admin_bar_render": {
-    "rust": "wprs-theme::admin_bar::render (single-site TT5 default bound toolbar tree; custom node callbacks refuse)",
     "cases": [
       "http:front-administrator-home",
       "http:front-administrator-post",
@@ -73,10 +144,46 @@
       "http:front-subscriber-archive",
       "http:front-subscriber-search",
       "http:front-subscriber-404"
-    ]
+    ],
+    "rust": "wprs-theme::admin_bar::render (single-site TT5 default bound toolbar tree; custom node callbacks refuse)"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_search_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_search_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_shortlink_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_shortlink_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_sidebar_toggle": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_sidebar_toggle"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_site_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_site_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_updates_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_updates_menu"
+  },
+  "function:wp-includes/admin-bar.php:wp_admin_bar_wp_menu": {
+    "cases": [
+      "theme:tags-core-classes-batch11"
+    ],
+    "rust": "wprs_theme::admin_bar_menus::wp_admin_bar_wp_menu"
   },
   "function:wp-includes/admin-bar.php:wp_enqueue_admin_bar_bump_styles": {
-    "rust": "wprs-theme::page::render (default TT5 toolbar bump styles)",
     "cases": [
       "http:front-administrator-home",
       "http:front-administrator-post",
@@ -102,10 +209,10 @@
       "http:front-subscriber-archive",
       "http:front-subscriber-search",
       "http:front-subscriber-404"
-    ]
+    ],
+    "rust": "wprs-theme::page::render (default TT5 toolbar bump styles)"
   },
   "function:wp-includes/admin-bar.php:wp_enqueue_admin_bar_header_styles": {
-    "rust": "wprs-theme::page::render (toolbar print style)",
     "cases": [
       "http:front-administrator-home",
       "http:front-administrator-post",
@@ -131,7 +238,8 @@
       "http:front-subscriber-archive",
       "http:front-subscriber-search",
       "http:front-subscriber-404"
-    ]
+    ],
+    "rust": "wprs-theme::page::render (toolbar print style)"
   },
   "hook:wp-includes/admin-bar.php:admin_bar_menu": {
     "cases": [
