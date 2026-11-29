@@ -5,11 +5,53 @@
       "upgrade-api:upgrader"
     ]
   },
+  "hook:wp-admin/includes/class-wp-upgrader.php:upgrader_clear_destination": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_upgrader_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-upgrader.php:upgrader_install_package_result": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_upgrader_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-upgrader.php:upgrader_package_options": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_upgrader_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-upgrader.php:upgrader_post_install": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_upgrader_remaining_hooks"
+  },
   "hook:wp-admin/includes/class-wp-upgrader.php:upgrader_pre_download": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::WpUpgrader::download_package",
     "cases": [
       "upgrade-api:upgrader"
     ]
+  },
+  "hook:wp-admin/includes/class-wp-upgrader.php:upgrader_pre_install": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_upgrader_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-upgrader.php:upgrader_process_complete": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_upgrader_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-upgrader.php:upgrader_source_selection": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_upgrader_remaining_hooks"
   },
   "method:wp-admin/includes/class-wp-upgrader.php:WP_Upgrader::__construct": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::WpUpgrader::new",

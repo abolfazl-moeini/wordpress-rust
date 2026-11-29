@@ -64,6 +64,7 @@ pub(crate) mod image_edit;
 #[path = "import.rs"]
 mod importers;
 pub(crate) mod links;
+pub(crate) mod list_block_upgrader_hooks_api;
 #[path = "includes/wp_list_table/base.rs"]
 mod list_table;
 #[path = "includes/wp_list_table/api.rs"]

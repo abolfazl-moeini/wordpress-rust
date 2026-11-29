@@ -14057,6 +14057,170 @@ endforeach;
             ];
             break;
         }
+        case 'list_block_upgrader_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'commentrss2_item',
+                'commentsrss2_head',
+                'rss2_comments_ns',
+                'rss2_ns',
+                'rss_tag_pre',
+                'rss_update_frequency',
+                'rss_update_period',
+                'the_title_rss',
+                'disable_months_dropdown',
+                'bulk_actions-edit-post',
+                'manage_edit-post_sortable_columns',
+                'views_edit-post',
+                'edit_post_per_page',
+                'list_table_primary_column',
+                'months_dropdown_results',
+                'pre_months_dropdown_query',
+                'rest_after_insert_user',
+                'rest_delete_user',
+                'rest_insert_user',
+                'rest_pre_insert_user',
+                'rest_prepare_user',
+                'rest_user_collection_params',
+                'rest_user_query',
+                'render_block_core/paragraph',
+                'enqueue_empty_block_content_assets',
+                'interactivity_process_directives',
+                'pre_render_block',
+                'render_block',
+                'render_block_context',
+                'render_block_data',
+                'auth_post_meta_my_key',
+                'auth_post_meta_my_key_for_post',
+                'auth_post_post_meta_my_key',
+                'grant_super_admin',
+                'granted_super_admin',
+                'revoke_super_admin',
+                'revoked_super_admin',
+                'upgrader_clear_destination',
+                'upgrader_install_package_result',
+                'upgrader_package_options',
+                'upgrader_post_install',
+                'upgrader_pre_install',
+                'upgrader_process_complete',
+                'upgrader_source_selection',
+                'install_plugins_table_api_args_featured',
+                'views_plugin-install',
+                'install_plugins_nonmenu_tabs',
+                'install_plugins_table_header',
+                'install_plugins_tabs',
+                'plugin_install_action_links',
+                'plugin_install_description',
+                'admin_footer',
+                'admin_footer_text',
+                'admin_print_footer_scripts',
+                'admin_footer-index.php',
+                'admin_print_footer_scripts-index.php',
+                'in_admin_footer',
+                'update_footer',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+            do_action('rss_tag_pre', 'rss2-comments');
+            do_action('rss2_ns');
+            do_action('rss2_comments_ns');
+            $period = apply_filters('rss_update_period', 'hourly');
+            apply_filters('rss_update_frequency', '1');
+            do_action('commentsrss2_head');
+            apply_filters('the_title_rss', 'Comment on Hello');
+            do_action('commentrss2_item', 1, 1);
+
+            apply_filters('views_edit-post', []);
+            apply_filters('bulk_actions-edit-post', []);
+            apply_filters('disable_months_dropdown', false, 'post');
+            apply_filters('pre_months_dropdown_query', false, 'post');
+            apply_filters('months_dropdown_results', [], 'post');
+            apply_filters('edit_post_per_page', 20);
+            $primary = apply_filters('list_table_primary_column', 'title', 'edit-post');
+            apply_filters('manage_edit-post_sortable_columns', []);
+
+            $req = new WP_REST_Request('GET', '/wp/v2/users');
+            $resp = new WP_REST_Response([]);
+            $user = (object) ['ID' => 1];
+            apply_filters('rest_user_query', [], $req);
+            apply_filters('rest_pre_insert_user', (object) [], $req);
+            do_action('rest_insert_user', $user, $req, true);
+            do_action('rest_after_insert_user', $user, $req, true);
+            do_action('rest_delete_user', $user, $resp, $req);
+            apply_filters('rest_prepare_user', $resp, $user, $req);
+            apply_filters('rest_user_collection_params', []);
+
+            $pb = ['blockName' => 'core/paragraph', 'attrs' => [], 'innerBlocks' => [], 'innerHTML' => '<p>Hi</p>', 'innerContent' => ['<p>Hi</p>']];
+            $blk = new WP_Block($pb);
+            apply_filters('interactivity_process_directives', true);
+            apply_filters('pre_render_block', null, $pb, null);
+            apply_filters('render_block_data', $pb, $pb, null);
+            apply_filters('render_block_context', [], $pb, null);
+            $rb = apply_filters('render_block', '<p>Hi</p>', $pb, $blk);
+            apply_filters('render_block_core/paragraph', $rb, $pb, $blk);
+            apply_filters('enqueue_empty_block_content_assets', false, 'core/paragraph');
+
+            $a1 = apply_filters('auth_post_meta_my_key', true, 'my_key', 1, 1, []);
+            $a2 = apply_filters('auth_post_meta_my_key_for_post', $a1, 'my_key', 1, 1, []);
+            $auth3 = apply_filters('auth_post_post_meta_my_key', $a2, 'my_key', 1, 1, []);
+            do_action('grant_super_admin', 1);
+            do_action('granted_super_admin', 1);
+            do_action('revoke_super_admin', 1);
+            do_action('revoked_super_admin', 1);
+
+            $pre_ins = apply_filters('upgrader_pre_install', true, []);
+            apply_filters('upgrader_source_selection', '/tmp/src', '/tmp/remote', (object) [], []);
+            apply_filters('upgrader_clear_destination', true, '/tmp/local', '/tmp/remote', []);
+            apply_filters('upgrader_post_install', true, [], []);
+            apply_filters('upgrader_package_options', []);
+            apply_filters('upgrader_install_package_result', [], []);
+            do_action('upgrader_process_complete', (object) [], []);
+
+            apply_filters('install_plugins_tabs', []);
+            apply_filters('install_plugins_nonmenu_tabs', []);
+            apply_filters('install_plugins_table_api_args_featured', []);
+            apply_filters('views_plugin-install', []);
+            do_action('install_plugins_table_header');
+            $desc = apply_filters('plugin_install_description', 'A plugin', []);
+            apply_filters('plugin_install_action_links', [], []);
+
+            do_action('in_admin_footer');
+            apply_filters('admin_footer_text', '<span id="footer-thankyou">Thank you.</span>');
+            apply_filters('update_footer', '');
+            do_action('admin_footer', '');
+            do_action('admin_print_footer_scripts-index.php');
+            do_action('admin_print_footer_scripts');
+            do_action('admin_footer-index.php');
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'period' => $period,
+                'primary' => $primary,
+                'auth3' => $auth3,
+                'pre_ins' => $pre_ins,
+                'desc' => $desc,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

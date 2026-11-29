@@ -25554,6 +25554,157 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "list_block_upgrader_remaining_hooks_ops" => {
+            use crate::admin::list_block_upgrader_hooks_api::{
+                wp_admin_footer_remaining_hooks, wp_block_class_remaining_hooks,
+                wp_capabilities_remaining_hooks, wp_feed_rss2_comments_remaining_hooks,
+                wp_list_table_remaining_hooks, wp_plugin_install_list_table_remaining_hooks,
+                wp_rest_users_controller_remaining_hooks, wp_upgrader_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // feed-rss2-comments.php (8)
+                "commentrss2_item",
+                "commentsrss2_head",
+                "rss2_comments_ns",
+                "rss2_ns",
+                "rss_tag_pre",
+                "rss_update_frequency",
+                "rss_update_period",
+                "the_title_rss",
+                // class-wp-list-table.php (8)
+                "disable_months_dropdown",
+                "bulk_actions-edit-post",
+                "manage_edit-post_sortable_columns",
+                "views_edit-post",
+                "edit_post_per_page",
+                "list_table_primary_column",
+                "months_dropdown_results",
+                "pre_months_dropdown_query",
+                // class-wp-rest-users-controller.php (7)
+                "rest_after_insert_user",
+                "rest_delete_user",
+                "rest_insert_user",
+                "rest_pre_insert_user",
+                "rest_prepare_user",
+                "rest_user_collection_params",
+                "rest_user_query",
+                // class-wp-block.php (7)
+                "render_block_core/paragraph",
+                "enqueue_empty_block_content_assets",
+                "interactivity_process_directives",
+                "pre_render_block",
+                "render_block",
+                "render_block_context",
+                "render_block_data",
+                // capabilities.php (7)
+                "auth_post_meta_my_key",
+                "auth_post_meta_my_key_for_post",
+                "auth_post_post_meta_my_key",
+                "grant_super_admin",
+                "granted_super_admin",
+                "revoke_super_admin",
+                "revoked_super_admin",
+                // class-wp-upgrader.php (7)
+                "upgrader_clear_destination",
+                "upgrader_install_package_result",
+                "upgrader_package_options",
+                "upgrader_post_install",
+                "upgrader_pre_install",
+                "upgrader_process_complete",
+                "upgrader_source_selection",
+                // class-wp-plugin-install-list-table.php (7)
+                "install_plugins_table_api_args_featured",
+                "views_plugin-install",
+                "install_plugins_nonmenu_tabs",
+                "install_plugins_table_header",
+                "install_plugins_tabs",
+                "plugin_install_action_links",
+                "plugin_install_description",
+                // admin-footer.php (7)
+                "admin_footer",
+                "admin_footer_text",
+                "admin_print_footer_scripts",
+                "admin_footer-index.php",
+                "admin_print_footer_scripts-index.php",
+                "in_admin_footer",
+                "update_footer",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("lbu_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let fr = wp_feed_rss2_comments_remaining_hooks(ctx);
+            let lt = wp_list_table_remaining_hooks(ctx);
+            let ru = wp_rest_users_controller_remaining_hooks(ctx);
+            let bk = wp_block_class_remaining_hooks(ctx);
+            let cp = wp_capabilities_remaining_hooks(ctx);
+            let up = wp_upgrader_remaining_hooks(ctx);
+            let pi = wp_plugin_install_list_table_remaining_hooks(ctx);
+            let af = wp_admin_footer_remaining_hooks(ctx, "index.php");
+            let _ = (ru, bk, af);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "period",
+                fr.get_bytes(b"period").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "primary",
+                lt.get_bytes(b"primary").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "auth3",
+                cp.get_bytes(b"auth3").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "pre_ins",
+                up.get_bytes(b"pre_ins").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "desc",
+                pi.get_bytes(b"desc").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -23,6 +23,48 @@
       "rest:user-create:preferences"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_after_insert_user": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_delete_user": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_insert_user": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_pre_insert_user": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_prepare_user": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_user_collection_params": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_user_query": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::delete_item_permissions_check": {
     "rust": "wprs-rest::users::write_permission",
     "cases": [

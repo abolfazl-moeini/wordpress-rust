@@ -7,6 +7,54 @@
       "admin:users"
     ]
   },
+  "hook:wp-admin/includes/class-wp-list-table.php:disable_months_dropdown": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:dynamic: \"bulk_actions-{$this->screen->id}\", $this->_actions ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores $two = ''; } else { $two = '2'; } if ( empty( $this->_actions ) ) { return; } echo '<label for=\"bulk-action-selector-' . esc_attr( $which ) . '\" class=\"screen-reader-text\">' . /* translators: Hidden accessibility text. */ __( 'Select bulk action' ) . '</label>'; echo '<select name=\"action' . $two . '\" id=\"bulk-action-selector-' . esc_attr( $which ) . \"\\\">\\n\"; echo '<option value=\"-1\">' . __( 'Bulk actions' ) . \"</option>\\n\"; foreach ( $this->_actions as $key => $value ) { if ( is_array( $value": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:dynamic: \"manage_{$this->screen->id}_sortable_columns\", $sortable_columns ); $sortable = array(); foreach ( $_sortable as $id => $data ) { if ( empty( $data )": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:dynamic: \"views_{$this->screen->id}\", $views ); if ( empty( $views": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:dynamic: \"{$option}\", $per_page ); } /** * Displays the pagination. * * @since 3.1.0 * * @param string $which The location of the pagination: Either 'top' or 'bottom'. */ protected function pagination( $which ) { if ( empty( $this->_pagination_args['total_items']": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:list_table_primary_column": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:months_dropdown_results": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-list-table.php:pre_months_dropdown_query": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks"
+  },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::__call": {
     "rust": "src/admin/list_table_api.rs::WpListTable::magic_call",
     "cases": [
