@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::HttplugFactoryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::HttplugFactoryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createResponse": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::HttplugFactoryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createStream": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::HttplugFactoryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createUri": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::HttplugFactoryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest"
+    ]
+  }
+}

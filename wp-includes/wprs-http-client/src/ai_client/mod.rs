@@ -7,6 +7,7 @@ pub mod http_util;
 pub mod messages;
 pub mod model_config;
 pub mod obj;
+pub mod openai_discovery;
 pub mod prompt_builder;
 pub mod provider_registry;
 pub mod providers;

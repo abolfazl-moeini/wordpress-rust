@@ -1,0 +1,62 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::createRequest": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::getResultId": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::parseResponseChoiceToCandidate": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::parseResponseToGenerativeAiResult": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::prepareGenerateImageParams": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::preparePromptParam": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::prepareSizeParam": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleImageGenerationModel.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::throwIfNotSuccessful": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::OpenAiImageModel",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  }
+}

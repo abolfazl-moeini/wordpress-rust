@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Exception.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  }
+}
