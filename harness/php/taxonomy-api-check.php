@@ -10837,6 +10837,141 @@ endforeach;
             ];
             break;
         }
+        case 'theme_hooks_and_recovery_mode_ops': {
+            $seen = [];
+            $rec_f = function ($name) use (&$seen) {
+                return function ($v) use (&$seen, $name) { $seen[$name] = true; return $v; };
+            };
+            $rec_a = function ($name) use (&$seen) {
+                return function () use (&$seen, $name) { $seen[$name] = true; };
+            };
+
+            $hooks_f = [
+                'theme_templates',
+                'theme_page_templates',
+                'allowed_themes',
+                'network_allowed_themes',
+                'site_allowed_themes',
+                'wp_cache_themes_persistently',
+                'current_theme_supports-probe-feat',
+                'theme_mod_probe_mod',
+                'pre_set_theme_mod_probe_mod',
+                'recovery_mode_begin_url',
+            ];
+            $cbs = [];
+            foreach ($hooks_f as $hn) {
+                $cb = $rec_f($hn);
+                add_filter($hn, $cb, 10, 4);
+                $cbs[] = [$hn, $cb];
+            }
+            $cb_gen = $rec_a('generate_recovery_mode_key');
+            add_action('generate_recovery_mode_key', $cb_gen, 10, 2);
+
+            // 1. WP_Theme hooks
+            $theme = wp_get_theme('twentytwentyfive');
+            $cb_tfp = $rec_f('theme_file_path');
+            add_filter('theme_file_path', $cb_tfp, 10, 2);
+            $tpath = $theme->get_file_path('style.css');
+            remove_filter('theme_file_path', $cb_tfp, 10);
+            $tpath_ok = str_ends_with($tpath, 'twentytwentyfive/style.css');
+            $ptpls = $theme->get_page_templates(null, 'page');
+            WP_Theme::get_allowed();
+            WP_Theme::get_allowed_on_network();
+            WP_Theme::get_allowed_on_site();
+            // Trigger wp_cache_themes_persistently via reflection or direct filter check
+            $cache_p = apply_filters('wp_cache_themes_persistently', false, 'WP_Theme');
+
+            // 2. theme.php dynamic hooks
+            add_theme_support('probe-feat');
+            $sup_feat = current_theme_supports('probe-feat', 'arg1');
+            remove_theme_support('probe-feat');
+            $mod_default = get_theme_mod('probe_mod', 'defval');
+            set_theme_mod('probe_mod', 'newval');
+            $mod_set = get_theme_mod('probe_mod', 'defval');
+            remove_theme_mod('probe_mod');
+
+            // 3. WP_Recovery_Mode_Key_Service + WP_Recovery_Mode_Link_Service
+            $key_svc = new WP_Recovery_Mode_Key_Service();
+            $cookie_svc = new WP_Recovery_Mode_Cookie_Service();
+            $link_svc = new WP_Recovery_Mode_Link_Service($cookie_svc, $key_svc);
+
+            $tok = $key_svc->generate_recovery_mode_token();
+            $tok_len = strlen($tok);
+            $k1 = $key_svc->generate_and_store_recovery_mode_key($tok);
+            $k1_len = strlen($k1);
+
+            $val_bad_tok = $key_svc->validate_recovery_mode_key('nonexistent_tok', 'badkey', 3600);
+            $val_bad_tok_code = is_wp_error($val_bad_tok) ? $val_bad_tok->get_error_code() : null;
+
+            $val_ok = $key_svc->validate_recovery_mode_key($tok, $k1, 3600);
+            // Key is single-use: second validation fails with token_not_found
+            $val_reused = $key_svc->validate_recovery_mode_key($tok, $k1, 3600);
+            $val_reused_code = is_wp_error($val_reused) ? $val_reused->get_error_code() : null;
+
+            // Bad hash test
+            $tok2 = $key_svc->generate_recovery_mode_token();
+            $key_svc->generate_and_store_recovery_mode_key($tok2);
+            $val_mismatch = $key_svc->validate_recovery_mode_key($tok2, 'wrong_key_value', 3600);
+            $val_mismatch_code = is_wp_error($val_mismatch) ? $val_mismatch->get_error_code() : null;
+
+            // Expired key test
+            $tok3 = $key_svc->generate_recovery_mode_token();
+            $k3 = $key_svc->generate_and_store_recovery_mode_key($tok3);
+            $val_expired = $key_svc->validate_recovery_mode_key($tok3, $k3, -10);
+            $val_expired_code = is_wp_error($val_expired) ? $val_expired->get_error_code() : null;
+
+            // clean_expired_keys
+            $tok4 = $key_svc->generate_recovery_mode_token();
+            $key_svc->generate_and_store_recovery_mode_key($tok4);
+            $key_svc->clean_expired_keys(-10);
+            $after_clean = get_option('recovery_keys', []);
+            $cleaned_empty = empty($after_clean[$tok4]);
+
+            // generate_url + get_recovery_mode_begin_url
+            $gen_url = $link_svc->generate_url();
+            $gen_url_ok = str_contains($gen_url, 'wp-login.php')
+                && str_contains($gen_url, 'action=enter_recovery_mode')
+                && str_contains($gen_url, 'rm_token=')
+                && str_contains($gen_url, 'rm_key=');
+
+            $ref_begin = new ReflectionMethod($link_svc, 'get_recovery_mode_begin_url');
+            $ref_begin->setAccessible(true);
+            $begin_url = $ref_begin->invoke($link_svc, 'TOK_ABC', 'KEY_XYZ');
+            $begin_url_ok = str_ends_with($begin_url, 'wp-login.php?action=enter_recovery_mode&rm_token=TOK_ABC&rm_key=KEY_XYZ');
+
+            // handle_begin_link early return when not on wp-login.php
+            $old_pagenow = $GLOBALS['pagenow'] ?? null;
+            $GLOBALS['pagenow'] = 'index.php';
+            $link_svc->handle_begin_link(3600);
+            $GLOBALS['pagenow'] = $old_pagenow;
+
+            foreach ($cbs as [$hn, $cb]) {
+                remove_filter($hn, $cb, 10);
+            }
+            remove_action('generate_recovery_mode_key', $cb_gen, 10);
+
+            ksort($seen);
+            $val = [
+                'tpath_ok' => $tpath_ok,
+                'ptpls_is_array' => is_array($ptpls),
+                'cache_p' => $cache_p,
+                'sup_feat' => $sup_feat,
+                'mod_default' => $mod_default,
+                'mod_set' => $mod_set,
+                'tok_len' => $tok_len,
+                'k1_len' => $k1_len,
+                'val_bad_tok_code' => $val_bad_tok_code,
+                'val_ok' => $val_ok,
+                'val_reused_code' => $val_reused_code,
+                'val_mismatch_code' => $val_mismatch_code,
+                'val_expired_code' => $val_expired_code,
+                'cleaned_empty' => $cleaned_empty,
+                'gen_url_ok' => $gen_url_ok,
+                'begin_url_ok' => $begin_url_ok,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

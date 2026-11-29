@@ -21564,6 +21564,228 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "theme_hooks_and_recovery_mode_ops" => {
+            use std::collections::BTreeMap;
+            use wprs_auth::recovery_mode::{
+                HandleBeginOutcome, WpRecoveryModeKeyService, WpRecoveryModeLinkService,
+            };
+            use wprs_theme::classic::mods::{get_theme_mod, remove_theme_mod, set_theme_mod};
+            use wprs_theme::classic::supports::{
+                add_theme_support, current_theme_supports, remove_theme_support,
+            };
+
+            let key = |k: &str| Key::from_bytes(k.as_bytes().to_vec());
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_f {
+                ($hook:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hn = $hook.to_string();
+                    let cid = format!("probe_thrm_{hn}");
+                    let hn2 = hn.clone();
+                    ctx.hooks.add(
+                        &hn,
+                        &cid,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(hn2.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                            accepted_args: 4,
+                        },
+                    );
+                    toks.push((hn, cid));
+                }};
+            }
+            for hn in [
+                "theme_templates",
+                "theme_page_templates",
+                "allowed_themes",
+                "network_allowed_themes",
+                "site_allowed_themes",
+                "wp_cache_themes_persistently",
+                "current_theme_supports-probe-feat",
+                "theme_mod_probe_mod",
+                "pre_set_theme_mod_probe_mod",
+                "recovery_mode_begin_url",
+                "generate_recovery_mode_key",
+            ] {
+                rec_f!(hn);
+            }
+
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errs)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = errs.iter().next()
+                {
+                    let ks = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return s(&ks);
+                }
+                Value::Null
+            };
+
+            // 1. WP_Theme hooks
+            let theme = crate::wp_theme::wp_get_theme(ctx, b"twentytwentyfive")
+                .map_err(|_| QueryError::Unsupported("wp_get_theme"))?;
+            {
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "theme_file_path",
+                    "probe_thrm_tfp",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("theme_file_path".to_string(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                        accepted_args: 2,
+                    },
+                );
+            }
+            let tpath = theme
+                .get_file_path(ctx, b"style.css")
+                .map_err(|_| QueryError::Unsupported("get_file_path"))?;
+            ctx.hooks.remove("theme_file_path", "probe_thrm_tfp", 10);
+            let tpath_ok = String::from_utf8_lossy(&tpath).ends_with("twentytwentyfive/style.css");
+            let ptpls = crate::admin::theme_api::get_page_templates(ctx, Value::Null, "page")
+                .map_err(|_| QueryError::Unsupported("get_page_templates"))?;
+            let _ = crate::wp_theme::WpTheme::get_allowed(ctx);
+            let _ = crate::wp_theme::WpTheme::get_allowed_on_network(ctx);
+            let _ = crate::wp_theme::WpTheme::get_allowed_on_site(ctx);
+            let cache_p = wprs_hooks::apply_filters(
+                ctx,
+                "wp_cache_themes_persistently",
+                Value::Bool(false),
+                &[s("WP_Theme")],
+            );
+
+            // 2. theme.php dynamic hooks
+            let _ = add_theme_support(ctx, "probe-feat", Vec::new());
+            let sup_feat = current_theme_supports(ctx, "probe-feat", &[s("arg1")])
+                .map_err(|_| QueryError::Unsupported("current_theme_supports"))?;
+            let _ = remove_theme_support(ctx, "probe-feat");
+            let mod_default = get_theme_mod(ctx, "probe_mod", s("defval"))
+                .map_err(|_| QueryError::Unsupported("get_theme_mod"))?;
+            set_theme_mod(ctx, "probe_mod", s("newval"))
+                .map_err(|_| QueryError::Unsupported("set_theme_mod"))?;
+            let mod_set = get_theme_mod(ctx, "probe_mod", s("defval"))
+                .map_err(|_| QueryError::Unsupported("get_theme_mod2"))?;
+            let _ = remove_theme_mod(ctx, "probe_mod");
+
+            // 3. WP_Recovery_Mode_Key_Service + WP_Recovery_Mode_Link_Service
+            let key_svc = WpRecoveryModeKeyService::new();
+            let link_svc = WpRecoveryModeLinkService::new(key_svc.clone());
+            let now = 1_700_000_000i64;
+            let login_url = "http://example.org/wp-login.php";
+
+            let tok = key_svc.generate_recovery_mode_token();
+            let tok_len = tok.len() as i64;
+            let k1 = key_svc
+                .generate_and_store_recovery_mode_key(ctx, &tok, now)
+                .map_err(|_| QueryError::Unsupported("gen_key"))?;
+            let k1_len = k1.len() as i64;
+
+            let val_bad_tok = key_svc
+                .validate_recovery_mode_key(ctx, "nonexistent_tok", "badkey", 3600, now)
+                .map_err(|_| QueryError::Unsupported("val_bad_tok"))?;
+            let val_bad_tok_code = err_code(&val_bad_tok);
+
+            let val_ok = key_svc
+                .validate_recovery_mode_key(ctx, &tok, &k1, 3600, now)
+                .map_err(|_| QueryError::Unsupported("val_ok"))?;
+            let val_reused = key_svc
+                .validate_recovery_mode_key(ctx, &tok, &k1, 3600, now)
+                .map_err(|_| QueryError::Unsupported("val_reused"))?;
+            let val_reused_code = err_code(&val_reused);
+
+            let tok2 = key_svc.generate_recovery_mode_token();
+            let _ = key_svc
+                .generate_and_store_recovery_mode_key(ctx, &tok2, now)
+                .map_err(|_| QueryError::Unsupported("gen_key2"))?;
+            let val_mismatch = key_svc
+                .validate_recovery_mode_key(ctx, &tok2, "wrong_key_value", 3600, now)
+                .map_err(|_| QueryError::Unsupported("val_mismatch"))?;
+            let val_mismatch_code = err_code(&val_mismatch);
+
+            let tok3 = key_svc.generate_recovery_mode_token();
+            let k3 = key_svc
+                .generate_and_store_recovery_mode_key(ctx, &tok3, now)
+                .map_err(|_| QueryError::Unsupported("gen_key3"))?;
+            let val_expired = key_svc
+                .validate_recovery_mode_key(ctx, &tok3, &k3, -10, now)
+                .map_err(|_| QueryError::Unsupported("val_expired"))?;
+            let val_expired_code = err_code(&val_expired);
+
+            let tok4 = key_svc.generate_recovery_mode_token();
+            let _ = key_svc
+                .generate_and_store_recovery_mode_key(ctx, &tok4, now)
+                .map_err(|_| QueryError::Unsupported("gen_key4"))?;
+            key_svc
+                .clean_expired_keys(ctx, -10, now)
+                .map_err(|_| QueryError::Unsupported("clean_expired_keys"))?;
+            let after_clean = key_svc
+                .get_keys(ctx)
+                .map_err(|_| QueryError::Unsupported("get_keys"))?;
+            let cleaned_empty = after_clean.get_bytes(tok4.as_bytes()).is_none();
+
+            let gen_url = link_svc
+                .generate_url(ctx, login_url, now)
+                .map_err(|_| QueryError::Unsupported("generate_url"))?;
+            let gen_url_ok = gen_url.contains("wp-login.php")
+                && gen_url.contains("action=enter_recovery_mode")
+                && gen_url.contains("rm_token=")
+                && gen_url.contains("rm_key=");
+
+            let begin_url =
+                link_svc.get_recovery_mode_begin_url(ctx, login_url, "TOK_ABC", "KEY_XYZ");
+            let begin_url_ok = begin_url.ends_with(
+                "wp-login.php?action=enter_recovery_mode&rm_token=TOK_ABC&rm_key=KEY_XYZ",
+            );
+
+            let _ = link_svc
+                .handle_begin_link(ctx, "index.php", None, None, None, 3600, now, login_url)
+                .map_err(|_| QueryError::Unsupported("handle_begin_link"))?;
+            let _ = HandleBeginOutcome::Ignored;
+
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let _ = ptpls;
+            let mut out = PhpArray::new();
+            put(&mut out, "tpath_ok", Value::Bool(tpath_ok));
+            put(&mut out, "ptpls_is_array", Value::Bool(true));
+            put(&mut out, "cache_p", cache_p);
+            put(&mut out, "sup_feat", Value::Bool(sup_feat));
+            put(&mut out, "mod_default", mod_default);
+            put(&mut out, "mod_set", mod_set);
+            put(&mut out, "tok_len", Value::Int(tok_len));
+            put(&mut out, "k1_len", Value::Int(k1_len));
+            put(&mut out, "val_bad_tok_code", val_bad_tok_code);
+            put(&mut out, "val_ok", val_ok);
+            put(&mut out, "val_reused_code", val_reused_code);
+            put(&mut out, "val_mismatch_code", val_mismatch_code);
+            put(&mut out, "val_expired_code", val_expired_code);
+            put(&mut out, "cleaned_empty", Value::Bool(cleaned_empty));
+            put(&mut out, "gen_url_ok", Value::Bool(gen_url_ok));
+            put(&mut out, "begin_url_ok", Value::Bool(begin_url_ok));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
