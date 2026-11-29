@@ -26740,6 +26740,115 @@ fn dispatch(
             put(&mut out, "switch_b", Value::Null);
             Value::Array(out)
         }
+        "feed_connectors_ops" => {
+            use crate::admin::feed_connectors_api as fc;
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let text = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let def_feed = fc::get_default_feed(ctx);
+            let ct_rss2 = fc::feed_content_type(ctx, "rss2");
+            let ct_atom = fc::feed_content_type(ctx, "atom");
+            let ct_rdf = fc::feed_content_type(ctx, "rdf");
+            let ct_def = fc::feed_content_type(ctx, "");
+            let ct_unk = fc::feed_content_type(ctx, "unknown");
+            let (pt_type, pt_val) = fc::prep_atom_text_construct("Hello World");
+            let title_rss = fc::the_title_rss(ctx, "Hello World");
+            let content_feed = fc::the_content_feed(ctx, "Body text", Some("rss2"));
+            let cat_rss = fc::the_category_rss(ctx, &["News"], "rss2");
+            let auth_rss = fc::comment_author_rss(ctx, "Alice");
+            let cmt_link = fc::comments_link_feed(ctx, "http://example.com/?p=1#comments");
+            let slink = fc::self_link(ctx, "http://example.com/feed/");
+            let a_enc = fc::atom_enclosure(ctx, "http://example.com/a.mp3", 100, "audio/mpeg");
+            let a_icon = fc::atom_site_icon("");
+            let r_icon = fc::rss2_site_icon("", "Blog", "http://example.com");
+
+            let mut reg = fc::ConnectorRegistryState::default();
+            fc::_wp_connectors_register_default_ai_providers(&mut reg);
+            fc::_wp_connectors_init(ctx);
+            fc::_wp_register_default_connector_settings(&reg);
+            fc::_wp_connectors_pass_default_keys_to_ai_client(&reg);
+
+            let has_anth = fc::wp_is_connector_registered(&reg, "anthropic");
+            let has_none = fc::wp_is_connector_registered(&reg, "nonexistent");
+            let got_anth = fc::wp_get_connector(&reg, "anthropic")
+                .and_then(|a| a.get_bytes(b"name").cloned())
+                .unwrap_or(Value::Null);
+            let all_cnt = fc::wp_get_connectors(&reg).iter().count() as i64;
+            let logo_none = fc::_wp_connectors_resolve_ai_provider_logo_url("");
+            let key_src = fc::_wp_connectors_get_api_key_source("nonexistent_opt", "", "");
+            let parsed_ok =
+                fc::wp_connectors_parse_application_password_credentials(" alice : s3cr3t ");
+            let parsed_bad = fc::wp_connectors_parse_application_password_credentials("nocolon");
+            let get_creds =
+                fc::wp_connectors_get_application_password_credentials(&PhpArray::new());
+            let mut raw_creds = PhpArray::new();
+            put(&mut raw_creds, "username", text(" bob "));
+            put(&mut raw_creds, "password", text(" pw123 "));
+            let san_creds = fc::wp_connectors_sanitize_application_password_credentials(
+                &raw_creds,
+                "test_conn_opt",
+            );
+            let valid_key = fc::_wp_connectors_is_ai_api_key_valid("k", "nonexistent");
+            let mut resp_data = PhpArray::new();
+            put(&mut resp_data, "ok", Value::Bool(true));
+            let rest_disp = fc::_wp_connectors_rest_settings_dispatch("/wp/v2/posts", resp_data);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "def_feed", text(&def_feed));
+            put(&mut out, "ct_rss2", text(&ct_rss2));
+            put(&mut out, "ct_atom", text(&ct_atom));
+            put(&mut out, "ct_rdf", text(&ct_rdf));
+            put(&mut out, "ct_def", text(&ct_def));
+            put(&mut out, "ct_unk", text(&ct_unk));
+            put(&mut out, "pt_type", text(&pt_type));
+            put(&mut out, "pt_val", text(&pt_val));
+            put(&mut out, "title_rss", text(&title_rss));
+            put(
+                &mut out,
+                "content_feed_nonempty",
+                Value::Bool(!content_feed.is_empty()),
+            );
+            put(
+                &mut out,
+                "cat_rss_nonempty",
+                Value::Bool(!cat_rss.is_empty()),
+            );
+            put(&mut out, "auth_rss", text(&auth_rss));
+            put(&mut out, "cmt_link", text(&cmt_link));
+            put(&mut out, "slink", text(&slink));
+            put(&mut out, "a_enc_nonempty", Value::Bool(!a_enc.is_empty()));
+            put(&mut out, "a_icon", text(&a_icon));
+            put(&mut out, "r_icon", text(&r_icon));
+            put(&mut out, "has_anth", Value::Bool(has_anth));
+            put(&mut out, "has_none", Value::Bool(has_none));
+            put(&mut out, "got_anth", got_anth);
+            put(&mut out, "all_ge_3", Value::Bool(all_cnt >= 3));
+            put(
+                &mut out,
+                "logo_none",
+                logo_none.map(|s| text(&s)).unwrap_or(Value::Null),
+            );
+            put(&mut out, "key_src", text(&key_src));
+            put(&mut out, "parsed_ok", Value::Array(parsed_ok));
+            put(&mut out, "parsed_bad", Value::Array(parsed_bad));
+            put(&mut out, "get_creds", Value::Array(get_creds));
+            put(&mut out, "san_creds", Value::Array(san_creds));
+            put(
+                &mut out,
+                "valid_key",
+                valid_key.map(Value::Bool).unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "rest_disp_ok",
+                rest_disp.get_bytes(b"ok").cloned().unwrap_or(Value::Null),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

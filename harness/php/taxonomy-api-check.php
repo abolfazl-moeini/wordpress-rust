@@ -15397,6 +15397,76 @@ endforeach;
             ];
             break;
         }
+        case 'feed_connectors_ops': {
+            $def_feed = get_default_feed();
+            $ct_rss2 = feed_content_type('rss2');
+            $ct_atom = feed_content_type('atom');
+            $ct_rdf = feed_content_type('rdf');
+            $ct_def = feed_content_type('');
+            $ct_unk = feed_content_type('unknown');
+            $pt = prep_atom_text_construct('Hello World');
+            $title_rss = apply_filters('the_title_rss', 'Hello World');
+            $content_feed = apply_filters('the_content_feed', str_replace(']]>', ']]&gt;', apply_filters('the_content', 'Body text')), 'rss2');
+            $cat_rss = apply_filters('the_category_rss', "\t\t<category><![CDATA[News]]></category>\n", 'rss2');
+            $auth_rss = apply_filters('comment_author_rss', 'Alice');
+            $cmt_link = apply_filters('comments_link_feed', 'http://example.com/?p=1#comments');
+            $slink = apply_filters('self_link', 'http://example.com/feed/');
+            $a_enc = apply_filters('atom_enclosure', "<link href=\"http://example.com/a.mp3\" rel=\"enclosure\" length=\"100\" type=\"audio/mpeg\" />\n");
+            ob_start();
+            atom_site_icon();
+            $a_icon = ob_get_clean();
+            ob_start();
+            rss2_site_icon();
+            $r_icon = ob_get_clean();
+
+            $has_anth = wp_is_connector_registered('anthropic');
+            $has_none = wp_is_connector_registered('nonexistent');
+            $got_anth_arr = wp_get_connector('anthropic');
+            $got_anth = is_array($got_anth_arr) ? ($got_anth_arr['name'] ?? null) : null;
+            $all_cnt = count(wp_get_connectors());
+            $logo_none = _wp_connectors_resolve_ai_provider_logo_url('');
+            $key_src = _wp_connectors_get_api_key_source('nonexistent_opt', '', '');
+            $parsed_ok = wp_connectors_parse_application_password_credentials(' alice : s3cr3t ');
+            $parsed_bad = wp_connectors_parse_application_password_credentials('nocolon');
+            $get_creds = wp_connectors_get_application_password_credentials([]);
+            $san_creds = wp_connectors_sanitize_application_password_credentials(['username' => ' bob ', 'password' => ' pw123 '], 'test_conn_opt');
+            $resp = new WP_REST_Response(['ok' => true]);
+            $req = new WP_REST_Request('GET', '/wp/v2/posts');
+            $rest_disp = _wp_connectors_rest_settings_dispatch($resp, rest_get_server(), $req)->get_data();
+
+            $val = [
+                'def_feed' => $def_feed,
+                'ct_rss2' => $ct_rss2,
+                'ct_atom' => $ct_atom,
+                'ct_rdf' => $ct_rdf,
+                'ct_def' => $ct_def,
+                'ct_unk' => $ct_unk,
+                'pt_type' => $pt[0],
+                'pt_val' => $pt[1],
+                'title_rss' => $title_rss,
+                'content_feed_nonempty' => !empty($content_feed),
+                'cat_rss_nonempty' => !empty($cat_rss),
+                'auth_rss' => $auth_rss,
+                'cmt_link' => $cmt_link,
+                'slink' => $slink,
+                'a_enc_nonempty' => !empty($a_enc),
+                'a_icon' => $a_icon,
+                'r_icon' => $r_icon,
+                'has_anth' => $has_anth,
+                'has_none' => $has_none,
+                'got_anth' => $got_anth,
+                'all_ge_3' => $all_cnt >= 3,
+                'logo_none' => $logo_none,
+                'key_src' => $key_src,
+                'parsed_ok' => $parsed_ok,
+                'parsed_bad' => $parsed_bad,
+                'get_creds' => $get_creds,
+                'san_creds' => $san_creds,
+                'valid_key' => null,
+                'rest_disp_ok' => $rest_disp['ok'] ?? null,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
