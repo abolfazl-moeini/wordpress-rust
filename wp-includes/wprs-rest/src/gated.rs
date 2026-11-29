@@ -71,10 +71,6 @@ pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handl
         Handler::new("/wp-block-editor/v1/export", READABLE, |_, _| {
             crate::unsupported("the site export ZIP (WP_REST_Edit_Site_Export_Controller::export)")
         }),
-        // WP_REST_Pattern_Directory_Controller::get_items asks wordpress.org.
-        Handler::new("/wp/v2/pattern-directory/patterns", READABLE, |_, _| {
-            crate::unsupported("the pattern directory (wordpress.org request)")
-        }),
     ]
 }
 
