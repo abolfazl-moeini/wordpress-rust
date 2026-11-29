@@ -4052,6 +4052,12 @@ def admin_deprecated_calls():
     ]
 
 
+def includes_deprecated_part1_calls():
+    return [
+        {'fn': 'includes_deprecated_part1_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4170,6 +4176,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:rest-plugins-apppass-fonts', native, root, local, binary, config, selected, rest_plugins_apppass_fonts_calls())
         + run_suite('taxonomy-api:rest-templates-styles-comments-users', native, root, local, binary, config, selected, rest_templates_styles_comments_users_calls())
         + run_suite('taxonomy-api:admin-deprecated', native, root, local, binary, config, selected, admin_deprecated_calls())
+        + run_suite('taxonomy-api:includes-deprecated-part1', native, root, local, binary, config, selected, includes_deprecated_part1_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

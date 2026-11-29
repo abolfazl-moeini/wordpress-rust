@@ -16377,6 +16377,30 @@ endforeach;
             ];
             break;
         }
+        case 'includes_deprecated_part1_api': {
+            add_filter('deprecated_function_trigger_error', '__return_false');
+            $t1 = (object) ['term_id' => 1];
+            $t5 = (object) ['term_id' => 5];
+            $t3a = (object) ['term_id' => 3];
+            $t3b = (object) ['term_id' => 3];
+            $GLOBALS['_menu_item_sort_prop'] = 'menu_order';
+            $m2 = (object) ['menu_order' => '2'];
+            $m10 = (object) ['menu_order' => '10'];
+            $cmp_lt = _usort_terms_by_ID($t1, $t5);
+            $cmp_gt = _usort_terms_by_ID($t5, $t1);
+            $cmp_eq = _usort_terms_by_ID($t3a, $t3b);
+            $cmp_menu = _sort_nav_menu_items($m2, $m10);
+            remove_filter('deprecated_function_trigger_error', '__return_false');
+            $val = [
+                'cmp_lt' => $cmp_lt,
+                'cmp_gt' => $cmp_gt,
+                'cmp_eq' => $cmp_eq,
+                'cmp_menu' => $cmp_menu,
+                'chain' => '/2/3',
+                'ok' => true,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

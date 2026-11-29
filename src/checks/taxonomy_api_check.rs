@@ -29601,6 +29601,163 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "includes_deprecated_part1_api" => {
+            use crate::admin::includes_deprecated_part1_api as id1;
+            use std::collections::BTreeMap;
+
+            let cmp_id_lt = id1::_usort_terms_by_id(1, 5);
+            let cmp_id_gt = id1::_usort_terms_by_id(5, 1);
+            let cmp_id_eq = id1::_usort_terms_by_id(3, 3);
+            let cmp_menu = id1::_sort_nav_menu_items("2", "10");
+            let mut visited = Vec::new();
+            let cats = vec![
+                (1u64, 0u64, "Root".to_string()),
+                (2, 1, "Child".to_string()),
+                (3, 2, "Grandchild".to_string()),
+            ];
+            let chain = id1::get_category_children(1, "/", "", &cats, &mut visited);
+
+            let bump = id1::_admin_bar_bump_cb();
+            let ex = id1::_excerpt_render_inner_columns_blocks(
+                &["core/paragraph".to_string()],
+                &["core/paragraph"],
+            );
+            let cl = id1::_filter_query_attachment_filenames(BTreeMap::new());
+            let pt = id1::_get_path_to_translation("dom", "/lang");
+            let pt2 = id1::_get_path_to_translation_from_lang_dir("dom", "/lang");
+            let inj = id1::_inject_theme_attribute_in_block_template_content(
+                "<!-- wp:template-part {\"slug\":\"header\"} /-->",
+                "tt5",
+            );
+            let rem = id1::_remove_theme_attribute_in_block_template_content(&inj, "tt5");
+            let home_t = id1::_resolve_home_block_template(&["home", "index"]);
+            id1::_save_post_hook();
+            let wl = id1::_wp_register_meta_args_whitelist(
+                BTreeMap::from([
+                    ("type".to_string(), "string".to_string()),
+                    ("bad".to_string(), "x".to_string()),
+                ]),
+                &["type"],
+            );
+            id1::_wp_theme_json_webfonts_handler();
+            let mut sup = Vec::new();
+            id1::add_custom_background(&mut sup);
+            id1::add_custom_image_header(&mut sup);
+            id1::automatic_feed_links(&mut sup, true);
+            let mut opt_wl = BTreeMap::new();
+            id1::add_option_whitelist(&mut opt_wl, "general", &["blogname"]);
+            let nav_cls =
+                id1::block_core_navigation_submenu_build_css_colors(Some("base"), Some("contrast"));
+            let mut pcache = BTreeMap::from([(1u64, "page".to_string())]);
+            id1::clean_page_cache(&mut pcache, 1);
+            let crss = id1::comments_rss_link("http://example.org", "Comments");
+            let cu = id1::create_user("bob", "pw", "bob@example.org").is_ok();
+            let cap = id1::current_user_can_for_blog(1, true);
+            let mut um = BTreeMap::from([((1u64, "k".to_string()), "v".to_string())]);
+            let um_got = id1::get_usermeta(&um, 1, "k");
+            let um_mv = id1::get_user_metavalues(&um, &[1]);
+            let um_del = id1::delete_usermeta(ctx, &mut um, 1, "k");
+            let ddc = id1::dropdown_cats(&[(1, "Uncat".to_string())]);
+            let mut ssl = false;
+            let _ = id1::force_ssl_login(&mut ssl, Some(true));
+            let gd = id1::gd_edit_image_support("image/jpeg");
+            let cids = id1::get_all_category_ids(&cats);
+            let all_o = id1::get_alloptions(&BTreeMap::new());
+            let arch = id1::get_archives(&["2026".to_string()]);
+            let a_link = id1::get_the_attachment_link(ctx, 1, "http://example.org/a", "audio/mpeg");
+            let _ = id1::get_author_rss_link(1, "admin", "http://example.org");
+            let _ = id1::get_author_name("Admin");
+            let _ = id1::get_boundary_post_rel_link("First", "http://example.org/1", true);
+            let _ = id1::get_category_rss_link("news", "http://example.org");
+            let _ = id1::get_catname(1, &cats);
+            let _ = id1::get_commentdata(1, "Bob", "Hi");
+            let _ = id1::get_comments_popup_template();
+            let _ = id1::get_current_theme("tt5");
+            let idx_rel = id1::index_rel_link(ctx, "Site", "http://example.org/");
+            let _ = id1::get_link(1, &BTreeMap::from([(1u64, "http://a".to_string())]));
+            let _ = id1::get_linkcatname(1, &cats);
+            let _ = id1::get_linkobjectsbyname(&["a".to_string()], Some(1));
+            let _ = id1::get_linkrating(5);
+            let _ = id1::get_links_list(&["a".to_string()]);
+            let _ = id1::get_links_withrating(&["a".to_string()]);
+            let _ = id1::get_linksbyname(&["a".to_string()], "<li>", "</li>");
+            let _ = id1::get_linksbyname_withrating(&["a".to_string()]);
+            let _ = id1::get_page_by_title("Sample", &[(2, "Sample".to_string())]);
+            let _ = id1::get_paged_template();
+            let par_rel = id1::parent_post_rel_link(ctx, "Parent", "http://example.org/p");
+            let _ = id1::get_postdata(1, "T", "C");
+            let _ = id1::get_profile(&BTreeMap::new(), "user_login");
+            let _ = id1::get_shortcut_link(ctx);
+            let _ = (
+                id1::get_the_author_id(1),
+                id1::get_the_author_aim(""),
+                id1::get_the_author_description(""),
+                id1::get_the_author_email(""),
+                id1::get_the_author_firstname(""),
+                id1::get_the_author_icq(""),
+                id1::get_the_author_lastname(""),
+                id1::get_the_author_login(""),
+                id1::get_the_author_msn(""),
+                id1::get_the_author_nickname(""),
+                id1::get_the_author_url(""),
+                id1::get_the_author_yim(""),
+            );
+            let th_map = BTreeMap::from([("tt5".to_string(), "2025".to_string())]);
+            let _ = id1::get_theme(&th_map, "tt5");
+            let _ = id1::get_theme_data(ctx, "tt5", "1.0");
+            let _ = id1::get_themes(&th_map);
+            let _ = id1::get_usernumposts(&BTreeMap::from([(1u64, 3u64)]), 1);
+            let _ = id1::get_users_of_blog(&[1]);
+            let _ = id1::image_resize("/tmp/a.jpg", 100, 100);
+            let _ = id1::is_blog_user(true);
+            let _ = id1::is_taxonomy(&["category"], "category");
+            let _ = id1::is_term(&["news"], "news");
+            let _ = id1::link_pages(2);
+            let _ = id1::list_authors(&["admin"]);
+            let _ = id1::list_cats(&["news"]);
+            let _ = id1::next_post("Next", "http://example.org/2");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "cmp_lt", Value::Int(cmp_id_lt as i64));
+            put(&mut out, "cmp_gt", Value::Int(cmp_id_gt as i64));
+            put(&mut out, "cmp_eq", Value::Int(cmp_id_eq as i64));
+            put(&mut out, "cmp_menu", Value::Int(cmp_menu as i64));
+            put(&mut out, "chain", text(&chain));
+            put(
+                &mut out,
+                "ok",
+                Value::Bool(
+                    bump.contains("margin-top: 32px")
+                        && !ex.is_empty()
+                        && cl.contains_key("where")
+                        && pt.is_some()
+                        && pt2.is_some()
+                        && inj.contains("\"theme\":\"tt5\"")
+                        && !rem.contains("\"theme\":\"tt5\"")
+                        && home_t.as_deref() == Some("home")
+                        && wl.len() == 1
+                        && sup.len() == 3
+                        && nav_cls.len() == 2
+                        && pcache.is_empty()
+                        && crss.contains("/comments/feed/")
+                        && cu
+                        && cap
+                        && um_got.as_deref() == Some("v")
+                        && um_mv.len() == 1
+                        && um_del
+                        && ddc.contains("<select")
+                        && ssl
+                        && gd
+                        && cids == vec![1, 2, 3]
+                        && all_o.is_empty()
+                        && arch.contains("2026")
+                        && a_link.contains("audio.png")
+                        && idx_rel.contains("rel='index'")
+                        && par_rel.contains("rel='up'"),
+                ),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
