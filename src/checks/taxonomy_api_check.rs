@@ -32103,6 +32103,84 @@ fn dispatch(
             put(&mut out, "client_ok", Value::Bool(client_ok));
             Value::Array(out)
         }
+        "http_discovery_api" => {
+            use crate::admin::http_discovery_api::{self as hd, DiscoveryStrategy};
+
+            let mut cd = hd::ClassDiscovery::new();
+            let orig_strats = cd.get_strategies().to_vec();
+            cd.append_strategy("CustomStrategy".to_string());
+            let after_append = cd.get_strategies().len();
+            cd.prepend_strategy("FirstStrategy".to_string());
+            let first_strat = cd.get_strategies()[0].clone();
+            cd.set_strategies(orig_strats.clone());
+
+            let safe_exists = cd.safe_class_exists(
+                "WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory",
+            );
+            let safe_missing = cd.safe_class_exists("No\\Such\\Class\\Ever");
+
+            let psr17_cands = hd::CommonPsr17ClassesStrategy
+                .get_candidates(
+                    "WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestFactoryInterface",
+                )
+                .unwrap_or_default();
+            let psr18_cands = hd::CommonClassesStrategy
+                .get_candidates(
+                    "WordPress\\AiClientDependencies\\Psr\\Http\\Client\\ClientInterface",
+                )
+                .unwrap_or_default();
+
+            let puli_err = match hd::PuliBetaStrategy.get_candidates("any") {
+                Err(e) => e.message.contains("Puli Factory"),
+                Ok(_) => false,
+            };
+
+            let no_cand = hd::NoCandidateFoundException::new(
+                "TestStrategy",
+                &[hd::DiscoveryCandidate {
+                    class: "Foo\\Bar".to_string(),
+                    conditions: vec![],
+                }],
+            );
+            let failed = hd::DiscoveryFailedException::create(vec![no_cand.message.clone()]);
+
+            let psr18_not_found = match hd::Psr18ClientDiscovery::find(&mut cd) {
+                Err(e) => e.message.contains("No PSR-18 clients found"),
+                Ok(_) => false,
+            };
+
+            // Exercise HttplugFactory & Psr17FactoryDiscovery helpers
+            let hf = hd::HttplugFactory;
+            let _ = hf.create_stream(Some("ok"));
+            let _ = hf.create_uri("https://example.com");
+            let _ = hd::Psr17FactoryDiscovery::find_url_factory(&mut cd);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "orig_count", Value::Int(orig_strats.len() as i64));
+            put(&mut out, "after_append", Value::Int(after_append as i64));
+            put(&mut out, "first_strat", text(&first_strat));
+            put(&mut out, "safe_exists", Value::Bool(safe_exists));
+            put(&mut out, "safe_missing", Value::Bool(safe_missing));
+            put(
+                &mut out,
+                "psr17_cands",
+                Value::Int(psr17_cands.len() as i64),
+            );
+            put(
+                &mut out,
+                "psr18_cands",
+                Value::Int(psr18_cands.len() as i64),
+            );
+            put(&mut out, "puli_err", Value::Bool(puli_err));
+            put(&mut out, "no_cand_msg", text(&no_cand.message));
+            put(
+                &mut out,
+                "failed_count",
+                Value::Int(failed.get_exceptions().len() as i64),
+            );
+            put(&mut out, "psr18_not_found", Value::Bool(psr18_not_found));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

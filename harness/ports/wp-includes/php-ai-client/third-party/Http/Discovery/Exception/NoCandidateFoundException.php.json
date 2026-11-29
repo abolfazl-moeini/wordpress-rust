@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException::__construct": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/NoCandidateFoundException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\NoCandidateFoundException::stringify": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  }
+}

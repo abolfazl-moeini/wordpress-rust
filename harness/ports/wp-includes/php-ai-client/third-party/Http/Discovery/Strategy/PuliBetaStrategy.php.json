@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\PuliBetaStrategy": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\PuliBetaStrategy::getCandidates": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\PuliBetaStrategy::getPuliDiscovery": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/PuliBetaStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\PuliBetaStrategy::getPuliFactory": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  }
+}

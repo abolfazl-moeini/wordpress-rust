@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/DiscoveryFailedException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\DiscoveryFailedException": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/DiscoveryFailedException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\DiscoveryFailedException::__construct": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/DiscoveryFailedException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\DiscoveryFailedException::create": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/DiscoveryFailedException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\DiscoveryFailedException::getExceptions": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonPsr17ClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonPsr17ClassesStrategy": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonPsr17ClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonPsr17ClassesStrategy::getCandidates": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  }
+}

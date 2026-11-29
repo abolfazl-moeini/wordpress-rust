@@ -17216,6 +17216,60 @@ endforeach;
             ];
             break;
         }
+        case 'http_discovery_api': {
+            $cd = \WordPress\AiClientDependencies\Http\Discovery\ClassDiscovery::class;
+            $orig_strats = iterator_to_array($cd::getStrategies());
+            $cd::appendStrategy('CustomStrategy');
+            $after_append = count(iterator_to_array($cd::getStrategies()));
+            $cd::prependStrategy('FirstStrategy');
+            $first_strat = iterator_to_array($cd::getStrategies())[0];
+            $cd::setStrategies($orig_strats);
+
+            $safe_exists = $cd::safeClassExists(\WordPress\AiClientDependencies\Nyholm\Psr7\Factory\Psr17Factory::class);
+            $safe_missing = $cd::safeClassExists('No\\Such\\Class\\Ever');
+
+            $psr17_cands = \WordPress\AiClientDependencies\Http\Discovery\Strategy\CommonPsr17ClassesStrategy::getCandidates(
+                \WordPress\AiClientDependencies\Psr\Http\Message\RequestFactoryInterface::class
+            );
+            $psr18_cands = \WordPress\AiClientDependencies\Http\Discovery\Strategy\CommonClassesStrategy::getCandidates(
+                \WordPress\AiClientDependencies\Psr\Http\Client\ClientInterface::class
+            );
+
+            $puli_err = false;
+            try {
+                \WordPress\AiClientDependencies\Http\Discovery\Strategy\PuliBetaStrategy::getCandidates('any');
+            } catch (\WordPress\AiClientDependencies\Http\Discovery\Exception\PuliUnavailableException $e) {
+                $puli_err = str_contains($e->getMessage(), 'Puli Factory');
+            }
+
+            $no_cand = new \WordPress\AiClientDependencies\Http\Discovery\Exception\NoCandidateFoundException(
+                'TestStrategy',
+                [['class' => 'Foo\\Bar']]
+            );
+            $failed = \WordPress\AiClientDependencies\Http\Discovery\Exception\DiscoveryFailedException::create([$no_cand]);
+
+            $psr18_not_found = false;
+            try {
+                \WordPress\AiClientDependencies\Http\Discovery\Psr18ClientDiscovery::find();
+            } catch (\WordPress\AiClientDependencies\Http\Discovery\Exception\NotFoundException $e) {
+                $psr18_not_found = str_contains($e->getMessage(), 'No PSR-18 clients found');
+            }
+
+            $val = [
+                'orig_count' => count($orig_strats),
+                'after_append' => $after_append,
+                'first_strat' => $first_strat,
+                'safe_exists' => $safe_exists,
+                'safe_missing' => $safe_missing,
+                'psr17_cands' => count($psr17_cands),
+                'psr18_cands' => count($psr18_cands),
+                'puli_err' => $puli_err,
+                'no_cand_msg' => $no_cand->getMessage(),
+                'failed_count' => count($failed->getExceptions()),
+                'psr18_not_found' => $psr18_not_found,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

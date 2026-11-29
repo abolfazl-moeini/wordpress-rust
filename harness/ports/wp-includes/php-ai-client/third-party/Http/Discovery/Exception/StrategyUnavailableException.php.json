@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Exception/StrategyUnavailableException.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Exception\\StrategyUnavailableException": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  }
+}

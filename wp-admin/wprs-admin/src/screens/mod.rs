@@ -72,6 +72,7 @@ pub(crate) mod final_small_files_functions_api;
 #[path = "options_general.rs"]
 mod general;
 pub(crate) mod general_template_hooks_api;
+pub(crate) mod http_discovery_api;
 pub(crate) mod http_plugin_load_hooks_api;
 mod iframe_assets;
 #[path = "includes/image_edit.rs"]

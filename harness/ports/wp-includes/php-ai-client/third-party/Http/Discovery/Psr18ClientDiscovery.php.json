@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Psr18ClientDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr18ClientDiscovery": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr18ClientDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr18ClientDiscovery::find": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  }
+}

@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createResponse": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createStream": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createUri": {
+    "cases": [
+      "taxonomy-api:http-discovery"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs"
+  }
+}
