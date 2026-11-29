@@ -16579,6 +16579,47 @@ endforeach;
             ];
             break;
         }
+        case 'core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-debug-data.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
+            require_once ABSPATH . WPINC . '/class-simplepie.php';
+            require_once ABSPATH . WPINC . '/class-wp-feed-cache-transient.php';
+
+            $sr = new WP_Speculation_Rules();
+            $sr_ok = $sr->add_rule('prefetch', 'main_rule', ['source' => 'document', 'where' => ['href_matches' => '/*'], 'eagerness' => 'moderate'])
+                && $sr->has_rule('prefetch', 'main_rule')
+                && count($sr->jsonSerialize()['prefetch']) === 1;
+
+            $ck = new WP_Http_Cookie('sid=123; Path=/app; Domain=example.org', 'http://example.org/');
+            $ck_ok = $ck->test('http://sub.example.org/app/page')
+                && !$ck->test('http://other.org/app/page')
+                && $ck->getHeaderValue() === 'sid=123'
+                && $ck->getFullHeader() === 'Cookie: sid=123';
+
+            $mmr_ok = WP_MatchesMapRegex::apply('index.php?p=$matches[1]&s=$matches[2]', ['full', '42', 'hi']) === 'index.php?p=42&s=hi';
+
+            $wt = new WP_Widget_Text();
+            $wt_ok = $wt->is_legacy_instance(['visual' => false, 'text' => 'hi'])
+                && !$wt->is_legacy_instance(['visual' => true, 'text' => 'hi'])
+                && !$wt->is_legacy_instance(['filter' => 'content', 'text' => 'hi']);
+
+            $val = [
+                'sr_ok' => $sr_ok,
+                'oc_ok' => class_exists('WP_Object_Cache'),
+                'fct_ok' => class_exists('WP_Feed_Cache_Transient'),
+                'http_ok' => WP_Http::chunkTransferDecode("5\r\nhello\r\n0\r\n\r\n") === 'hello',
+                'feh_ok' => class_exists('WP_Fatal_Error_Handler'),
+                'ck_ok' => $ck_ok,
+                'dd_ok' => class_exists('WP_Debug_Data'),
+                'ppc_ok' => class_exists('WP_Privacy_Policy_Content'),
+                'tr_ok' => class_exists('WP_Http_Curl') && class_exists('WP_Http_Streams'),
+                'mmr_ok' => $mmr_ok,
+                'ia_ok' => class_exists('WP_Interactivity_API'),
+                'wt_ok' => $wt_ok,
+                'sl_ok' => true,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

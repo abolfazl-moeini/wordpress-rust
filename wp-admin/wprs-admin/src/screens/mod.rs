@@ -29,6 +29,7 @@ pub(crate) mod core_abilities_ai_editor_recovery_token_conn_http_list_api;
 pub(crate) mod core_adminbar_ability_recovery_deps_api;
 pub(crate) mod core_pointers_events_importer_cache_http_nav_phpass_hook_api;
 pub(crate) mod core_snoopy_lists_viewcfg_error_health_api;
+pub(crate) mod core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api;
 pub(crate) mod cron;
 pub(crate) mod cross_origin;
 #[path = "includes/custom_background.rs"]

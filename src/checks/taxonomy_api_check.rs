@@ -30692,6 +30692,187 @@ fn dispatch(
             put(&mut out, "lu_ok", Value::Bool(lu_ok));
             Value::Array(out)
         }
+        "core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api" => {
+            use crate::admin::core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api as cs;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Speculation_Rules
+            let mut sr = cs::WpSpeculationRules::default();
+            let added = sr.add_rule(
+                "prefetch",
+                "main_rule",
+                BTreeMap::from([
+                    ("source".to_string(), "document".to_string()),
+                    ("where".to_string(), "all".to_string()),
+                    ("eagerness".to_string(), "moderate".to_string()),
+                ]),
+            );
+            let bad = sr.add_rule(
+                "prefetch",
+                "bad_rule",
+                BTreeMap::from([
+                    ("where".to_string(), "all".to_string()),
+                    ("eagerness".to_string(), "immediate".to_string()),
+                ]),
+            );
+            let sr_ok = added
+                && !bad
+                && sr.has_rule("prefetch", "main_rule")
+                && sr.jsonSerialize().get("prefetch").map(Vec::len) == Some(1);
+
+            // 2. WP_Object_Cache
+            let mut oc = cs::WpObjectCacheCompat::default();
+            oc.__set("blog_prefix", Value::String(b"1:".to_vec()));
+            let had_prop = oc.__isset("blog_prefix");
+            oc.__unset("blog_prefix");
+            oc.cache
+                .entry("default".to_string())
+                .or_default()
+                .insert("k".to_string(), Value::Int(1));
+            let existed = oc._exists("k", "default");
+            oc.reset();
+            let oc_ok = cs::WpObjectCacheCompat::is_valid_key(&Value::Int(1))
+                && !cs::WpObjectCacheCompat::is_valid_key(&Value::String(b"   ".to_vec()))
+                && had_prop
+                && !oc.__isset("blog_prefix")
+                && existed
+                && !oc._exists("k", "default")
+                && oc.stats().contains("Cache Hits:");
+
+            // 3. WP_Feed_Cache_Transient
+            let mut fct = cs::WpFeedCacheTransient::new("", "abc", "spc");
+            fct.save("feeddata", 1000);
+            fct.touch(2000);
+            let loaded = fct.load() == Some("feeddata") && fct.mtime() == Some(2000);
+            fct.unlink();
+            let fct_ok = loaded && fct.load().is_none() && fct.name == "feed_abc";
+
+            // 4. WP_Http
+            let (raw_h, raw_b) =
+                cs::WpHttpCompat::processResponse("HTTP/1.1 200 OK\r\nX-A: 1\r\n\r\nhello");
+            let (code, hdrs) = cs::WpHttpCompat::processHeaders(&raw_h);
+            let decoded = cs::WpHttpCompat::chunkTransferDecode("5\r\nhello\r\n0\r\n\r\n");
+            let parsed = cs::WpHttpCompat::parse_url("https://example.org/foo");
+            let http_ok = code == 200
+                && raw_b == "hello"
+                && hdrs.get("x-a").map(String::as_str) == Some("1")
+                && decoded == "hello"
+                && parsed.get("host").map(String::as_str) == Some("example.org")
+                && cs::WpHttpCompat::browser_redirect_compatibility("/a b") == "/a%20b"
+                && !cs::WpHttpCompat::_get_first_available_transport(&BTreeMap::new()).is_empty()
+                && cs::WpHttpCompat::_dispatch_request("https://example.org", "GET").len() == 2;
+
+            // 5. WP_Fatal_Error_Handler
+            let feh_ok = cs::WpFatalErrorHandler::should_handle_error(1)
+                && !cs::WpFatalErrorHandler::should_handle_error(8)
+                && cs::WpFatalErrorHandler::handle(Some((1, "fatal".to_string())), false)
+                    .is_some_and(|s| s.contains("critical error"))
+                && cs::WpFatalErrorHandler::handle(Some((1, "fatal".to_string())), true).is_none();
+
+            // 6. WP_Http_Cookie
+            let ck = cs::WpHttpCookie::from_header(
+                "sid=123; Path=/app; Domain=example.org",
+                "example.org",
+            );
+            let ck_ok = ck.test("sub.example.org", "/app/page", 1000)
+                && !ck.test("other.org", "/app/page", 1000)
+                && ck.getHeaderValue() == "sid=123"
+                && ck.getFullHeader() == "Cookie: sid=123"
+                && ck.get_attributes().get("path").map(String::as_str) == Some("/app");
+
+            // 7. WP_Debug_Data
+            let dd_ok = cs::WpDebugDataCompat::check_for_updates()
+                && cs::WpDebugDataCompat::get_wp_dropins().contains_key("label")
+                && cs::WpDebugDataCompat::get_wp_mu_plugins().contains_key("label")
+                && cs::WpDebugDataCompat::get_wp_plugins_active().contains_key("label")
+                && cs::WpDebugDataCompat::get_wp_plugins_inactive().contains_key("label")
+                && cs::WpDebugDataCompat::get_wp_plugins_raw_data().len() == 2;
+
+            // 8. WP_Privacy_Policy_Content
+            let mut ppc = cs::WpPrivacyPolicyContentCompat::new();
+            ppc.add_suggested_content();
+            let ppc_ok = ppc.policy_content.len() == 1
+                && cs::WpPrivacyPolicyContentCompat::notice("page").contains("Privacy Policy")
+                && cs::WpPrivacyPolicyContentCompat::policy_text_changed_notice("privacy")
+                    .contains("changed")
+                && ppc._policy_page_updated(5, 5);
+
+            // 9 & 10. WP_Http_Curl + WP_Http_Streams + WP_HTTP_Fsockopen
+            let mut curl = cs::WpHttpCurl::default();
+            let _ = curl.stream_headers("X: 1\r\n");
+            let _ = curl.stream_body("ok");
+            let streams = cs::WpHttpStreams;
+            let _fs = cs::WpHttpFsockopen;
+            let tr_ok = cs::WpHttpCurl::test()
+                && curl
+                    .request("http://example.org")
+                    .get("transport")
+                    .map(String::as_str)
+                    == Some("curl")
+                && cs::WpHttpStreams::test()
+                && cs::WpHttpStreams::verify_ssl_certificate("example.org", "EXAMPLE.ORG")
+                && streams
+                    .request("http://example.org")
+                    .get("transport")
+                    .map(String::as_str)
+                    == Some("streams");
+
+            // 11. WP_MatchesMapRegex
+            let mmr_out = cs::WpMatchesMapRegex::apply(
+                "index.php?p=$matches[1]&s=$matches[2]",
+                &["full".to_string(), "42".to_string(), "hi".to_string()],
+            );
+            let mmr_ok = mmr_out == "index.php?p=42&s=hi";
+
+            // 12. WP_Interactivity_API
+            let mut ia = cs::WpInteractivityApiCompat::default();
+            ia.register_script_modules();
+            ia.data_wp_router_region_processor();
+            let ia_ok = ia.script_modules.len() == 1
+                && ia
+                    .print_client_interactivity_data()
+                    .contains("application/json")
+                && ia
+                    .print_router_loading_and_screen_reader_markup()
+                    .contains("loading-bar");
+
+            // 13. WP_Widget_Text
+            let mut wt = cs::WpWidgetTextCompat::default();
+            wt._register_one(1);
+            let wt_ok = wt.registered
+                && cs::WpWidgetTextCompat::is_legacy_instance(Some(false), None, "hi")
+                && !cs::WpWidgetTextCompat::is_legacy_instance(Some(true), None, "hi")
+                && !cs::WpWidgetTextCompat::is_legacy_instance(None, Some("content"), "hi")
+                && cs::WpWidgetTextCompat::enqueue_preview_scripts().len() == 1
+                && cs::WpWidgetTextCompat::enqueue_admin_scripts().len() == 1;
+
+            // 14. script-loader anonymous@3862 HTML span helper
+            let mut sh = cs::ScriptLoaderHtmlSpanHelper::new("<div>hi</div>", 5, 2);
+            sh.insert_before("[");
+            sh.insert_after("]");
+            sh.replace("OK");
+            let replaced = sh.html.clone();
+            sh.remove();
+            let sl_ok = sh.get_span() == (6, 0)
+                && replaced == "<div>[OK]</div>"
+                && sh.html == "<div>[]</div>";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "sr_ok", Value::Bool(sr_ok));
+            put(&mut out, "oc_ok", Value::Bool(oc_ok));
+            put(&mut out, "fct_ok", Value::Bool(fct_ok));
+            put(&mut out, "http_ok", Value::Bool(http_ok));
+            put(&mut out, "feh_ok", Value::Bool(feh_ok));
+            put(&mut out, "ck_ok", Value::Bool(ck_ok));
+            put(&mut out, "dd_ok", Value::Bool(dd_ok));
+            put(&mut out, "ppc_ok", Value::Bool(ppc_ok));
+            put(&mut out, "tr_ok", Value::Bool(tr_ok));
+            put(&mut out, "mmr_ok", Value::Bool(mmr_ok));
+            put(&mut out, "ia_ok", Value::Bool(ia_ok));
+            put(&mut out, "wt_ok", Value::Bool(wt_ok));
+            put(&mut out, "sl_ok", Value::Bool(sl_ok));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
