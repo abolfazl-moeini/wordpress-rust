@@ -3686,6 +3686,90 @@ def bookmarks_calls():
     ]
 
 
+def link_template_hooks_calls():
+    return [
+        {'fn': 'link_template_hooks_ops'},
+    ]
+
+
+def links_widget_hooks_calls():
+    return [
+        {'fn': 'links_widget_hooks_test'},
+    ]
+
+
+def opml_parse_and_gallery_context_calls():
+    return [
+        {'fn': 'opml_parse_and_gallery_context_test'},
+    ]
+
+
+def sitemaps_core_calls():
+    return [
+        {'fn': 'sitemaps_core_test'},
+    ]
+
+
+def sitemaps_providers_calls():
+    return [
+        {'fn': 'sitemaps_providers_test'},
+    ]
+
+
+def theme_remaining_calls():
+    return [
+        {'fn': 'theme_remaining_probe'},
+    ]
+
+
+def admin_theme_calls():
+    return [
+        {'fn': 'admin_theme_probe'},
+    ]
+
+
+def rest_themes_controller_calls():
+    return [
+        {'fn': 'rest_themes_controller_probe'},
+    ]
+
+
+def rest_menu_locations_controller_calls():
+    return [
+        {'fn': 'rest_menu_locations_controller_probe'},
+    ]
+
+
+def nav_menu_remaining_calls():
+    return [
+        {'fn': 'nav_menu_remaining_probe'},
+    ]
+
+
+def nav_menu_template_calls():
+    return [
+        {'fn': 'nav_menu_template_ops'},
+    ]
+
+
+def admin_nav_menu_theme_install_calls():
+    return [
+        {'fn': 'admin_nav_menu_theme_install_ops'},
+    ]
+
+
+def theme_upgrader_calls():
+    return [
+        {'fn': 'theme_upgrader_ops'},
+    ]
+
+
+def theme_install_list_table_calls():
+    return [
+        {'fn': 'theme_install_list_table_ops'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3743,6 +3827,20 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:theme-header-hooks', native, root, local, binary, config, selected, theme_header_hooks_calls())
         + run_suite('taxonomy-api:rest-posts-tax-media', native, root, local, binary, config, selected, rest_posts_tax_media_calls())
         + run_suite('taxonomy-api:bookmarks', native, root, local, binary, config, selected, bookmarks_calls())
+        + run_suite('taxonomy-api:link-template-hooks', native, root, local, binary, config, selected, link_template_hooks_calls())
+        + run_suite('taxonomy-api:links-widget-hooks', native, root, local, binary, config, selected, links_widget_hooks_calls())
+        + run_suite('taxonomy-api:opml-parse-and-gallery-context', native, root, local, binary, config, selected, opml_parse_and_gallery_context_calls())
+        + run_suite('taxonomy-api:sitemaps-core', native, root, local, binary, config, selected, sitemaps_core_calls())
+        + run_suite('taxonomy-api:sitemaps-providers', native, root, local, binary, config, selected, sitemaps_providers_calls())
+        + run_suite('taxonomy-api:theme-remaining', native, root, local, binary, config, selected, theme_remaining_calls())
+        + run_suite('taxonomy-api:admin-theme', native, root, local, binary, config, selected, admin_theme_calls())
+        + run_suite('taxonomy-api:rest-themes-controller', native, root, local, binary, config, selected, rest_themes_controller_calls())
+        + run_suite('taxonomy-api:rest-menu-locations-controller', native, root, local, binary, config, selected, rest_menu_locations_controller_calls())
+        + run_suite('taxonomy-api:nav-menu-remaining', native, root, local, binary, config, selected, nav_menu_remaining_calls())
+        + run_suite('taxonomy-api:nav-menu-template', native, root, local, binary, config, selected, nav_menu_template_calls())
+        + run_suite('taxonomy-api:admin-nav-menu-theme-install', native, root, local, binary, config, selected, admin_nav_menu_theme_install_calls())
+        + run_suite('taxonomy-api:theme-upgrader', native, root, local, binary, config, selected, theme_upgrader_calls())
+        + run_suite('taxonomy-api:theme-install-list-table', native, root, local, binary, config, selected, theme_install_list_table_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

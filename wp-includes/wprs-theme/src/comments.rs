@@ -2023,6 +2023,110 @@ fn label<C: ThemeContext>(
     esc_html(ctx, &label)
 }
 
+/// get_previous_comments_link( $label, $page ).
+pub fn get_previous_comments_link<C: ThemeContext>(
+    ctx: &mut C,
+    label: Option<&str>,
+    page: Option<i64>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    if !is_singular(ctx) {
+        return Ok(None);
+    }
+    let page = match page {
+        Some(p) => p,
+        None => query_var(ctx, "cpage").to_int(),
+    };
+    if page <= 1 {
+        return Ok(None);
+    }
+    let previous_page = page - 1;
+    let label = match label {
+        Some(l) if !l.is_empty() && l != "0" => l.as_bytes(),
+        _ => b"&laquo; Older Comments",
+    };
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "previous_comments_link_attributes",
+        Value::String(Vec::new()),
+        &[],
+    );
+    let attr = match filtered {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    };
+    let href = comments_pagenum_link(ctx, previous_page, 0)?;
+    Ok(Some(
+        [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &href)?,
+            b"\" ",
+            &attr,
+            b">",
+            &escape_label(label)?,
+            b"</a>",
+        ]
+        .concat(),
+    ))
+}
+
+/// get_next_comments_link( $label, $max_page, $page ).
+pub fn get_next_comments_link<C: ThemeContext>(
+    ctx: &mut C,
+    label: Option<&str>,
+    max_page: i64,
+    page: Option<i64>,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    if !is_singular(ctx) {
+        return Ok(None);
+    }
+    let page = match page {
+        Some(p) if p != 0 => p,
+        Some(_) => 1,
+        None => {
+            let v = query_var(ctx, "cpage").to_int();
+            if v != 0 { v } else { 1 }
+        }
+    };
+    let next_page = page + 1;
+    let max_page = if max_page != 0 {
+        max_page
+    } else {
+        ctx.theme_state().classic.comments.max_pages
+    };
+    if next_page > max_page {
+        return Ok(None);
+    }
+    let label = match label {
+        Some(l) if !l.is_empty() && l != "0" => l.as_bytes(),
+        _ => b"Newer Comments &raquo;",
+    };
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "next_comments_link_attributes",
+        Value::String(Vec::new()),
+        &[],
+    );
+    let attr = match filtered {
+        Value::String(s) => s,
+        Value::Null | Value::Bool(false) => Vec::new(),
+        other => other.to_string_bytes(),
+    };
+    let href = comments_pagenum_link(ctx, next_page, max_page)?;
+    Ok(Some(
+        [
+            b"<a href=\"".as_slice(),
+            &content::esc_url(ctx, &href)?,
+            b"\" ",
+            &attr,
+            b">",
+            &escape_label(label)?,
+            b"</a>",
+        ]
+        .concat(),
+    ))
+}
+
 /// render_block_core_comments_pagination_previous.
 pub fn previous<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     let mut label = label(ctx, block, b"Older Comments")?;

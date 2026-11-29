@@ -15260,6 +15260,5675 @@ fn dispatch(
             put(&mut out, "action_log_names", Value::Array(act_names_arr));
             Value::Array(out)
         }
+        "link_template_hooks_ops" => {
+            use std::sync::Arc;
+            use wprs_feeds::FeedContext;
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext;
+            use wprs_query::wp_query::WpQuery;
+            use wprs_theme::ThemeContext;
+
+            let orig_user = ctx.current_user;
+            let orig_post = ctx.feed_state().post.clone();
+            let orig_main = ctx.theme_state().main.clone();
+            let prefix = ctx.table_prefix().to_string();
+
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let to_err = |e: String| QueryError::Unsupported(Box::leak(e.into_boxed_str()));
+
+            // 1. set_url_scheme
+            ctx.hooks().add(
+                "set_url_scheme",
+                "lt_scheme",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let orig = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?s=", &scheme, b"&o=", &orig].concat())
+                    }),
+                },
+            );
+            let r_scheme =
+                crate::login::set_url_scheme(ctx, b"http://example.org/foo", Some("https"))
+                    .map_err(to_err)?;
+            ctx.hooks().remove("set_url_scheme", "lt_scheme", 10);
+
+            // 2. site_url
+            ctx.hooks().add(
+                "site_url",
+                "lt_site",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=site:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_site =
+                crate::login::site_url(ctx, "wp-login.php", Some("login")).map_err(to_err)?;
+            ctx.hooks().remove("site_url", "lt_site", 10);
+
+            // 3. admin_url
+            ctx.hooks().add(
+                "admin_url",
+                "lt_admin",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(3).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=admin:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_admin = crate::login::admin_url(ctx, "edit.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("admin_url", "lt_admin", 10);
+
+            // 4. includes_url
+            ctx.hooks().add(
+                "includes_url",
+                "lt_inc",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=inc:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_inc = crate::login::includes_url_scheme(ctx, "js/jquery.js", Some("http"))
+                .map_err(to_err)?;
+            ctx.hooks().remove("includes_url", "lt_inc", 10);
+
+            // 5. content_url
+            ctx.hooks().add(
+                "content_url",
+                "lt_content",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=content:", &path].concat())
+                    }),
+                },
+            );
+            let r_content = crate::login::content_url(ctx, "uploads/a.png").map_err(to_err)?;
+            ctx.hooks().remove("content_url", "lt_content", 10);
+
+            // 6. home_url
+            ctx.hooks().add(
+                "home_url",
+                "lt_home",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let orig = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=home:", &path, b":", &orig].concat())
+                    }),
+                },
+            );
+            let r_home = crate::login::get_home_url(ctx, "/blog", Some("http")).map_err(to_err)?;
+            ctx.hooks().remove("home_url", "lt_home", 10);
+
+            // 7. user_admin_url
+            ctx.hooks().add(
+                "user_admin_url",
+                "lt_uadmin",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String(
+                            [url.as_slice(), b"?f=uadmin:", &path, b":", &scheme].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_uadmin =
+                crate::login::user_admin_url(ctx, "profile.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("user_admin_url", "lt_uadmin", 10);
+
+            // 8. self_admin_url
+            ctx.hooks().add(
+                "self_admin_url",
+                "lt_sadmin",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String(
+                            [url.as_slice(), b"?f=sadmin:", &path, b":", &scheme].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_sadmin =
+                crate::login::self_admin_url(ctx, "index.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("self_admin_url", "lt_sadmin", 10);
+
+            // 9. parent_theme_file_uri
+            ctx.hooks().add(
+                "parent_theme_file_uri",
+                "lt_ptf",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let file = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=ptf:", &file].concat())
+                    }),
+                },
+            );
+            let r_ptf =
+                crate::login::get_parent_theme_file_uri(ctx, "style.css").map_err(to_err)?;
+            ctx.hooks().remove("parent_theme_file_uri", "lt_ptf", 10);
+
+            // 10. theme_file_uri
+            ctx.hooks().add(
+                "theme_file_uri",
+                "lt_tf",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let file = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=tf:", &file].concat())
+                    }),
+                },
+            );
+            let r_tf = crate::login::get_theme_file_uri(ctx, "style.css").map_err(to_err)?;
+            ctx.hooks().remove("theme_file_uri", "lt_tf", 10);
+
+            // 11. wp_internal_hosts
+            ctx.hooks().add(
+                "wp_internal_hosts",
+                "lt_hosts",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = arr.iter().count() as i64;
+                        arr.insert(
+                            Key::Int(idx),
+                            Value::String(b"internal.example.test".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let r_hosts_vec =
+                wprs_formatting::rel::internal_hosts(ctx, &mut |c| crate::login::home_url(c, ""))
+                    .map_err(|e| to_err(format!("{e:?}")))?;
+            ctx.hooks().remove("wp_internal_hosts", "lt_hosts", 10);
+            let mut r_hosts = PhpArray::new();
+            for (i, h) in r_hosts_vec.into_iter().enumerate() {
+                r_hosts.insert(Key::Int(i as i64), Value::String(h));
+            }
+
+            // 12-16: Edit / Delete / Bookmark links as admin
+            ctx.current_user = 1;
+            let post_row = ctx
+                .query_rows(&format!(
+                    "SELECT * FROM {prefix}posts WHERE post_type = 'post' AND post_status = 'publish' ORDER BY ID ASC LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .ok_or(QueryError::Unsupported("missing published post"))?;
+            let pid = wprs_query::wp_query::post_id(&post_row);
+            let comment_row = ctx
+                .query_rows(&format!(
+                    "SELECT * FROM {prefix}comments ORDER BY comment_ID ASC LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .ok_or(QueryError::Unsupported("missing comment"))?;
+            ctx.feed_state().post = Some(post_row.clone());
+
+            ctx.hooks().add(
+                "pre_option_link_manager_enabled",
+                "lt_lme",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(|_ctx, _args| Value::Int(1)),
+                },
+            );
+            ctx.hooks().add(
+                "get_edit_bookmark_link",
+                "lt_ebm",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let loc = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let lid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([loc.as_slice(), b"&bm=", &lid].concat())
+                    }),
+                },
+            );
+            let r_edit_bm = crate::link_template::get_edit_bookmark_link(ctx, 42)
+                .map_err(to_err)?
+                .map_or(Value::Null, Value::String);
+            ctx.hooks().remove("get_edit_bookmark_link", "lt_ebm", 10);
+            ctx.hooks()
+                .remove("pre_option_link_manager_enabled", "lt_lme", 10);
+
+            ctx.hooks().add(
+                "get_delete_post_link",
+                "lt_del",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let force = if args.get(2).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String([url.as_slice(), b"&del=", &pid, b":", force].concat())
+                    }),
+                },
+            );
+            let raw_del = crate::link_template::get_delete_post_link(ctx, &post_row, true)
+                .map_err(to_err)?
+                .unwrap_or_default();
+            ctx.hooks().remove("get_delete_post_link", "lt_del", 10);
+            let (r_del_post, _) = wprs_php::pcre::preg_replace(
+                br"/_wpnonce=[a-f0-9]+/",
+                b"_wpnonce=NONCE",
+                &raw_del,
+                None,
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+
+            ctx.hooks().add(
+                "get_edit_post_link",
+                "lt_ep",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let ctx_s = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"&ep=", &pid, b":", &ctx_s].concat())
+                    }),
+                },
+            );
+            let r_edit_post_url = wprs_theme::classic::post::get_edit_post_link(ctx)
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks().remove("get_edit_post_link", "lt_ep", 10);
+
+            ctx.hooks().add(
+                "edit_post_link",
+                "lt_epl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &pid, b"|", &txt].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::classic::post::edit_post_link(ctx, b"Edit Me", b"[", b"]")
+                .map_err(|e| to_err(e.to_string()))?;
+            let r_edit_post_html = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("edit_post_link", "lt_epl", 10);
+
+            ctx.hooks().add(
+                "edit_comment_link",
+                "lt_ecl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let cid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &cid, b"|", &txt].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::classic::comment_template::edit_comment_link(
+                ctx,
+                &comment_row,
+                b"Edit Cmt",
+                b"(",
+                b")",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            let r_edit_cmt_html = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("edit_comment_link", "lt_ecl", 10);
+
+            // 17-19: Shortlinks
+            ctx.hooks().add(
+                "pre_get_shortlink",
+                "lt_presl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let id = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let c = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let allow = if args.get(3).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String(
+                            [b"http://short.test/".as_slice(), &id, b"/", &c, b"/", allow].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_pre_short =
+                wprs_theme::page::wp_get_shortlink(ctx, pid, "post", true, Some(&post_row))
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("pre_get_shortlink", "lt_presl", 10);
+
+            ctx.hooks().add(
+                "get_shortlink",
+                "lt_getsl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let sl = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let id = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let c = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let allow = if args.get(3).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String([sl.as_slice(), b"&gs=", &id, b":", &c, b":", allow].concat())
+                    }),
+                },
+            );
+            let r_get_short =
+                wprs_theme::page::wp_get_shortlink(ctx, pid, "post", true, Some(&post_row))
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("get_shortlink", "lt_getsl", 10);
+
+            ctx.hooks().add(
+                "the_shortlink",
+                "lt_thesl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let sl = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let ttl = args.get(3).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &sl, b"|", &txt, b"|", &ttl].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::link_echo::the_shortlink_with_title(
+                ctx, "Short", "MyTitle", "<span>", "</span>",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            let r_the_short = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("the_shortlink", "lt_thesl", 10);
+
+            // 20-21: Privacy policy
+            ctx.hooks().add(
+                "privacy_policy_url",
+                "lt_ppu",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([b"http://example.test/privacy?p=".as_slice(), &pid].concat())
+                    }),
+                },
+            );
+            let (r_priv_url, _) = wprs_theme::classic::general::privacy_policy_url(ctx)
+                .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().add(
+                "the_privacy_policy_link",
+                "lt_ppl",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([b"<a href=\"".as_slice(), &url, b"\">Policy</a>"].concat())
+                    }),
+                },
+            );
+            let r_priv_link =
+                wprs_theme::classic::general::get_the_privacy_policy_link(ctx, "<div>", "</div>")
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("the_privacy_policy_link", "lt_ppl", 10);
+            ctx.hooks().remove("privacy_policy_url", "lt_ppu", 10);
+
+            // 22. navigation_markup_template
+            ctx.hooks().add(
+                "navigation_markup_template",
+                "lt_nav",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, _args| {
+                        Value::String(
+                            b"<nav data-c=\"%1$s\" aria-label=\"%4$s\"><h3>%2$s</h3><div>%3$s</div></nav>"
+                                .to_vec(),
+                        )
+                    }),
+                },
+            );
+            let r_nav_tpl = wprs_theme::adjacent_posts::navigation_markup(
+                ctx,
+                b"<a href=\"#\">1</a>",
+                "custom-nav",
+                "SR",
+                "Aria",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks()
+                .remove("navigation_markup_template", "lt_nav", 10);
+
+            // 23-25: Posts pagination & next/prev posts link attributes
+            let mut q = WpQuery::default();
+            q.flags.is_single = false;
+            q.flags.is_singular = false;
+            q.max_num_pages = 3;
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(2));
+            ctx.theme_state().main = Some(q.clone());
+
+            ctx.hooks().add(
+                "the_posts_pagination_args",
+                "lt_pag",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"class".to_vec()),
+                            Value::String(b"custom-pag".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"screen_reader_text".to_vec()),
+                            Value::String(b"Custom Pag".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"aria_label".to_vec()),
+                            Value::String(b"Custom Aria".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"prev_text".to_vec()),
+                            Value::String(b"P".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"next_text".to_vec()),
+                            Value::String(b"N".to_vec()),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_posts_pag = wprs_theme::posts_links::get_the_posts_pagination(
+                ctx,
+                &wprs_theme::posts_links::PostsNavigationArgs {
+                    mid_size: Some(1),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks()
+                .remove("the_posts_pagination_args", "lt_pag", 10);
+
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(1));
+            ctx.theme_state().main = Some(q.clone());
+            ctx.hooks().add(
+                "next_posts_link_attributes",
+                "lt_npa",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"next-p\"".to_vec())),
+                },
+            );
+            let r_next_posts = wprs_theme::posts_links::get_next_posts_link(ctx, Some("Next"), 3)
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks()
+                .remove("next_posts_link_attributes", "lt_npa", 10);
+
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(2));
+            ctx.theme_state().main = Some(q.clone());
+            ctx.hooks().add(
+                "previous_posts_link_attributes",
+                "lt_ppa",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"prev-p\"".to_vec())),
+                },
+            );
+            let r_prev_posts = wprs_theme::posts_links::get_previous_posts_link(ctx, Some("Prev"))
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks()
+                .remove("previous_posts_link_attributes", "lt_ppa", 10);
+
+            // 26-27: Comments link attributes
+            let mut qc = WpQuery::default();
+            qc.flags.is_singular = true;
+            qc.flags.is_single = true;
+            qc.queried_object_id = Some(pid);
+            ctx.theme_state().main = Some(qc);
+            ctx.hooks().add(
+                "next_comments_link_attributes",
+                "lt_nca",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"next-c\"".to_vec())),
+                },
+            );
+            let r_next_cmt =
+                wprs_theme::comments::get_next_comments_link(ctx, Some("Next C"), 3, Some(1))
+                    .map_err(|e| to_err(e.to_string()))?
+                    .unwrap_or_default();
+            ctx.hooks()
+                .remove("next_comments_link_attributes", "lt_nca", 10);
+
+            ctx.hooks().add(
+                "previous_comments_link_attributes",
+                "lt_pca",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"prev-c\"".to_vec())),
+                },
+            );
+            let r_prev_cmt =
+                wprs_theme::comments::get_previous_comments_link(ctx, Some("Prev C"), Some(2))
+                    .map_err(|e| to_err(e.to_string()))?
+                    .unwrap_or_default();
+            ctx.hooks()
+                .remove("previous_comments_link_attributes", "lt_pca", 10);
+
+            // 28-31: Avatar hooks
+            let r_av_before = crate::link_template::is_avatar_comment_type(ctx, b"pingback");
+            ctx.hooks().add(
+                "get_avatar_comment_types",
+                "lt_act",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = a.iter().count() as i64;
+                        a.insert(Key::Int(idx), Value::String(b"pingback".to_vec()));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_av_after = crate::link_template::is_avatar_comment_type(ctx, b"pingback");
+            ctx.hooks().remove("get_avatar_comment_types", "lt_act", 10);
+
+            let email_val = Value::String(b"user@example.com".to_vec());
+            let mut av64 = PhpArray::new();
+            put(&mut av64, "size", Value::Int(64));
+            ctx.hooks().add(
+                "pre_get_avatar_data",
+                "lt_preav",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"url".to_vec()),
+                            Value::String(b"https://pre.test/a.png".to_vec()),
+                        );
+                        a.insert(Key::from_bytes(b"found_avatar".to_vec()), Value::Bool(true));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_pre_av = crate::link_template::get_avatar_data(ctx, &email_val, Some(&av64))
+                .map_err(to_err)?;
+            ctx.hooks().remove("pre_get_avatar_data", "lt_preav", 10);
+
+            let mut av48 = PhpArray::new();
+            put(&mut av48, "size", Value::Int(48));
+            ctx.hooks().add(
+                "get_avatar_url",
+                "lt_avurl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let u = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([u.as_slice(), b"&via=avurl"].concat())
+                    }),
+                },
+            );
+            let r_av_url = crate::link_template::get_avatar_url(ctx, &email_val, Some(&av48))
+                .map_err(to_err)?;
+            ctx.hooks().remove("get_avatar_url", "lt_avurl", 10);
+
+            ctx.hooks().add(
+                "get_avatar_data",
+                "lt_avdata",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"extra_attr".to_vec()),
+                            Value::String(b"data-hook=\"1\"".to_vec()),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_av_data = crate::link_template::get_avatar_data(ctx, &email_val, Some(&av48))
+                .map_err(to_err)?;
+            ctx.hooks().remove("get_avatar_data", "lt_avdata", 10);
+
+            // Restore globals
+            ctx.current_user = orig_user;
+            ctx.feed_state().post = orig_post;
+            ctx.theme_state().main = orig_main;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "set_url_scheme", Value::String(r_scheme));
+            put(&mut out, "site_url", Value::String(r_site));
+            put(&mut out, "admin_url", Value::String(r_admin));
+            put(&mut out, "includes_url", Value::String(r_inc));
+            put(&mut out, "content_url", Value::String(r_content));
+            put(&mut out, "home_url", Value::String(r_home));
+            put(&mut out, "user_admin_url", Value::String(r_uadmin));
+            put(&mut out, "self_admin_url", Value::String(r_sadmin));
+            put(&mut out, "parent_theme_file_uri", Value::String(r_ptf));
+            put(&mut out, "theme_file_uri", Value::String(r_tf));
+            put(&mut out, "wp_internal_hosts", Value::Array(r_hosts));
+            put(&mut out, "get_edit_bookmark_link", r_edit_bm);
+            put(&mut out, "get_delete_post_link", Value::String(r_del_post));
+            put(
+                &mut out,
+                "get_edit_post_link",
+                Value::String(r_edit_post_url),
+            );
+            put(&mut out, "edit_post_link", Value::String(r_edit_post_html));
+            put(
+                &mut out,
+                "edit_comment_link",
+                Value::String(r_edit_cmt_html),
+            );
+            put(&mut out, "pre_get_shortlink", Value::String(r_pre_short));
+            put(&mut out, "get_shortlink", Value::String(r_get_short));
+            put(&mut out, "the_shortlink", Value::String(r_the_short));
+            put(&mut out, "privacy_policy_url", Value::String(r_priv_url));
+            put(
+                &mut out,
+                "the_privacy_policy_link",
+                Value::String(r_priv_link),
+            );
+            put(
+                &mut out,
+                "navigation_markup_template",
+                Value::String(r_nav_tpl),
+            );
+            put(
+                &mut out,
+                "the_posts_pagination_args",
+                Value::String(r_posts_pag),
+            );
+            put(
+                &mut out,
+                "next_posts_link_attributes",
+                Value::String(r_next_posts),
+            );
+            put(
+                &mut out,
+                "previous_posts_link_attributes",
+                Value::String(r_prev_posts),
+            );
+            put(
+                &mut out,
+                "next_comments_link_attributes",
+                Value::String(r_next_cmt),
+            );
+            put(
+                &mut out,
+                "previous_comments_link_attributes",
+                Value::String(r_prev_cmt),
+            );
+            put(&mut out, "av_comment_before", Value::Bool(r_av_before));
+            put(&mut out, "av_comment_after", Value::Bool(r_av_after));
+            put(
+                &mut out,
+                "pre_av_url",
+                r_pre_av.get_bytes(b"url").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "pre_av_found",
+                r_pre_av
+                    .get_bytes(b"found_avatar")
+                    .cloned()
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(&mut out, "av_url", r_av_url);
+            put(
+                &mut out,
+                "av_data_extra",
+                r_av_data
+                    .get_bytes(b"extra_attr")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "av_data_url",
+                r_av_data.get_bytes(b"url").cloned().unwrap_or(Value::Null),
+            );
+            Value::Array(out)
+        }
+        "links_widget_hooks_test" => {
+            use crate::admin::links::bookmark_api::{
+                WpWidgetLinks, get_bookmark, wp_delete_link, wp_insert_link,
+            };
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let text = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let push = |arr: &mut PhpArray, v: Value| {
+                arr.insert(Key::Int(arr.iter().count() as i64), v);
+            };
+            let normalize_opml_date = |bytes: Vec<u8>| -> String {
+                let mut s = String::from_utf8_lossy(&bytes).into_owned();
+                if let (Some(a), Some(b)) = (s.find("<dateCreated>"), s.find("</dateCreated>")) {
+                    s = format!("{}<dateCreated>DATE{}", &s[..a], &s[b..]);
+                }
+                // Normalize YYYY-MM-DD HH:MM:SS link_updated timestamps.
+                let b = s.as_bytes();
+                let mut out = String::with_capacity(s.len());
+                let mut i = 0;
+                while i < b.len() {
+                    if i + 19 <= b.len()
+                        && b[i..i + 4].iter().all(u8::is_ascii_digit)
+                        && b[i + 4] == b'-'
+                        && b[i + 5..i + 7].iter().all(u8::is_ascii_digit)
+                        && b[i + 7] == b'-'
+                        && b[i + 8..i + 10].iter().all(u8::is_ascii_digit)
+                        && b[i + 10] == b' '
+                        && b[i + 11..i + 13].iter().all(u8::is_ascii_digit)
+                        && b[i + 13] == b':'
+                        && b[i + 14..i + 16].iter().all(u8::is_ascii_digit)
+                        && b[i + 16] == b':'
+                        && b[i + 17..i + 19].iter().all(u8::is_ascii_digit)
+                    {
+                        out.push_str("UPDATED");
+                        i += 19;
+                    } else {
+                        out.push(b[i] as char);
+                        i += 1;
+                    }
+                }
+                out
+            };
+
+            let inserted_term = tw::wp_insert_term(
+                ctx,
+                reg,
+                &text("Blogroll Test"),
+                b"link_category",
+                &Value::Array(PhpArray::new()),
+            )?;
+            let cat_id = match &inserted_term {
+                Value::Array(a) => a.get_bytes(b"term_id").map_or(0, Value::to_int),
+                _ => 0,
+            };
+
+            let make_link = |name: &str, url: &str, desc: &str, rating: i64, rss: &str| -> Value {
+                let mut a = PhpArray::new();
+                put(&mut a, "link_name", text(name));
+                put(&mut a, "link_url", text(url));
+                put(&mut a, "link_description", text(desc));
+                put(&mut a, "link_rating", Value::Int(rating));
+                put(&mut a, "link_rss", text(rss));
+                let mut cats = PhpArray::new();
+                push(&mut cats, Value::Int(cat_id));
+                put(&mut a, "link_category", Value::Array(cats));
+                put(&mut a, "link_visible", text("Y"));
+                Value::Array(a)
+            };
+            let link1_id = wp_insert_link(
+                ctx,
+                reg,
+                &make_link(
+                    "Alpha Link",
+                    "https://alpha.example.com/",
+                    "First link",
+                    5,
+                    "https://alpha.example.com/feed/",
+                ),
+                false,
+            )?;
+            let link2_id = wp_insert_link(
+                ctx,
+                reg,
+                &make_link(
+                    "Beta Link",
+                    "https://beta.example.com/",
+                    "Second link",
+                    9,
+                    "",
+                ),
+                false,
+            )?;
+
+            // 1. WP_Widget_Links::update
+            let mut new_full = PhpArray::new();
+            put(&mut new_full, "images", text("on"));
+            put(&mut new_full, "name", text("on"));
+            put(&mut new_full, "description", text("on"));
+            put(&mut new_full, "rating", text("on"));
+            put(&mut new_full, "orderby", text("rating"));
+            put(&mut new_full, "category", text(&cat_id.to_string()));
+            put(&mut new_full, "limit", text("5"));
+            let upd_full =
+                WpWidgetLinks::update(&Value::Array(new_full), &Value::Array(PhpArray::new()));
+
+            let mut new_empty = PhpArray::new();
+            put(&mut new_empty, "orderby", text("invalid"));
+            put(&mut new_empty, "category", text(""));
+            put(&mut new_empty, "limit", text("0"));
+            let upd_empty =
+                WpWidgetLinks::update(&Value::Array(new_empty), &Value::Array(PhpArray::new()));
+
+            // 2. WP_Widget_Links::form
+            let form_default = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(PhpArray::new()))?;
+            let mut custom_inst = PhpArray::new();
+            put(&mut custom_inst, "category", Value::Int(cat_id));
+            put(&mut custom_inst, "orderby", text("rating"));
+            put(&mut custom_inst, "images", Value::Bool(false));
+            put(&mut custom_inst, "name", Value::Bool(true));
+            put(&mut custom_inst, "description", Value::Bool(true));
+            put(&mut custom_inst, "rating", Value::Bool(true));
+            put(&mut custom_inst, "limit", Value::Int(5));
+            let form_custom = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(custom_inst))?;
+            let mut zero_inst = PhpArray::new();
+            put(&mut zero_inst, "limit", Value::Int(0));
+            let form_zero_limit = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(zero_inst))?;
+
+            // 3. WP_Widget_Links::widget + widget_links_args hook
+            let captured_wla: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let cap_clone = Arc::clone(&captured_wla);
+            ctx.hooks().add(
+                "widget_links_args",
+                "lwh_wla",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut wargs = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let inst_orderby = match args.get(1) {
+                            Some(Value::Array(a)) => {
+                                a.get_bytes(b"orderby").cloned().unwrap_or(Value::Null)
+                            }
+                            _ => Value::Null,
+                        };
+                        let mut cap = PhpArray::new();
+                        for k in ["category_before", "order", "class", "limit"] {
+                            cap.insert(
+                                Key::from_bytes(k.as_bytes().to_vec()),
+                                wargs
+                                    .get_bytes(k.as_bytes())
+                                    .cloned()
+                                    .unwrap_or(Value::Null),
+                            );
+                        }
+                        cap.insert(Key::from_bytes(b"inst_orderby".to_vec()), inst_orderby);
+                        *cap_clone.lock().unwrap() = Value::Array(cap);
+                        wargs.insert(
+                            Key::from_bytes(b"title_before".to_vec()),
+                            Value::String(b"<h3 class=\"hooked\">".to_vec()),
+                        );
+                        wargs.insert(
+                            Key::from_bytes(b"title_after".to_vec()),
+                            Value::String(b"</h3>".to_vec()),
+                        );
+                        Value::Array(wargs)
+                    }),
+                },
+            );
+            let mut widget_args = PhpArray::new();
+            put(
+                &mut widget_args,
+                "before_widget",
+                text("<li id=\"links-2\" class=\"widget widget_links\">"),
+            );
+            put(&mut widget_args, "after_widget", text("</li>"));
+            put(
+                &mut widget_args,
+                "before_title",
+                text("<h2 class=\"widgettitle\">"),
+            );
+            put(&mut widget_args, "after_title", text("</h2>"));
+            let mut widget_inst = PhpArray::new();
+            put(&mut widget_inst, "name", Value::Bool(true));
+            put(&mut widget_inst, "description", Value::Bool(true));
+            put(&mut widget_inst, "rating", Value::Bool(true));
+            put(&mut widget_inst, "images", Value::Bool(false));
+            put(&mut widget_inst, "orderby", text("rating"));
+            put(&mut widget_inst, "limit", Value::Int(2));
+            let widget_html = WpWidgetLinks::widget(
+                ctx,
+                reg,
+                &Value::Array(widget_args),
+                &Value::Array(widget_inst),
+            )?;
+            ctx.hooks().remove("widget_links_args", "lwh_wla", 10);
+
+            // 4. wp-links-opml.php hooks: opml_head, link_category, link_title
+            let opml_log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+            let ol_clone = Arc::clone(&opml_log);
+            ctx.hooks().add(
+                "opml_head",
+                "lwh_oh",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |_ctx, _args| {
+                        ol_clone.lock().unwrap().push("opml_head".to_string());
+                        Value::Null
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "link_category",
+                "lwh_lc",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b" [CAT]");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "link_title",
+                "lwh_lt",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b" [LINK]");
+                        Value::String(b)
+                    }),
+                },
+            );
+            let opml_all = normalize_opml_date(
+                crate::opml::render(ctx, reg, None)
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            let cat_str = cat_id.to_string();
+            let opml_cat = normalize_opml_date(
+                crate::opml::render(ctx, reg, Some(&cat_str))
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            let opml_none = normalize_opml_date(
+                crate::opml::render(ctx, reg, Some("all"))
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            ctx.hooks().remove("opml_head", "lwh_oh", 10);
+            ctx.hooks().remove("link_category", "lwh_lc", 10);
+            ctx.hooks().remove("link_title", "lwh_lt", 10);
+
+            // 5. wp-admin/edit-link-form.php hooks
+            let form_hooks_log: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let link_obj = get_bookmark(ctx, reg, &Value::Int(link1_id), "OBJECT", "raw")?;
+            let extract_link_id = |v: Option<&Value>| -> i64 {
+                match v {
+                    Some(Value::Array(properties) | Value::Object { properties, .. }) => {
+                        properties.get_bytes(b"link_id").map_or(0, Value::to_int)
+                    }
+                    _ => 0,
+                }
+            };
+            let fl1 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "add_meta_boxes",
+                "lwh_amb",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"add_meta_boxes".to_vec()));
+                        entry.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(2), Value::Int(extract_link_id(args.get(1))));
+                        let mut log = fl1.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl2 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "add_meta_boxes_link",
+                "lwh_ambl",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"add_meta_boxes_link".to_vec()));
+                        entry.insert(Key::Int(1), Value::Int(extract_link_id(args.first())));
+                        let mut log = fl2.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl3 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "do_meta_boxes",
+                "lwh_dmb",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"do_meta_boxes".to_vec()));
+                        entry.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(2), args.get(1).cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(3), Value::Int(extract_link_id(args.get(2))));
+                        let mut log = fl3.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl4 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "submitlink_box",
+                "lwh_slb",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |_ctx, _args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"submitlink_box".to_vec()));
+                        let mut log = fl4.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            crate::admin::links::form::fire_edit_link_form_hooks(ctx, &link_obj);
+            ctx.hooks().remove("add_meta_boxes", "lwh_amb", 10);
+            ctx.hooks().remove("add_meta_boxes_link", "lwh_ambl", 10);
+            ctx.hooks().remove("do_meta_boxes", "lwh_dmb", 10);
+            ctx.hooks().remove("submitlink_box", "lwh_slb", 10);
+
+            // 6. WP_Links_List_Table::column_default -> manage_link_custom_column
+            let col_log: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let cl_clone = Arc::clone(&col_log);
+            ctx.hooks().add(
+                "manage_link_custom_column",
+                "lwh_mlcc",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(
+                            Key::Int(1),
+                            Value::Int(args.get(1).map_or(0, Value::to_int)),
+                        );
+                        let mut log = cl_clone.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            crate::admin::links::manager::column_default(ctx, link1_id, "custom_col");
+            ctx.hooks()
+                .remove("manage_link_custom_column", "lwh_mlcc", 10);
+
+            // Clean up
+            let _ = wp_delete_link(ctx, reg, link1_id)?;
+            let _ = wp_delete_link(ctx, reg, link2_id)?;
+            let _ = tw::wp_delete_term(
+                ctx,
+                reg,
+                cat_id,
+                b"link_category",
+                &Value::Array(PhpArray::new()),
+            )?;
+
+            let mut opml_log_arr = PhpArray::new();
+            for s in opml_log.lock().unwrap().iter() {
+                push(&mut opml_log_arr, text(s));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "upd_full", upd_full);
+            put(&mut out, "upd_empty", upd_empty);
+            put(&mut out, "form_default", text(&form_default));
+            put(&mut out, "form_custom", text(&form_custom));
+            put(&mut out, "form_zero_limit", text(&form_zero_limit));
+            put(
+                &mut out,
+                "captured_wla",
+                captured_wla.lock().unwrap().clone(),
+            );
+            put(&mut out, "widget_html", text(&widget_html));
+            put(&mut out, "opml_log", Value::Array(opml_log_arr));
+            put(&mut out, "opml_all", text(&opml_all));
+            put(&mut out, "opml_cat", text(&opml_cat));
+            put(&mut out, "opml_none", text(&opml_none));
+            put(
+                &mut out,
+                "form_hooks_log",
+                Value::Array(form_hooks_log.lock().unwrap().clone()),
+            );
+            put(
+                &mut out,
+                "col_log",
+                Value::Array(col_log.lock().unwrap().clone()),
+            );
+            Value::Array(out)
+        }
+        "opml_parse_and_gallery_context_test" => {
+            use crate::opml::{OpmlParseState, end_element, parse_opml, start_element};
+
+            // 1. Direct startElement / endElement calls
+            let mut st = OpmlParseState::default();
+            let mut a1 = PhpArray::new();
+            put(&mut a1, "TEXT", text("Text Only"));
+            put(&mut a1, "URL", text("https://url.example/"));
+            put(&mut a1, "TARGET", text("_blank"));
+            put(&mut a1, "XMLURL", text("https://url.example/feed"));
+            put(&mut a1, "DESCRIPTION", text("Desc 1"));
+            start_element(&mut st, "OUTLINE", &a1);
+            end_element(&mut st, "OUTLINE");
+
+            let mut a2 = PhpArray::new();
+            put(&mut a2, "TEXT", text("Ignored Text"));
+            put(&mut a2, "TITLE", text("Title Wins"));
+            put(&mut a2, "URL", text("https://ignored.example/"));
+            put(&mut a2, "HTMLURL", text("https://htmlurl.example/"));
+            start_element(&mut st, "OUTLINE", &a2);
+            end_element(&mut st, "OUTLINE");
+
+            // Non-OUTLINE tag is ignored
+            let mut a3 = PhpArray::new();
+            put(&mut a3, "TITLE", text("Head Title"));
+            start_element(&mut st, "HEAD", &a3);
+            end_element(&mut st, "HEAD");
+
+            // Empty OUTLINE
+            start_element(&mut st, "OUTLINE", &PhpArray::new());
+            end_element(&mut st, "OUTLINE");
+
+            let state_to_php = |s: &OpmlParseState| -> Value {
+                let to_arr = |v: &[String]| -> Value {
+                    let mut arr = PhpArray::new();
+                    for (idx, item) in v.iter().enumerate() {
+                        arr.insert(Key::Int(idx as i64), text(item));
+                    }
+                    Value::Array(arr)
+                };
+                let mut m = PhpArray::new();
+                put(&mut m, "names", to_arr(&s.names));
+                put(&mut m, "urls", to_arr(&s.urls));
+                put(&mut m, "targets", to_arr(&s.targets));
+                put(&mut m, "feeds", to_arr(&s.feeds));
+                put(&mut m, "descriptions", to_arr(&s.descriptions));
+                Value::Array(m)
+            };
+
+            // 2. Full OPML document parse (case folding + entity decoding)
+            let opml_xml = "<?xml version=\"1.0\"?>\n<opml version=\"1.0\">\n<head><title>Links</title></head>\n<body>\n<outline type=\"category\" title=\"News &amp; Tech\">\n  <outline text=\"Alpha &quot;Site&quot;\" htmlUrl=\"https://alpha.test/\" xmlUrl=\"https://alpha.test/rss\" target=\"_top\" description=\"A &lt;desc&gt;\" />\n  <outline text=\"Beta\" url=\"https://beta.test/\" />\n</outline>\n</body>\n</opml>";
+            let parsed = parse_opml(opml_xml);
+
+            // 3. block_core_gallery_render_context
+            let mut base_ctx = PhpArray::new();
+            put(&mut base_ctx, "postId", Value::Int(42));
+            let base_ctx_val = Value::Array(base_ctx);
+
+            let mut other_blk = PhpArray::new();
+            put(&mut other_blk, "blockName", text("core/paragraph"));
+            let res_other = wprs_blocks::render::block_core_gallery_render_context(
+                &base_ctx_val,
+                &Value::Array(other_blk),
+            );
+
+            let mut gal_blk = PhpArray::new();
+            put(&mut gal_blk, "blockName", text("core/gallery"));
+            let gal_blk_val = Value::Array(gal_blk);
+            let res_gal1 =
+                wprs_blocks::render::block_core_gallery_render_context(&base_ctx_val, &gal_blk_val);
+            let res_gal2 =
+                wprs_blocks::render::block_core_gallery_render_context(&base_ctx_val, &gal_blk_val);
+
+            let check_uniqid = |v: &Value| -> (bool, i64, String) {
+                if let Value::Array(a) = v {
+                    let post_id = a
+                        .get(&Key::from_bytes(b"postId".to_vec()))
+                        .map_or(0, Value::to_int);
+                    let gid = a
+                        .get(&Key::from_bytes(b"galleryId".to_vec()))
+                        .map(|g| String::from_utf8_lossy(&g.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                    let valid = gid.len() == 13
+                        && gid
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+                    (valid, post_id, gid)
+                } else {
+                    (false, 0, String::new())
+                }
+            };
+            let (valid1, pid1, gid1) = check_uniqid(&res_gal1);
+            let (valid2, pid2, gid2) = check_uniqid(&res_gal2);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "direct", state_to_php(&st));
+            put(&mut out, "parsed", state_to_php(&parsed));
+            put(&mut out, "other_ctx", res_other);
+            put(&mut out, "gal1_valid", Value::Bool(valid1));
+            put(&mut out, "gal1_post_id", Value::Int(pid1));
+            put(&mut out, "gal2_valid", Value::Bool(valid2));
+            put(&mut out, "gal2_post_id", Value::Int(pid2));
+            put(&mut out, "gal_distinct", Value::Bool(gid1 != gid2));
+            Value::Array(out)
+        }
+        "sitemaps_core_test" => {
+            use wprs_feeds::FeedContext as _;
+            use wprs_feeds::sitemaps::api::{
+                CustomSitemapProvider, SitemapProvider, SitemapRedirect, WpSitemaps,
+                WpSitemapsIndex, WpSitemapsRegistry, WpSitemapsRenderer, WpSitemapsStylesheet,
+                get_sitemap_url_from_server, wp_get_sitemap_providers,
+                wp_register_sitemap_provider, wp_sitemaps_get_max_urls, wp_sitemaps_get_server,
+            };
+
+            let fe = |e: wprs_feeds::FeedError| {
+                let _ = e;
+                QueryError::Unsupported("feed")
+            };
+
+            // 1. wp_sitemaps_get_server + wp_sitemaps_init + wp_get_sitemap_providers + wp_register_sitemap_provider + wp_sitemaps_add_provider
+            ctx.feed_state().sitemaps_server = None;
+            let init_count = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(0));
+            let init_count_cb = std::sync::Arc::clone(&init_count);
+            ctx.hooks().add(
+                "wp_sitemaps_init",
+                "sitemaps_core_init_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(move |_ctx, _args| {
+                        init_count_cb.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        Value::Null
+                    }),
+                },
+            );
+            let _srv1 = wp_sitemaps_get_server(ctx).map_err(fe)?;
+            let _srv2 = wp_sitemaps_get_server(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_init", "sitemaps_core_init_cb", 10);
+
+            let default_providers: Vec<String> = wp_get_sitemap_providers(ctx)
+                .map_err(fe)?
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+
+            // Register custom provider + duplicate rejection
+            let custom_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "custom".into(),
+                object_type: "custom_obj".into(),
+                subtypes: vec![],
+                pages_by_subtype: vec![(String::new(), 2)],
+                urls_by_subtype_page: vec![(
+                    String::new(),
+                    1,
+                    vec![{
+                        let mut e = PhpArray::new();
+                        put(&mut e, "loc", text("https://example.org/custom-1"));
+                        e
+                    }],
+                )],
+            });
+            let added_custom =
+                wp_register_sitemap_provider(ctx, "custom", custom_prov.clone()).map_err(fe)?;
+            let added_dup =
+                wp_register_sitemap_provider(ctx, "custom", custom_prov.clone()).map_err(fe)?;
+
+            // Block a provider via wp_sitemaps_add_provider filter
+            ctx.hooks().add(
+                "wp_sitemaps_add_provider",
+                "sitemaps_core_block_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let name = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if name == "blocked" {
+                            Value::Bool(false)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }
+                    }),
+                },
+            );
+            let blocked_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "blocked".into(),
+                object_type: "blocked_obj".into(),
+                ..Default::default()
+            });
+            let added_blocked =
+                wp_register_sitemap_provider(ctx, "blocked", blocked_prov).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_add_provider", "sitemaps_core_block_cb", 10);
+
+            let providers_after: Vec<String> = wp_get_sitemap_providers(ctx)
+                .map_err(fe)?
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+
+            // 2. wp_sitemaps_get_max_urls + wp_sitemaps_max_urls filter
+            let max_post_default = wp_sitemaps_get_max_urls(ctx, "post");
+            ctx.hooks().add(
+                "wp_sitemaps_max_urls",
+                "sitemaps_core_max_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let ot = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if ot == "term" {
+                            Value::Int(500)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Int(2000))
+                        }
+                    }),
+                },
+            );
+            let max_term_filtered = wp_sitemaps_get_max_urls(ctx, "term");
+            let max_post_filtered = wp_sitemaps_get_max_urls(ctx, "post");
+            ctx.hooks()
+                .remove("wp_sitemaps_max_urls", "sitemaps_core_max_cb", 10);
+
+            // 3. get_sitemap_url
+            let url_index = get_sitemap_url_from_server(ctx, b"index", b"", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_posts_p1 = get_sitemap_url_from_server(ctx, b"posts", b"post", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_posts_p0 = get_sitemap_url_from_server(ctx, b"posts", b"post", &Value::Int(0))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_bad_sub =
+                get_sitemap_url_from_server(ctx, b"posts", b"nonexistent", &Value::Int(1))
+                    .map_err(fe)?
+                    .map(Value::String)
+                    .unwrap_or(Value::Bool(false));
+            let url_bad_prov = get_sitemap_url_from_server(ctx, b"missing", b"", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_custom_p2 = get_sitemap_url_from_server(ctx, b"custom", b"", &Value::Int(2))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+
+            // 4. WP_Sitemaps::__construct, init, wp_sitemaps_enabled, register_rewrites, redirect_sitemapxml
+            ctx.hooks().add(
+                "wp_sitemaps_enabled",
+                "sitemaps_core_disable_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Bool(false)),
+                },
+            );
+            let mut disabled_srv = WpSitemaps::new(ctx).map_err(fe)?;
+            let enabled_when_false = disabled_srv.sitemaps_enabled(ctx).map_err(fe)?;
+            disabled_srv.init(ctx).map_err(fe)?;
+            let disabled_prov_count = disabled_srv.registry.get_providers().len() as i64;
+            ctx.hooks()
+                .remove("wp_sitemaps_enabled", "sitemaps_core_disable_cb", 10);
+
+            let mut enabled_srv = WpSitemaps::new(ctx).map_err(fe)?;
+            let enabled_when_default = enabled_srv.sitemaps_enabled(ctx).map_err(fe)?;
+            let rw_spec = enabled_srv.register_rewrites();
+            let redir_bypass = enabled_srv
+                .redirect_sitemapxml(ctx, true, "sitemap-xml", "")
+                .map_err(fe)?;
+            let redir_other = enabled_srv
+                .redirect_sitemapxml(ctx, false, "other", "")
+                .map_err(fe)?;
+
+            // 5. WP_Sitemaps_Index::__construct + WP_Sitemaps_Provider methods + wp_sitemaps_index_entry
+            let mut sub_reg = WpSitemapsRegistry::new();
+            let sub_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "docs".into(),
+                object_type: "doc".into(),
+                subtypes: vec!["alpha".into(), "beta".into()],
+                pages_by_subtype: vec![("alpha".into(), 2), ("beta".into(), 1)],
+                urls_by_subtype_page: vec![(
+                    "alpha".into(),
+                    1,
+                    vec![{
+                        let mut e = PhpArray::new();
+                        put(&mut e, "loc", text("https://example.org/doc/a1"));
+                        e
+                    }],
+                )],
+            });
+            let base_subtypes = custom_prov.get_object_subtypes(ctx).map_err(fe)?;
+            let base_max_pages = custom_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            let base_urls = custom_prov.get_url_list(ctx, 1, b"").map_err(fe)?;
+            sub_reg.add_provider(ctx, "docs", sub_prov);
+            let sub_index = WpSitemapsIndex::new();
+            ctx.hooks().add(
+                "wp_sitemaps_index_entry",
+                "sitemaps_core_idx_entry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let ot = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let st = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let pg = args.get(3).map_or(0, Value::to_int);
+                        put(
+                            &mut arr,
+                            "lastmod",
+                            text(&format!("2026-01-0{pg}-{ot}-{st}")),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let idx_list = sub_index.get_sitemap_list(ctx, &sub_reg).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_index_entry", "sitemaps_core_idx_entry_cb", 10);
+
+            // 6. WP_Sitemaps_Renderer::__construct + stylesheet_url filters + check_for_simple_xml_availability
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_url",
+                "sitemaps_core_ss_url_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| {
+                        text("https://example.org/custom-sitemap.xsl")
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_index_url",
+                "sitemaps_core_ss_idx_url_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Bool(false)),
+                },
+            );
+            let renderer = WpSitemapsRenderer::new(ctx).map_err(fe)?;
+            let simplexml_ok = renderer
+                .check_for_simple_xml_availability(ctx)
+                .map_err(fe)?
+                .is_none();
+            let rendered_urlset = renderer.get_sitemap_xml(ctx, &base_urls).map_err(fe)?;
+            let rendered_index = renderer.get_sitemap_index_xml(ctx, &idx_list).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_url", "sitemaps_core_ss_url_cb", 10);
+            ctx.hooks().remove(
+                "wp_sitemaps_stylesheet_index_url",
+                "sitemaps_core_ss_idx_url_cb",
+                10,
+            );
+
+            // 7. WP_Sitemaps_Stylesheet + stylesheet_css, stylesheet_content, stylesheet_index_content filters
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_css",
+                "sitemaps_core_css_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"\n/* custom-css */");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_content",
+                "sitemaps_core_xsl_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"<!-- sitemap-xsl -->");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_index_content",
+                "sitemaps_core_ixsl_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"<!-- index-xsl -->");
+                        Value::String(b)
+                    }),
+                },
+            );
+            let ss = WpSitemapsStylesheet;
+            let css_filtered = ss.get_stylesheet_css(ctx).map_err(fe)?;
+            let xsl_filtered = ss.get_sitemap_stylesheet(ctx).map_err(fe)?;
+            let ixsl_filtered = ss.get_sitemap_index_stylesheet(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_css", "sitemaps_core_css_cb", 10);
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_content", "sitemaps_core_xsl_cb", 10);
+            ctx.hooks().remove(
+                "wp_sitemaps_stylesheet_index_content",
+                "sitemaps_core_ixsl_cb",
+                10,
+            );
+
+            ctx.feed_state().sitemaps_server = None;
+
+            let str_vec = |v: &[String]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, s) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), text(s));
+                }
+                Value::Array(arr)
+            };
+            let pair_map = |v: &[(String, String)]| -> Value {
+                let mut arr = PhpArray::new();
+                for (k, val) in v {
+                    put(&mut arr, k, text(val));
+                }
+                Value::Array(arr)
+            };
+            let entries_val = |v: &[PhpArray]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, e) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), Value::Array(e.clone()));
+                }
+                Value::Array(arr)
+            };
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "init_count",
+                Value::Int(init_count.load(std::sync::atomic::Ordering::SeqCst)),
+            );
+            put(&mut out, "default_providers", str_vec(&default_providers));
+            put(&mut out, "added_custom", Value::Bool(added_custom));
+            put(&mut out, "added_dup", Value::Bool(added_dup));
+            put(&mut out, "added_blocked", Value::Bool(added_blocked));
+            put(&mut out, "providers_after", str_vec(&providers_after));
+            put(&mut out, "max_post_default", max_post_default);
+            put(&mut out, "max_term_filtered", max_term_filtered);
+            put(&mut out, "max_post_filtered", max_post_filtered);
+            put(&mut out, "url_index", url_index);
+            put(&mut out, "url_posts_p1", url_posts_p1);
+            put(&mut out, "url_posts_p0", url_posts_p0);
+            put(&mut out, "url_bad_sub", url_bad_sub);
+            put(&mut out, "url_bad_prov", url_bad_prov);
+            put(&mut out, "url_custom_p2", url_custom_p2);
+            put(
+                &mut out,
+                "enabled_when_false",
+                Value::Bool(enabled_when_false),
+            );
+            put(
+                &mut out,
+                "disabled_prov_count",
+                Value::Int(disabled_prov_count),
+            );
+            put(
+                &mut out,
+                "enabled_when_default",
+                Value::Bool(enabled_when_default),
+            );
+            put(&mut out, "rewrite_tags", pair_map(&rw_spec.tags));
+            put(&mut out, "rewrite_rules", pair_map(&rw_spec.rules));
+            put(
+                &mut out,
+                "redir_bypass",
+                Value::Bool(redir_bypass == SitemapRedirect::PassThrough(true)),
+            );
+            put(
+                &mut out,
+                "redir_other",
+                Value::Bool(redir_other == SitemapRedirect::PassThrough(true)),
+            );
+            put(&mut out, "base_subtypes", str_vec(&base_subtypes));
+            put(&mut out, "base_max_pages", Value::Int(base_max_pages));
+            put(&mut out, "base_urls", entries_val(&base_urls));
+            put(&mut out, "idx_list", entries_val(&idx_list));
+            put(&mut out, "simplexml_ok", Value::Bool(simplexml_ok));
+            put(&mut out, "rendered_urlset", Value::String(rendered_urlset));
+            put(&mut out, "rendered_index", Value::String(rendered_index));
+            put(
+                &mut out,
+                "css_has_custom",
+                Value::Bool(css_filtered.ends_with(b"\n/* custom-css */")),
+            );
+            put(
+                &mut out,
+                "xsl_has_custom",
+                Value::Bool(
+                    xsl_filtered.ends_with(b"<!-- sitemap-xsl -->")
+                        && xsl_filtered
+                            .windows(b"/* custom-css */".len())
+                            .any(|w| w == b"/* custom-css */"),
+                ),
+            );
+            put(
+                &mut out,
+                "ixsl_has_custom",
+                Value::Bool(
+                    ixsl_filtered.ends_with(b"<!-- index-xsl -->")
+                        && ixsl_filtered
+                            .windows(b"/* custom-css */".len())
+                            .any(|w| w == b"/* custom-css */"),
+                ),
+            );
+            Value::Array(out)
+        }
+        "sitemaps_providers_test" => {
+            use wprs_feeds::sitemaps::providers::{WpSitemapsPosts, WpSitemapsUsers};
+
+            let fe = |e: wprs_feeds::FeedError| {
+                let _ = e;
+                QueryError::Unsupported("feed")
+            };
+            let str_vec = |v: &[String]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, s) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), text(s));
+                }
+                Value::Array(arr)
+            };
+            let entries_val = |v: &[PhpArray]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, e) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), Value::Array(e.clone()));
+                }
+                Value::Array(arr)
+            };
+
+            // 1. WP_Sitemaps_Posts::__construct & get_object_subtypes + wp_sitemaps_post_types
+            let posts_prov = WpSitemapsPosts::new();
+            let mut posts_ctor = PhpArray::new();
+            put(&mut posts_ctor, "name", text(posts_prov.name));
+            put(&mut posts_ctor, "object_type", text(posts_prov.object_type));
+
+            let posts_subtypes_default = posts_prov.get_object_subtype_names(ctx).map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_post_types",
+                "sp_pt_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.remove(&Key::from_bytes(b"page".to_vec()));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_subtypes_filtered = posts_prov.get_object_subtype_names(ctx).map_err(fe)?;
+            let posts_url_list_excluded = posts_prov.get_url_list(ctx, 1, "page").map_err(fe)?;
+            ctx.hooks().remove("wp_sitemaps_post_types", "sp_pt_cb", 10);
+
+            // 2. WP_Sitemaps_Posts::get_posts_query_args + wp_sitemaps_posts_query_args
+            let posts_qargs_default = posts_prov.get_posts_query_args(ctx, "post").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_posts_query_args",
+                "sp_pqa_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if pt == "post" {
+                            put(&mut arr, "order", text("DESC"));
+                            put(&mut arr, "posts_per_page", Value::Int(2));
+                        }
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_qargs_filtered = posts_prov.get_posts_query_args(ctx, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_query_args", "sp_pqa_cb", 10);
+
+            // 3. WP_Sitemaps_Posts::get_url_list + pre_url_list + show_on_front_entry + posts_entry
+            ctx.hooks().add(
+                "wp_sitemaps_posts_pre_url_list",
+                "sp_ppre_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let pg = args.get(2).map_or(0, Value::to_int);
+                        let mut e = PhpArray::new();
+                        put(
+                            &mut e,
+                            "loc",
+                            text(&format!("https://example.org/pre-{pt}-{pg}")),
+                        );
+                        let mut list = PhpArray::new();
+                        list.insert(Key::Int(0), Value::Array(e));
+                        Value::Array(list)
+                    }),
+                },
+            );
+            let posts_pre_urls = posts_prov.get_url_list(ctx, 2, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_pre_url_list", "sp_ppre_cb", 10);
+
+            ctx.hooks().add(
+                "wp_sitemaps_posts_show_on_front_entry",
+                "sp_pfront_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        put(&mut arr, "changefreq", text("daily"));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_posts_entry",
+                "sp_pentry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let pid = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map_or(0, Value::to_int),
+                            _ => 0,
+                        };
+                        let pt = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        put(&mut arr, "priority", text(&format!("0.8-{pt}-{pid}")));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_page_urls = posts_prov.get_url_list(ctx, 1, "page").map_err(fe)?;
+            let posts_post_urls = posts_prov.get_url_list(ctx, 1, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_show_on_front_entry", "sp_pfront_cb", 10);
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_entry", "sp_pentry_cb", 10);
+
+            // 4. WP_Sitemaps_Posts::get_max_num_pages + wp_sitemaps_posts_pre_max_num_pages
+            let posts_max_empty = posts_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            let posts_max_post = posts_prov.get_max_num_pages(ctx, "post").map_err(fe)?;
+            let posts_max_page = posts_prov.get_max_num_pages(ctx, "page").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_posts_pre_max_num_pages",
+                "sp_pmax_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if pt == "post" {
+                            Value::Int(9)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }
+                    }),
+                },
+            );
+            let posts_max_pre = posts_prov.get_max_num_pages(ctx, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_pre_max_num_pages", "sp_pmax_cb", 10);
+
+            // 5. WP_Sitemaps_Users::__construct & get_users_query_args + wp_sitemaps_users_query_args
+            let users_prov = WpSitemapsUsers::new();
+            let mut users_ctor = PhpArray::new();
+            put(&mut users_ctor, "name", text(users_prov.name));
+            put(&mut users_ctor, "object_type", text(users_prov.object_type));
+
+            let users_qargs_default = users_prov.get_users_query_args(ctx).map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_users_query_args",
+                "sp_uqa_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        put(&mut arr, "number", Value::Int(5));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let users_qargs_filtered = users_prov.get_users_query_args(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_query_args", "sp_uqa_cb", 10);
+
+            // 6. WP_Sitemaps_Users::get_url_list + pre_url_list + users_entry
+            ctx.hooks().add(
+                "wp_sitemaps_users_pre_url_list",
+                "sp_upre_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pg = args.get(1).map_or(0, Value::to_int);
+                        let mut e = PhpArray::new();
+                        put(
+                            &mut e,
+                            "loc",
+                            text(&format!("https://example.org/pre-user-{pg}")),
+                        );
+                        let mut list = PhpArray::new();
+                        list.insert(Key::Int(0), Value::Array(e));
+                        Value::Array(list)
+                    }),
+                },
+            );
+            let users_pre_urls = users_prov.get_url_list(ctx, 3, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_pre_url_list", "sp_upre_cb", 10);
+
+            ctx.hooks().add(
+                "wp_sitemaps_users_entry",
+                "sp_uentry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let uid = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map_or(0, Value::to_int),
+                            _ => 0,
+                        };
+                        put(&mut arr, "priority", text(&format!("0.5-{uid}")));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let users_urls = users_prov.get_url_list(ctx, 1, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_entry", "sp_uentry_cb", 10);
+
+            // 7. WP_Sitemaps_Users::get_max_num_pages + wp_sitemaps_users_pre_max_num_pages
+            let users_max_default = users_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_users_pre_max_num_pages",
+                "sp_umax_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Int(4)),
+                },
+            );
+            let users_max_pre = users_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_pre_max_num_pages", "sp_umax_cb", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "posts_ctor", Value::Array(posts_ctor));
+            put(
+                &mut out,
+                "posts_subtypes_default",
+                str_vec(&posts_subtypes_default),
+            );
+            put(
+                &mut out,
+                "posts_subtypes_filtered",
+                str_vec(&posts_subtypes_filtered),
+            );
+            put(
+                &mut out,
+                "posts_url_list_excluded",
+                entries_val(&posts_url_list_excluded),
+            );
+            put(
+                &mut out,
+                "posts_qargs_default",
+                Value::Array(posts_qargs_default),
+            );
+            put(
+                &mut out,
+                "posts_qargs_filtered",
+                Value::Array(posts_qargs_filtered),
+            );
+            put(&mut out, "posts_pre_urls", entries_val(&posts_pre_urls));
+            put(&mut out, "posts_page_urls", entries_val(&posts_page_urls));
+            put(&mut out, "posts_post_urls", entries_val(&posts_post_urls));
+            put(&mut out, "posts_max_empty", Value::Int(posts_max_empty));
+            put(&mut out, "posts_max_post", Value::Int(posts_max_post));
+            put(&mut out, "posts_max_page", Value::Int(posts_max_page));
+            put(&mut out, "posts_max_pre", Value::Int(posts_max_pre));
+            put(&mut out, "users_ctor", Value::Array(users_ctor));
+            put(
+                &mut out,
+                "users_qargs_default",
+                Value::Array(users_qargs_default),
+            );
+            put(
+                &mut out,
+                "users_qargs_filtered",
+                Value::Array(users_qargs_filtered),
+            );
+            put(&mut out, "users_pre_urls", entries_val(&users_pre_urls));
+            put(&mut out, "users_urls", entries_val(&users_urls));
+            put(&mut out, "users_max_default", Value::Int(users_max_default));
+            put(&mut out, "users_max_pre", Value::Int(users_max_pre));
+            Value::Array(out)
+        }
+        "theme_remaining_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext as _;
+
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let prop_bytes = |v: &Value, k: &str| -> Vec<u8> {
+                match v {
+                    Value::Object { properties, .. } | Value::Array(properties) => properties
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                }
+            };
+            let prop_int = |v: &Value, k: &str| -> i64 {
+                match v {
+                    Value::Object { properties, .. } | Value::Array(properties) => properties
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .map_or(0, Value::to_int),
+                    _ => 0,
+                }
+            };
+
+            wprs_options::update(
+                ctx,
+                "stylesheet",
+                Value::String(b"twentytwentyfive".to_vec()),
+                &Value::Null,
+            )
+            .map_err(|_| QueryError::Unsupported("update stylesheet"))?;
+            wprs_options::update(
+                ctx,
+                "template",
+                Value::String(b"twentytwentyfive".to_vec()),
+                &Value::Null,
+            )
+            .map_err(|_| QueryError::Unsupported("update template"))?;
+
+            let prefix = ctx.table_prefix();
+            // 1. wp_update_custom_css_post + update_custom_css_data + wp_get_custom_css
+            let p1 = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"body { color: red; }",
+                &PhpArray::new(),
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post insert"))?;
+            let p1_id = prop_int(&p1, "ID");
+            let mod_after_insert = crate::theme_functions::get_theme_mod(
+                ctx,
+                "custom_css_post_id",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?;
+            let rev_count_1 = ctx
+                .query_rows(&format!(
+                    "SELECT COUNT(*) AS cnt FROM {prefix}posts WHERE post_parent = {p1_id} AND post_type = 'revision' AND post_status = 'inherit'"
+                ))?
+                .first()
+                .map(|r| {
+                    String::from_utf8_lossy(&wprs_feeds::content::field(r, "cnt"))
+                        .parse::<i64>()
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0);
+
+            let ucd_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let ucd_seen_c = Arc::clone(&ucd_seen);
+            ctx.hooks.add(
+                "update_custom_css_data",
+                "probe_ucd",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let arg_arr = match args.get(1) {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let css_b = data
+                            .get(&Key::from_bytes(b"css".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let pre_b = data
+                            .get(&Key::from_bytes(b"preprocessed".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let ss_b = arg_arr
+                            .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let mut seen = PhpArray::new();
+                        seen.insert(
+                            Key::from_bytes(b"css".to_vec()),
+                            Value::String(css_b.clone()),
+                        );
+                        seen.insert(
+                            Key::from_bytes(b"preprocessed".to_vec()),
+                            Value::String(pre_b.clone()),
+                        );
+                        seen.insert(
+                            Key::from_bytes(b"arg_stylesheet".to_vec()),
+                            Value::String(ss_b),
+                        );
+                        *ucd_seen_c.lock().unwrap() = seen;
+                        let mut new_css = css_b;
+                        new_css.extend_from_slice(b" /* filtered */");
+                        let mut new_pre = b"pre:".to_vec();
+                        new_pre.extend_from_slice(&pre_b);
+                        data.insert(Key::from_bytes(b"css".to_vec()), Value::String(new_css));
+                        data.insert(
+                            Key::from_bytes(b"preprocessed".to_vec()),
+                            Value::String(new_pre),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let mut uargs = PhpArray::new();
+            uargs.insert(
+                Key::from_bytes(b"preprocessed".to_vec()),
+                Value::String(b"sass".to_vec()),
+            );
+            let p2 = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"body { color: blue; }",
+                &uargs,
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post update"))?;
+            ctx.hooks.remove("update_custom_css_data", "probe_ucd", 10);
+            let p2_id = prop_int(&p2, "ID");
+            let same_id = p1_id == p2_id;
+            let rev_count_2 = ctx
+                .query_rows(&format!(
+                    "SELECT COUNT(*) AS cnt FROM {prefix}posts WHERE post_parent = {p2_id} AND post_type = 'revision' AND post_status = 'inherit'"
+                ))?
+                .first()
+                .map(|r| {
+                    String::from_utf8_lossy(&wprs_feeds::content::field(r, "cnt"))
+                        .parse::<i64>()
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0);
+
+            let mut other_args = PhpArray::new();
+            other_args.insert(
+                Key::from_bytes(b"stylesheet".to_vec()),
+                Value::String(b"twentytwentyfour".to_vec()),
+            );
+            let p_other = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"h1 { margin: 0; }",
+                &other_args,
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post other"))?;
+            let mod_unchanged = crate::theme_functions::get_theme_mod(
+                ctx,
+                "custom_css_post_id",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?
+                == mod_after_insert;
+
+            ctx.hooks.add(
+                "wp_get_custom_css",
+                "probe_get_css",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut css = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let ss = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        css.extend_from_slice(b" /* ");
+                        css.extend_from_slice(&ss);
+                        css.extend_from_slice(b" */");
+                        Value::String(css)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let filtered_css =
+                wprs_theme::classic::head::wp_get_custom_css(ctx, "twentytwentyfive", true)
+                    .map_err(|_| QueryError::Unsupported("wp_get_custom_css"))?;
+            ctx.hooks.remove("wp_get_custom_css", "probe_get_css", 10);
+
+            // 2. _wp_keep_alive_customize_changeset_dependent_auto_drafts
+            ctx.query_execute(&format!(
+                "INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES \
+                 (9001,1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Stub 1','','auto-draft','closed','closed','','','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',0,'post','',0),\
+                 (9002,1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Stub 2','','auto-draft','closed','closed','','','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',0,'page','',0)"
+            ))?;
+            wprs_query::cache::clean_post_cache(ctx, &[9001, 9002]);
+
+            let cs_json = br#"{"nav_menus_created_posts":{"value":[9001,9002,1001]}}"#;
+            let make_post = |ptype: &[u8]| -> Value {
+                let mut p = PhpArray::new();
+                p.insert(
+                    Key::from_bytes(b"post_type".to_vec()),
+                    Value::String(ptype.to_vec()),
+                );
+                p.insert(
+                    Key::from_bytes(b"post_date".to_vec()),
+                    Value::String(b"2026-06-15 12:34:56".to_vec()),
+                );
+                p.insert(
+                    Key::from_bytes(b"post_content".to_vec()),
+                    Value::String(cs_json.to_vec()),
+                );
+                Value::Object {
+                    class: "stdClass".into(),
+                    properties: p,
+                }
+            };
+            let cs_post = make_post(b"customize_changeset");
+            let get_st = |ctx: &mut Ctx, pid: i64| -> std::result::Result<Vec<u8>, QueryError> {
+                Ok(ctx
+                    .query_rows(&format!(
+                        "SELECT post_status FROM {prefix}posts WHERE ID = {pid} LIMIT 1"
+                    ))?
+                    .first()
+                    .map(|r| wprs_feeds::content::field(r, "post_status"))
+                    .unwrap_or_default())
+            };
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "draft",
+                "auto-draft",
+                &make_post(b"post"),
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive noop type"))?;
+            let st_noop_type = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx, "publish", "draft", &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive noop pub"))?;
+            let st_noop_pub = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "auto-draft",
+                "new",
+                &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive auto-draft"))?;
+            let date_after_keepalive = ctx
+                .query_rows(&format!(
+                    "SELECT post_date FROM {prefix}posts WHERE ID = 9001 LIMIT 1"
+                ))?
+                .first()
+                .map(|r| wprs_feeds::content::field(r, "post_date"))
+                .unwrap_or_default();
+            let st_after_keepalive = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "draft",
+                "auto-draft",
+                &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive draft"))?;
+            let st_2001_draft = get_st(ctx, 9001)?;
+            let st_2002_draft = get_st(ctx, 9002)?;
+            let st_1001_unchanged = get_st(ctx, 1001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx, "trash", "draft", &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive trash"))?;
+            let st_2001_trash = get_st(ctx, 9001)?;
+            let st_2002_trash = get_st(ctx, 9002)?;
+            let st_1001_still_pub = get_st(ctx, 1001)?;
+
+            // 3. Static hooks in wp-includes/theme.php
+            let mut hook_results = PhpArray::new();
+
+            let append_x = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let mut v = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    v.extend_from_slice(b"-x");
+                    Value::String(v)
+                }),
+                accepted_args: 1,
+            };
+            ctx.hooks.add("stylesheet", "p_ss", 10, append_x.clone());
+            let ss_v = crate::theme_functions::get_stylesheet(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet"))?;
+            ctx.hooks.remove("stylesheet", "p_ss", 10);
+            put(&mut hook_results, "stylesheet", Value::String(ss_v));
+
+            ctx.hooks.add("template", "p_tpl", 10, append_x);
+            let tpl_v = crate::theme_functions::get_template(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template"))?;
+            ctx.hooks.remove("template", "p_tpl", 10);
+            put(&mut hook_results, "template", Value::String(tpl_v));
+
+            let dir_cb = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let dir = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    let name = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                    let suffix = [b"/themes/".as_slice(), &name].concat();
+                    if dir.ends_with(&suffix) {
+                        Value::String([b"/custom/dir/".as_slice(), &name].concat())
+                    } else {
+                        Value::String(b"bad".to_vec())
+                    }
+                }),
+                accepted_args: 3,
+            };
+            ctx.hooks
+                .add("stylesheet_directory", "p_sdir", 10, dir_cb.clone());
+            let sdir_v = crate::theme_functions::get_stylesheet_directory(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_directory"))?;
+            ctx.hooks.remove("stylesheet_directory", "p_sdir", 10);
+            put(
+                &mut hook_results,
+                "stylesheet_directory",
+                Value::String(sdir_v),
+            );
+
+            ctx.hooks.add("template_directory", "p_tdir", 10, dir_cb);
+            let tdir_v = crate::theme_functions::get_template_directory(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template_directory"))?;
+            ctx.hooks.remove("template_directory", "p_tdir", 10);
+            put(
+                &mut hook_results,
+                "template_directory",
+                Value::String(tdir_v),
+            );
+
+            let uri_cb = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    let name = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                    uri.extend_from_slice(b"?f=");
+                    uri.extend_from_slice(&name);
+                    Value::String(uri)
+                }),
+                accepted_args: 3,
+            };
+            ctx.hooks
+                .add("stylesheet_directory_uri", "p_sdu", 10, uri_cb.clone());
+            let sdu_v = crate::theme_functions::get_stylesheet_directory_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_directory_uri"))?;
+            ctx.hooks.remove("stylesheet_directory_uri", "p_sdu", 10);
+            put(
+                &mut hook_results,
+                "stylesheet_directory_uri",
+                Value::String(sdu_v),
+            );
+
+            ctx.hooks.add("template_directory_uri", "p_tdu", 10, uri_cb);
+            let tdu_v = crate::theme_functions::get_template_directory_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template_directory_uri"))?;
+            ctx.hooks.remove("template_directory_uri", "p_tdu", 10);
+            put(
+                &mut hook_results,
+                "template_directory_uri",
+                Value::String(tdu_v),
+            );
+
+            ctx.hooks.add(
+                "stylesheet_uri",
+                "p_su",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        uri.extend_from_slice(b"?s=1");
+                        Value::String(uri)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let su_v = crate::theme_functions::get_stylesheet_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_uri"))?;
+            ctx.hooks.remove("stylesheet_uri", "p_su", 10);
+            put(&mut hook_results, "stylesheet_uri", Value::String(su_v));
+
+            ctx.hooks.add(
+                "locale_stylesheet_uri",
+                "p_lsu",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut dir_uri =
+                            args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        dir_uri.extend_from_slice(b"/custom-locale.css");
+                        Value::String(dir_uri)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let lsu_v = crate::theme_functions::get_locale_stylesheet_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_locale_stylesheet_uri"))?;
+            ctx.hooks.remove("locale_stylesheet_uri", "p_lsu", 10);
+            put(
+                &mut hook_results,
+                "locale_stylesheet_uri",
+                Value::String(lsu_v),
+            );
+
+            ctx.hooks.add(
+                "theme_root",
+                "p_tr",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let root = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        if root.ends_with(b"/wp-content/themes") {
+                            Value::String(b"/filtered/themes".to_vec())
+                        } else {
+                            Value::String(b"bad".to_vec())
+                        }
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let tr_v = crate::theme_functions::get_theme_root(ctx, b"")
+                .map_err(|_| QueryError::Unsupported("get_theme_root"))?;
+            ctx.hooks.remove("theme_root", "p_tr", 10);
+            put(&mut hook_results, "theme_root", Value::String(tr_v));
+
+            ctx.hooks.add(
+                "theme_root_uri",
+                "p_tru",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let name = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        uri.extend_from_slice(b"?n=");
+                        uri.extend_from_slice(&name);
+                        Value::String(uri)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let tru_v = crate::theme_functions::get_theme_root_uri(ctx, b"twentytwentyfive", b"")
+                .map_err(|_| QueryError::Unsupported("get_theme_root_uri"))?;
+            ctx.hooks.remove("theme_root_uri", "p_tru", 10);
+            put(&mut hook_results, "theme_root_uri", Value::String(tru_v));
+
+            let _ = crate::theme_functions::remove_editor_styles(ctx);
+            let _ = crate::theme_functions::add_editor_style(ctx, &[b"style.css".to_vec()]);
+            ctx.hooks.add(
+                "editor_stylesheets",
+                "p_es",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut list = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = list.iter().count() as i64;
+                        list.insert(
+                            Key::Int(idx),
+                            Value::String(b"https://example.org/extra.css".to_vec()),
+                        );
+                        Value::Array(list)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let es_v = crate::theme_functions::get_editor_stylesheets(ctx)
+                .map_err(|_| QueryError::Unsupported("get_editor_stylesheets"))?;
+            ctx.hooks.remove("editor_stylesheets", "p_es", 10);
+            put(&mut hook_results, "editor_stylesheets", es_v);
+
+            ctx.hooks.add(
+                "get_theme_starter_content",
+                "p_sc",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut content = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut inner = PhpArray::new();
+                        inner.insert(Key::from_bytes(b"a".to_vec()), Value::String(b"b".to_vec()));
+                        content
+                            .insert(Key::from_bytes(b"custom_key".to_vec()), Value::Array(inner));
+                        Value::Array(content)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let sc_v = crate::starter_content::get_theme_starter_content(ctx)
+                .map_err(|_| QueryError::Unsupported("get_theme_starter_content"))?;
+            ctx.hooks.remove("get_theme_starter_content", "p_sc", 10);
+            let sc_custom = match sc_v {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"custom_key".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            put(&mut hook_results, "get_theme_starter_content", sc_custom);
+
+            let vct_seen = Arc::new(Mutex::new(false));
+            let vct_seen_c = Arc::clone(&vct_seen);
+            ctx.hooks.add(
+                "validate_current_theme",
+                "p_vct",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *vct_seen_c.lock().unwrap() = true;
+                        Value::Bool(false)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let vct_res = crate::theme_functions::validate_current_theme(ctx)
+                .map_err(|_| QueryError::Unsupported("validate_current_theme"))?;
+            ctx.hooks.remove("validate_current_theme", "p_vct", 10);
+            let mut vct_arr = PhpArray::new();
+            vct_arr.insert(Key::Int(0), Value::Bool(*vct_seen.lock().unwrap()));
+            vct_arr.insert(Key::Int(1), Value::Bool(vct_res));
+            put(
+                &mut hook_results,
+                "validate_current_theme",
+                Value::Array(vct_arr),
+            );
+
+            let vtr_seen = Arc::new(Mutex::new(Vec::<u8>::new()));
+            let vtr_seen_c = Arc::clone(&vtr_seen);
+            ctx.hooks.add(
+                "validate_theme_requirements",
+                "p_vtr",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *vtr_seen_c.lock().unwrap() =
+                            args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let mut msgs = PhpArray::new();
+                        msgs.insert(Key::Int(0), Value::String(b"Blocked by policy".to_vec()));
+                        let mut errs = PhpArray::new();
+                        errs.insert(Key::from_bytes(b"custom_req".to_vec()), Value::Array(msgs));
+                        let mut props = PhpArray::new();
+                        props.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errs));
+                        props.insert(
+                            Key::from_bytes(b"error_data".to_vec()),
+                            Value::Array(PhpArray::new()),
+                        );
+                        Value::Object {
+                            class: "WP_Error".into(),
+                            properties: props,
+                        }
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let vtr_res =
+                crate::wp_theme::validate_theme_requirements_value(ctx, b"twentytwentyfive")
+                    .map_err(|_| QueryError::Unsupported("validate_theme_requirements"))?;
+            ctx.hooks.remove("validate_theme_requirements", "p_vtr", 10);
+            let (vtr_code, vtr_msg) = match vtr_res {
+                Value::Object { class, properties } if class == "WP_Error" => {
+                    let mut c = Value::Null;
+                    let mut m = Value::Null;
+                    if let Some(Value::Array(errs)) =
+                        properties.get(&Key::from_bytes(b"errors".to_vec()))
+                        && let Some((k, v)) = errs.iter().next()
+                    {
+                        c = Value::String(match k {
+                            Key::String(b) => b.clone(),
+                            Key::Int(n) => n.to_string().into_bytes(),
+                        });
+                        if let Value::Array(msgs) = v
+                            && let Some((_, msg)) = msgs.iter().next()
+                        {
+                            m = msg.clone();
+                        }
+                    }
+                    (c, m)
+                }
+                _ => (Value::Null, Value::Null),
+            };
+            let mut vtr_arr = PhpArray::new();
+            vtr_arr.insert(Key::Int(0), Value::String(vtr_seen.lock().unwrap().clone()));
+            vtr_arr.insert(Key::Int(1), vtr_code);
+            vtr_arr.insert(Key::Int(2), vtr_msg);
+            put(
+                &mut hook_results,
+                "validate_theme_requirements",
+                Value::Array(vtr_arr),
+            );
+
+            let cache_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let cache_seen_c = Arc::clone(&cache_seen);
+            ctx.hooks.add(
+                "wp_cache_themes_persistently",
+                "p_cache",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        arr.insert(Key::Int(1), args.get(1).cloned().unwrap_or(Value::Null));
+                        *cache_seen_c.lock().unwrap() = arr;
+                        Value::Bool(false)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let _ = crate::admin::themes::installed(ctx)
+                .map_err(|_| QueryError::Unsupported("installed"))?;
+            ctx.hooks
+                .remove("wp_cache_themes_persistently", "p_cache", 10);
+            put(
+                &mut hook_results,
+                "wp_cache_themes_persistently",
+                Value::Array(cache_seen.lock().unwrap().clone()),
+            );
+
+            let sw_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let sw_seen_c = Arc::clone(&sw_seen);
+            ctx.hooks.add(
+                "switch_theme",
+                "p_sw",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        let ss = |v: Option<&Value>| match v {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        arr.insert(Key::Int(1), ss(args.get(1)));
+                        arr.insert(Key::Int(2), ss(args.get(2)));
+                        *sw_seen_c.lock().unwrap() = arr;
+                        Value::Null
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            crate::admin::theme_switch::switch_theme(ctx, "twentytwentyfour", false)
+                .map_err(|_| QueryError::Unsupported("switch_theme"))?;
+            ctx.hooks.remove("switch_theme", "p_sw", 10);
+            put(
+                &mut hook_results,
+                "switch_theme",
+                Value::Array(sw_seen.lock().unwrap().clone()),
+            );
+
+            let asw_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let asw_seen_c = Arc::clone(&asw_seen);
+            ctx.hooks.add(
+                "after_switch_theme",
+                "p_asw",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        let ss = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        arr.insert(Key::Int(1), ss);
+                        *asw_seen_c.lock().unwrap() = arr;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            crate::admin::theme_switch::check_theme_switched(ctx)
+                .map_err(|_| QueryError::Unsupported("check_theme_switched"))?;
+            ctx.hooks.remove("after_switch_theme", "p_asw", 10);
+            put(
+                &mut hook_results,
+                "after_switch_theme",
+                Value::Array(asw_seen.lock().unwrap().clone()),
+            );
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "css_insert_content",
+                Value::String(prop_bytes(&p1, "post_content")),
+            );
+            put(
+                &mut out,
+                "css_insert_type",
+                Value::String(prop_bytes(&p1, "post_type")),
+            );
+            put(
+                &mut out,
+                "css_insert_name",
+                Value::String(prop_bytes(&p1, "post_name")),
+            );
+            put(
+                &mut out,
+                "css_insert_title",
+                Value::String(prop_bytes(&p1, "post_title")),
+            );
+            put(
+                &mut out,
+                "css_insert_status",
+                Value::String(prop_bytes(&p1, "post_status")),
+            );
+            put(
+                &mut out,
+                "css_mod_matches",
+                Value::Bool(mod_after_insert == Value::Int(p1_id)),
+            );
+            put(&mut out, "css_rev_count_1", Value::Int(rev_count_1));
+            put(
+                &mut out,
+                "ucd_seen",
+                Value::Array(ucd_seen.lock().unwrap().clone()),
+            );
+            put(&mut out, "css_update_same_id", Value::Bool(same_id));
+            put(
+                &mut out,
+                "css_update_content",
+                Value::String(prop_bytes(&p2, "post_content")),
+            );
+            put(
+                &mut out,
+                "css_update_filtered",
+                Value::String(prop_bytes(&p2, "post_content_filtered")),
+            );
+            put(&mut out, "css_rev_count_2", Value::Int(rev_count_2));
+            put(
+                &mut out,
+                "css_other_name",
+                Value::String(prop_bytes(&p_other, "post_name")),
+            );
+            put(
+                &mut out,
+                "css_other_content",
+                Value::String(prop_bytes(&p_other, "post_content")),
+            );
+            put(&mut out, "css_mod_unchanged", Value::Bool(mod_unchanged));
+            put(&mut out, "filtered_css", Value::String(filtered_css));
+            put(&mut out, "ka_noop_type", Value::String(st_noop_type));
+            put(&mut out, "ka_noop_pub", Value::String(st_noop_pub));
+            put(&mut out, "ka_date", Value::String(date_after_keepalive));
+            put(
+                &mut out,
+                "ka_st_after_ka",
+                Value::String(st_after_keepalive),
+            );
+            put(&mut out, "ka_2001_draft", Value::String(st_2001_draft));
+            put(&mut out, "ka_2002_draft", Value::String(st_2002_draft));
+            put(
+                &mut out,
+                "ka_1001_unchanged",
+                Value::String(st_1001_unchanged),
+            );
+            put(&mut out, "ka_2001_trash", Value::String(st_2001_trash));
+            put(&mut out, "ka_2002_trash", Value::String(st_2002_trash));
+            put(
+                &mut out,
+                "ka_1001_still_pub",
+                Value::String(st_1001_still_pub),
+            );
+            put(&mut out, "hooks", Value::Array(hook_results));
+            Value::Array(out)
+        }
+        "admin_theme_probe" => {
+            use crate::admin::theme_api::{self as ta, ThemeAdminCaps};
+            use std::sync::{Arc, Mutex};
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let extract_wp_error_pair = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errors)) =
+                        properties.get(&Key::from_bytes(b"errors".to_vec()))
+                    && let Some((code_k, Value::Array(msgs))) = errors.iter().next()
+                {
+                    let code = match code_k {
+                        Key::String(b) => Value::String(b.clone()),
+                        Key::Int(n) => Value::Int(*n),
+                    };
+                    let msg = msgs.get(&Key::Int(0)).cloned().unwrap_or(Value::Null);
+                    let mut pair = PhpArray::new();
+                    pair.insert(Key::Int(0), code);
+                    pair.insert(Key::Int(1), msg);
+                    return Value::Array(pair);
+                }
+                v.clone()
+            };
+            let strip_nonce = |input: &str| -> String {
+                let mut out = String::with_capacity(input.len());
+                let bytes = input.as_bytes();
+                let needle = b"_wpnonce=";
+                let mut i = 0;
+                while i < bytes.len() {
+                    if bytes[i..].starts_with(needle) {
+                        out.push_str("_wpnonce=NONCE");
+                        i += needle.len();
+                        while i < bytes.len() && bytes[i].is_ascii_hexdigit() {
+                            i += 1;
+                        }
+                    } else {
+                        out.push(bytes[i] as char);
+                        i += 1;
+                    }
+                }
+                out
+            };
+
+            let all_caps = ThemeAdminCaps::from_list([
+                "update_themes",
+                "install_themes",
+                "switch_themes",
+                "delete_themes",
+                "edit_theme_options",
+                "customize",
+                "update_core",
+                "update_php",
+                "resume_themes",
+            ]);
+
+            // 1. _get_template_edit_filename
+            let edit_fn_1 = ta::_get_template_edit_filename(
+                "/var/www/wp-content/themes/twentytwentyfive/style.css",
+                "/var/www/wp-content/themes/twentytwentyfive/style.css",
+            );
+            let edit_fn_2 = ta::_get_template_edit_filename("/a/b/c/d.php", "/a/b/c/d.php");
+            let edit_fn_3 = ta::_get_template_edit_filename("/x/y.php", "/x/y.php");
+
+            // 2. get_page_templates
+            ctx.hooks.add(
+                "theme_page_templates",
+                "probe_tpl",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.insert(
+                            Key::from_bytes(b"custom-tpl.php".to_vec()),
+                            Value::String(b"Custom Template".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let page_templates = ta::get_page_templates(ctx, Value::Null, "page")
+                .map_err(|_| QueryError::Unsupported("get_page_templates"))?;
+            ctx.hooks.remove("theme_page_templates", "probe_tpl", 10);
+
+            // 3. get_theme_update_available & theme_update_available
+            let active_slug = String::from_utf8_lossy(
+                &wprs_options::get(ctx, "stylesheet", Some(Value::String(Vec::new())))
+                    .map_err(|_| QueryError::Unsupported("stylesheet"))?
+                    .to_string_bytes(),
+            )
+            .into_owned();
+            let active_theme = crate::wp_theme::wp_get_theme(ctx, active_slug.as_bytes())
+                .map_err(|_| QueryError::Unsupported("wp_get_theme"))?;
+
+            let upd_no_cap = ta::get_theme_update_available(ctx, Some(&active_theme), false)
+                .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+            let upd_invalid = ta::get_theme_update_available(ctx, None, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+
+            let mut entry = PhpArray::new();
+            put(&mut entry, "theme", s(&active_slug));
+            put(&mut entry, "new_version", s("9.9.9"));
+            put(
+                &mut entry,
+                "url",
+                s(&format!("https://wordpress.org/themes/{active_slug}/")),
+            );
+            put(
+                &mut entry,
+                "package",
+                s(&format!(
+                    "https://downloads.wordpress.org/theme/{active_slug}.9.9.9.zip"
+                )),
+            );
+            let mut resp = PhpArray::new();
+            put(&mut resp, &active_slug, Value::Array(entry));
+            let mut fake_upd_props = PhpArray::new();
+            put(&mut fake_upd_props, "response", Value::Array(resp));
+            let fake_upd = Value::Object {
+                class: "stdClass".to_string(),
+                properties: fake_upd_props,
+            };
+            let _ =
+                wprs_options::site_transients::set(ctx, "update_themes", fake_upd, &Value::Int(0));
+            let upd_with_pkg_raw =
+                ta::get_theme_update_available(ctx, Some(&active_theme), true)
+                    .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+            let upd_with_pkg = match &upd_with_pkg_raw {
+                Value::String(b) => s(&strip_nonce(&String::from_utf8_lossy(b))),
+                other => other.clone(),
+            };
+            let upd_echoed_raw = ta::theme_update_available(ctx, Some(&active_theme), true)
+                .map_err(|_| QueryError::Unsupported("theme_update_available"))?;
+            let upd_echoed_same = s(&strip_nonce(&upd_echoed_raw)) == upd_with_pkg;
+            let _ = wprs_options::site_transients::delete(ctx, "update_themes");
+
+            // 3b. customize_themes_print_templates
+            let cust_tpl_html = ta::customize_themes_print_templates(ctx, &all_caps)
+                .map_err(|_| QueryError::Unsupported("customize_themes_print_templates"))?;
+
+            // 4. get_theme_feature_list
+            let feat_no_api = ta::get_theme_feature_list(ctx, false, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_feature_list"))?;
+            ctx.hooks.add(
+                "themes_api",
+                "probe_feat",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let act = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if act == "feature_list" {
+                            let mut subj = PhpArray::new();
+                            subj.insert(Key::Int(0), Value::String(b"blog".to_vec()));
+                            subj.insert(Key::Int(1), Value::String(b"custom-slug".to_vec()));
+                            let mut lay = PhpArray::new();
+                            lay.insert(Key::Int(0), Value::String(b"grid-layout".to_vec()));
+                            let mut m = PhpArray::new();
+                            m.insert(Key::from_bytes(b"Subject".to_vec()), Value::Array(subj));
+                            m.insert(Key::from_bytes(b"Layout".to_vec()), Value::Array(lay));
+                            return Value::Array(m);
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let _ = wprs_options::site_transients::delete(ctx, "wporg_theme_feature_list");
+            let feat_with_api = ta::get_theme_feature_list(ctx, true, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_feature_list"))?;
+            ctx.hooks.remove("themes_api", "probe_feat", 10);
+            let _ = wprs_options::site_transients::delete(ctx, "wporg_theme_feature_list");
+
+            // 5. themes_api + themes_api_args, themes_api, themes_api_result
+            let api_args_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_override_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_result_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_args_seen_c = Arc::clone(&api_args_seen);
+            let api_override_seen_c = Arc::clone(&api_override_seen);
+            let api_result_seen_c = Arc::clone(&api_result_seen);
+
+            ctx.hooks.add(
+                "themes_api_args",
+                "probe_api_args",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let mut props = match args.first() {
+                            Some(Value::Object { properties, .. }) => properties.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action);
+                        for k in ["per_page", "locale", "wp_version", "search"] {
+                            let v = props
+                                .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null);
+                            seen.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+                        }
+                        *api_args_seen_c.lock().unwrap() = Value::Array(seen);
+                        props.insert(
+                            Key::from_bytes(b"custom_flag".to_vec()),
+                            Value::String(b"yes".to_vec()),
+                        );
+                        Value::Object {
+                            class: "stdClass".to_string(),
+                            properties: props,
+                        }
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            ctx.hooks.add(
+                "themes_api",
+                "probe_api",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let custom_flag = match args.get(2) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"custom_flag".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action.clone());
+                        seen.insert(Key::from_bytes(b"custom_flag".to_vec()), custom_flag);
+                        *api_override_seen_c.lock().unwrap() = Value::Array(seen);
+                        let mut res = PhpArray::new();
+                        res.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(true));
+                        res.insert(Key::from_bytes(b"action".to_vec()), action);
+                        Value::Array(res)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            ctx.hooks.add(
+                "themes_api_result",
+                "probe_api_res",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let mut res = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let ok_val = res
+                            .get(&Key::from_bytes(b"ok".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Bool(false));
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action);
+                        seen.insert(Key::from_bytes(b"ok".to_vec()), ok_val);
+                        *api_result_seen_c.lock().unwrap() = Value::Array(seen);
+                        res.insert(Key::from_bytes(b"filtered".to_vec()), Value::Bool(true));
+                        Value::Array(res)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let mut query_args = PhpArray::new();
+            put(&mut query_args, "search", s("block"));
+            let api_res = ta::themes_api(ctx, "query_themes", Value::Array(query_args))
+                .map_err(|_| QueryError::Unsupported("themes_api"))?;
+            ctx.hooks.remove("themes_api_args", "probe_api_args", 10);
+            ctx.hooks.remove("themes_api", "probe_api", 10);
+            ctx.hooks.remove("themes_api_result", "probe_api_res", 10);
+
+            // 6. wp_prepare_themes_for_js + pre_prepare_themes_for_js + wp_prepare_themes_for_js
+            let pre_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let pre_seen_c = Arc::clone(&pre_seen);
+            ctx.hooks.add(
+                "pre_prepare_themes_for_js",
+                "probe_pre",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *pre_seen_c.lock().unwrap() = args.get(2).cloned().unwrap_or(Value::Null);
+                        let mut inner = PhpArray::new();
+                        inner.insert(
+                            Key::from_bytes(b"id".to_vec()),
+                            Value::String(b"early".to_vec()),
+                        );
+                        let mut outer = PhpArray::new();
+                        outer.insert(Key::from_bytes(b"early".to_vec()), Value::Array(inner));
+                        Value::Array(outer)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_early =
+                ta::wp_prepare_themes_for_js(ctx, None, &all_caps, "/wp-admin/themes.php")
+                    .map_err(|_| QueryError::Unsupported("wp_prepare_themes_for_js"))?;
+            ctx.hooks
+                .remove("pre_prepare_themes_for_js", "probe_pre", 10);
+
+            let prep_keys: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let prep_keys_c = Arc::clone(&prep_keys);
+            ctx.hooks.add(
+                "wp_prepare_themes_for_js",
+                "probe_prep",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ks = PhpArray::new();
+                        if let Some(Value::Array(a)) = args.first() {
+                            for (i, (k, _)) in a.iter().enumerate() {
+                                let kv = match k {
+                                    Key::String(b) => Value::String(b.clone()),
+                                    Key::Int(n) => Value::Int(*n),
+                                };
+                                ks.insert(Key::Int(i as i64), kv);
+                            }
+                        }
+                        *prep_keys_c.lock().unwrap() = ks;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let active_theme2 = crate::wp_theme::wp_get_theme(ctx, active_slug.as_bytes())
+                .map_err(|_| QueryError::Unsupported("wp_get_theme"))?;
+            let prep_list = ta::wp_prepare_themes_for_js(
+                ctx,
+                Some(vec![active_theme2]),
+                &all_caps,
+                "/wp-admin/themes.php",
+            )
+            .map_err(|_| QueryError::Unsupported("wp_prepare_themes_for_js"))?;
+            ctx.hooks
+                .remove("wp_prepare_themes_for_js", "probe_prep", 10);
+
+            let mut prep_summary = PhpArray::new();
+            if let Some(Value::Array(first)) = prep_list.get(&Key::Int(0)) {
+                for k in [
+                    "id",
+                    "name",
+                    "active",
+                    "blockTheme",
+                    "compatibleWP",
+                    "compatiblePHP",
+                    "hasUpdate",
+                    "hasPackage",
+                    "parent",
+                    "version",
+                ] {
+                    let v = first
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    put(&mut prep_summary, k, v);
+                }
+                let actions = first.get(&Key::from_bytes(b"actions".to_vec()));
+                let get_act = |name: &str, strip: bool| -> Value {
+                    let v = match actions {
+                        Some(Value::Array(a)) => a
+                            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                        _ => Value::Null,
+                    };
+                    if strip {
+                        match &v {
+                            Value::String(b) => s(&strip_nonce(&String::from_utf8_lossy(b))),
+                            _ => v,
+                        }
+                    } else {
+                        v
+                    }
+                };
+                put(&mut prep_summary, "activate", get_act("activate", true));
+                put(&mut prep_summary, "customize", get_act("customize", false));
+                put(&mut prep_summary, "delete", get_act("delete", true));
+            }
+
+            // 7. is_theme_paused, wp_get_theme_error, paused_themes_notice, resume_theme
+            let paused_unset = ta::is_theme_paused(ctx, &active_slug, None)
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let err_unset = ta::wp_get_theme_error(&active_slug, None);
+            let notice_unset = ta::paused_themes_notice(ctx, "index.php", true, None)
+                .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+
+            let mut err_entry = PhpArray::new();
+            put(&mut err_entry, "type", Value::Int(1));
+            put(&mut err_entry, "message", s("Boom"));
+            let mut paused_map = PhpArray::new();
+            put(&mut paused_map, &active_slug, Value::Array(err_entry));
+
+            let paused_active = ta::is_theme_paused(ctx, &active_slug, Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let paused_other = ta::is_theme_paused(ctx, "other-theme", Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let err_active = ta::wp_get_theme_error(&active_slug, Some(&paused_map));
+            let err_other = ta::wp_get_theme_error("other-theme", Some(&paused_map));
+            let notice_index = ta::paused_themes_notice(ctx, "index.php", true, Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+            let notice_themes =
+                ta::paused_themes_notice(ctx, "themes.php", true, Some(&paused_map))
+                    .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+
+            let resume_res = ta::resume_theme(ctx, &active_slug, "", None)
+                .map_err(|_| QueryError::Unsupported("resume_theme"))?;
+            let resume_err = extract_wp_error_pair(&resume_res);
+
+            // 8. delete_theme + delete_theme / deleted_theme hooks
+            let del_empty = ta::delete_theme(ctx, "", "", None, true, None)
+                .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let del_events: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let del_events_c1 = Arc::clone(&del_events);
+            let del_events_c2 = Arc::clone(&del_events);
+            ctx.hooks.add(
+                "delete_theme",
+                "probe_del",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ev = PhpArray::new();
+                        ev.insert(Key::Int(0), Value::String(b"delete_theme".to_vec()));
+                        ev.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        let mut guard = del_events_c1.lock().unwrap();
+                        let idx = guard.iter().count() as i64;
+                        guard.insert(Key::Int(idx), Value::Array(ev));
+                        Value::Null
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            ctx.hooks.add(
+                "deleted_theme",
+                "probe_deled",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ev = PhpArray::new();
+                        ev.insert(Key::Int(0), Value::String(b"deleted_theme".to_vec()));
+                        ev.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        ev.insert(
+                            Key::Int(2),
+                            Value::Bool(args.get(1).is_some_and(Value::to_bool)),
+                        );
+                        let mut guard = del_events_c2.lock().unwrap();
+                        let idx = guard.iter().count() as i64;
+                        guard.insert(Key::Int(idx), Value::Array(ev));
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let tmp_themes_root = std::env::temp_dir().join("wprs-admin-theme-del-test");
+            let dummy_slug = "wprs-tmp-del-theme";
+            let dummy_dir = tmp_themes_root.join(dummy_slug);
+            let _ = std::fs::create_dir_all(&dummy_dir);
+            let _ = std::fs::write(dummy_dir.join("style.css"), "/* Theme Name: Dummy */\n");
+            let del_ok = ta::delete_theme(ctx, dummy_slug, "", Some(&tmp_themes_root), true, None)
+                .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let dummy_exists_after = dummy_dir.exists();
+            let del_missing = ta::delete_theme(
+                ctx,
+                "wprs-nonexistent-theme-xyz",
+                "",
+                Some(&tmp_themes_root),
+                true,
+                None,
+            )
+            .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let del_missing_err = extract_wp_error_pair(&del_missing);
+            let _ = std::fs::remove_dir_all(&tmp_themes_root);
+            ctx.hooks.remove("delete_theme", "probe_del", 10);
+            ctx.hooks.remove("deleted_theme", "probe_deled", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "edit_fn_1", s(&edit_fn_1));
+            put(&mut out, "edit_fn_2", s(&edit_fn_2));
+            put(&mut out, "edit_fn_3", s(&edit_fn_3));
+            put(&mut out, "page_templates", Value::Array(page_templates));
+            put(&mut out, "upd_no_cap", upd_no_cap);
+            put(&mut out, "upd_invalid", upd_invalid);
+            put(&mut out, "upd_with_pkg", upd_with_pkg);
+            put(&mut out, "upd_echoed_same", Value::Bool(upd_echoed_same));
+            put(&mut out, "cust_tpl_html", s(&cust_tpl_html));
+            put(&mut out, "feat_no_api", Value::Array(feat_no_api));
+            put(&mut out, "feat_with_api", Value::Array(feat_with_api));
+            put(
+                &mut out,
+                "api_args_seen",
+                api_args_seen.lock().unwrap().clone(),
+            );
+            put(
+                &mut out,
+                "api_override_seen",
+                api_override_seen.lock().unwrap().clone(),
+            );
+            put(
+                &mut out,
+                "api_result_seen",
+                api_result_seen.lock().unwrap().clone(),
+            );
+            put(&mut out, "api_res", api_res);
+            put(&mut out, "pre_seen", pre_seen.lock().unwrap().clone());
+            put(&mut out, "prep_early", Value::Array(prep_early));
+            put(
+                &mut out,
+                "prep_keys",
+                Value::Array(prep_keys.lock().unwrap().clone()),
+            );
+            put(&mut out, "prep_summary", Value::Array(prep_summary));
+            put(&mut out, "paused_unset", Value::Bool(paused_unset));
+            put(&mut out, "err_unset", err_unset);
+            put(&mut out, "notice_unset", s(&notice_unset));
+            put(&mut out, "paused_active", Value::Bool(paused_active));
+            put(&mut out, "paused_other", Value::Bool(paused_other));
+            put(&mut out, "err_active", err_active);
+            put(&mut out, "err_other", err_other);
+            put(&mut out, "notice_index", s(&notice_index));
+            put(&mut out, "notice_themes", s(&notice_themes));
+            put(&mut out, "resume_err", resume_err);
+            put(&mut out, "del_empty", del_empty);
+            put(&mut out, "del_ok", del_ok);
+            put(
+                &mut out,
+                "dummy_exists_after",
+                Value::Bool(dummy_exists_after),
+            );
+            put(&mut out, "del_missing_err", del_missing_err);
+            put(
+                &mut out,
+                "del_events",
+                Value::Array(del_events.lock().unwrap().clone()),
+            );
+            Value::Array(out)
+        }
+        "rest_themes_controller_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_rest::RestContext;
+            use wprs_rest::themes::WpRestThemesController;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            let mut ctrl = WpRestThemesController::new();
+            let routes = ctrl.register_routes(ctx);
+            let has_col_route = routes
+                .get(&Key::from_bytes(b"/wp/v2/themes".to_vec()))
+                .is_some();
+            let item_route_key = format!(
+                "/wp/v2/themes/(?P<stylesheet>{})",
+                WpRestThemesController::PATTERN
+            );
+            let has_item_route = routes
+                .get(&Key::from_bytes(item_route_key.into_bytes()))
+                .is_some();
+
+            // 2. get_collection_params + rest_themes_collection_params
+            let params_default = ctrl.get_collection_params(ctx);
+            let cp_seen = Arc::new(Mutex::new(false));
+            let cp_seen_c = Arc::clone(&cp_seen);
+            ctx.hooks.add(
+                "rest_themes_collection_params",
+                "probe_cp",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *cp_seen_c.lock().unwrap() = true;
+                        let mut p = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut ex = PhpArray::new();
+                        ex.insert(
+                            Key::from_bytes(b"type".to_vec()),
+                            Value::String(b"string".to_vec()),
+                        );
+                        p.insert(Key::from_bytes(b"extra_param".to_vec()), Value::Array(ex));
+                        Value::Array(p)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let params_filtered = ctrl.get_collection_params(ctx);
+            ctx.hooks
+                .remove("rest_themes_collection_params", "probe_cp", 10);
+            let params_filtered_has_extra = params_filtered
+                .get(&Key::from_bytes(b"extra_param".to_vec()))
+                .is_some();
+
+            // 3. get_items_permissions_check + check_read_active_theme_permission
+            ctx.set_current_user(0);
+            let perm_anon_all_code = match ctrl
+                .get_items_permissions_check(ctx, None)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let active_only = vec![b"active".to_vec()];
+            let perm_anon_active_code = match ctrl
+                .get_items_permissions_check(ctx, Some(&active_only))
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(1);
+            let perm_admin_all = match ctrl
+                .get_items_permissions_check(ctx, None)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(0);
+
+            // 4. is_same_theme + prepare_theme_support
+            let active_slug = wprs_options::get(ctx, "stylesheet", Some(s("")))
+                .map_err(|_| QueryError::Unsupported("stylesheet"))?
+                .to_string_bytes();
+            let same_true = ctrl.is_same_theme(&active_slug, &active_slug);
+            let same_false = ctrl.is_same_theme(&active_slug, b"nonexistent-theme");
+
+            let mk_sup_args = |ty: &str| -> PhpArray {
+                let mut sc = PhpArray::new();
+                sc.insert(Key::from_bytes(b"type".to_vec()), s(ty));
+                let mut sir = PhpArray::new();
+                sir.insert(Key::from_bytes(b"schema".to_vec()), Value::Array(sc));
+                let mut a = PhpArray::new();
+                a.insert(Key::from_bytes(b"variadic".to_vec()), Value::Bool(false));
+                a.insert(Key::from_bytes(b"show_in_rest".to_vec()), Value::Array(sir));
+                a
+            };
+            let sup_bool =
+                ctrl.prepare_theme_support(Value::Bool(true), &mk_sup_args("boolean"), "menus");
+            let mut arr_hello = PhpArray::new();
+            arr_hello.insert(Key::Int(0), s("hello"));
+            let sup_str = ctrl.prepare_theme_support(
+                Value::Array(arr_hello),
+                &mk_sup_args("string"),
+                "custom-feature",
+            );
+            let mut arr_42 = PhpArray::new();
+            arr_42.insert(Key::Int(0), s("42"));
+            let sup_int = ctrl.prepare_theme_support(
+                Value::Array(arr_42),
+                &mk_sup_args("integer"),
+                "custom-int",
+            );
+
+            // 5. get_item_schema
+            let schema = ctrl.get_item_schema();
+            let schema_title = schema
+                .get(&Key::from_bytes(b"title".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let schema_type = schema
+                .get(&Key::from_bytes(b"type".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let mut prop_keys: Vec<String> =
+                match schema.get(&Key::from_bytes(b"properties".to_vec())) {
+                    Some(Value::Array(p)) => p
+                        .iter()
+                        .map(|(k, _)| match k {
+                            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                            Key::Int(i) => i.to_string(),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+            prop_keys.sort();
+            let mut schema_prop_keys = PhpArray::new();
+            for (i, k) in prop_keys.iter().enumerate() {
+                schema_prop_keys.insert(Key::Int(i as i64), s(k));
+            }
+
+            // 6. sanitize_theme_status
+            let san_ok_vec = ctrl
+                .sanitize_theme_status(&s("active, inactive, active"))
+                .unwrap_or_default();
+            let mut san_ok = PhpArray::new();
+            for (i, v) in san_ok_vec.iter().enumerate() {
+                san_ok.insert(Key::Int(i as i64), s(v));
+            }
+            let san_bad_code = match ctrl.sanitize_theme_status(&s("bogus")) {
+                Ok(_) => Value::Null,
+                Err(code) => s(code),
+            };
+
+            // 7. rest_prepare_theme filter
+            let prep_theme_seen = Arc::new(Mutex::new(false));
+            let prep_theme_seen_c = Arc::clone(&prep_theme_seen);
+            ctx.hooks.add(
+                "rest_prepare_theme",
+                "probe_pt",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *prep_theme_seen_c.lock().unwrap() = true;
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        data.insert(
+                            Key::from_bytes(b"custom_injected".to_vec()),
+                            Value::String(b"ok".to_vec()),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_resp = ctrl.apply_rest_prepare_theme(
+                ctx,
+                Value::Array(PhpArray::new()),
+                Value::Null,
+                Value::Null,
+            );
+            ctx.hooks.remove("rest_prepare_theme", "probe_pt", 10);
+            let prep_custom_injected = match &prep_resp {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"custom_injected".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "has_col_route", Value::Bool(has_col_route));
+            put(&mut out, "has_item_route", Value::Bool(has_item_route));
+            put(&mut out, "params_default", Value::Array(params_default));
+            put(&mut out, "cp_seen", Value::Bool(*cp_seen.lock().unwrap()));
+            put(
+                &mut out,
+                "params_filtered_has_extra",
+                Value::Bool(params_filtered_has_extra),
+            );
+            put(&mut out, "perm_anon_all_code", perm_anon_all_code);
+            put(&mut out, "perm_anon_active_code", perm_anon_active_code);
+            put(&mut out, "perm_admin_all", perm_admin_all);
+            put(&mut out, "same_true", Value::Bool(same_true));
+            put(&mut out, "same_false", Value::Bool(same_false));
+            put(&mut out, "sup_bool", sup_bool);
+            put(&mut out, "sup_str", sup_str);
+            put(&mut out, "sup_int", sup_int);
+            put(&mut out, "schema_title", schema_title);
+            put(&mut out, "schema_type", schema_type);
+            put(&mut out, "schema_prop_keys", Value::Array(schema_prop_keys));
+            put(&mut out, "san_ok", Value::Array(san_ok));
+            put(&mut out, "san_bad_code", san_bad_code);
+            put(
+                &mut out,
+                "prep_theme_seen",
+                Value::Bool(*prep_theme_seen.lock().unwrap()),
+            );
+            put(&mut out, "prep_custom_injected", prep_custom_injected);
+            Value::Array(out)
+        }
+        "rest_menu_locations_controller_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_rest::RestContext;
+            use wprs_rest::registries::WpRestMenuLocationsController;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            let mut ctrl = WpRestMenuLocationsController::new();
+
+            // 1. __construct + register_routes
+            let routes = ctrl.register_routes();
+            let has_col_route = routes
+                .get(&Key::from_bytes(b"/wp/v2/menu-locations".to_vec()))
+                .is_some();
+            let has_item_route = routes
+                .get(&Key::from_bytes(
+                    b"/wp/v2/menu-locations/(?P<location>[\\w-]+)".to_vec(),
+                ))
+                .is_some();
+
+            // 2. get_items_permissions_check + get_item_permissions_check + rest_menu_read_access
+            ctx.set_current_user(0);
+            let perm_items_anon_code = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let perm_item_anon_code = match ctrl
+                .get_item_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_item_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+
+            let read_access_seen = Arc::new(Mutex::new(false));
+            let read_access_seen_c = Arc::clone(&read_access_seen);
+            ctx.hooks.add(
+                "rest_menu_read_access",
+                "probe_ra",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *read_access_seen_c.lock().unwrap() = true;
+                        Value::Bool(true)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let perm_items_filtered = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.hooks.remove("rest_menu_read_access", "probe_ra", 10);
+
+            ctx.set_current_user(1);
+            let perm_items_admin = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let perm_item_admin = match ctrl
+                .get_item_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_item_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(0);
+
+            // 3. prepare_links
+            let links = ctrl
+                .prepare_links(ctx, "primary")
+                .map_err(|_| QueryError::Unsupported("prepare_links"))?;
+
+            // 4. get_item_schema
+            let schema = ctrl.get_item_schema();
+            let schema_title = schema
+                .get(&Key::from_bytes(b"title".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let schema_type = schema
+                .get(&Key::from_bytes(b"type".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let mut schema_prop_keys = PhpArray::new();
+            if let Some(Value::Array(props)) = schema.get(&Key::from_bytes(b"properties".to_vec()))
+            {
+                for (i, (k, _)) in props.iter().enumerate() {
+                    let kv = match k {
+                        Key::String(b) => Value::String(b.clone()),
+                        Key::Int(n) => Value::Int(*n),
+                    };
+                    schema_prop_keys.insert(Key::Int(i as i64), kv);
+                }
+            }
+
+            // 5. get_collection_params
+            let col_params = ctrl.get_collection_params();
+            let (col_ctx_default, col_ctx_enum) =
+                match col_params.get(&Key::from_bytes(b"context".to_vec())) {
+                    Some(Value::Array(c)) => (
+                        c.get(&Key::from_bytes(b"default".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                        c.get(&Key::from_bytes(b"enum".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                    ),
+                    _ => (Value::Null, Value::Null),
+                };
+
+            // 6. rest_prepare_menu_location filter
+            let prep_loc_seen = Arc::new(Mutex::new(false));
+            let prep_loc_seen_c = Arc::clone(&prep_loc_seen);
+            ctx.hooks.add(
+                "rest_prepare_menu_location",
+                "probe_pl",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *prep_loc_seen_c.lock().unwrap() = true;
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        data.insert(
+                            Key::from_bytes(b"injected".to_vec()),
+                            Value::String(b"yes".to_vec()),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_resp = ctrl.apply_rest_prepare_menu_location(
+                ctx,
+                Value::Array(PhpArray::new()),
+                Value::Null,
+                Value::Null,
+            );
+            ctx.hooks
+                .remove("rest_prepare_menu_location", "probe_pl", 10);
+            let prep_injected = match &prep_resp {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"injected".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "has_col_route", Value::Bool(has_col_route));
+            put(&mut out, "has_item_route", Value::Bool(has_item_route));
+            put(&mut out, "perm_items_anon_code", perm_items_anon_code);
+            put(&mut out, "perm_item_anon_code", perm_item_anon_code);
+            put(
+                &mut out,
+                "read_access_seen",
+                Value::Bool(*read_access_seen.lock().unwrap()),
+            );
+            put(&mut out, "perm_items_filtered", perm_items_filtered);
+            put(&mut out, "perm_items_admin", perm_items_admin);
+            put(&mut out, "perm_item_admin", perm_item_admin);
+            put(&mut out, "links", Value::Array(links));
+            put(&mut out, "schema_title", schema_title);
+            put(&mut out, "schema_type", schema_type);
+            put(&mut out, "schema_prop_keys", Value::Array(schema_prop_keys));
+            put(&mut out, "col_ctx_default", col_ctx_default);
+            put(&mut out, "col_ctx_enum", col_ctx_enum);
+            put(
+                &mut out,
+                "prep_loc_seen",
+                Value::Bool(*prep_loc_seen.lock().unwrap()),
+            );
+            put(&mut out, "prep_injected", prep_injected);
+            Value::Array(out)
+        }
+        "nav_menu_remaining_probe" => {
+            use crate::admin::nav_menu_api as nm;
+            use std::sync::{Arc, Mutex};
+            use wprs_query::QueryContext as _;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            // 1. wp_create_nav_menu + wp_create_nav_menu action + is_nav_menu + wp_get_nav_menu_object filter
+            let created_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let created_seen_c = Arc::clone(&created_seen);
+            ctx.hooks.add(
+                "wp_create_nav_menu",
+                "probe_nm_create",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let name = match args.get(1) {
+                            Some(Value::Array(a)) => a
+                                .get(&Key::from_bytes(b"menu-name".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        let mut pair = PhpArray::new();
+                        pair.insert(Key::Int(0), Value::Bool(true));
+                        pair.insert(Key::Int(1), name);
+                        *created_seen_c.lock().unwrap() = pair;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let menu_id_val = nm::wp_create_nav_menu(ctx, "Main Probe Menu")
+                .map_err(|_| QueryError::Unsupported("wp_create_nav_menu"))?;
+            let menu_id = menu_id_val.to_int();
+            ctx.hooks
+                .remove("wp_create_nav_menu", "probe_nm_create", 10);
+
+            let is_menu_true = nm::is_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_by_name = nm::is_nav_menu(ctx, &s("Main Probe Menu"))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_false = nm::is_nav_menu(ctx, &Value::Int(999999))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_zero = nm::is_nav_menu(ctx, &Value::Int(0))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+
+            let obj_filter_seen = Arc::new(Mutex::new(false));
+            let obj_filter_seen_c = Arc::clone(&obj_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_object",
+                "probe_nm_obj",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *obj_filter_seen_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let got_obj = nm::wp_get_nav_menu_object(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_object"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_object", "probe_nm_obj", 10);
+            let got_obj_name = match &got_obj {
+                Value::Object { properties, .. } => properties
+                    .get(&Key::from_bytes(b"name".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            // 2. wp_update_nav_menu_object + wp_update_nav_menu action
+            let updated_seen = Arc::new(Mutex::new(false));
+            let updated_seen_c = Arc::clone(&updated_seen);
+            ctx.hooks.add(
+                "wp_update_nav_menu",
+                "probe_nm_upd",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *updated_seen_c.lock().unwrap() = true;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let mut upd_data = PhpArray::new();
+            put(&mut upd_data, "menu-name", s("Renamed Probe Menu"));
+            put(&mut upd_data, "description", s("Updated desc"));
+            let _ = nm::wp_update_nav_menu_object(ctx, menu_id, &upd_data)
+                .map_err(|_| QueryError::Unsupported("wp_update_nav_menu_object"))?;
+            ctx.hooks.remove("wp_update_nav_menu", "probe_nm_upd", 10);
+
+            // 3. wp_get_nav_menus + wp_get_nav_menus filter
+            let menus_filter_seen = Arc::new(Mutex::new(false));
+            let menus_filter_seen_c = Arc::clone(&menus_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menus",
+                "probe_nm_menus",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *menus_filter_seen_c.lock().unwrap() = true;
+                        args.first()
+                            .cloned()
+                            .unwrap_or(Value::Array(PhpArray::new()))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let all_menus = nm::wp_get_nav_menus(ctx, &PhpArray::new())
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menus"))?;
+            ctx.hooks.remove("wp_get_nav_menus", "probe_nm_menus", 10);
+            let mut found_in_menus = false;
+            if let Value::Array(arr) = &all_menus {
+                for (_, m) in arr.iter() {
+                    if let Value::Object { properties, .. } = m {
+                        let tid = properties
+                            .get(&Key::from_bytes(b"term_id".to_vec()))
+                            .map_or(0, Value::to_int);
+                        let nm_s = properties
+                            .get(&Key::from_bytes(b"name".to_vec()))
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if tid == menu_id && nm_s == "Renamed Probe Menu" {
+                            found_in_menus = true;
+                        }
+                    }
+                }
+            }
+
+            // 4. wp_get_nav_menu_name + wp_get_nav_menu_name filter
+            let orig_mods = crate::theme_functions::get_theme_mod(
+                ctx,
+                "nav_menu_locations",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?;
+            let mut new_locs = PhpArray::new();
+            put(&mut new_locs, "probe_loc", Value::Int(menu_id));
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "nav_menu_locations",
+                Value::Array(new_locs),
+            );
+            let name_filter_seen = Arc::new(Mutex::new(false));
+            let name_filter_seen_c = Arc::clone(&name_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_name",
+                "probe_nm_name",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if let Some(Value::String(b)) = args.get(1)
+                            && b == b"probe_loc"
+                        {
+                            *name_filter_seen_c.lock().unwrap() = true;
+                        }
+                        args.first().cloned().unwrap_or(Value::String(Vec::new()))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let loc_name = nm::wp_get_nav_menu_name(ctx, "probe_loc")
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_name"))?;
+            let missing_loc_name = nm::wp_get_nav_menu_name(ctx, "no_such_loc")
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_name"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_name", "probe_nm_name", 10);
+
+            // 5. _wp_auto_add_pages_to_menu + is_nav_menu_item + wp_get_nav_menu_items + update_menu_item_cache
+            let mut aa_list = PhpArray::new();
+            aa_list.insert(Key::Int(0), Value::Int(menu_id));
+            let mut nav_opts = PhpArray::new();
+            put(&mut nav_opts, "auto_add", Value::Array(aa_list));
+            let _ = wprs_options::update(
+                ctx,
+                "nav_menu_options",
+                Value::Array(nav_opts),
+                &Value::Null,
+            );
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1006, "page", 0)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1006, "page", 0)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1007, "page", 1006)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+
+            let items_filter_seen = Arc::new(Mutex::new(false));
+            let items_filter_seen_c = Arc::clone(&items_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_items",
+                "probe_nm_items",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *items_filter_seen_c.lock().unwrap() = true;
+                        args.first()
+                            .cloned()
+                            .unwrap_or(Value::Array(PhpArray::new()))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let menu_items = nm::wp_get_nav_menu_items(ctx, &Value::Int(menu_id), &PhpArray::new())
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_items"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_items", "probe_nm_items", 10);
+            let (items_count, item_ids) = match &menu_items {
+                Value::Array(a) => {
+                    let ids: Vec<i64> = a
+                        .iter()
+                        .filter_map(|(_, v)| match v {
+                            Value::Object { properties, .. } => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map(Value::to_int),
+                            _ => None,
+                        })
+                        .collect();
+                    (ids.len() as i64, ids)
+                }
+                _ => (-1, Vec::new()),
+            };
+            let first_item_is_nav = if let Some(&fid) = item_ids.first() {
+                nm::is_nav_menu_item(ctx, &Value::Int(fid))
+                    .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?
+            } else {
+                false
+            };
+            let post_is_nav_item = nm::is_nav_menu_item(ctx, &Value::Int(1001))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?;
+            let zero_is_nav_item = nm::is_nav_menu_item(ctx, &Value::Int(0))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?;
+            let _ = nm::update_menu_item_cache(ctx, &item_ids)
+                .map_err(|_| QueryError::Unsupported("update_menu_item_cache"))?;
+            let items_missing =
+                nm::wp_get_nav_menu_items(ctx, &Value::Int(999999), &PhpArray::new())
+                    .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_items"))?;
+            let _ = wprs_options::delete(ctx, "nav_menu_options");
+
+            // 6. _wp_delete_customize_changeset_dependent_auto_drafts
+            let p = ctx.table_prefix();
+            for (id_n, id_s, title, st, pt, content) in [
+                (9201i64, "9201", "Stub AD", "auto-draft", "page", ""),
+                (9202i64, "9202", "Stub Draft", "draft", "page", ""),
+                (
+                    9200i64,
+                    "9200",
+                    "CS",
+                    "auto-draft",
+                    "customize_changeset",
+                    r#"{"nav_menus_created_posts":{"value":[9201,9202]}}"#,
+                ),
+            ] {
+                ctx.query_insert_row(
+                    "posts",
+                    &[
+                        ("ID", wprs_db::Field::Int(id_n)),
+                        ("post_author", wprs_db::Field::Int(1)),
+                        ("post_date", wprs_db::Field::text(b"2025-01-01 00:00:00")),
+                        (
+                            "post_date_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content", wprs_db::Field::text(content.as_bytes())),
+                        ("post_title", wprs_db::Field::text(title.as_bytes())),
+                        ("post_excerpt", wprs_db::Field::text(b"")),
+                        ("post_status", wprs_db::Field::text(st.as_bytes())),
+                        ("comment_status", wprs_db::Field::text(b"open")),
+                        ("ping_status", wprs_db::Field::text(b"open")),
+                        ("post_password", wprs_db::Field::text(b"")),
+                        ("post_name", wprs_db::Field::text(id_s.as_bytes())),
+                        ("to_ping", wprs_db::Field::text(b"")),
+                        ("pinged", wprs_db::Field::text(b"")),
+                        (
+                            "post_modified",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        (
+                            "post_modified_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content_filtered", wprs_db::Field::text(b"")),
+                        ("post_parent", wprs_db::Field::Int(0)),
+                        ("guid", wprs_db::Field::text(b"")),
+                        ("menu_order", wprs_db::Field::Int(0)),
+                        ("post_type", wprs_db::Field::text(pt.as_bytes())),
+                        ("post_mime_type", wprs_db::Field::text(b"")),
+                        ("comment_count", wprs_db::Field::Int(0)),
+                    ],
+                )?;
+            }
+            ctx.query_insert_row(
+                "postmeta",
+                &[
+                    ("post_id", wprs_db::Field::Int(9202)),
+                    (
+                        "meta_key",
+                        wprs_db::Field::text(b"_customize_changeset_uuid"),
+                    ),
+                    ("meta_value", wprs_db::Field::text(b"uuid-9202")),
+                ],
+            )?;
+            nm::_wp_delete_customize_changeset_dependent_auto_drafts(ctx, 9200)
+                .map_err(|_| QueryError::Unsupported("_wp_delete_customize_changeset"))?;
+            let ad_exists_after = ctx
+                .query_column(&format!("SELECT COUNT(*) FROM {p}posts WHERE ID = 9201"))?
+                .first()
+                .is_some_and(|b| b != b"0");
+            let draft_status_after = ctx
+                .query_column(&format!("SELECT post_status FROM {p}posts WHERE ID = 9202"))?
+                .first()
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .unwrap_or_default();
+            let draft_uuid_after = ctx
+                .query_column(&format!(
+                    "SELECT COUNT(*) FROM {p}postmeta WHERE post_id = 9202 AND meta_key = '_customize_changeset_uuid'"
+                ))?
+                .first()
+                .and_then(|b| String::from_utf8_lossy(b).parse::<i64>().ok())
+                .unwrap_or(0);
+
+            // 7. _wp_reset_invalid_menu_item_parent
+            let mut r1 = PhpArray::new();
+            put(&mut r1, "ID", Value::Int(42));
+            put(&mut r1, "menu_item_parent", Value::Int(42));
+            let reset_self = nm::_wp_reset_invalid_menu_item_parent(Value::Array(r1));
+            let mut r2 = PhpArray::new();
+            put(&mut r2, "ID", Value::Int(42));
+            put(&mut r2, "menu_item_parent", Value::Int(99));
+            let reset_other = nm::_wp_reset_invalid_menu_item_parent(Value::Array(r2));
+            let reset_non_arr = nm::_wp_reset_invalid_menu_item_parent(s("not-an-array"));
+
+            // 8. wp_delete_nav_menu + wp_delete_nav_menu action
+            let deleted_seen = Arc::new(Mutex::new(false));
+            let deleted_seen_c = Arc::clone(&deleted_seen);
+            ctx.hooks.add(
+                "wp_delete_nav_menu",
+                "probe_nm_del",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if args.first().map_or(0, Value::to_int) == menu_id {
+                            *deleted_seen_c.lock().unwrap() = true;
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let del_res = nm::wp_delete_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("wp_delete_nav_menu"))?;
+            ctx.hooks.remove("wp_delete_nav_menu", "probe_nm_del", 10);
+            let is_menu_after_del = nm::is_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let del_missing = nm::wp_delete_nav_menu(ctx, &Value::Int(999999))
+                .map_err(|_| QueryError::Unsupported("wp_delete_nav_menu"))?;
+
+            if orig_mods.to_bool() {
+                let _ = crate::theme_functions::set_theme_mod(ctx, "nav_menu_locations", orig_mods);
+            }
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "created_seen",
+                Value::Array(created_seen.lock().unwrap().clone()),
+            );
+            put(&mut out, "is_menu_true", Value::Bool(is_menu_true));
+            put(&mut out, "is_menu_by_name", Value::Bool(is_menu_by_name));
+            put(&mut out, "is_menu_false", Value::Bool(is_menu_false));
+            put(&mut out, "is_menu_zero", Value::Bool(is_menu_zero));
+            put(
+                &mut out,
+                "obj_filter_seen",
+                Value::Bool(*obj_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "got_obj_name", got_obj_name);
+            put(
+                &mut out,
+                "updated_seen",
+                Value::Bool(*updated_seen.lock().unwrap()),
+            );
+            put(
+                &mut out,
+                "menus_filter_seen",
+                Value::Bool(*menus_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "found_in_menus", Value::Bool(found_in_menus));
+            put(
+                &mut out,
+                "name_filter_seen",
+                Value::Bool(*name_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "loc_name", s(&loc_name));
+            put(&mut out, "missing_loc_name", s(&missing_loc_name));
+            put(
+                &mut out,
+                "items_filter_seen",
+                Value::Bool(*items_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "items_count", Value::Int(items_count));
+            put(
+                &mut out,
+                "first_item_is_nav",
+                Value::Bool(first_item_is_nav),
+            );
+            put(&mut out, "post_is_nav_item", Value::Bool(post_is_nav_item));
+            put(&mut out, "zero_is_nav_item", Value::Bool(zero_is_nav_item));
+            put(&mut out, "items_missing", items_missing);
+            put(&mut out, "ad_exists_after", Value::Bool(ad_exists_after));
+            put(&mut out, "draft_status_after", s(&draft_status_after));
+            put(&mut out, "draft_uuid_after", Value::Int(draft_uuid_after));
+            put(&mut out, "reset_self", reset_self);
+            put(&mut out, "reset_other", reset_other);
+            put(&mut out, "reset_non_arr", reset_non_arr);
+            put(
+                &mut out,
+                "deleted_seen",
+                Value::Bool(*deleted_seen.lock().unwrap()),
+            );
+            put(&mut out, "del_res", del_res);
+            put(
+                &mut out,
+                "is_menu_after_del",
+                Value::Bool(is_menu_after_del),
+            );
+            put(&mut out, "del_missing", del_missing);
+            Value::Array(out)
+        }
+        "nav_menu_template_ops" => {
+            use crate::admin::nav_menu_api as nm;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext as _;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+
+            let menu_id_val = nm::wp_create_nav_menu(ctx, "Template Menu")
+                .map_err(|_| QueryError::Unsupported("wp_create_nav_menu failed"))?;
+            let menu_id = menu_id_val.to_int();
+            let menu_obj = nm::wp_get_nav_menu_object(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_object failed"))?;
+            let menu_slug = match &menu_obj {
+                Value::Object { properties, .. } => properties
+                    .get(&key("slug"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let tt_id = match &menu_obj {
+                Value::Object { properties, .. } => properties
+                    .get(&key("term_taxonomy_id"))
+                    .map_or(0, Value::to_int),
+                _ => 0,
+            };
+            let mut locs = PhpArray::new();
+            locs.insert(key("primary"), Value::Int(menu_id));
+            crate::theme_functions::set_theme_mod(ctx, "nav_menu_locations", Value::Array(locs))
+                .map_err(|_| QueryError::Unsupported("set_theme_mod failed"))?;
+
+            let p = ctx.table_prefix();
+            let insert_item = |ctx: &mut Ctx,
+                               title: &str,
+                               excerpt: &str,
+                               order: i64,
+                               metas: &[(&str, &str)]|
+             -> std::result::Result<i64, QueryError> {
+                let id = ctx.query_insert_row(
+                    "posts",
+                    &[
+                        ("post_author", wprs_db::Field::Int(1)),
+                        ("post_date", wprs_db::Field::text(b"2025-01-01 00:00:00")),
+                        (
+                            "post_date_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content", wprs_db::Field::text(b"")),
+                        ("post_title", wprs_db::Field::text(title.as_bytes())),
+                        ("post_excerpt", wprs_db::Field::text(excerpt.as_bytes())),
+                        ("post_status", wprs_db::Field::text(b"publish")),
+                        ("comment_status", wprs_db::Field::text(b"closed")),
+                        ("ping_status", wprs_db::Field::text(b"closed")),
+                        ("post_password", wprs_db::Field::text(b"")),
+                        ("post_name", wprs_db::Field::text(b"")),
+                        ("to_ping", wprs_db::Field::text(b"")),
+                        ("pinged", wprs_db::Field::text(b"")),
+                        (
+                            "post_modified",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        (
+                            "post_modified_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content_filtered", wprs_db::Field::text(b"")),
+                        ("post_parent", wprs_db::Field::Int(0)),
+                        ("guid", wprs_db::Field::text(b"")),
+                        ("menu_order", wprs_db::Field::Int(order)),
+                        ("post_type", wprs_db::Field::text(b"nav_menu_item")),
+                        ("post_mime_type", wprs_db::Field::text(b"")),
+                        ("comment_count", wprs_db::Field::Int(0)),
+                    ],
+                )? as i64;
+                for &(mk, mv) in metas {
+                    ctx.query_insert_row(
+                        "postmeta",
+                        &[
+                            ("post_id", wprs_db::Field::Int(id)),
+                            ("meta_key", wprs_db::Field::text(mk.as_bytes())),
+                            ("meta_value", wprs_db::Field::text(mv.as_bytes())),
+                        ],
+                    )?;
+                }
+                ctx.query_insert_row(
+                    "term_relationships",
+                    &[
+                        ("object_id", wprs_db::Field::Int(id)),
+                        ("term_taxonomy_id", wprs_db::Field::Int(tt_id)),
+                        ("term_order", wprs_db::Field::Int(0)),
+                    ],
+                )?;
+                ctx.query_rows(&format!(
+                    "UPDATE {p}term_taxonomy SET count = count + 1 WHERE term_taxonomy_id = {tt_id}"
+                ))?;
+                Ok(id)
+            };
+
+            let parent_item_id = insert_item(
+                ctx,
+                "Home Link",
+                "Go Home",
+                1,
+                &[
+                    ("_menu_item_type", "custom"),
+                    ("_menu_item_object", "custom"),
+                    ("_menu_item_menu_item_parent", "0"),
+                    ("_menu_item_url", "http://example.org/home"),
+                    ("_menu_item_target", "_blank"),
+                    ("_menu_item_xfn", "noopener"),
+                    ("_menu_item_classes", "a:1:{i:0;s:11:\"custom-home\";}"),
+                ],
+            )?;
+            let parent_str = parent_item_id.to_string();
+            let child_item_id = insert_item(
+                ctx,
+                "Sub Link",
+                "",
+                2,
+                &[
+                    ("_menu_item_type", "custom"),
+                    ("_menu_item_object", "custom"),
+                    ("_menu_item_menu_item_parent", &parent_str),
+                    ("_menu_item_url", "http://example.org/sub"),
+                    ("_menu_item_target", ""),
+                    ("_menu_item_xfn", ""),
+                    ("_menu_item_classes", "a:1:{i:0;s:0:\"\";}"),
+                ],
+            )?;
+            let child_str = child_item_id.to_string();
+            let norm = |v: Value| -> Value {
+                let raw = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                s(&raw.replace(&parent_str, "PID").replace(&child_str, "CID"))
+            };
+
+            let empty_q = nm::NavMenuQueryContext::default();
+
+            let mut a1 = PhpArray::new();
+            a1.insert(key("menu"), Value::Int(menu_id));
+            a1.insert(key("echo"), Value::Bool(false));
+            a1.insert(key("container"), s("nav"));
+            a1.insert(key("container_aria_label"), s("Primary Nav"));
+            a1.insert(key("item_spacing"), s("discard"));
+            let html_basic = norm(
+                nm::wp_nav_menu(ctx, &a1, &empty_q)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu basic failed"))?,
+            );
+
+            let mut a2 = PhpArray::new();
+            a2.insert(key("theme_location"), s("primary"));
+            a2.insert(key("echo"), Value::Bool(false));
+            a2.insert(key("depth"), Value::Int(1));
+            a2.insert(key("item_spacing"), s("discard"));
+            let html_loc_depth1 = norm(
+                nm::wp_nav_menu(ctx, &a2, &empty_q)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu depth1 failed"))?,
+            );
+
+            ctx.hooks.add(
+                "pre_wp_nav_menu",
+                "probe_pre_nav",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, _args: &[Value]| {
+                        Value::String(b"<nav>short</nav>".to_vec())
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let mut a_pre = PhpArray::new();
+            a_pre.insert(key("menu"), Value::Int(menu_id));
+            a_pre.insert(key("echo"), Value::Bool(false));
+            let html_pre = nm::wp_nav_menu(ctx, &a_pre, &empty_q)
+                .map_err(|_| QueryError::Unsupported("wp_nav_menu pre failed"))?;
+            ctx.hooks.remove("pre_wp_nav_menu", "probe_pre_nav", 10);
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_filter {
+                ($hook:expr, $key:expr, $body:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hook_name: String = $hook.to_string();
+                    let rec_key: String = $key.to_string();
+                    let cb_id = format!("probe_nmt_{rec_key}");
+                    ctx.hooks.add(
+                        &hook_name,
+                        &cb_id,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(rec_key.clone(), true);
+                                ($body)(args)
+                            }),
+                            accepted_args: 4,
+                        },
+                    );
+                    toks.push((hook_name, cb_id));
+                }};
+            }
+
+            rec_filter!(
+                "wp_nav_menu_args",
+                "wp_nav_menu_args",
+                |args: &[Value]| { args.first().cloned().unwrap_or(Value::Null) }
+            );
+            rec_filter!(
+                "wp_nav_menu_container_allowedtags",
+                "wp_nav_menu_container_allowedtags",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    let n = a.iter().count() as i64;
+                    a.insert(Key::Int(n), s("section"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "wp_nav_menu_objects",
+                "wp_nav_menu_objects",
+                |args: &[Value]| { args.first().cloned().unwrap_or(Value::Null) }
+            );
+            rec_filter!(
+                "wp_nav_menu_items",
+                "wp_nav_menu_items",
+                |args: &[Value]| {
+                    let mut b = args
+                        .first()
+                        .map(|v| v.to_string_bytes())
+                        .unwrap_or_default();
+                    b.extend_from_slice(b"<!--items-->");
+                    Value::String(b)
+                }
+            );
+            rec_filter!(
+                format!("wp_nav_menu_{menu_slug}_items"),
+                "wp_nav_menu_slug_items",
+                |args: &[Value]| {
+                    let mut b = args
+                        .first()
+                        .map(|v| v.to_string_bytes())
+                        .unwrap_or_default();
+                    b.extend_from_slice(b"<!--slug-->");
+                    Value::String(b)
+                }
+            );
+            rec_filter!("wp_nav_menu", "wp_nav_menu", |args: &[Value]| {
+                let mut b = args
+                    .first()
+                    .map(|v| v.to_string_bytes())
+                    .unwrap_or_default();
+                b.extend_from_slice(b"<!--nav-->");
+                Value::String(b)
+            });
+            rec_filter!(
+                "nav_menu_item_args",
+                "nav_menu_item_args",
+                |args: &[Value]| { args.first().cloned().unwrap_or(Value::Null) }
+            );
+            rec_filter!(
+                "nav_menu_css_class",
+                "nav_menu_css_class",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    let n = a.iter().count() as i64 + 100;
+                    a.insert(Key::Int(n), s("hook-cls"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "nav_menu_item_id",
+                "nav_menu_item_id",
+                |args: &[Value]| { args.first().cloned().unwrap_or(Value::Null) }
+            );
+            rec_filter!(
+                "nav_menu_item_attributes",
+                "nav_menu_item_attributes",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    a.insert(key("data-li"), s("1"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "nav_menu_item_title",
+                "nav_menu_item_title",
+                |args: &[Value]| {
+                    let mut b = b"T:".to_vec();
+                    b.extend_from_slice(
+                        &args
+                            .first()
+                            .map(|v| v.to_string_bytes())
+                            .unwrap_or_default(),
+                    );
+                    Value::String(b)
+                }
+            );
+            rec_filter!(
+                "nav_menu_link_attributes",
+                "nav_menu_link_attributes",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    a.insert(key("data-a"), s("1"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "nav_menu_submenu_css_class",
+                "nav_menu_submenu_css_class",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    let n = a.iter().count() as i64 + 100;
+                    a.insert(Key::Int(n), s("sub-hook"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "nav_menu_submenu_attributes",
+                "nav_menu_submenu_attributes",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    a.insert(key("data-sub"), s("1"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "walker_nav_menu_start_el",
+                "walker_nav_menu_start_el",
+                |args: &[Value]| {
+                    let mut b = args
+                        .first()
+                        .map(|v| v.to_string_bytes())
+                        .unwrap_or_default();
+                    b.extend_from_slice(b"<!--el-->");
+                    Value::String(b)
+                }
+            );
+
+            let mut a3 = PhpArray::new();
+            a3.insert(key("menu"), Value::Int(menu_id));
+            a3.insert(key("echo"), Value::Bool(false));
+            a3.insert(key("container"), s("section"));
+            a3.insert(key("item_spacing"), s("discard"));
+            let html_hooks = norm(
+                nm::wp_nav_menu(ctx, &a3, &empty_q)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu hooks failed"))?,
+            );
+
+            for (hn, cb_id) in toks {
+                ctx.hooks.remove(&hn, &cb_id, 10);
+            }
+
+            let mut ctx_items =
+                match nm::wp_get_nav_menu_items(ctx, &Value::Int(menu_id), &PhpArray::new())
+                    .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_items failed"))?
+                {
+                    Value::Array(a) => a,
+                    _ => PhpArray::new(),
+                };
+            let q_custom = nm::NavMenuQueryContext {
+                http_host: Some("example.org".to_string()),
+                request_uri: "/sub".to_string(),
+                ..Default::default()
+            };
+            nm::_wp_menu_item_classes_by_context(ctx, &mut ctx_items, &q_custom)
+                .map_err(|_| QueryError::Unsupported("_wp_menu_item_classes_by_context failed"))?;
+
+            let extract_non_empty_classes = |item: Option<&Value>| -> Value {
+                let mut arr = PhpArray::new();
+                let mut idx = 0i64;
+                if let Some(Value::Object { properties, .. }) = item
+                    && let Some(Value::Array(cls)) = properties.get(&key("classes"))
+                {
+                    for (_, cv) in cls.iter() {
+                        if !cv.to_string_bytes().is_empty() {
+                            arr.insert(Key::Int(idx), cv.clone());
+                            idx += 1;
+                        }
+                    }
+                }
+                Value::Array(arr)
+            };
+            let prop_bool = |item: Option<&Value>, name: &str| -> bool {
+                match item {
+                    Some(Value::Object { properties, .. }) => {
+                        properties.get(&key(name)).is_some_and(Value::to_bool)
+                    }
+                    _ => false,
+                }
+            };
+            let ctx_parent_classes = extract_non_empty_classes(ctx_items.get(&Key::Int(0)));
+            let ctx_child_classes = extract_non_empty_classes(ctx_items.get(&Key::Int(1)));
+            let ctx_child_current = prop_bool(ctx_items.get(&Key::Int(1)), "current");
+            let ctx_parent_is_parent =
+                prop_bool(ctx_items.get(&Key::Int(0)), "current_item_parent");
+            let ctx_parent_is_anc = prop_bool(ctx_items.get(&Key::Int(0)), "current_item_ancestor");
+
+            let mut a_miss = PhpArray::new();
+            a_miss.insert(key("menu"), s("no-such-menu-999"));
+            a_miss.insert(key("echo"), Value::Bool(false));
+            a_miss.insert(key("fallback_cb"), Value::Bool(false));
+            let missing_res = nm::wp_nav_menu(ctx, &a_miss, &empty_q)
+                .map_err(|_| QueryError::Unsupported("wp_nav_menu missing failed"))?;
+
+            for id in [child_item_id, parent_item_id] {
+                ctx.query_rows(&format!("DELETE FROM {p}postmeta WHERE post_id = {id}"))?;
+                ctx.query_rows(&format!(
+                    "DELETE FROM {p}term_relationships WHERE object_id = {id}"
+                ))?;
+                ctx.query_rows(&format!("DELETE FROM {p}posts WHERE ID = {id}"))?;
+            }
+            let _ = nm::wp_delete_nav_menu(ctx, &Value::Int(menu_id));
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "nav_menu_locations",
+                Value::Array(PhpArray::new()),
+            );
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "html_basic", html_basic);
+            put(&mut out, "html_loc_depth1", html_loc_depth1);
+            put(&mut out, "html_pre", html_pre);
+            put(&mut out, "html_hooks", html_hooks);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            put(&mut out, "ctx_parent_classes", ctx_parent_classes);
+            put(&mut out, "ctx_child_classes", ctx_child_classes);
+            put(
+                &mut out,
+                "ctx_child_current",
+                Value::Bool(ctx_child_current),
+            );
+            put(
+                &mut out,
+                "ctx_parent_is_parent",
+                Value::Bool(ctx_parent_is_parent),
+            );
+            put(
+                &mut out,
+                "ctx_parent_is_anc",
+                Value::Bool(ctx_parent_is_anc),
+            );
+            put(&mut out, "missing_res", missing_res);
+            Value::Array(out)
+        }
+        "admin_nav_menu_theme_install_ops" => {
+            use crate::admin::nav_menu_api as nm;
+            use crate::admin::theme_api as ta;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext as _;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let make_named_obj = |name: &str| -> Value {
+                let mut props = PhpArray::new();
+                props.insert(key("name"), s(name));
+                Value::Object {
+                    class: "stdClass".to_string(),
+                    properties: props,
+                }
+            };
+            let get_dq = |v: &Value| -> Value {
+                match v {
+                    Value::Object { properties, .. } => properties
+                        .get(&key("_default_query"))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    _ => Value::Null,
+                }
+            };
+
+            let cols = Value::Array(nm::wp_nav_menu_manage_columns());
+            let page_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("page")));
+            let post_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("post")));
+            let cat_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj(
+                "category",
+            )));
+            let other_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("book")));
+
+            let mut post_arr = PhpArray::new();
+            post_arr.insert(
+                key("nav-menu-data"),
+                s(r#"[{"name":"menu-name","value":"Expanded Menu"},{"name":"menu-item-title[10]","value":"Item Ten"},{"name":"menu-item[1][menu-item-url]","value":"https://example.org"}]"#),
+            );
+            nm::_wp_expand_nav_menu_post_data(&mut post_arr);
+            let mut expanded = PhpArray::new();
+            put(
+                &mut expanded,
+                "menu-name",
+                post_arr
+                    .get(&key("menu-name"))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            let item_title_10 = match post_arr.get(&key("menu-item-title")) {
+                Some(Value::Array(a)) => a.get(&Key::Int(10)).cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            put(&mut expanded, "item_title_10", item_title_10);
+            let item_1_url = match post_arr.get(&key("menu-item")) {
+                Some(Value::Array(a)) => match a.get(&Key::Int(1)) {
+                    Some(Value::Array(inner)) => inner
+                        .get(&key("menu-item-url"))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    _ => Value::Null,
+                },
+                _ => Value::Null,
+            };
+            put(&mut expanded, "item_1_url", item_1_url);
+
+            let p = ctx.table_prefix();
+            let now_ts: i64 = 1_750_000_000;
+            let insert_draft = |ctx: &mut Ctx,
+                                title: &str,
+                                orphan_ts: i64|
+             -> std::result::Result<i64, QueryError> {
+                let id = ctx.query_insert_row(
+                    "posts",
+                    &[
+                        ("post_author", wprs_db::Field::Int(1)),
+                        ("post_date", wprs_db::Field::text(b"2025-01-01 00:00:00")),
+                        (
+                            "post_date_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content", wprs_db::Field::text(b"")),
+                        ("post_title", wprs_db::Field::text(title.as_bytes())),
+                        ("post_excerpt", wprs_db::Field::text(b"")),
+                        ("post_status", wprs_db::Field::text(b"draft")),
+                        ("comment_status", wprs_db::Field::text(b"closed")),
+                        ("ping_status", wprs_db::Field::text(b"closed")),
+                        ("post_password", wprs_db::Field::text(b"")),
+                        ("post_name", wprs_db::Field::text(b"")),
+                        ("to_ping", wprs_db::Field::text(b"")),
+                        ("pinged", wprs_db::Field::text(b"")),
+                        (
+                            "post_modified",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        (
+                            "post_modified_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content_filtered", wprs_db::Field::text(b"")),
+                        ("post_parent", wprs_db::Field::Int(0)),
+                        ("guid", wprs_db::Field::text(b"")),
+                        ("menu_order", wprs_db::Field::Int(0)),
+                        ("post_type", wprs_db::Field::text(b"nav_menu_item")),
+                        ("post_mime_type", wprs_db::Field::text(b"")),
+                        ("comment_count", wprs_db::Field::Int(0)),
+                    ],
+                )? as i64;
+                let ts_s = orphan_ts.to_string();
+                ctx.query_insert_row(
+                    "postmeta",
+                    &[
+                        ("post_id", wprs_db::Field::Int(id)),
+                        ("meta_key", wprs_db::Field::text(b"_menu_item_orphaned")),
+                        ("meta_value", wprs_db::Field::text(ts_s.as_bytes())),
+                    ],
+                )?;
+                Ok(id)
+            };
+            let old_orphan = insert_draft(ctx, "Old Orphan", now_ts - (86_400 * 40))?;
+            let fresh_orphan = insert_draft(ctx, "Fresh Orphan", now_ts - 60)?;
+            let _ = nm::_wp_delete_orphaned_draft_menu_items(ctx, now_ts)
+                .map_err(|_| QueryError::Unsupported("_wp_delete_orphaned_draft_menu_items"))?;
+            let old_orphan_exists = !ctx
+                .query_column(&format!(
+                    "SELECT ID FROM {p}posts WHERE ID = {old_orphan} LIMIT 1"
+                ))?
+                .is_empty();
+            let fresh_orphan_exists = !ctx
+                .query_column(&format!(
+                    "SELECT ID FROM {p}posts WHERE ID = {fresh_orphan} LIMIT 1"
+                ))?
+                .is_empty();
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}postmeta WHERE post_id = {fresh_orphan}"
+            ))?;
+            ctx.query_rows(&format!("DELETE FROM {p}posts WHERE ID = {fresh_orphan}"))?;
+
+            // wp_nav_menu_setup + wp_initial_nav_menu_meta_boxes
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}usermeta WHERE user_id = 1 AND meta_key IN ('managenav-menuscolumnshidden', 'metaboxhidden_nav-menus')"
+            ))?;
+            let mb_count = Arc::new(Mutex::new(0usize));
+            let mb_count_c = Arc::clone(&mb_count);
+            ctx.hooks.add(
+                "nav_menu_meta_box_object",
+                "probe_mb_obj",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *mb_count_c.lock().unwrap() += 1;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let mut boxes = PhpArray::new();
+            nm::wp_nav_menu_setup(ctx, 1, &mut boxes)
+                .map_err(|_| QueryError::Unsupported("wp_nav_menu_setup"))?;
+            ctx.hooks
+                .remove("nav_menu_meta_box_object", "probe_mb_obj", 10);
+            let boxes_hidden = nm::wp_initial_nav_menu_meta_boxes(ctx, 1, &boxes)
+                .map_err(|_| QueryError::Unsupported("wp_initial_nav_menu_meta_boxes"))?;
+            let cols_hidden_raw = ctx
+                .query_column(&format!(
+                    "SELECT meta_value FROM {p}usermeta WHERE user_id = 1 AND meta_key = 'managenav-menuscolumnshidden' LIMIT 1"
+                ))?;
+            let cols_hidden = cols_hidden_raw
+                .first()
+                .map(|b| wprs_php::maybe_unserialize_php(b))
+                .unwrap_or(Value::Null);
+            let mut has_boxes = PhpArray::new();
+            for (i, bk) in [
+                "add-post-type-post",
+                "add-post-type-page",
+                "add-custom-links",
+                "add-category",
+                "add-post_tag",
+            ]
+            .iter()
+            .enumerate()
+            {
+                has_boxes.insert(
+                    Key::Int(i as i64),
+                    Value::Bool(boxes.get(&key(bk)).is_some()),
+                );
+            }
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}usermeta WHERE user_id = 1 AND meta_key IN ('managenav-menuscolumnshidden', 'metaboxhidden_nav-menus')"
+            ))?;
+
+            // wp_nav_menu_update_menu_items + wp_update_nav_menu
+            let upd_menu_id = nm::wp_create_nav_menu(ctx, "Update Probe Menu")
+                .map_err(|_| QueryError::Unsupported("wp_create_nav_menu"))?
+                .to_int();
+            let upd_seen = Arc::new(Mutex::new(false));
+            let upd_seen_c = Arc::clone(&upd_seen);
+            ctx.hooks.add(
+                "wp_update_nav_menu",
+                "probe_upd_nm",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if args.first().map_or(0, Value::to_int) == upd_menu_id {
+                            *upd_seen_c.lock().unwrap() = true;
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let upd_msgs_vec =
+                nm::wp_nav_menu_update_menu_items(ctx, upd_menu_id, "Update Probe Menu", true)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu_update_menu_items"))?;
+            ctx.hooks.remove("wp_update_nav_menu", "probe_upd_nm", 10);
+            let opt_after =
+                wprs_options::get(ctx, "nav_menu_options", Some(Value::Array(PhpArray::new())))
+                    .unwrap_or(Value::Null);
+            let auto_add_has = match opt_after {
+                Value::Array(a) => match a.get(&key("auto_add")) {
+                    Some(Value::Array(aa)) => aa.iter().any(|(_, v)| v.to_int() == upd_menu_id),
+                    _ => false,
+                },
+                _ => false,
+            };
+            let _ = nm::wp_delete_nav_menu(ctx, &Value::Int(upd_menu_id));
+            let mut reset_opt = PhpArray::new();
+            reset_opt.insert(key("auto_add"), Value::Array(PhpArray::new()));
+            let _ = wprs_options::update(
+                ctx,
+                "nav_menu_options",
+                Value::Array(reset_opt),
+                &Value::Bool(false),
+            );
+            let mut upd_msgs = PhpArray::new();
+            for (i, m) in upd_msgs_vec.iter().enumerate() {
+                upd_msgs.insert(Key::Int(i as i64), s(m));
+            }
+
+            // wp_edit_nav_menu_walker + wp_ajax_menu_quick_search_args + nav_menu_items_post(_recent)
+            ctx.hooks.add(
+                "wp_edit_nav_menu_walker",
+                "probe_edit_walker",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, _args: &[Value]| {
+                        Value::String(b"NonExistentWalker".to_vec())
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let edit_err = nm::wp_edit_nav_menu_walker_name(ctx, 1);
+            ctx.hooks
+                .remove("wp_edit_nav_menu_walker", "probe_edit_walker", 10);
+            let edit_err_code = match &edit_err {
+                Value::Object { class, properties } if class == "WP_Error" => {
+                    match properties.get(&key("errors")) {
+                        Some(Value::Array(errs)) => errs
+                            .iter()
+                            .next()
+                            .map(|(k, _)| match k {
+                                Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                Key::Int(n) => n.to_string(),
+                            })
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    }
+                }
+                _ => String::new(),
+            };
+
+            let qs_seen = Arc::new(Mutex::new(false));
+            let qs_seen_c = Arc::clone(&qs_seen);
+            ctx.hooks.add(
+                "wp_ajax_menu_quick_search_args",
+                "probe_qs_args",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *qs_seen_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let _ = nm::wp_ajax_menu_quick_search_args_filter(ctx, "post", "zzznomatch999");
+            ctx.hooks
+                .remove("wp_ajax_menu_quick_search_args", "probe_qs_args", 10);
+
+            let ni_all_seen = Arc::new(Mutex::new(false));
+            let ni_rec_seen = Arc::new(Mutex::new(false));
+            let ni_all_c = Arc::clone(&ni_all_seen);
+            let ni_rec_c = Arc::clone(&ni_rec_seen);
+            ctx.hooks.add(
+                "nav_menu_items_post",
+                "probe_ni_all",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *ni_all_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            ctx.hooks.add(
+                "nav_menu_items_post_recent",
+                "probe_ni_rec",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *ni_rec_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 4,
+                },
+            );
+            let _ = nm::wp_nav_menu_post_type_items_filters(
+                ctx,
+                "post",
+                Value::Array(PhpArray::new()),
+                Value::Array(PhpArray::new()),
+                Value::Array(PhpArray::new()),
+                make_named_obj("post"),
+            );
+            ctx.hooks.remove("nav_menu_items_post", "probe_ni_all", 10);
+            ctx.hooks
+                .remove("nav_menu_items_post_recent", "probe_ni_rec", 10);
+
+            // theme-install.php functions
+            let mut subj = PhpArray::new();
+            subj.insert(key("blog"), s("Blog"));
+            let mut fl = PhpArray::new();
+            fl.insert(key("Subject"), Value::Array(subj));
+            let _ = wprs_options::transients::set(
+                ctx,
+                "wporg_theme_feature_list",
+                Value::Array(fl),
+                &Value::Int(3600),
+            );
+            let ti_features = ta::install_themes_feature_list(ctx)
+                .map_err(|_| QueryError::Unsupported("install_themes_feature_list"))?;
+            let _ = wprs_options::transients::delete(ctx, "wporg_theme_feature_list");
+
+            let ti_search_sel =
+                ta::install_theme_search_form(ctx, true, Some("author"), Some("hello"))
+                    .map_err(|_| QueryError::Unsupported("install_theme_search_form"))?;
+            let ti_search_nosel =
+                ta::install_theme_search_form(ctx, false, Some("author"), Some("hello"))
+                    .map_err(|_| QueryError::Unsupported("install_theme_search_form"))?;
+
+            let ti_dashboard = ta::install_themes_dashboard(ctx, None, None)
+                .map_err(|_| QueryError::Unsupported("install_themes_dashboard"))?;
+            let ti_dashboard_has_filter = ti_dashboard.contains("class=\"feature-filter\"")
+                && ti_dashboard.contains("Find Themes");
+
+            let ti_upload = ta::install_themes_upload(ctx, "testnonce")
+                .map_err(|_| QueryError::Unsupported("install_themes_upload"))?;
+            let ti_upload_has_form = ti_upload.contains("class=\"wp-upload-form\"")
+                && ti_upload.contains("action=upload-theme")
+                && ti_upload.contains("name=\"themezip\"");
+
+            // Exercise display_theme and display_themes
+            let mut mock_t = PhpArray::new();
+            mock_t.insert(key("name"), s("Mock Theme"));
+            mock_t.insert(key("slug"), s("mock-theme"));
+            let mock_t_val = Value::Object {
+                class: "stdClass".to_string(),
+                properties: mock_t,
+            };
+            let _ = ta::display_theme(ctx, &mock_t_val);
+            let _ = ta::display_themes(ctx, std::slice::from_ref(&mock_t_val));
+
+            ctx.hooks.add(
+                "themes_api",
+                "probe_ti_info",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if action == "theme_information" {
+                            let slug = match args.get(2) {
+                                Some(Value::Object { properties, .. }) => properties
+                                    .get(&Key::from_bytes(b"slug".to_vec()))
+                                    .cloned()
+                                    .unwrap_or(Value::String(b"mock".to_vec())),
+                                _ => Value::String(b"mock".to_vec()),
+                            };
+                            let mut props = PhpArray::new();
+                            props.insert(
+                                Key::from_bytes(b"name".to_vec()),
+                                Value::String(b"Mock Theme".to_vec()),
+                            );
+                            props.insert(Key::from_bytes(b"slug".to_vec()), slug);
+                            props.insert(
+                                Key::from_bytes(b"version".to_vec()),
+                                Value::String(b"1.0".to_vec()),
+                            );
+                            return Value::Object {
+                                class: "stdClass".to_string(),
+                                properties: props,
+                            };
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let ti_info_res = ta::install_theme_information(ctx, "mock-theme")
+                .map_err(|_| QueryError::Unsupported("install_theme_information"))?;
+            ctx.hooks.remove("themes_api", "probe_ti_info", 10);
+            let ti_info_slug = match &ti_info_res {
+                Value::Object { properties, .. } => properties
+                    .get(&key("slug"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "cols", cols);
+            put(&mut out, "page_dq", page_dq);
+            put(&mut out, "post_dq", post_dq);
+            put(&mut out, "cat_dq", cat_dq);
+            put(&mut out, "other_dq", other_dq);
+            put(&mut out, "expanded", Value::Array(expanded));
+            put(
+                &mut out,
+                "old_orphan_exists",
+                Value::Bool(old_orphan_exists),
+            );
+            put(
+                &mut out,
+                "fresh_orphan_exists",
+                Value::Bool(fresh_orphan_exists),
+            );
+            put(
+                &mut out,
+                "mb_hook_fired",
+                Value::Bool(*mb_count.lock().unwrap() > 0),
+            );
+            put(&mut out, "cols_hidden", cols_hidden);
+            put(
+                &mut out,
+                "boxes_hidden_has_tag",
+                Value::Bool(boxes_hidden.iter().any(|x| x == "add-post_tag")),
+            );
+            put(&mut out, "has_boxes", Value::Array(has_boxes));
+            put(
+                &mut out,
+                "upd_action_seen",
+                Value::Bool(*upd_seen.lock().unwrap()),
+            );
+            put(&mut out, "upd_msgs", Value::Array(upd_msgs));
+            put(&mut out, "auto_add_has", Value::Bool(auto_add_has));
+            put(&mut out, "edit_err_code", s(&edit_err_code));
+            put(&mut out, "qs_seen", Value::Bool(*qs_seen.lock().unwrap()));
+            put(
+                &mut out,
+                "ni_all_seen",
+                Value::Bool(*ni_all_seen.lock().unwrap()),
+            );
+            put(
+                &mut out,
+                "ni_rec_seen",
+                Value::Bool(*ni_rec_seen.lock().unwrap()),
+            );
+            put(&mut out, "ti_features", ti_features);
+            put(&mut out, "ti_search_sel", s(&ti_search_sel));
+            put(&mut out, "ti_search_nosel", s(&ti_search_nosel));
+            put(
+                &mut out,
+                "ti_dashboard_has_filter",
+                Value::Bool(ti_dashboard_has_filter),
+            );
+            put(
+                &mut out,
+                "ti_upload_has_form",
+                Value::Bool(ti_upload_has_form),
+            );
+            put(&mut out, "ti_info_slug", s(&ti_info_slug));
+            Value::Array(out)
+        }
+        "theme_upgrader_ops" => {
+            use crate::admin::theme_api::ThemeUpgrader;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let err_code = |v: &Value| -> String {
+                match v {
+                    Value::Object { class, properties } if class == "WP_Error" => {
+                        match properties.get(&key("errors")) {
+                            Some(Value::Array(errs)) => errs
+                                .iter()
+                                .next()
+                                .map(|(k, _)| match k {
+                                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                    Key::Int(n) => n.to_string(),
+                                })
+                                .unwrap_or_else(|| "ERR".to_string()),
+                            _ => "ERR".to_string(),
+                        }
+                    }
+                    _ => "OK".to_string(),
+                }
+            };
+
+            let mut up = ThemeUpgrader::new();
+            up.upgrade_strings();
+            let upg_up_to_date = up.strings.get("up_to_date").cloned().unwrap_or_default();
+            let upg_no_pkg = up.strings.get("no_package").cloned().unwrap_or_default();
+
+            up.install_strings();
+            let inst_no_pkg = up.strings.get("no_package").cloned().unwrap_or_default();
+            let inst_installing = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+
+            up.skin_overwrite = "update-theme".to_string();
+            up.install_strings();
+            let inst_overwrite_upd = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+
+            up.skin_overwrite = "downgrade-theme".to_string();
+            up.install_strings();
+            let inst_overwrite_down = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+            up.skin_overwrite.clear();
+
+            let mut acts = PhpArray::new();
+            acts.insert(key("activate"), s("<a>Act</a>"));
+            acts.insert(key("preview"), s("<a>Prev</a>"));
+            acts.insert(key("themes_page"), s("<a>Themes</a>"));
+            let actions = Value::Array(ThemeUpgrader::hide_activate_preview_actions(acts));
+
+            let info_none = Value::Bool(up.theme_info(ctx, None).is_some());
+            let info_tt5_exists = up
+                .theme_info(ctx, Some("twentytwentyfive"))
+                .is_some_and(|t| t.exists());
+            let mut res_arr = PhpArray::new();
+            res_arr.insert(key("destination_name"), s("twentytwentyfive"));
+            up.result = Value::Array(res_arr);
+            let info_from_res_slug = up
+                .theme_info(ctx, None)
+                .map(|t| String::from_utf8_lossy(t.get_stylesheet()).into_owned())
+                .unwrap_or_default();
+
+            let base_tmp = std::env::temp_dir().join(format!("wprs_tu_rs_{}", std::process::id()));
+            let _ = std::fs::create_dir_all(base_tmp.join("no_style"));
+            let _ = std::fs::create_dir_all(base_tmp.join("no_name"));
+            let _ = std::fs::write(base_tmp.join("no_name/style.css"), "/* empty */\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("no_index"));
+            let _ = std::fs::write(
+                base_tmp.join("no_index/style.css"),
+                "/*\nTheme Name: No Index\n*/\n",
+            );
+            let _ = std::fs::create_dir_all(base_tmp.join("bad_php"));
+            let _ = std::fs::write(
+                base_tmp.join("bad_php/style.css"),
+                "/*\nTheme Name: Bad PHP\nRequires PHP: 99.0\n*/\n",
+            );
+            let _ = std::fs::write(base_tmp.join("bad_php/index.php"), "<?php\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("bad_wp"));
+            let _ = std::fs::write(
+                base_tmp.join("bad_wp/style.css"),
+                "/*\nTheme Name: Bad WP\nRequires at least: 99.0\n*/\n",
+            );
+            let _ = std::fs::write(base_tmp.join("bad_wp/index.php"), "<?php\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("valid_block/templates"));
+            let _ = std::fs::write(
+                base_tmp.join("valid_block/style.css"),
+                "/*\nTheme Name: Valid Block\nVersion: 1.2.3\nAuthor: Tester\n*/\n",
+            );
+            let _ = std::fs::write(
+                base_tmp.join("valid_block/templates/index.html"),
+                "<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->\n",
+            );
+
+            up.install_strings();
+            let p_str = |sub: &str| base_tmp.join(sub).to_string_lossy().into_owned();
+            let cp_no_style = err_code(&up.check_package(s(&p_str("no_style"))));
+            let cp_no_name = err_code(&up.check_package(s(&p_str("no_name"))));
+            let cp_no_index = err_code(&up.check_package(s(&p_str("no_index"))));
+            let cp_bad_php = err_code(&up.check_package(s(&p_str("bad_php"))));
+            let cp_bad_wp = err_code(&up.check_package(s(&p_str("bad_wp"))));
+            let cp_valid_res = up.check_package(s(&p_str("valid_block")));
+            let cp_valid_ok = err_code(&cp_valid_res) == "OK";
+            let cp_valid_name = up
+                .new_theme_data
+                .get(&key("Name"))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let cp_valid_ver = up
+                .new_theme_data
+                .get(&key("Version"))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+
+            let cb_other = up.current_before(ctx, Value::Bool(true), "not-active-theme");
+            let ca_other = up.current_after(ctx, Value::Bool(true), "not-active-theme");
+
+            let mut e_msgs = PhpArray::new();
+            e_msgs.insert(Key::Int(0), s("err"));
+            let mut e_map = PhpArray::new();
+            e_map.insert(key("prev"), Value::Array(e_msgs));
+            let mut e_props = PhpArray::new();
+            e_props.insert(key("errors"), Value::Array(e_map));
+            let prev_err = Value::Object {
+                class: "WP_Error".to_string(),
+                properties: e_props,
+            };
+            let del_err = err_code(&up.delete_old_theme(prev_err, &base_tmp, None));
+            let del_no_key = up.delete_old_theme(Value::Bool(true), &base_tmp, None);
+
+            let mut res_arr2 = PhpArray::new();
+            res_arr2.insert(key("destination_name"), s("twentytwentyfive"));
+            up.result = Value::Array(res_arr2);
+            let child_res = up.result.clone();
+            let cptf_res = up.check_parent_theme_filter(ctx, Value::Bool(true), &child_res);
+
+            let _ = wprs_options::transients::delete(ctx, "update_themes");
+            let upg_res = up
+                .upgrade(ctx, "twentytwentyfive")
+                .map_err(|_| QueryError::Unsupported("upgrade"))?;
+
+            let proc_seen = Arc::new(Mutex::new(false));
+            let proc_seen_c = Arc::clone(&proc_seen);
+            ctx.hooks.add(
+                "upgrader_process_complete",
+                "probe_tu_pc",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if let Some(Value::Array(extra)) = args.get(1) {
+                            let is_theme = extra
+                                .get(&Key::from_bytes(b"type".to_vec()))
+                                .is_some_and(|v| v.to_string_bytes() == b"theme");
+                            let is_bulk = extra
+                                .get(&Key::from_bytes(b"bulk".to_vec()))
+                                .is_some_and(Value::to_bool);
+                            if is_theme && is_bulk {
+                                *proc_seen_c.lock().unwrap() = true;
+                            }
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let bulk_res = Value::Array(
+                up.bulk_upgrade(ctx, &["twentytwentyfive"])
+                    .map_err(|_| QueryError::Unsupported("bulk_upgrade"))?,
+            );
+            ctx.hooks
+                .remove("upgrader_process_complete", "probe_tu_pc", 10);
+
+            let inst_empty_code = err_code(&up.install(ctx, "", false));
+
+            // Also exercise upgrader_overwrote_package hook via overwrite install on valid_block
+            let _ = up.install(ctx, &p_str("valid_block"), true);
+
+            let _ = std::fs::remove_dir_all(&base_tmp);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "upg_up_to_date", s(&upg_up_to_date));
+            put(&mut out, "upg_no_pkg", s(&upg_no_pkg));
+            put(&mut out, "inst_no_pkg", s(&inst_no_pkg));
+            put(&mut out, "inst_installing", s(&inst_installing));
+            put(&mut out, "inst_overwrite_upd", s(&inst_overwrite_upd));
+            put(&mut out, "inst_overwrite_down", s(&inst_overwrite_down));
+            put(&mut out, "actions", actions);
+            put(&mut out, "info_none", info_none);
+            put(&mut out, "info_tt5_exists", Value::Bool(info_tt5_exists));
+            put(&mut out, "info_from_res_slug", s(&info_from_res_slug));
+            put(&mut out, "cp_no_style", s(&cp_no_style));
+            put(&mut out, "cp_no_name", s(&cp_no_name));
+            put(&mut out, "cp_no_index", s(&cp_no_index));
+            put(&mut out, "cp_bad_php", s(&cp_bad_php));
+            put(&mut out, "cp_bad_wp", s(&cp_bad_wp));
+            put(&mut out, "cp_valid_ok", Value::Bool(cp_valid_ok));
+            put(&mut out, "cp_valid_name", s(&cp_valid_name));
+            put(&mut out, "cp_valid_ver", s(&cp_valid_ver));
+            put(&mut out, "cb_other", cb_other);
+            put(&mut out, "ca_other", ca_other);
+            put(&mut out, "del_err", s(&del_err));
+            put(&mut out, "del_no_key", del_no_key);
+            put(&mut out, "cptf_res", cptf_res);
+            put(&mut out, "upg_res", upg_res);
+            put(&mut out, "bulk_res", bulk_res);
+            put(
+                &mut out,
+                "proc_complete_seen",
+                Value::Bool(*proc_seen.lock().unwrap()),
+            );
+            put(&mut out, "inst_empty_code", s(&inst_empty_code));
+            Value::Array(out)
+        }
+        "theme_install_list_table_ops" => {
+            use crate::admin::theme_api::WpThemeInstallListTable;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let make_theme = |slug: &str, ver: &str| -> Value {
+                let mut p = PhpArray::new();
+                p.insert(key("slug"), s(slug));
+                p.insert(key("version"), s(ver));
+                Value::Object {
+                    class: "stdClass".to_string(),
+                    properties: p,
+                }
+            };
+
+            let can_admin = WpThemeInstallListTable::ajax_user_can(true);
+            let can_anon = WpThemeInstallListTable::ajax_user_can(false);
+            let no_items_str = WpThemeInstallListTable::no_items();
+
+            let tt5_ver = crate::wp_theme::wp_get_theme(ctx, b"twentytwentyfive")
+                .ok()
+                .and_then(|t| t.get(ctx, "Version").ok())
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let st_install = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("no-such-theme-xyz", "1.0"),
+            );
+            let st_latest = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", &tt5_ver),
+            );
+            let st_newer = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", "0.1"),
+            );
+            let st_update = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", "99.0"),
+            );
+            let mut statuses = PhpArray::new();
+            for (i, st) in [st_install, st_latest, st_newer, st_update]
+                .iter()
+                .enumerate()
+            {
+                statuses.insert(Key::Int(i as i64), s(st));
+            }
+
+            let mut mp = PhpArray::new();
+            mp.insert(key("name"), s("Demo Theme"));
+            mp.insert(key("slug"), s("demo-theme"));
+            mp.insert(key("version"), s("1.5"));
+            mp.insert(key("author"), s("Jane Doe"));
+            mp.insert(key("preview_url"), s("https://example.org/preview"));
+            mp.insert(key("screenshot_url"), s("https://example.org/shot.png"));
+            mp.insert(key("rating"), Value::Int(80));
+            mp.insert(key("num_ratings"), Value::Int(12));
+            mp.insert(key("description"), s("A demo theme."));
+            let mock_theme = Value::Object {
+                class: "stdClass".to_string(),
+                properties: mp,
+            };
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_f {
+                ($hook:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hn = $hook.to_string();
+                    let cid = format!("probe_tilt_{hn}");
+                    let hn2 = hn.clone();
+                    ctx.hooks.add(
+                        &hn,
+                        &cid,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(hn2.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                            accepted_args: 2,
+                        },
+                    );
+                    toks.push((hn, cid));
+                }};
+            }
+            rec_f!("install_themes_tabs");
+            rec_f!("install_themes_nonmenu_tabs");
+            rec_f!("install_themes_table_api_args_featured");
+            rec_f!("install_themes_table_header");
+            rec_f!("theme_install_actions");
+
+            let mock_theme_c = mock_theme.clone();
+            ctx.hooks.add(
+                "themes_api",
+                "probe_tilt_api",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if action == "query_themes" {
+                            let mut info = PhpArray::new();
+                            info.insert(Key::from_bytes(b"results".to_vec()), Value::Int(1));
+                            let mut themes = PhpArray::new();
+                            themes.insert(Key::Int(0), mock_theme_c.clone());
+                            let mut props = PhpArray::new();
+                            props.insert(Key::from_bytes(b"info".to_vec()), Value::Array(info));
+                            props.insert(Key::from_bytes(b"themes".to_vec()), Value::Array(themes));
+                            return Value::Object {
+                                class: "stdClass".to_string(),
+                                properties: props,
+                            };
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+
+            let mut table = WpThemeInstallListTable::new();
+            table
+                .prepare_items(ctx, Some("featured"), None, None, &[])
+                .map_err(|_| QueryError::Unsupported("prepare_items"))?;
+
+            let views = table
+                .get_views(ctx)
+                .map_err(|_| QueryError::Unsupported("get_views"))?;
+            let mut view_keys = PhpArray::new();
+            for (i, (k, _)) in views.iter().enumerate() {
+                let ks = match k {
+                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    Key::Int(n) => n.to_string(),
+                };
+                view_keys.insert(Key::Int(i as i64), s(&ks));
+            }
+            let featured_view_current =
+                views.get(&key("theme-install-featured")).is_some_and(|v| {
+                    String::from_utf8_lossy(&v.to_string_bytes()).contains("aria-current=\"page\"")
+                });
+
+            let installer_html = WpThemeInstallListTable::theme_installer();
+            let single_inst = table
+                .theme_installer_single(ctx, &mock_theme)
+                .map_err(|_| QueryError::Unsupported("theme_installer_single"))?;
+            let single_inst_ok = single_inst.contains("single-theme")
+                && single_inst.contains("<iframe src=\"https://example.org/preview\">")
+                && single_inst.contains("class=\"install-theme-info\"");
+
+            let disp_html = table
+                .display(ctx)
+                .map_err(|_| QueryError::Unsupported("display"))?;
+            let disp_ok = disp_html.contains("id=\"availablethemes\"")
+                && disp_html.contains("available-theme installable-theme")
+                && disp_html.contains("Demo Theme")
+                && disp_html.contains("id=\"theme-installer\"");
+
+            let js_html = table._js_vars();
+            let js_ok = js_html.contains("list_args") && js_html.contains("\"featured\"");
+
+            ctx.hooks.remove("themes_api", "probe_tilt_api", 10);
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "can_admin", Value::Bool(can_admin));
+            put(&mut out, "can_anon", Value::Bool(can_anon));
+            put(&mut out, "no_items_str", s(no_items_str));
+            put(&mut out, "statuses", Value::Array(statuses));
+            put(
+                &mut out,
+                "items_count",
+                Value::Int(table.items.len() as i64),
+            );
+            put(&mut out, "view_keys", Value::Array(view_keys));
+            put(
+                &mut out,
+                "featured_view_current",
+                Value::Bool(featured_view_current),
+            );
+            put(&mut out, "installer_html", s(&installer_html));
+            put(&mut out, "single_inst_ok", Value::Bool(single_inst_ok));
+            put(&mut out, "disp_ok", Value::Bool(disp_ok));
+            put(&mut out, "js_ok", Value::Bool(js_ok));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

@@ -325,8 +325,18 @@ fn avatar_email<C: RestContext>(
     comment: &Row,
     kind: &[u8],
 ) -> Result<Option<Vec<u8>>, RestError> {
-    require_unhooked(ctx, "get_avatar_comment_types")?;
-    if kind != b"comment" && kind != b"note" {
+    let mut defaults = PhpArray::new();
+    defaults.insert(Key::Int(0), text(b"comment"));
+    defaults.insert(Key::Int(1), text(b"note"));
+    let allowed = apply_filters(ctx, "get_avatar_comment_types", Value::Array(defaults), &[]);
+    let is_allowed = match allowed {
+        Value::Array(arr) => arr
+            .iter()
+            .any(|(_, v)| matches!(v, Value::String(s) if s.as_slice() == kind)),
+        Value::String(s) => s.as_slice() == kind,
+        _ => false,
+    };
+    if !is_allowed {
         return Ok(None);
     }
     let user_id = int(&field(comment, "user_id"));

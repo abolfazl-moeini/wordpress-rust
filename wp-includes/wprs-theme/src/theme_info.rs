@@ -10,6 +10,16 @@ pub fn cache_theme_roots<'a, C: crate::ThemeContext>(
     ctx: &mut C,
     stylesheets: impl IntoIterator<Item = &'a str>,
 ) -> Result<(), wprs_options::OptionError> {
+    cache_theme_roots_with_expiration(ctx, stylesheets, 1800)
+}
+
+/// search_theme_directories() remembers the discovered theme roots with a
+/// custom expiration (from `wp_cache_themes_persistently`).
+pub fn cache_theme_roots_with_expiration<'a, C: crate::ThemeContext>(
+    ctx: &mut C,
+    stylesheets: impl IntoIterator<Item = &'a str>,
+    expiration: i64,
+) -> Result<(), wprs_options::OptionError> {
     use wprs_options::site_transients;
     use wprs_php::{Key, PhpArray, Value};
 
@@ -22,7 +32,7 @@ pub fn cache_theme_roots<'a, C: crate::ThemeContext>(
     }
     let roots = Value::Array(roots);
     if site_transients::get(ctx, "theme_roots")? != roots {
-        site_transients::set(ctx, "theme_roots", roots, &Value::Int(1800))?;
+        site_transients::set(ctx, "theme_roots", roots, &Value::Int(expiration))?;
     }
     Ok(())
 }
