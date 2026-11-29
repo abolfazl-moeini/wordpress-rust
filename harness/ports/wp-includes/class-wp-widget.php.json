@@ -137,5 +137,11 @@
     "cases": [
       "suite:WP_Widget::update_callback"
     ]
+  },
+  "method:wp-includes/class-wp-widget.php:WP_Widget::widget": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_compat.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
   }
 }

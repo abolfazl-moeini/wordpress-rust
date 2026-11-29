@@ -4,6 +4,9 @@
 //! registrations made by callbacks are always local to one request.
 
 pub mod blocks_recovery_hooks;
+pub mod class_json;
+pub mod class_wp_atom_server;
+pub mod class_wp_compat;
 pub mod class_wp_connector_registry;
 pub mod class_wp_error;
 pub mod class_wp_exception;
@@ -13,6 +16,7 @@ pub mod class_wp_hook_compat;
 pub mod class_wp_object_cache_compat;
 pub mod class_wp_plugin_dependencies;
 pub mod class_wp_speculation_rules;
+pub mod class_wp_text_diff_renderer_table;
 pub mod class_wp_url_pattern_prefixer;
 pub mod class_wp_view_config_data;
 pub mod core_misc_hooks;

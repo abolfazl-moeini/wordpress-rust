@@ -10,6 +10,7 @@
 //! wp_default_styles ([`defaults`]). Enqueueing any other handle, loading
 //! strategies, conditional or alternate items, inline styles, script
 //! translations and non-concatenated style tags are refused explicitly.
+pub mod class_wp_editor_compat;
 #[path = "script_loader/defaults.rs"]
 pub mod defaults;
 pub mod deps;

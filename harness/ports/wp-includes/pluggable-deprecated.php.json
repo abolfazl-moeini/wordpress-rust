@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/pluggable-deprecated.php:wp_atom_server": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_atom_server.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/pluggable-deprecated.php:wp_atom_server::__call": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_atom_server.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/pluggable-deprecated.php:wp_atom_server::__callStatic": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_atom_server.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  }
+}

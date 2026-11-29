@@ -12,11 +12,113 @@
       "theme:tags-blocks-recovery-rest-hooks"
     ]
   },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::__construct": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::__get": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::__isset": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::__set": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::__unset": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::_added": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
   "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::_changed": {
     "rust": "src/admin/text_diff.rs::table_changed",
     "cases": [
       "admin:core",
       "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::_context": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::_deleted": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::_lines": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::_startBlock": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::addedLine": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::compute_string_distance": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::contextLine": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::deletedLine": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::difference": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::emptyLine": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
+    ]
+  },
+  "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::interleave_changed_lines": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_text_diff_renderer_table.rs",
+    "cases": [
+      "theme:tags-core-classes-batch7"
     ]
   }
 }

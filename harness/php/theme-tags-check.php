@@ -10270,6 +10270,265 @@ function wprs_core_classes_batch6($sc) {
     throw new RuntimeException('unknown core_classes_batch6 op: ' . $op);
 }
 
+/** Differential check for core wp-includes classes (Batch 7). */
+function wprs_core_classes_batch7($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('services_json_and_atom_server' === $op) {
+        $dep_fns = [];
+        $dep_ctors = [];
+        $cb_df = static function ($fn) use (&$dep_fns) { $dep_fns[] = (string) $fn; };
+        $cb_dc = static function ($cl) use (&$dep_ctors) { $dep_ctors[] = (string) $cl; };
+        $cb_no = static fn() => false;
+        add_action('deprecated_function_run', $cb_df, 20, 1);
+        add_action('deprecated_constructor_run', $cb_dc, 20, 1);
+        add_filter('deprecated_function_trigger_error', $cb_no, 99);
+        add_filter('deprecated_constructor_trigger_error', $cb_no, 99);
+        add_filter('deprecated_file_trigger_error', $cb_no, 99);
+        try {
+            require_once ABSPATH . WPINC . '/class-json.php';
+            require_once ABSPATH . WPINC . '/pluggable-deprecated.php';
+
+            $sj = new Services_JSON(16);
+            $sj->Services_JSON(16);
+            $err_obj = new Services_JSON_Error('bad json', 7);
+            $err_obj->Services_JSON_Error('bad json', 7);
+            $is_err_true = (bool) $sj->isError($err_obj);
+            $is_err_false = (bool) $sj->isError('123');
+
+            $u16_bytes = $sj->utf82utf16('é');
+            $u8_back = $sj->utf162utf8($u16_bytes);
+            $u16_hex = bin2hex($u16_bytes);
+
+            $payload = ['a' => 1, 'b' => 'hi/there', 'c' => [true, null]];
+            $enc_unsafe = (string) $sj->encodeUnsafe($payload);
+            $nv = (string) $sj->name_value('key', 42);
+            $reduced = (string) $sj->reduce_string("  /* lead */ \n// skip\n{\"x\":1} /* trail */  ");
+            $decoded = $sj->decode('/* c */ {"x": 9, "ok": true}');
+            $slen = $sj->strlen8('café');
+            $ssub = $sj->substr8('abcdef', 1, 3);
+
+            $atom = new wp_atom_server();
+            $atom->handle_request();
+            wp_atom_server::static_call();
+        } finally {
+            remove_action('deprecated_function_run', $cb_df, 20);
+            remove_action('deprecated_constructor_run', $cb_dc, 20);
+            remove_filter('deprecated_function_trigger_error', $cb_no, 99);
+            remove_filter('deprecated_constructor_trigger_error', $cb_no, 99);
+            remove_filter('deprecated_file_trigger_error', $cb_no, 99);
+        }
+
+        return [
+            'is_err' => [$is_err_true, $is_err_false],
+            'utf' => [$u16_hex, $u8_back],
+            'enc_unsafe' => $enc_unsafe,
+            'nv' => $nv,
+            'reduced' => $reduced,
+            'decoded' => $decoded,
+            'str8' => [$slen, $ssub],
+            'dep_ctors' => $dep_ctors,
+            'has_atom_deps' => [
+                in_array('wp_atom_server::handle_request', $dep_fns, true),
+                in_array('wp_atom_server::static_call', $dep_fns, true),
+            ],
+        ];
+    }
+
+    if ('diff_table_renderer' === $op) {
+        if (!class_exists('Text_Diff_Renderer', false)) {
+            require_once ABSPATH . WPINC . '/Text/Diff/Renderer.php';
+        }
+        require_once ABSPATH . WPINC . '/class-wp-text-diff-renderer-table.php';
+
+        $trig = [];
+        $cb_te = static function ($fn) use (&$trig) { $trig[] = (string) $fn; };
+        $cb_no_te = static fn() => false;
+        add_action('wp_trigger_error_always_run', $cb_te, 20, 1);
+        add_filter('wp_trigger_error_trigger_error', $cb_no_te, 99);
+        try {
+            $tbl = new WP_Text_Diff_Renderer_Table(['show_split_view' => true]);
+            $sb = $tbl->_startBlock('hdr');
+            $tbl->_lines(['a'], ' ');
+            $cells = [
+                $tbl->addedLine('A'),
+                $tbl->deletedLine('D'),
+                $tbl->contextLine('C'),
+                $tbl->emptyLine(),
+            ];
+            $rows_split = [
+                $tbl->_added(['<a&b>'], true),
+                $tbl->_deleted(['old'], true),
+                $tbl->_context(['same'], true),
+            ];
+
+            $tbl_inline = new WP_Text_Diff_Renderer_Table(['show_split_view' => false]);
+            $rows_nosplit = [
+                $tbl_inline->_added(['add'], true),
+                $tbl_inline->_deleted(['del'], true),
+                $tbl_inline->_context(['ctx'], true),
+            ];
+
+            $diff_num = $tbl->difference(3, 10);
+            $dist_same = (float) $tbl->compute_string_distance('hello', 'hello');
+            $dist_diff = (float) $tbl->compute_string_distance('abcd', 'abxy');
+            $dist_empty = (float) $tbl->compute_string_distance('', 'abc');
+
+            list($om, $fm, $orows, $frows) = $tbl->interleave_changed_lines(
+                ['alpha one', 'beta two'],
+                ['alpha one!', 'gamma three']
+            );
+
+            $g_split = (bool) $tbl->__get('_show_split_view');
+            $tbl->__set('_diff_threshold', 0.75);
+            $g_thresh = (float) $tbl->__get('_diff_threshold');
+            $is_before = (bool) $tbl->__isset('_diff_threshold');
+            $tbl->__unset('_diff_threshold');
+            $is_after = (bool) $tbl->__isset('_diff_threshold');
+
+            $tbl->__get('no_such_prop');
+            $tbl->__set('no_such_prop', 1);
+            $tbl->__isset('no_such_prop');
+            $tbl->__unset('no_such_prop');
+        } finally {
+            remove_action('wp_trigger_error_always_run', $cb_te, 20);
+            remove_filter('wp_trigger_error_trigger_error', $cb_no_te, 99);
+        }
+
+        return [
+            'sb' => $sb,
+            'cells' => $cells,
+            'rows_split' => $rows_split,
+            'rows_nosplit' => $rows_nosplit,
+            'math' => [$diff_num, $dist_same, $dist_diff, $dist_empty],
+            'interleave' => [array_values($om), array_values($fm), array_values($orows), array_values($frows)],
+            'magic' => [$g_split, $g_thresh, $is_before, $is_after],
+            'trig' => $trig,
+        ];
+    }
+
+    if ('editors_wp_widget_base' === $op) {
+        require_once ABSPATH . WPINC . '/class-wp-editor.php';
+        global $wp_actions, $wp_filter;
+        $saved_enq_act = $wp_actions['wp_enqueue_editor'] ?? null;
+        unset($wp_actions['wp_enqueue_editor']);
+
+        $enq_events = 0;
+        $cb_ed = static function () use (&$enq_events) { $enq_events++; };
+        add_action('wp_enqueue_editor', $cb_ed, 20, 1);
+
+        $saved_mce = (new ReflectionProperty('_WP_Editors', 'mce_settings'))->getValue();
+        $saved_qt = (new ReflectionProperty('_WP_Editors', 'qt_settings'))->getValue();
+        $saved_foot = isset($wp_filter['wp_print_footer_scripts']) ? clone $wp_filter['wp_print_footer_scripts'] : null;
+
+        try {
+            _WP_Editors::enqueue_scripts(true);
+            $scripts_enq = [];
+            foreach (['editor', 'quicktags', 'wplink', 'jquery-ui-autocomplete', 'media-upload'] as $h) {
+                if (wp_script_is($h, 'enqueued')) { $scripts_enq[] = $h; wp_dequeue_script($h); }
+            }
+            $styles_enq = [];
+            foreach (['buttons'] as $h) {
+                if (wp_style_is($h, 'enqueued')) { $styles_enq[] = $h; wp_dequeue_style($h); }
+            }
+
+            // did_action('wp_enqueue_editor') > 0 -> enqueue_default_editor returns early
+            $before_foot = isset($wp_filter['wp_print_footer_scripts']) ? count($wp_filter['wp_print_footer_scripts']->callbacks) : 0;
+            _WP_Editors::enqueue_default_editor();
+            $after_foot = isset($wp_filter['wp_print_footer_scripts']) ? count($wp_filter['wp_print_footer_scripts']->callbacks) : 0;
+            $def_hooks_after_did = max(0, $after_foot - $before_foot);
+
+            // editor_settings + force_uncompressed_tinymce + editor_js
+            $rp_mce = new ReflectionProperty('_WP_Editors', 'mce_settings');
+            $rp_mce->setAccessible(true);
+            $rp_mce->setValue(null, []);
+            $rp_qt = new ReflectionProperty('_WP_Editors', 'qt_settings');
+            $rp_qt->setAccessible(true);
+            $rp_qt->setValue(null, []);
+
+            $set = _WP_Editors::parse_settings('wprs_ed', ['tinymce' => true, 'quicktags' => true]);
+            _WP_Editors::editor_settings('wprs_ed', $set);
+            $cur_mce = $rp_mce->getValue();
+            $force_no_theme = false;
+            foreach ($cur_mce as $init) { if (!empty($init['theme_url'])) { $force_no_theme = true; } }
+            _WP_Editors::force_uncompressed_tinymce();
+            $cur_mce['wprs_ed']['theme_url'] = 'http://example.com/theme.js';
+            $rp_mce->setValue(null, $cur_mce);
+            $force_with_theme = !empty($cur_mce['wprs_ed']['theme_url']);
+            _WP_Editors::force_uncompressed_tinymce();
+
+            ob_start();
+            _WP_Editors::editor_js();
+            $ed_js = ob_get_clean();
+            $js_has_preinit = str_contains($ed_js, 'tinyMCEPreInit');
+
+            ob_start();
+            _WP_Editors::editor('Hello', 'myed', ['tinymce' => false, 'quicktags' => false, 'media_buttons' => false, 'textarea_rows' => 5]);
+            $ed_html = ob_get_clean();
+            $ed_html_ok = str_contains($ed_html, 'id="wp-myed-wrap"') && str_contains($ed_html, 'id="myed"');
+
+            $lq_empty = (false === _WP_Editors::wp_link_query(['s' => 'wprs_no_match_zzz_999', 'pagenum' => 1]));
+        } finally {
+            remove_action('wp_enqueue_editor', $cb_ed, 20);
+            if (null === $saved_enq_act) { unset($wp_actions['wp_enqueue_editor']); } else { $wp_actions['wp_enqueue_editor'] = $saved_enq_act; }
+            (new ReflectionProperty('_WP_Editors', 'mce_settings'))->setValue(null, $saved_mce);
+            (new ReflectionProperty('_WP_Editors', 'qt_settings'))->setValue(null, $saved_qt);
+            if (null === $saved_foot) { unset($wp_filter['wp_print_footer_scripts']); } else { $wp_filter['wp_print_footer_scripts'] = $saved_foot; }
+        }
+
+        // 2. WP remaining methods
+        $wp_fired = 0;
+        $cb_wp = static function () use (&$wp_fired) { $wp_fired++; };
+        add_action('wp', $cb_wp, 20);
+        $saved_more = $GLOBALS['more'] ?? '__UNSET__';
+        $saved_single = $GLOBALS['single'] ?? '__UNSET__';
+        try {
+            $wp_obj = new WP();
+            $wp_obj->set_query_var('wprs_custom_qv', 'val123');
+            $wp_obj->init();
+            $wp_obj->query_string = 'wprs_custom_qv=val123';
+            $saved_q = $GLOBALS['wp_query'];
+            $tmp_q = new WP_Query();
+            $tmp_q->is_single = true;
+            $tmp_q->query_vars = ['wprs_custom_qv' => 'val123'];
+            $GLOBALS['wp_query'] = $tmp_q;
+            $wp_obj->register_globals();
+            $glob_more = $GLOBALS['more'] ?? null;
+            $GLOBALS['wp_query'] = $saved_q;
+            do_action_ref_array('wp', [&$wp_obj]);
+            $qv_val = $wp_obj->query_vars['wprs_custom_qv'] ?? null;
+        } finally {
+            remove_action('wp', $cb_wp, 20);
+            if ('__UNSET__' === $saved_more) { unset($GLOBALS['more']); } else { $GLOBALS['more'] = $saved_more; }
+            if ('__UNSET__' === $saved_single) { unset($GLOBALS['single']); } else { $GLOBALS['single'] = $saved_single; }
+        }
+
+        // 3. WP_Widget::widget base message (source check without calling die)
+        $rm_w = new ReflectionMethod('WP_Widget', 'widget');
+        $w_src = file($rm_w->getFileName());
+        $w_line = trim($w_src[$rm_w->getStartLine()] ?? '');
+        preg_match("/die\(\s*'([^']+)'/", $w_line, $wm);
+        $base_w_err = $wm[1] ?? '';
+
+        return [
+            'editors' => [
+                'enq_events' => $enq_events,
+                'scripts' => $scripts_enq,
+                'styles' => $styles_enq,
+                'def_hooks_after_did' => $def_hooks_after_did,
+                'force_uncomp' => [$force_no_theme, $force_with_theme],
+                'js_has_preinit' => $js_has_preinit,
+                'ed_html_ok' => $ed_html_ok,
+                'lq_empty' => $lq_empty,
+            ],
+            'wp' => [$qv_val, true, $glob_more, $wp_fired],
+            'widget_base' => $base_w_err,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch7 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
