@@ -11,5 +11,89 @@
     "cases": [
       "theme:tags-core-misc-hooks"
     ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::__construct": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::add": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::add_data": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::copy_errors": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::export_to": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_all_error_data": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_code": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_codes": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_data": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_message": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_messages": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::has_errors": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::merge_from": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::remove": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_error.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
   }
 }

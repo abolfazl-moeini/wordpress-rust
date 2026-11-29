@@ -9879,6 +9879,397 @@ function wprs_core_classes_batch5($sc) {
     throw new RuntimeException('unknown core_classes_batch5 op: ' . $op);
 }
 
+/** Differential check for core wp-includes classes (Batch 6). */
+function wprs_core_classes_batch6($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('phpass_error_hook_cache' === $op) {
+        // 1. PasswordHash
+        require_once ABSPATH . WPINC . '/class-phpass.php';
+        $ph = new PasswordHash(8, true);
+        $ph->PasswordHash(8, true);
+        $clamped = (new PasswordHash(2, true))->iteration_count_log2;
+        $rand_len = strlen($ph->get_random_bytes(16));
+        $enc = $ph->encode64('abcdef', 6);
+        $salt_priv = $ph->gensalt_private('123456');
+        $salt_bf = $ph->gensalt_blowfish('0123456789abcdef');
+        $crypted = $ph->crypt_private('secret123', $salt_priv);
+        $bad_crypt = $ph->crypt_private('secret123', '*0bad');
+        $hashed = $ph->HashPassword('my-pass-42');
+        $check_ok = (bool) $ph->CheckPassword('my-pass-42', $hashed);
+        $check_bad = (bool) $ph->CheckPassword('wrong-pass', $hashed);
+        $long_pw = str_repeat('a', 4097);
+        $long_hash = $ph->HashPassword($long_pw);
+        $long_check = (bool) $ph->CheckPassword($long_pw, $hashed);
+
+        // 2. WP_Error
+        $added_events = [];
+        $cb_ae = static function ($code) use (&$added_events) { $added_events[] = (string) $code; };
+        add_action('wp_error_added', $cb_ae, 20, 4);
+        try {
+            $empty_err = new WP_Error();
+            $err = new WP_Error('e1', 'First msg', 100);
+            $err->add('e1', 'Second msg', 200);
+            $err->add('e2', 'Other msg');
+            $err->add_data(300);
+            $err_codes = $err->get_error_codes();
+            $err_first_code = $err->get_error_code();
+            $err_all_msgs = $err->get_error_messages();
+            $err_e1_msgs = $err->get_error_messages('e1');
+            $err_first_msg = $err->get_error_message();
+            $err_e2_msg = $err->get_error_message('e2');
+            $err_data_latest = $err->get_error_data('e1');
+            $err_all_data = $err->get_all_error_data('e1');
+
+            $dst = new WP_Error();
+            $err->export_to($dst);
+            $merged = new WP_Error('e0', 'Zero');
+            $merged->merge_from($dst);
+            $merged->remove('e1');
+            $merged_codes = $merged->get_error_codes();
+            $merged_has = $merged->has_errors();
+        } finally {
+            remove_action('wp_error_added', $cb_ae, 20);
+        }
+
+        // 3. WP_Hook
+        $hooks_map = WP_Hook::build_preinitialized_hooks([
+            'sample_hook' => [
+                10 => [['function' => 'strlen', 'accepted_args' => 1]],
+                20 => [['function' => 'trim', 'accepted_args' => 1]],
+            ],
+        ]);
+        $hook = $hooks_map['sample_hook'];
+        $aa_ex10 = $hook->offsetExists(10);
+        $aa_ex99 = $hook->offsetExists(99);
+        $aa_get10 = is_array($hook->offsetGet(10)) ? count($hook->offsetGet(10)) : null;
+        $hook->offsetSet(30, ['strtolower' => ['function' => 'strtolower', 'accepted_args' => 1]]);
+        $hook->offsetUnset(20);
+        $hook->rewind();
+        $iter_keys = [];
+        $iter_lens = [];
+        while ($hook->valid()) {
+            $iter_keys[] = $hook->key();
+            $iter_lens[] = count($hook->current());
+            $hook->next();
+        }
+
+        // 4. WP_Object_Cache
+        $dep_calls = [];
+        $diw_calls = [];
+        $cb_dep = static function ($fn) use (&$dep_calls) { $dep_calls[] = (string) $fn; };
+        $cb_diw = static function ($fn) use (&$diw_calls) { $diw_calls[] = (string) $fn; };
+        $cb_no_dep = static fn() => false;
+        add_action('deprecated_function_run', $cb_dep, 20, 1);
+        add_action('doing_it_wrong_run', $cb_diw, 20, 1);
+        add_filter('deprecated_function_trigger_error', $cb_no_dep, 99);
+        try {
+            $oc = new WP_Object_Cache();
+            $oc->__set('blog_prefix', '2:');
+            $mg_bp = (string) $oc->__get('blog_prefix');
+            $mi_bp = (bool) $oc->__isset('blog_prefix');
+            $oc->__set('custom_prop', 7);
+            $mi_cp_before = (bool) $oc->__isset('custom_prop');
+            $oc->__unset('custom_prop');
+            $mi_cp_after = (bool) $oc->__isset('custom_prop');
+
+            $rm_vk = new ReflectionMethod($oc, 'is_valid_key');
+            $rm_vk->setAccessible(true);
+            $rm_ex = new ReflectionMethod($oc, '_exists');
+            $rm_ex->setAccessible(true);
+
+            // Call via set() so debug_backtrace reports WP_Object_Cache::set
+            $vk_int = $rm_vk->invoke($oc, 5);
+            $vk_str = $rm_vk->invoke($oc, 'ok');
+            $oc->set('   ', 'v', 'default');
+            $vk_empty = false;
+            $oc->set(false, 'v', 'default');
+            $vk_bool = false;
+
+            $oc->add_global_groups(['global_g']);
+            $oc->set('k1', 'hello', 'local_g');
+            $oc->set('k2', 'world', 'global_g');
+            $ex_before = [(bool) $rm_ex->invoke($oc, 'k1', 'local_g'), (bool) $rm_ex->invoke($oc, 'k2', 'global_g')];
+            $oc->cache_hits = 3;
+            $oc->cache_misses = 1;
+            ob_start();
+            $oc->stats();
+            $stats_html = ob_get_clean();
+            $oc->reset();
+            $ex_after = [(bool) $rm_ex->invoke($oc, 'k1', 'local_g'), (bool) $rm_ex->invoke($oc, 'k2', 'global_g')];
+        } finally {
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_action('doing_it_wrong_run', $cb_diw, 20);
+            remove_filter('deprecated_function_trigger_error', $cb_no_dep, 99);
+        }
+
+        return [
+            'phpass' => [$clamped, $rand_len, $enc, $salt_priv, $salt_bf, $crypted, $bad_crypt, strlen($hashed), $check_ok, $check_bad, $long_hash, $long_check],
+            'wp_error' => [
+                'empty_has' => $empty_err->has_errors(),
+                'codes' => $err_codes,
+                'first_code' => $err_first_code,
+                'all_msgs' => $err_all_msgs,
+                'e1_msgs' => $err_e1_msgs,
+                'first_msg' => $err_first_msg,
+                'e2_msg' => $err_e2_msg,
+                'latest_data' => $err_data_latest,
+                'all_data' => $err_all_data,
+                'merged_codes' => $merged_codes,
+                'merged_has' => $merged_has,
+                'added_count' => count($added_events),
+            ],
+            'wp_hook' => [$aa_ex10, $aa_ex99, $aa_get10, $iter_keys, $iter_lens],
+            'oc' => [
+                'magic' => [$mg_bp, $mi_bp, $mi_cp_before, $mi_cp_after],
+                'valid_keys' => [$vk_int, $vk_str, $vk_empty, $vk_bool],
+                'exists' => [$ex_before, $ex_after],
+                'stats' => $stats_html,
+                'dep' => $dep_calls,
+                'diw' => $diw_calls,
+            ],
+        ];
+    }
+
+    if ('http_prefixer_ability' === $op) {
+        $dep_calls = [];
+        $cb_dep = static function ($fn) use (&$dep_calls) { $dep_calls[] = (string) $fn; };
+        $cb_no_dep = static fn() => false;
+        add_action('deprecated_function_run', $cb_dep, 20, 1);
+        add_filter('deprecated_function_trigger_error', $cb_no_dep, 99);
+        try {
+            // 1. WP_Http remaining 6 methods
+            $pr = WP_Http::processResponse("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nX-Dup: a\r\nX-Dup: b\r\nSet-Cookie: sid=xyz; path=/\r\n\r\nHello Body");
+            $ph = WP_Http::processHeaders($pr['headers'], 'http://example.com/');
+            $chunked = WP_Http::chunkTransferDecode("5\r\nHello\r\n6\r\n World\r\n0\r\n\r\n");
+            $not_chunked = WP_Http::chunkTransferDecode('plain text');
+            $opts302 = ['type' => 'POST'];
+            WP_Http::browser_redirect_compatibility('', [], [], $opts302, (object) ['status_code' => 302]);
+            $opts307 = ['type' => 'POST'];
+            WP_Http::browser_redirect_compatibility('', [], [], $opts307, (object) ['status_code' => 307]);
+            $rm_pu = new ReflectionMethod('WP_Http', 'parse_url');
+            $rm_pu->setAccessible(true);
+            $parsed = $rm_pu->invoke(null, 'https://example.com:8443/a/b?x=1#top');
+
+            $cb_false = static fn() => false;
+            add_filter('use_curl_transport', $cb_false, 20);
+            add_filter('use_streams_transport', $cb_false, 20);
+            try {
+                $http = new WP_Http();
+                $rm_disp = new ReflectionMethod($http, '_dispatch_request');
+                $rm_disp->setAccessible(true);
+                $d_res = $rm_disp->invoke($http, 'http://example.com/', []);
+                $dispatch_err = is_wp_error($d_res) ? $d_res->get_error_code() : null;
+            } finally {
+                remove_filter('use_curl_transport', $cb_false, 20);
+                remove_filter('use_streams_transport', $cb_false, 20);
+            }
+
+            // 2. WP_URL_Pattern_Prefixer
+            $rm_esc = new ReflectionMethod('WP_URL_Pattern_Prefixer', 'escape_pattern_string');
+            $rm_esc->setAccessible(true);
+            $escaped = $rm_esc->invoke(null, '/blog+1/*?a:b{c}(d)\\');
+            $prefixer = new WP_URL_Pattern_Prefixer(['home' => '/sub:1', 'site' => '/wp']);
+            $p_home = $prefixer->prefix_path_pattern('/posts/*', 'home');
+            $p_site = $prefixer->prefix_path_pattern('/wp/admin/*', 'site');
+
+            // 3. WP_Ability
+            $ab_no = new WP_Ability('demo/no-schema', [
+                'label' => 'No Schema',
+                'description' => 'Desc',
+                'category' => 'core',
+                'execute_callback' => static fn() => true,
+                'permission_callback' => static fn() => true,
+            ]);
+            $ab_with = new WP_Ability('demo/with-schema', [
+                'label' => 'With Schema',
+                'description' => 'Desc',
+                'category' => 'core',
+                'input_schema' => ['type' => 'object'],
+                'execute_callback' => static fn($in) => $in,
+                'permission_callback' => static fn() => true,
+            ]);
+            $sleep_err = null;
+            try { $ab_no->__sleep(); } catch (LogicException $e) { $sleep_err = $e->getMessage(); }
+            $wakeup_err = null;
+            try { $ab_no->__wakeup(); } catch (LogicException $e) { $wakeup_err = $e->getMessage(); }
+
+            $rm_ic = new ReflectionMethod('WP_Ability', 'invoke_callback');
+            $rm_ic->setAccessible(true);
+            $cb_no_in = $rm_ic->invoke($ab_no, static fn() => func_num_args() === 0, ['x' => 1]);
+            $cb_with_in = $rm_ic->invoke($ab_with, static fn($arg) => $arg, ['x' => 42]);
+            $cb_exc_res = $rm_ic->invoke($ab_with, static function () { throw new RuntimeException('boom <bad>'); }, null);
+            $cb_exc = is_wp_error($cb_exc_res) ? [$cb_exc_res->get_error_code(), $cb_exc_res->get_error_message()] : null;
+        } finally {
+            remove_action('deprecated_function_run', $cb_dep, 20);
+            remove_filter('deprecated_function_trigger_error', $cb_no_dep, 99);
+        }
+
+        $ct = $ph['headers']['content-type'] ?? null;
+        $dup = $ph['headers']['x-dup'] ?? null;
+        return [
+            'http' => [
+                'body' => $pr['body'],
+                'code' => $ph['response']['code'],
+                'message' => $ph['response']['message'],
+                'ct' => is_array($ct) ? $ct : ($ct !== null ? [$ct] : null),
+                'dup' => is_array($dup) ? $dup : ($dup !== null ? [$dup] : null),
+                'cookies' => count($ph['cookies']),
+                'chunked' => [$chunked, $not_chunked],
+                'redir' => [$opts302['type'], $opts307['type']],
+                'parsed' => [$parsed['host'] ?? null, $parsed['port'] ?? null],
+                'dispatch_err' => $dispatch_err,
+                'dep' => $dep_calls,
+            ],
+            'prefixer' => [$escaped, $p_home, $p_site],
+            'ability' => [$sleep_err, $wakeup_err, $cb_no_in, $cb_with_in, $cb_exc],
+        ];
+    }
+
+    if ('plugin_dependencies' === $op) {
+        // Save all static properties of WP_Plugin_Dependencies and active_plugins option
+        $props = [
+            'plugins', 'plugin_dirnames', 'dependencies', 'dependency_slugs',
+            'dependent_slugs', 'dependency_api_data', 'dependency_filepaths',
+            'circular_dependencies_pairs', 'circular_dependencies_slugs', 'initialized',
+        ];
+        $saved = [];
+        foreach ($props as $p) {
+            $rp = new ReflectionProperty('WP_Plugin_Dependencies', $p);
+            $rp->setAccessible(true);
+            $saved[$p] = $rp->getValue();
+            $rp->setValue(null, $p === 'initialized' ? false : null);
+        }
+        $saved_active = get_option('active_plugins', '__UNSET__');
+        $saved_screen = $GLOBALS['current_screen'] ?? null;
+        try {
+            $mock_plugins = [
+                'base/base.php' => ['Name' => 'Base Plugin', 'RequiresPlugins' => ''],
+                'addon/addon.php' => ['Name' => 'Addon Plugin', 'RequiresPlugins' => 'base, missing-dep, INVALID_SLUG!'],
+                'cycle-a/cycle-a.php' => ['Name' => 'Cycle A', 'RequiresPlugins' => 'cycle-b'],
+                'cycle-b/cycle-b.php' => ['Name' => 'Cycle B', 'RequiresPlugins' => 'cycle-a'],
+            ];
+            $rp_pl = new ReflectionProperty('WP_Plugin_Dependencies', 'plugins');
+            $rp_pl->setAccessible(true);
+            $rp_pl->setValue(null, $mock_plugins);
+            update_option('active_plugins', ['base/base.php', 'addon/addon.php']);
+
+            WP_Plugin_Dependencies::initialize();
+
+            $rm_conv = new ReflectionMethod('WP_Plugin_Dependencies', 'convert_to_slug');
+            $rm_conv->setAccessible(true);
+            $slugs_conv = [
+                $rm_conv->invoke(null, 'hello.php'),
+                $rm_conv->invoke(null, 'my-plugin/main.php'),
+                $rm_conv->invoke(null, 'single.php'),
+            ];
+            $rm_san = new ReflectionMethod('WP_Plugin_Dependencies', 'sanitize_dependency_slugs');
+            $rm_san->setAccessible(true);
+            $sanitized = $rm_san->invoke(null, ' beta-2 , alpha , BAD_ONE , alpha , 123 ');
+
+            $has_checks = [
+                WP_Plugin_Dependencies::has_dependents('base/base.php'),
+                WP_Plugin_Dependencies::has_dependents('addon/addon.php'),
+                WP_Plugin_Dependencies::has_dependencies('addon/addon.php'),
+                WP_Plugin_Dependencies::has_dependencies('base/base.php'),
+                WP_Plugin_Dependencies::has_active_dependents('base/base.php'),
+                WP_Plugin_Dependencies::has_unmet_dependencies('addon/addon.php'),
+                WP_Plugin_Dependencies::has_unmet_dependencies('base/base.php'),
+                WP_Plugin_Dependencies::has_circular_dependency('cycle-a/cycle-a.php'),
+                WP_Plugin_Dependencies::has_circular_dependency('base/base.php'),
+            ];
+            $dependents_base = WP_Plugin_Dependencies::get_dependents('base');
+            $deps_addon = WP_Plugin_Dependencies::get_dependencies('addon/addon.php');
+            $dep_fp_addon = WP_Plugin_Dependencies::get_dependent_filepath('addon') ?: null;
+            $dep_fp_base = WP_Plugin_Dependencies::get_dependency_filepath('base') ?: null;
+            $dep_fp_missing = WP_Plugin_Dependencies::get_dependency_filepath('missing-dep') ?: null;
+            $dependent_names = WP_Plugin_Dependencies::get_dependent_names('base/base.php');
+            $dependency_names = WP_Plugin_Dependencies::get_dependency_names('addon/addon.php');
+            $api_non_admin = (false !== WP_Plugin_Dependencies::get_dependency_data('base'));
+            $rm_dn = new ReflectionMethod('WP_Plugin_Dependencies', 'get_plugin_dirnames');
+            $rm_dn->setAccessible(true);
+            $dirnames_len = count($rm_dn->invoke(null));
+            $rm_circ = new ReflectionMethod('WP_Plugin_Dependencies', 'get_circular_dependencies');
+            $rm_circ->setAccessible(true);
+            $circular_len = count($rm_circ->invoke(null));
+
+            require_once ABSPATH . 'wp-admin/includes/class-wp-screen.php';
+            $GLOBALS['current_screen'] = WP_Screen::get('plugins');
+            ob_start();
+            WP_Plugin_Dependencies::display_admin_notice_for_unmet_dependencies();
+            $notice_unmet = ob_get_clean();
+            ob_start();
+            WP_Plugin_Dependencies::display_admin_notice_for_circular_dependencies();
+            $notice_circ = ob_get_clean();
+
+            // Test check_plugin_dependencies_during_ajax via wp_die_ajax_handler trap
+            $run_ajax = static function ($slug_val) {
+                $saved_post = $_POST;
+                $saved_req = $_REQUEST;
+                $nonce = wp_create_nonce('updates');
+                $_POST = ['_ajax_nonce' => $nonce];
+                $_REQUEST = ['_ajax_nonce' => $nonce];
+                if ($slug_val !== '') {
+                    $_POST['slug'] = $slug_val;
+                    $_REQUEST['slug'] = $slug_val;
+                }
+                if (!defined('DOING_AJAX')) { define('DOING_AJAX', true); }
+                $die_cb = static fn() => static function ($msg = '') { throw new RuntimeException('__WP_DIE__:' . $msg); };
+                add_filter('wp_die_ajax_handler', $die_cb, 99);
+                add_filter('wp_die_handler', $die_cb, 99);
+                ob_start();
+                try {
+                    WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax();
+                } catch (RuntimeException $e) {
+                    // trapped
+                } finally {
+                    $json_raw = ob_get_clean();
+                    remove_filter('wp_die_ajax_handler', $die_cb, 99);
+                    remove_filter('wp_die_handler', $die_cb, 99);
+                    $_POST = $saved_post;
+                    $_REQUEST = $saved_req;
+                }
+                $d = json_decode($json_raw, true);
+                if (!empty($d['success'])) {
+                    return [true, $d['data']['message'] ?? null];
+                }
+                return [false, $d['data']['errorCode'] ?? null];
+            };
+            $ajax_res = [
+                $run_ajax(''),
+                $run_ajax('unknown-p'),
+                $run_ajax('base'),
+                $run_ajax('addon'),
+            ];
+        } finally {
+            foreach ($props as $p) {
+                $rp = new ReflectionProperty('WP_Plugin_Dependencies', $p);
+                $rp->setAccessible(true);
+                $rp->setValue(null, $saved[$p]);
+            }
+            if ('__UNSET__' === $saved_active) { delete_option('active_plugins'); } else { update_option('active_plugins', $saved_active); }
+            $GLOBALS['current_screen'] = $saved_screen;
+        }
+
+        return [
+            'slugs_conv' => $slugs_conv,
+            'sanitized' => $sanitized,
+            'has_checks' => $has_checks,
+            'dependents_base' => $dependents_base,
+            'deps_addon' => $deps_addon,
+            'fps' => [$dep_fp_addon, $dep_fp_base, $dep_fp_missing],
+            'names' => [$dependent_names, $dependency_names],
+            'api_non_admin' => $api_non_admin,
+            'dirnames_len' => $dirnames_len,
+            'circular_len' => $circular_len,
+            'notices' => [$notice_unmet, $notice_circ],
+            'ajax' => $ajax_res,
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch6 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

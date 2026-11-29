@@ -21,6 +21,7 @@ mod block_renderer;
 #[path = "endpoints/wp_rest_block_types_controller.rs"]
 mod block_types;
 pub mod class_wp_abilities_registry;
+pub mod class_wp_ability_compat;
 #[path = "comment/delete.rs"]
 mod comment_deletes;
 pub use comment_deletes::{

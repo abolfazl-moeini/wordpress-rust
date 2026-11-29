@@ -81,6 +81,12 @@
     ],
     "rust": "wprs_http_client::wp_remote_request"
   },
+  "method:wp-includes/class-wp-http.php:WP_Http::_dispatch_request": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
   "method:wp-includes/class-wp-http.php:WP_Http::_get_first_available_transport": {
     "cases": [
       "theme:tags-http-ability-hooks"
@@ -94,10 +100,22 @@
       "http:rest-url-details-private-ip"
     ]
   },
+  "method:wp-includes/class-wp-http.php:WP_Http::browser_redirect_compatibility": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
   "method:wp-includes/class-wp-http.php:WP_Http::buildCookieHeader": {
     "rust": "wprs-http-client::wp_remote_request",
     "cases": [
       "http_client:remote-redirect-cookie"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::chunkTransferDecode": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-wp-http.php:WP_Http::get": {
@@ -144,10 +162,28 @@
       "http_client:remote-retrieve-cookie-found"
     ]
   },
+  "method:wp-includes/class-wp-http.php:WP_Http::parse_url": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
   "method:wp-includes/class-wp-http.php:WP_Http::post": {
     "rust": "wprs-http-client::wp_remote_post",
     "cases": [
       "http_client:remote-post-echo"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::processHeaders": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-http.php:WP_Http::processResponse": {
+    "rust": "wp-includes/wprs-http-client/src/class_wp_http_compat.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-wp-http.php:WP_Http::request": {
