@@ -1327,6 +1327,22 @@ def admin_extras_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def community_credits_payload():
+    setup = [
+        "DELETE FROM {prefix}options WHERE option_name IN ('_site_transient_wordpress_credits_en_US', '_site_transient_timeout_wordpress_credits_en_US', '_site_transient_available_translations', '_site_transient_timeout_available_translations')",
+        "DELETE FROM {prefix}options WHERE option_name LIKE '_site_transient_community-events-%' OR option_name LIKE '_site_transient_timeout_community-events-%'",
+    ]
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'community_credits_all', 'args': []},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}options WHERE option_name IN ('_site_transient_wordpress_credits_en_US', '_site_transient_timeout_wordpress_credits_en_US', '_site_transient_available_translations', '_site_transient_timeout_available_translations')",
+        "DELETE FROM {prefix}options WHERE option_name LIKE '_site_transient_community-events-%' OR option_name LIKE '_site_transient_timeout_community-events-%'",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1350,4 +1366,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:template-admin', native, root, local, binary, config, selected, template_admin_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:screen-health-hooks', native, root, local, binary, config, selected, screen_health_hooks_payload()))
     out.extend(run_suite('upgrade-api:admin-extras', native, root, local, binary, config, selected, admin_extras_payload()))
+    out.extend(run_suite('upgrade-api:community-credits', native, root, local, binary, config, selected, community_credits_payload()))
     return out

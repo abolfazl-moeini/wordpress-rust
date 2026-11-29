@@ -3262,6 +3262,255 @@ try {
                     'events' => $events,
                 ];
                 break;
+            case 'community_credits_all':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-community-events.php';
+                require_once ABSPATH . 'wp-admin/includes/credits.php';
+                require_once ABSPATH . 'wp-admin/includes/translation-install.php';
+
+                $cb_dep_fn = static fn() => false;
+                add_filter('deprecated_function_trigger_error', $cb_dep_fn, 10, 1);
+
+                try {
+                    // 1. WP_Privacy_Policy_Content (6 methods)
+                    $rp_pc = new ReflectionProperty('WP_Privacy_Policy_Content', 'policy_content');
+                    $rp_pc->setAccessible(true);
+                    $prev_pc = $rp_pc->getValue(null);
+                    $rp_pc->setValue(null, []);
+
+                    $prev_scr = $GLOBALS['current_screen'] ?? null;
+                    $prev_ai = $GLOBALS['wp_actions']['admin_init'] ?? null;
+                    $GLOBALS['wp_actions']['admin_init'] = 1;
+                    set_current_screen('privacy');
+                    WP_Privacy_Policy_Content::add('', 'ignored');
+                    WP_Privacy_Policy_Content::add('My Plugin', '<p>Policy A</p>');
+                    WP_Privacy_Policy_Content::add('My Plugin', '<p>Policy A</p>');
+                    WP_Privacy_Policy_Content::add_suggested_content();
+                    $pc_after = $rp_pc->getValue(null);
+                    $pc_names = array_column($pc_after, 'plugin_name');
+                    $rp_pc->setValue(null, $prev_pc);
+                    if ($prev_ai === null) {
+                        unset($GLOBALS['wp_actions']['admin_init']);
+                    } else {
+                        $GLOBALS['wp_actions']['admin_init'] = $prev_ai;
+                    }
+
+                    $prev_pp = get_option('wp_page_for_privacy_policy');
+                    update_option('wp_page_for_privacy_policy', 2);
+                    delete_post_meta(2, '_wp_suggested_privacy_policy_content');
+                    add_post_meta(2, '_wp_suggested_privacy_policy_content', ['plugin_name' => 'Keep', 'policy_text' => 'T1', 'added' => 100]);
+                    add_post_meta(2, '_wp_suggested_privacy_policy_content', ['plugin_name' => 'Upd', 'policy_text' => 'T2', 'updated' => 200]);
+                    add_post_meta(2, '_wp_suggested_privacy_policy_content', ['plugin_name' => 'Rem', 'policy_text' => 'T3', 'removed' => 300]);
+                    WP_Privacy_Policy_Content::_policy_page_updated(2);
+                    $pp_meta_after = get_post_meta(2, '_wp_suggested_privacy_policy_content');
+                    delete_post_meta(2, '_wp_suggested_privacy_policy_content');
+
+                    ob_start();
+                    WP_Privacy_Policy_Content::policy_text_changed_notice();
+                    $pp_changed_notice = ob_get_clean();
+
+                    $post_scr = WP_Screen::get('post');
+                    $post_scr->is_block_editor(false);
+                    $post_scr->set_current_screen();
+                    ob_start();
+                    WP_Privacy_Policy_Content::notice(get_post(2));
+                    $pp_edit_notice = ob_get_clean();
+
+                    $GLOBALS['current_screen'] = $prev_scr;
+                    update_option('wp_page_for_privacy_policy', $prev_pp);
+
+                    // 2. WP_Community_Events (12 symbols)
+                    $prev_srv = $_SERVER;
+                    $_SERVER['HTTP_X_FORWARDED_FOR'] = '203.0.113.42, 10.0.0.1';
+                    $ce_ip_v4 = WP_Community_Events::get_unsafe_client_ip();
+                    unset($_SERVER['HTTP_X_FORWARDED_FOR']);
+                    $_SERVER['REMOTE_ADDR'] = '2001:db8:85a3::8a2e:370:7334';
+                    $ce_ip_v6 = WP_Community_Events::get_unsafe_client_ip();
+                    $_SERVER = $prev_srv;
+
+                    $loc = ['description' => 'Seattle', 'latitude' => '47.6062', 'longitude' => '-122.3321'];
+                    $ce = new WP_Community_Events(1, $loc);
+
+                    $rm_cm = new ReflectionMethod($ce, 'coordinates_match');
+                    $rm_cm->setAccessible(true);
+                    $cm_true = $rm_cm->invoke($ce, ['latitude' => '47.6062', 'longitude' => '-122.3321'], $loc);
+                    $cm_false = $rm_cm->invoke($ce, ['latitude' => '40.0', 'longitude' => '-74.0'], $loc);
+
+                    $rm_tk = new ReflectionMethod($ce, 'get_events_transient_key');
+                    $rm_tk->setAccessible(true);
+                    $tk_ip = $rm_tk->invoke($ce, ['ip' => '203.0.113.0']);
+                    $tk_coord = $rm_tk->invoke($ce, $loc);
+                    $tk_none = $rm_tk->invoke($ce, []);
+
+                    $rm_ra = new ReflectionMethod($ce, 'get_request_args');
+                    $rm_ra->setAccessible(true);
+                    $prev_srv2 = $_SERVER;
+                    foreach (['HTTP_CLIENT_IP', 'HTTP_X_FORWARDED_FOR', 'HTTP_X_FORWARDED', 'HTTP_X_CLUSTER_CLIENT_IP', 'HTTP_FORWARDED_FOR', 'HTTP_FORWARDED', 'REMOTE_ADDR'] as $hk) {
+                        unset($_SERVER[$hk]);
+                    }
+                    $_SERVER['REMOTE_ADDR'] = '198.51.100.77';
+                    $req_coords = $rm_ra->invoke($ce, '', '');
+                    $req_search = $rm_ra->invoke($ce, 'Portland', 'America/Los_Angeles');
+                    $_SERVER = $prev_srv2;
+
+                    $sample_events = [
+                        'location' => $loc,
+                        'events' => [
+                            ['type' => 'meetup', 'title' => 'Past Event', 'date' => '2020-01-01 18:00:00', 'end_unix_timestamp' => 1577901600],
+                            ['type' => 'meetup', 'title' => 'Future &amp; One', 'date' => '2099-05-10 18:00:00', 'end_unix_timestamp' => 4082138400],
+                            ['type' => 'meetup', 'title' => 'Future Two', 'date' => '2099-05-12 18:00:00', 'end_unix_timestamp' => 4082311200],
+                            ['type' => 'meetup', 'title' => 'Future Three', 'date' => '2099-05-14 18:00:00', 'end_unix_timestamp' => 4082484000],
+                            ['type' => 'wordcamp', 'title' => 'WordCamp &quot;US&quot;', 'date' => '2099-06-01 09:00:00', 'end_date' => '2099-06-03 17:00:00', 'end_unix_timestamp' => 4084208400],
+                        ],
+                    ];
+                    $rm_cache = new ReflectionMethod($ce, 'cache_events');
+                    $rm_cache->setAccessible(true);
+                    $cached_ok = $rm_cache->invoke($ce, $sample_events, 3600);
+                    $got_cached = $ce->get_cached_events();
+                    $got_events = $ce->get_events();
+
+                    $rm_fmt = new ReflectionMethod($ce, 'format_event_data_time');
+                    $rm_fmt->setAccessible(true);
+                    $formatted_ev = $rm_fmt->invoke($ce, [
+                        'events' => [
+                            ['type' => 'wordcamp', 'title' => 'WC', 'date' => '2026-06-10 09:30:00', 'end_date' => '2026-06-12 17:00:00'],
+                            ['type' => 'wordcamp', 'title' => 'WC2', 'date' => '2026-06-30 14:00:00', 'end_date' => '2026-07-02 17:00:00'],
+                        ],
+                    ]);
+
+                    $rm_log = new ReflectionMethod($ce, 'maybe_log_events_response');
+                    $rm_log->setAccessible(true);
+                    $rm_log->invoke($ce, 'test msg.', ['a' => 1]);
+
+                    // 3. credits.php (5 functions)
+                    $dn = 'Alice & Bob';
+                    _wp_credits_add_profile_link($dn, 'alice', 'https://profiles.wordpress.org/%s/');
+                    $obj_link = ['jQuery', 'https://jquery.com/'];
+                    _wp_credits_build_object_link($obj_link);
+
+                    ob_start();
+                    wp_credits_section_title(['name' => 'Core Contributors to WordPress %s', 'placeholders' => ['7.1']]);
+                    $cr_title = ob_get_clean();
+
+                    $sample_credits = [
+                        'data' => ['version' => '7.1', 'profiles' => 'https://profiles.wordpress.org/%s/'],
+                        'groups' => [
+                            'props' => [
+                                'name' => 'Contributors',
+                                'type' => 'list',
+                                'shuffle' => false,
+                                'data' => ['alice' => 'Alice', 'bob' => 'Bob', 'carol' => 'Carol'],
+                            ],
+                            'libraries' => [
+                                'name' => 'External Libraries',
+                                'type' => 'libraries',
+                                'shuffle' => false,
+                                'data' => [['jQuery', 'https://jquery.com/'], ['React', 'https://react.dev/']],
+                            ],
+                        ],
+                    ];
+                    ob_start();
+                    wp_credits_section_list($sample_credits, 'props');
+                    $cr_list_html = ob_get_clean();
+                    ob_start();
+                    wp_credits_section_list($sample_credits, 'libraries');
+                    $cr_lib_html = ob_get_clean();
+
+                    set_site_transient('wordpress_credits_en_US', $sample_credits, 3600);
+                    $cr_cached = wp_credits('7.1.4', 'en_US');
+                    delete_site_transient('wordpress_credits_en_US');
+                    $cb_http_off = static fn() => new WP_Error('offline', 'offline');
+                    add_filter('pre_http_request', $cb_http_off, 10, 3);
+                    $cr_miss = wp_credits('7.1.4', 'en_US');
+                    remove_filter('pre_http_request', $cb_http_off, 10);
+
+                    // 4. translation-install.php (4 functions + 2 hooks)
+                    $tapi_bad = translations_api('bogus', []);
+                    $tapi_bad_codes = is_wp_error($tapi_bad) ? array_keys($tapi_bad->errors) : [];
+
+                    $cb_ta = static fn() => [
+                        'translations' => [
+                            [
+                                'language' => 'fr_FR',
+                                'version' => '7.1.4',
+                                'english_name' => 'French (France)',
+                                'native_name' => 'Français',
+                                'iso' => [1 => 'fr'],
+                                'strings' => ['continue' => 'Continuer'],
+                            ],
+                            [
+                                'language' => 'es_ES',
+                                'version' => '7.1.4',
+                                'english_name' => 'Spanish (Spain)',
+                                'native_name' => 'Español',
+                                'iso' => [1 => 'es'],
+                                'strings' => ['continue' => 'Continuar'],
+                            ],
+                        ],
+                    ];
+                    $cb_tar = static function ($res) {
+                        if (is_array($res)) {
+                            $res['filtered'] = true;
+                        }
+                        return $res;
+                    };
+                    add_filter('translations_api', $cb_ta, 10, 3);
+                    add_filter('translations_api_result', $cb_tar, 10, 3);
+                    $tapi_ok = translations_api('core', ['version' => '7.1.4']);
+                    delete_site_transient('available_translations');
+                    $avail_trans = wp_get_available_translations();
+                    remove_filter('translations_api', $cb_ta, 10);
+                    remove_filter('translations_api_result', $cb_tar, 10);
+
+                    global $wp_local_package;
+                    $prev_lp = $wp_local_package ?? null;
+                    $wp_local_package = 'es_ES';
+                    ob_start();
+                    wp_install_language_form($avail_trans);
+                    $lang_form_html = ob_get_clean();
+                    $wp_local_package = $prev_lp;
+
+                    $cb_no_fm = static fn() => false;
+                    add_filter('file_mod_allowed', $cb_no_fm, 10, 2);
+                    $dl_denied = wp_download_language_pack('fr_FR');
+                    remove_filter('file_mod_allowed', $cb_no_fm, 10);
+                    delete_site_transient('available_translations');
+
+                    $val = [
+                        'pc_names' => $pc_names,
+                        'pp_meta_after' => $pp_meta_after,
+                        'pp_changed_notice' => $pp_changed_notice,
+                        'pp_edit_notice' => $pp_edit_notice,
+                        'ce_ip_v4' => $ce_ip_v4,
+                        'ce_ip_v6' => $ce_ip_v6,
+                        'cm_true' => $cm_true,
+                        'cm_false' => $cm_false,
+                        'tk_ip' => $tk_ip,
+                        'tk_coord' => $tk_coord,
+                        'tk_none' => $tk_none,
+                        'req_coords' => $req_coords,
+                        'req_search' => $req_search,
+                        'cached_ok' => (bool) $cached_ok,
+                        'got_cached' => $got_cached,
+                        'got_events' => $got_events,
+                        'formatted_ev' => $formatted_ev,
+                        'dn' => $dn,
+                        'obj_link' => $obj_link,
+                        'cr_title' => $cr_title,
+                        'cr_list_html' => $cr_list_html,
+                        'cr_lib_html' => $cr_lib_html,
+                        'cr_cached_ver' => $cr_cached['data']['version'] ?? null,
+                        'cr_miss' => $cr_miss,
+                        'tapi_bad_codes' => $tapi_bad_codes,
+                        'tapi_filtered' => (bool) ($tapi_ok['filtered'] ?? false),
+                        'avail_trans_keys' => array_keys($avail_trans),
+                        'lang_form_html' => $lang_form_html,
+                        'dl_denied' => $dl_denied,
+                    ];
+                } finally {
+                    remove_filter('deprecated_function_trigger_error', $cb_dep_fn, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

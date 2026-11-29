@@ -13,6 +13,30 @@
     ],
     "rust": "src/admin/privacy.rs (suggested_policy_text)"
   },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::__construct": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::WpPrivacyPolicyContent::new",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::_policy_page_updated": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::WpPrivacyPolicyContent::policy_page_updated",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::add": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::WpPrivacyPolicyContent::add",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::add_suggested_content": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::WpPrivacyPolicyContent::add_suggested_content",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
   "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::get_default_content": {
     "rust": "wprs-admin::upgrade (default English block content for the installer; description mode and deprecated filter adapter pending)",
     "cases": [
@@ -24,6 +48,18 @@
     "cases": [
       "admin:settings",
       "admin:settings-writes"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::notice": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::WpPrivacyPolicyContent::notice",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::policy_text_changed_notice": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::WpPrivacyPolicyContent::policy_text_changed_notice",
+    "cases": [
+      "upgrade-api:community-credits"
     ]
   },
   "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::privacy_policy_guide": {

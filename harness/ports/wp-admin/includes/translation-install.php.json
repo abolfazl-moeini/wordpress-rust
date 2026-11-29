@@ -1,9 +1,45 @@
 {
+  "function:wp-admin/includes/translation-install.php:translations_api": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::translations_api",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
   "function:wp-admin/includes/translation-install.php:wp_can_install_language_pack": {
     "rust": "src/admin/profile.rs::can_install_translations",
     "cases": [
       "admin:users",
       "admin:user-writes"
+    ]
+  },
+  "function:wp-admin/includes/translation-install.php:wp_download_language_pack": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::wp_download_language_pack",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
+  "function:wp-admin/includes/translation-install.php:wp_get_available_translations": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::wp_get_available_translations",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
+  "function:wp-admin/includes/translation-install.php:wp_install_language_form": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::wp_install_language_form",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
+  "hook:wp-admin/includes/translation-install.php:translations_api": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::translations_api",
+    "cases": [
+      "upgrade-api:community-credits"
+    ]
+  },
+  "hook:wp-admin/includes/translation-install.php:translations_api_result": {
+    "rust": "wp-admin/wprs-admin/src/community_credits.rs::translations_api",
+    "cases": [
+      "upgrade-api:community-credits"
     ]
   }
 }

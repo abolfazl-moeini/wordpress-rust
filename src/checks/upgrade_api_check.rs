@@ -8,6 +8,7 @@ use std::{
     sync::{Arc, Mutex},
 };
 use wprs_admin::admin_extras as adm_ex;
+use wprs_admin::community_credits as adm_cc;
 use wprs_admin::menu as adm_menu;
 use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
@@ -6604,6 +6605,453 @@ fn run(
                     Value::Bool(has_custom_flag),
                 );
                 out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
+                Value::Array(out)
+            }
+            "community_credits_all" => {
+                let s_val = |s: &str| Value::String(s.as_bytes().to_vec());
+                let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+
+                // 1. WP_Privacy_Policy_Content
+                let mut ppc = adm_cc::WpPrivacyPolicyContent::new();
+                ppc.add("", "ignored");
+                ppc.add("My Plugin", "<p>Policy A</p>");
+                ppc.add("My Plugin", "<p>Policy A</p>");
+                ppc.add_suggested_content("default");
+                let mut pc_names = PhpArray::new();
+                for (i, (pn, _)) in ppc.items().iter().enumerate() {
+                    pc_names.insert(Key::Int(i as i64), s_val(pn));
+                }
+
+                let mut e1 = PhpArray::new();
+                e1.insert(k("plugin_name"), s_val("Keep"));
+                e1.insert(k("policy_text"), s_val("T1"));
+                e1.insert(k("added"), Value::Int(100));
+                let mut e2 = PhpArray::new();
+                e2.insert(k("plugin_name"), s_val("Upd"));
+                e2.insert(k("policy_text"), s_val("T2"));
+                e2.insert(k("updated"), Value::Int(200));
+                let mut e3 = PhpArray::new();
+                e3.insert(k("plugin_name"), s_val("Rem"));
+                e3.insert(k("policy_text"), s_val("T3"));
+                e3.insert(k("removed"), Value::Int(300));
+                let (_, updated_entries) =
+                    adm_cc::WpPrivacyPolicyContent::policy_page_updated(2, 2, &[e1, e2, e3]);
+                let mut pp_meta_after = PhpArray::new();
+                for (i, e) in updated_entries.into_iter().enumerate() {
+                    pp_meta_after.insert(Key::Int(i as i64), Value::Array(e));
+                }
+
+                let siteurl = String::from_utf8_lossy(
+                    &wprs_options::get(&mut ctx, "siteurl", None)?.to_string_bytes(),
+                )
+                .into_owned();
+                let admin_base = format!("{}/wp-admin", siteurl.trim_end_matches('/'));
+                let pp_changed_notice = adm_cc::WpPrivacyPolicyContent::policy_text_changed_notice(
+                    &mut ctx,
+                    "privacy",
+                    &admin_base,
+                );
+                let prev_pp = wprs_options::get(&mut ctx, "wp_page_for_privacy_policy", None)?;
+                wprs_options::update(
+                    &mut ctx,
+                    "wp_page_for_privacy_policy",
+                    Value::Int(2),
+                    &Value::Null,
+                )?;
+                let pp_edit_notice = adm_cc::WpPrivacyPolicyContent::notice(
+                    &mut ctx,
+                    2,
+                    "post",
+                    false,
+                    true,
+                    &admin_base,
+                )?;
+                wprs_options::update(
+                    &mut ctx,
+                    "wp_page_for_privacy_policy",
+                    prev_pp,
+                    &Value::Null,
+                )?;
+
+                // 2. WP_Community_Events
+                let mut srv1 = std::collections::HashMap::new();
+                srv1.insert(
+                    "HTTP_X_FORWARDED_FOR".to_owned(),
+                    "203.0.113.42, 10.0.0.1".to_owned(),
+                );
+                let ce_ip_v4 = adm_cc::WpCommunityEvents::get_unsafe_client_ip(&srv1);
+                let mut srv2 = std::collections::HashMap::new();
+                srv2.insert(
+                    "REMOTE_ADDR".to_owned(),
+                    "2001:db8:85a3::8a2e:370:7334".to_owned(),
+                );
+                let ce_ip_v6 = adm_cc::WpCommunityEvents::get_unsafe_client_ip(&srv2);
+
+                let mut loc = PhpArray::new();
+                loc.insert(k("description"), s_val("Seattle"));
+                loc.insert(k("latitude"), s_val("47.6062"));
+                loc.insert(k("longitude"), s_val("-122.3321"));
+                let ce = adm_cc::WpCommunityEvents::new(1, Some(loc.clone()));
+
+                let mut a_match = PhpArray::new();
+                a_match.insert(k("latitude"), s_val("47.6062"));
+                a_match.insert(k("longitude"), s_val("-122.3321"));
+                let cm_true = adm_cc::WpCommunityEvents::coordinates_match(&a_match, &loc);
+                let mut a_miss = PhpArray::new();
+                a_miss.insert(k("latitude"), s_val("40.0"));
+                a_miss.insert(k("longitude"), s_val("-74.0"));
+                let cm_false = adm_cc::WpCommunityEvents::coordinates_match(&a_miss, &loc);
+
+                let mut ip_loc = PhpArray::new();
+                ip_loc.insert(k("ip"), s_val("203.0.113.0"));
+                let tk_ip = adm_cc::WpCommunityEvents::get_events_transient_key(&ip_loc);
+                let tk_coord = adm_cc::WpCommunityEvents::get_events_transient_key(&loc);
+                let tk_none = adm_cc::WpCommunityEvents::get_events_transient_key(&PhpArray::new());
+
+                let mut srv3 = std::collections::HashMap::new();
+                srv3.insert("REMOTE_ADDR".to_owned(), "198.51.100.77".to_owned());
+                let cip3 = adm_cc::WpCommunityEvents::get_unsafe_client_ip(&srv3);
+                let req_coords = ce.get_request_args("", "", cip3.clone(), "en_US");
+                let req_search =
+                    ce.get_request_args("Portland", "America/Los_Angeles", cip3, "en_US");
+
+                let mk_ev =
+                    |ty: &str, title: &str, date: &str, end_date: Option<&str>, end_ts: i64| {
+                        let mut e = PhpArray::new();
+                        e.insert(k("type"), s_val(ty));
+                        e.insert(k("title"), s_val(title));
+                        e.insert(k("date"), s_val(date));
+                        if let Some(ed) = end_date {
+                            e.insert(k("end_date"), s_val(ed));
+                        }
+                        e.insert(k("end_unix_timestamp"), Value::Int(end_ts));
+                        Value::Array(e)
+                    };
+                let mut ev_list = PhpArray::new();
+                ev_list.insert(
+                    Key::Int(0),
+                    mk_ev(
+                        "meetup",
+                        "Past Event",
+                        "2020-01-01 18:00:00",
+                        None,
+                        1577901600,
+                    ),
+                );
+                ev_list.insert(
+                    Key::Int(1),
+                    mk_ev(
+                        "meetup",
+                        "Future &amp; One",
+                        "2099-05-10 18:00:00",
+                        None,
+                        4082138400,
+                    ),
+                );
+                ev_list.insert(
+                    Key::Int(2),
+                    mk_ev(
+                        "meetup",
+                        "Future Two",
+                        "2099-05-12 18:00:00",
+                        None,
+                        4082311200,
+                    ),
+                );
+                ev_list.insert(
+                    Key::Int(3),
+                    mk_ev(
+                        "meetup",
+                        "Future Three",
+                        "2099-05-14 18:00:00",
+                        None,
+                        4082484000,
+                    ),
+                );
+                ev_list.insert(
+                    Key::Int(4),
+                    mk_ev(
+                        "wordcamp",
+                        "WordCamp &quot;US&quot;",
+                        "2099-06-01 09:00:00",
+                        Some("2099-06-03 17:00:00"),
+                        4084208400,
+                    ),
+                );
+                let mut sample_events = PhpArray::new();
+                sample_events.insert(k("location"), Value::Array(loc));
+                sample_events.insert(k("events"), Value::Array(ev_list));
+
+                let now_ts = 1_800_000_000i64;
+                let cached_ok = ce.cache_events(&mut ctx, &sample_events, Some(3600))?;
+                let got_cached = ce.get_cached_events(&mut ctx, now_ts)?;
+                let got_events = ce.get_events(&mut ctx, "", now_ts)?;
+
+                let time_fmt = String::from_utf8_lossy(
+                    &wprs_options::get(&mut ctx, "time_format", None)?.to_string_bytes(),
+                )
+                .into_owned();
+                let mut fmt_in_list = PhpArray::new();
+                let mut fe1 = PhpArray::new();
+                fe1.insert(k("type"), s_val("wordcamp"));
+                fe1.insert(k("title"), s_val("WC"));
+                fe1.insert(k("date"), s_val("2026-06-10 09:30:00"));
+                fe1.insert(k("end_date"), s_val("2026-06-12 17:00:00"));
+                fmt_in_list.insert(Key::Int(0), Value::Array(fe1));
+                let mut fe2 = PhpArray::new();
+                fe2.insert(k("type"), s_val("wordcamp"));
+                fe2.insert(k("title"), s_val("WC2"));
+                fe2.insert(k("date"), s_val("2026-06-30 14:00:00"));
+                fe2.insert(k("end_date"), s_val("2026-07-02 17:00:00"));
+                fmt_in_list.insert(Key::Int(1), Value::Array(fe2));
+                let mut fmt_in = PhpArray::new();
+                fmt_in.insert(k("events"), Value::Array(fmt_in_list));
+                let formatted_ev =
+                    adm_cc::WpCommunityEvents::format_event_data_time(fmt_in, &time_fmt);
+                let _ = adm_cc::WpCommunityEvents::maybe_log_events_response(
+                    false,
+                    "test msg.",
+                    "{\"a\":1}",
+                );
+
+                // 3. credits.php
+                let dn = adm_cc::wp_credits_add_profile_link(
+                    &mut ctx,
+                    "Alice & Bob",
+                    "alice",
+                    "https://profiles.wordpress.org/%s/",
+                );
+                let obj_link =
+                    adm_cc::wp_credits_build_object_link(&mut ctx, "jQuery", "https://jquery.com/");
+
+                let mut grp_title = PhpArray::new();
+                grp_title.insert(k("name"), s_val("Core Contributors to WordPress %s"));
+                let mut phs = PhpArray::new();
+                phs.insert(Key::Int(0), s_val("7.1"));
+                grp_title.insert(k("placeholders"), Value::Array(phs));
+                let cr_title = adm_cc::wp_credits_section_title(&grp_title);
+
+                let mut cr_data = PhpArray::new();
+                cr_data.insert(k("version"), s_val("7.1"));
+                cr_data.insert(k("profiles"), s_val("https://profiles.wordpress.org/%s/"));
+                let mut props_d = PhpArray::new();
+                props_d.insert(k("alice"), s_val("Alice"));
+                props_d.insert(k("bob"), s_val("Bob"));
+                props_d.insert(k("carol"), s_val("Carol"));
+                let mut props_g = PhpArray::new();
+                props_g.insert(k("name"), s_val("Contributors"));
+                props_g.insert(k("type"), s_val("list"));
+                props_g.insert(k("shuffle"), Value::Bool(false));
+                props_g.insert(k("data"), Value::Array(props_d));
+
+                let mut lib1 = PhpArray::new();
+                lib1.insert(Key::Int(0), s_val("jQuery"));
+                lib1.insert(Key::Int(1), s_val("https://jquery.com/"));
+                let mut lib2 = PhpArray::new();
+                lib2.insert(Key::Int(0), s_val("React"));
+                lib2.insert(Key::Int(1), s_val("https://react.dev/"));
+                let mut lib_d = PhpArray::new();
+                lib_d.insert(Key::Int(0), Value::Array(lib1));
+                lib_d.insert(Key::Int(1), Value::Array(lib2));
+                let mut lib_g = PhpArray::new();
+                lib_g.insert(k("name"), s_val("External Libraries"));
+                lib_g.insert(k("type"), s_val("libraries"));
+                lib_g.insert(k("shuffle"), Value::Bool(false));
+                lib_g.insert(k("data"), Value::Array(lib_d));
+
+                let mut cr_groups = PhpArray::new();
+                cr_groups.insert(k("props"), Value::Array(props_g));
+                cr_groups.insert(k("libraries"), Value::Array(lib_g));
+                let mut sample_credits = PhpArray::new();
+                sample_credits.insert(k("data"), Value::Array(cr_data));
+                sample_credits.insert(k("groups"), Value::Array(cr_groups));
+
+                let cr_list_html =
+                    adm_cc::wp_credits_section_list(&mut ctx, &sample_credits, "props");
+                let cr_lib_html =
+                    adm_cc::wp_credits_section_list(&mut ctx, &sample_credits, "libraries");
+
+                wprs_options::site_transients::set(
+                    &mut ctx,
+                    "wordpress_credits_en_US",
+                    Value::Array(sample_credits),
+                    &Value::Int(3600),
+                )?;
+                let cr_cached = adm_cc::wp_credits(&mut ctx, "7.1.4", "en_US")?;
+                let cr_cached_ver = match cr_cached {
+                    Value::Array(a) => match a.get(&k("data")) {
+                        Some(Value::Array(d)) => {
+                            d.get(&k("version")).cloned().unwrap_or(Value::Null)
+                        }
+                        _ => Value::Null,
+                    },
+                    _ => Value::Null,
+                };
+                let _ = wprs_options::site_transients::delete(&mut ctx, "wordpress_credits_en_US")?;
+                let cr_miss = adm_cc::wp_credits(&mut ctx, "7.1.4", "en_US")?;
+
+                // 4. translation-install.php
+                let tapi_bad =
+                    adm_cc::translations_api(&mut ctx, "bogus", &Value::Array(PhpArray::new()));
+                let mut tapi_bad_codes = PhpArray::new();
+                if let Value::Object { properties, .. } = tapi_bad
+                    && let Some(Value::Array(errs)) = properties.get(&k("errors"))
+                {
+                    for (i, (ek, _)) in errs.iter().enumerate() {
+                        let ks = match ek {
+                            Key::Int(n) => n.to_string(),
+                            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        };
+                        tapi_bad_codes.insert(Key::Int(i as i64), s_val(&ks));
+                    }
+                }
+
+                let (tapi_filtered, avail_trans) = {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "translations_api",
+                        "t_ta",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(|_c, _| {
+                                let mk_t = |lang: &str,
+                                            eng: &str,
+                                            nat: &str,
+                                            iso: &str,
+                                            cont: &str| {
+                                    let mut t = PhpArray::new();
+                                    t.insert(
+                                        Key::from_bytes(b"language".to_vec()),
+                                        Value::String(lang.as_bytes().to_vec()),
+                                    );
+                                    t.insert(
+                                        Key::from_bytes(b"version".to_vec()),
+                                        Value::String(b"7.1.4".to_vec()),
+                                    );
+                                    t.insert(
+                                        Key::from_bytes(b"english_name".to_vec()),
+                                        Value::String(eng.as_bytes().to_vec()),
+                                    );
+                                    t.insert(
+                                        Key::from_bytes(b"native_name".to_vec()),
+                                        Value::String(nat.as_bytes().to_vec()),
+                                    );
+                                    let mut iso_a = PhpArray::new();
+                                    iso_a.insert(
+                                        Key::Int(1),
+                                        Value::String(iso.as_bytes().to_vec()),
+                                    );
+                                    t.insert(Key::from_bytes(b"iso".to_vec()), Value::Array(iso_a));
+                                    let mut st_a = PhpArray::new();
+                                    st_a.insert(
+                                        Key::from_bytes(b"continue".to_vec()),
+                                        Value::String(cont.as_bytes().to_vec()),
+                                    );
+                                    t.insert(
+                                        Key::from_bytes(b"strings".to_vec()),
+                                        Value::Array(st_a),
+                                    );
+                                    Value::Array(t)
+                                };
+                                let mut list = PhpArray::new();
+                                list.insert(
+                                    Key::Int(0),
+                                    mk_t("fr_FR", "French (France)", "Français", "fr", "Continuer"),
+                                );
+                                list.insert(
+                                    Key::Int(1),
+                                    mk_t("es_ES", "Spanish (Spain)", "Español", "es", "Continuar"),
+                                );
+                                let mut res = PhpArray::new();
+                                res.insert(
+                                    Key::from_bytes(b"translations".to_vec()),
+                                    Value::Array(list),
+                                );
+                                Value::Array(res)
+                            }),
+                        },
+                    );
+                    reg.add(
+                        "translations_api_result",
+                        "t_tar",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(|_c, fa| {
+                                if let Some(Value::Array(mut a)) = fa.first().cloned() {
+                                    a.insert(
+                                        Key::from_bytes(b"filtered".to_vec()),
+                                        Value::Bool(true),
+                                    );
+                                    Value::Array(a)
+                                } else {
+                                    fa.first().cloned().unwrap_or(Value::Null)
+                                }
+                            }),
+                        },
+                    );
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let mut v_args = PhpArray::new();
+                    v_args.insert(k("version"), s_val("7.1.4"));
+                    let tapi_ok = adm_cc::translations_api(&mut ctx, "core", &Value::Array(v_args));
+                    let filt = match tapi_ok {
+                        Value::Array(a) => a.get(&k("filtered")).is_some_and(Value::to_bool),
+                        _ => false,
+                    };
+                    let _ =
+                        wprs_options::site_transients::delete(&mut ctx, "available_translations")?;
+                    let at = adm_cc::wp_get_available_translations(&mut ctx, "7.1.4", false)?;
+                    ctx.hooks = prev;
+                    (filt, at)
+                };
+
+                let mut avail_trans_keys = PhpArray::new();
+                for (i, (ak, _)) in avail_trans.iter().enumerate() {
+                    let ks = match ak {
+                        Key::Int(n) => n.to_string(),
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    avail_trans_keys.insert(Key::Int(i as i64), s_val(&ks));
+                }
+                let lang_form_html =
+                    adm_cc::wp_install_language_form(&avail_trans, &[], Some("es_ES"));
+                let dl_denied =
+                    adm_cc::wp_download_language_pack(&mut ctx, "fr_FR", &[], false, "7.1.4")?;
+                let _ = wprs_options::site_transients::delete(&mut ctx, "available_translations")?;
+
+                let mut out = PhpArray::new();
+                out.insert(k("pc_names"), Value::Array(pc_names));
+                out.insert(k("pp_meta_after"), Value::Array(pp_meta_after));
+                out.insert(k("pp_changed_notice"), s_val(&pp_changed_notice));
+                out.insert(k("pp_edit_notice"), s_val(&pp_edit_notice));
+                out.insert(k("ce_ip_v4"), ce_ip_v4);
+                out.insert(k("ce_ip_v6"), ce_ip_v6);
+                out.insert(k("cm_true"), Value::Bool(cm_true));
+                out.insert(k("cm_false"), Value::Bool(cm_false));
+                out.insert(k("tk_ip"), tk_ip);
+                out.insert(k("tk_coord"), tk_coord);
+                out.insert(k("tk_none"), tk_none);
+                out.insert(k("req_coords"), Value::Array(req_coords));
+                out.insert(k("req_search"), Value::Array(req_search));
+                out.insert(k("cached_ok"), Value::Bool(cached_ok));
+                out.insert(k("got_cached"), got_cached);
+                out.insert(k("got_events"), got_events);
+                out.insert(k("formatted_ev"), Value::Array(formatted_ev));
+                out.insert(k("dn"), s_val(&dn));
+                out.insert(k("obj_link"), s_val(&obj_link));
+                out.insert(k("cr_title"), s_val(&cr_title));
+                out.insert(k("cr_list_html"), s_val(&cr_list_html));
+                out.insert(k("cr_lib_html"), s_val(&cr_lib_html));
+                out.insert(k("cr_cached_ver"), cr_cached_ver);
+                out.insert(k("cr_miss"), cr_miss);
+                out.insert(k("tapi_bad_codes"), Value::Array(tapi_bad_codes));
+                out.insert(k("tapi_filtered"), Value::Bool(tapi_filtered));
+                out.insert(k("avail_trans_keys"), Value::Array(avail_trans_keys));
+                out.insert(k("lang_form_html"), s_val(&lang_form_html));
+                out.insert(k("dl_denied"), dl_denied);
                 Value::Array(out)
             }
             "set_option" => {
