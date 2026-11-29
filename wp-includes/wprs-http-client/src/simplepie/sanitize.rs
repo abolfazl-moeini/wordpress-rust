@@ -1,11 +1,16 @@
 //! `SimplePie\Sanitize` (`wp-includes/SimplePie/src/Sanitize.php`): the configuration setters and
-//! the https-domain tree. The DOM-driven `sanitize()` and its helpers are not ported.
+//! URL settings, and non-DOM content sanitization.
 //!
 //! The oracle calls these methods from a weak-mode file; the library's own calls are strict.
+use super::misc::absolutize_url;
 use super::parser::html_escape_compat;
 use crate::requests::{Thrown, zend_type};
 use crate::simplepie::registry::Registry;
 use crate::simplepie::registry_aware::RegistryAware;
+use base64::Engine as _;
+use base64::alphabet;
+use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
+use wprs_php::functions::trim_default;
 use wprs_php::{Key, PhpArray, Value};
 
 pub const CLASS: &str = "SimplePie\\Sanitize";
@@ -554,6 +559,69 @@ impl Sanitize {
         out.push(b's');
         out.extend_from_slice(&url[4..]);
         Ok(out)
+    }
+
+    /// `SimplePie\Sanitize::sanitize()` for UTF-8 text and IRI constructs.
+    pub fn sanitize(
+        &self,
+        data: &[u8],
+        mut construct_type: i64,
+        base: &[u8],
+    ) -> Result<Vec<u8>, Thrown> {
+        const TEXT: i64 = 1;
+        const HTML: i64 = 2;
+        const XHTML: i64 = 4;
+        const BASE64: i64 = 8;
+        const IRI: i64 = 16;
+        const MAYBE_HTML: i64 = 32;
+
+        let mut data = trim_default(data).to_vec();
+        if data.is_empty() && construct_type & IRI == 0 {
+            return Ok(data);
+        }
+        if construct_type & MAYBE_HTML != 0 {
+            const PATTERN: &[u8] = br#"/(&(#(x[0-9a-fA-F]+|[0-9]+)|[a-zA-Z0-9]+)|<\/[A-Za-z][^\x09\x0A\x0B\x0C\x0D\x20\x2F\x3E]*((?:[\x09\x0A\x0B\x0C\x0D\x20]+[^\x09\x0A\x0B\x0C\x0D\x20\x2F\x3E][^\x09\x0A\x0B\x0C\x0D\x20\x2F\x3D\x3E]*(?:[\x09\x0A\x0B\x0C\x0D\x20]*=[\x09\x0A\x0B\x0C\x0D\x20]*(?:"(?:[^"]*)"|'(?:[^']*)'|(?:[^\x09\x0A\x0B\x0C\x0D\x20\x22\x27\x3E][^\x09\x0A\x0B\x0C\x0D\x20\x3E]*)?))?)*)[\x09\x0A\x0B\x0C\x0D\x20]*>)/"#;
+            construct_type |= if matches!(wprs_php::pcre::preg_match(PATTERN, &data), Ok(Some(_))) {
+                HTML
+            } else {
+                TEXT
+            };
+        }
+        if construct_type & BASE64 != 0 {
+            data.retain(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'));
+            if data.len() % 4 == 1 {
+                data.pop();
+            }
+            let engine = GeneralPurpose::new(
+                &alphabet::STANDARD,
+                GeneralPurposeConfig::new()
+                    .with_decode_padding_mode(DecodePaddingMode::Indifferent)
+                    .with_decode_allow_trailing_bits(true),
+            );
+            data = engine.decode(&data).expect("filtered PHP base64 alphabet");
+        }
+        if construct_type & (HTML | XHTML) != 0 {
+            return Err(Thrown {
+                class: "Unsupported",
+                message: "SimplePie DOM sanitization is not ported".into(),
+            });
+        }
+        if construct_type & IRI != 0
+            && let Value::String(absolute) =
+                absolutize_url(&Value::String(data.clone()), &Value::String(base.to_vec()))?
+        {
+            data = absolute;
+        }
+        if construct_type & (TEXT | IRI) != 0 {
+            data = escape_compat(&data);
+        }
+        if !matches!(&self.output_encoding, Value::String(output) if output == b"UTF-8") {
+            return Err(Thrown {
+                class: "Unsupported",
+                message: "SimplePie sanitizer output conversion is not ported".into(),
+            });
+        }
+        Ok(data)
     }
 
     /// `SimplePie::Sanitize::preprocess()` prepares the source passed to DOMDocument.

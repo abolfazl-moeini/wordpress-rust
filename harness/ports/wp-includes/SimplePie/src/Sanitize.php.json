@@ -118,5 +118,8 @@
     "cases": [
       "suite:SimplePie\\Sanitize::preprocess"
     ]
+  },
+  "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::sanitize": {
+    "rust": "wprs_http_client::simplepie::sanitize::Sanitize::sanitize"
   }
 }
