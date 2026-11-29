@@ -22813,6 +22813,175 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "customize_settings_api_ops" => {
+            use crate::admin::customize_settings_api::{
+                AggregatedMultidimensionals, WpCustomizeSetting, custom_css_setting_value,
+                filter_setting_update, render_control_hook, render_panel_hook, render_section_hook,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(e)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = e.iter().next()
+                {
+                    let s = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return txt(&s);
+                }
+                Value::Null
+            };
+
+            let mut store = AggregatedMultidimensionals::default();
+            store.reset();
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "customize_preview_custom_s",
+                "customize_preview_custom_type",
+                "customize_sanitize_custom_s",
+                "customize_validate_custom_s",
+                "customize_value_custom_s",
+                "customize_sanitize_js_custom_s",
+                "customize_save_custom_s",
+                "customize_update_custom_type",
+                "customize_value_custom_css",
+                "customize_render_control_test_ctrl",
+                "customize_render_panel_test_panel",
+                "customize_render_section_test_sec",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_cs_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let mut cs = WpCustomizeSetting::new("custom_s", "custom_type", txt("def_val"));
+            let cs_val = cs.value_custom(ctx);
+            let cs_js_val = cs.js_value(ctx);
+            let cs_san = cs.sanitize(ctx, txt("hello"));
+            let cs_val_null = cs.validate(ctx, Value::Null);
+            let cs_val_ok = cs.validate(ctx, txt("ok"));
+            cs.post_value = Some(txt("posted_val"));
+            let cs_preview = cs.preview_custom(ctx);
+            let cs_previewed_val = cs.value_custom(ctx);
+            let _ = cs.save_custom(ctx);
+
+            let mut ms1 = WpCustomizeSetting::new("multi_opt[a][b]", "option", txt("d1"));
+            ms1.aggregate_multidimensional(ctx, &mut store, Value::Array(PhpArray::new()));
+            let has_clear_hook = ctx.hooks.has(
+                "customize_post_value_set_multi_opt[a][b]",
+                Some(
+                    "WP_Customize_Setting::_clear_aggregated_multidimensional_preview_applied_flag",
+                ),
+                None,
+            ) == Value::Int(9);
+
+            let mut root_a = PhpArray::new();
+            put(&mut root_a, "x", Value::Int(1));
+            let mut root = PhpArray::new();
+            put(&mut root, "a", Value::Array(root_a));
+            let keys_ab = vec!["a".to_string(), "b".to_string()];
+            let keys_az = vec!["a".to_string(), "z".to_string()];
+            let root2 = WpCustomizeSetting::multidimensional_replace(
+                Value::Array(root),
+                &keys_ab,
+                &txt("v2"),
+            );
+            let got_ab = WpCustomizeSetting::multidimensional_get(&root2, &keys_ab, &txt("miss"));
+            let got_miss = WpCustomizeSetting::multidimensional_get(&root2, &keys_az, &txt("miss"));
+            let isset_ab = WpCustomizeSetting::multidimensional_isset(&root2, &keys_ab);
+            let isset_miss = WpCustomizeSetting::multidimensional_isset(&root2, &keys_az);
+
+            ms1.post_value = Some(txt("previewed_ab"));
+            if let Some(entry) = store
+                .entries
+                .get_mut(&("option".to_string(), "multi_opt".to_string()))
+            {
+                entry.previewed_instances.push(ms1.id.clone());
+            }
+            let filtered_multi = ms1.multidimensional_preview_filter(
+                &mut store,
+                &[&ms1],
+                Value::Array(PhpArray::new()),
+            );
+            ms1.clear_aggregated_multidimensional_preview_applied_flag(&mut store);
+            ms1.post_value = Some(txt("previewed_ab_2"));
+            let filtered_multi_2 = ms1.multidimensional_preview_filter(
+                &mut store,
+                &[&ms1],
+                Value::Array(PhpArray::new()),
+            );
+
+            let filtered_multi_ab =
+                WpCustomizeSetting::multidimensional_get(&filtered_multi, &keys_ab, &Value::Null);
+            let filtered_multi_ab_2 =
+                WpCustomizeSetting::multidimensional_get(&filtered_multi_2, &keys_ab, &Value::Null);
+
+            ctx.hooks.remove(
+                "customize_post_value_set_multi_opt[a][b]",
+                "WP_Customize_Setting::_clear_aggregated_multidimensional_preview_applied_flag",
+                9,
+            );
+            store.reset();
+
+            let fs_upd = filter_setting_update(&txt("anything"));
+            let css_val = custom_css_setting_value(ctx, "custom_css", txt(""));
+            render_control_hook(ctx, "test_ctrl");
+            render_section_hook(ctx, "test_sec");
+            render_panel_hook(ctx, "test_panel");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "cs_val", cs_val);
+            put(&mut out, "cs_js_val", cs_js_val);
+            put(&mut out, "cs_san", cs_san);
+            put(&mut out, "cs_val_null_code", err_code(&cs_val_null));
+            put(&mut out, "cs_val_ok", cs_val_ok);
+            put(&mut out, "cs_preview", Value::Bool(cs_preview));
+            put(&mut out, "cs_previewed_val", cs_previewed_val);
+            put(&mut out, "has_clear_hook", Value::Bool(has_clear_hook));
+            put(&mut out, "got_ab", got_ab);
+            put(&mut out, "got_miss", got_miss);
+            put(&mut out, "isset_ab", Value::Bool(isset_ab));
+            put(&mut out, "isset_miss", Value::Bool(isset_miss));
+            put(&mut out, "filtered_multi_ab", filtered_multi_ab);
+            put(&mut out, "filtered_multi_ab_2", filtered_multi_ab_2);
+            put(&mut out, "fs_upd", Value::Bool(fs_upd));
+            put(&mut out, "css_val", css_val);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

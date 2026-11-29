@@ -11442,6 +11442,133 @@ endforeach;
             ];
             break;
         }
+        case 'customize_settings_api_ops': {
+            require_once ABSPATH . WPINC . '/class-wp-customize-manager.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-setting.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-control.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-panel.php';
+            require_once ABSPATH . WPINC . '/class-wp-customize-section.php';
+            require_once ABSPATH . WPINC . '/customize/class-wp-customize-custom-css-setting.php';
+
+            $manager = new WP_Customize_Manager();
+            WP_Customize_Setting::reset_aggregated_multidimensionals();
+            wp_set_current_user(1);
+
+            $seen = [];
+            $rec = function ($name) use (&$seen) {
+                return function ($v = null) use (&$seen, $name) {
+                    $seen[$name] = true;
+                    return $v;
+                };
+            };
+            $hooks = [
+                'customize_preview_custom_s',
+                'customize_preview_custom_type',
+                'customize_sanitize_custom_s',
+                'customize_validate_custom_s',
+                'customize_value_custom_s',
+                'customize_sanitize_js_custom_s',
+                'customize_save_custom_s',
+                'customize_update_custom_type',
+                'customize_value_custom_css',
+                'customize_render_control_test_ctrl',
+                'customize_render_panel_test_panel',
+                'customize_render_section_test_sec',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 3);
+                $cbs[] = [$h, $cb];
+            }
+
+            // 1. Custom-type setting lifecycle & hooks
+            $cs = new WP_Customize_Setting($manager, 'custom_s', ['type' => 'custom_type', 'default' => 'def_val']);
+            $cs_val = $cs->value();
+            $cs_js_val = $cs->js_value();
+            $cs_san = $cs->sanitize('hello');
+            $cs_val_null = $cs->validate(null);
+            $cs_val_null_code = is_wp_error($cs_val_null) ? $cs_val_null->get_error_code() : null;
+            $cs_val_ok = $cs->validate('ok');
+            $manager->set_post_value('custom_s', 'posted_val');
+            $cs_preview = $cs->preview();
+            $cs_previewed_val = $cs->value();
+            $cs->save();
+
+            // 2. Multidimensional methods via Reflection on a theme_mod multidimensional setting
+            $ms1 = new WP_Customize_Setting($manager, 'multi_opt[a][b]', ['type' => 'option', 'default' => 'd1']);
+            $has_clear_hook = has_action('customize_post_value_set_multi_opt[a][b]', [$ms1, '_clear_aggregated_multidimensional_preview_applied_flag']) === 9;
+
+            $ref_rep = new ReflectionMethod($ms1, 'multidimensional_replace');
+            $ref_rep->setAccessible(true);
+            $ref_get = new ReflectionMethod($ms1, 'multidimensional_get');
+            $ref_get->setAccessible(true);
+            $ref_isset = new ReflectionMethod($ms1, 'multidimensional_isset');
+            $ref_isset->setAccessible(true);
+
+            $root = ['a' => ['x' => 1]];
+            $root2 = $ref_rep->invoke($ms1, $root, ['a', 'b'], 'v2');
+            $got_ab = $ref_get->invoke($ms1, $root2, ['a', 'b'], 'miss');
+            $got_miss = $ref_get->invoke($ms1, $root2, ['a', 'z'], 'miss');
+            $isset_ab = $ref_isset->invoke($ms1, $root2, ['a', 'b']);
+            $isset_miss = $ref_isset->invoke($ms1, $root2, ['a', 'z']);
+
+            $manager->set_post_value('multi_opt[a][b]', 'previewed_ab');
+            $ms1->preview();
+            $filtered_multi = $ms1->_multidimensional_preview_filter([]);
+            $ms1->_clear_aggregated_multidimensional_preview_applied_flag();
+            $manager->set_post_value('multi_opt[a][b]', 'previewed_ab_2');
+            $filtered_multi_2 = $ms1->_multidimensional_preview_filter([]);
+
+            remove_action('customize_post_value_set_multi_opt[a][b]', [$ms1, '_clear_aggregated_multidimensional_preview_applied_flag'], 9);
+            remove_filter('option_multi_opt', [$ms1, '_multidimensional_preview_filter']);
+            remove_filter('default_option_multi_opt', [$ms1, '_multidimensional_preview_filter']);
+            WP_Customize_Setting::reset_aggregated_multidimensionals();
+
+            // 3. WP_Customize_Filter_Setting::update
+            $fs = new WP_Customize_Filter_Setting($manager, 'filter_s');
+            $fs_upd = $fs->update('anything');
+
+            // 4. WP_Customize_Custom_CSS_Setting::value() -> customize_value_custom_css
+            $css_s = new WP_Customize_Custom_CSS_Setting($manager, 'custom_css[twentytwentyfive]');
+            $css_val = $css_s->value();
+
+            // 5. Control, Panel, Section dynamic render hooks
+            $ctrl = new WP_Customize_Control($manager, 'test_ctrl', ['section' => 'test_sec', 'settings' => []]);
+            $sec = new WP_Customize_Section($manager, 'test_sec', ['capability' => 'edit_theme_options']);
+            $pan = new WP_Customize_Panel($manager, 'test_panel', ['capability' => 'edit_theme_options']);
+            ob_start();
+            $ctrl->maybe_render();
+            $sec->maybe_render();
+            $pan->maybe_render();
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'cs_val' => $cs_val,
+                'cs_js_val' => $cs_js_val,
+                'cs_san' => $cs_san,
+                'cs_val_null_code' => $cs_val_null_code,
+                'cs_val_ok' => $cs_val_ok,
+                'cs_preview' => $cs_preview,
+                'cs_previewed_val' => $cs_previewed_val,
+                'has_clear_hook' => $has_clear_hook,
+                'got_ab' => $got_ab,
+                'got_miss' => $got_miss,
+                'isset_ab' => $isset_ab,
+                'isset_miss' => $isset_miss,
+                'filtered_multi_ab' => $filtered_multi['a']['b'] ?? null,
+                'filtered_multi_ab_2' => $filtered_multi_2['a']['b'] ?? null,
+                'fs_upd' => $fs_upd,
+                'css_val' => $css_val,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
