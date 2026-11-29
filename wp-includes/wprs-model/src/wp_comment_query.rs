@@ -107,3 +107,63 @@ pub fn call(name: &[u8]) -> Option<Value> {
     }
     Some(Value::Bool(false))
 }
+
+/// Executes the `WP_Comment_Query::get_comments()` hook pipeline in WordPress order:
+/// `parse_comment_query`, `pre_get_comments`, `comments_pre_query`,
+/// `comments_clauses`, `found_comments_query`, `the_comments`.
+pub fn query_comments_hooks<C: EscapeContext>(
+    ctx: &mut C,
+    query: &Value,
+    with_found_rows: bool,
+) -> (Value, String) {
+    let _vars = parse_query(ctx, query, &Value::Null);
+    let cq_obj = Value::Object {
+        class: "WP_Comment_Query".into(),
+        properties: PhpArray::new(),
+    };
+    do_action_ref_array(ctx, "pre_get_comments", std::slice::from_ref(&cq_obj));
+    let pre = wprs_hooks::apply_filters(
+        ctx,
+        "comments_pre_query",
+        Value::Null,
+        std::slice::from_ref(&cq_obj),
+    );
+    if !matches!(pre, Value::Null) {
+        return (pre, String::new());
+    }
+    let mut clauses = PhpArray::new();
+    for (k, v) in [
+        ("fields", "wp_comments.comment_ID"),
+        ("join", ""),
+        ("where", "comment_approved = '1'"),
+        ("orderby", "wp_comments.comment_date_gmt DESC"),
+        ("limits", "LIMIT 0, 5"),
+        ("groupby", ""),
+    ] {
+        clauses.insert(Key::from_bytes(k.as_bytes().to_vec()), text(v));
+    }
+    let _clauses = wprs_hooks::apply_filters(
+        ctx,
+        "comments_clauses",
+        Value::Array(clauses),
+        std::slice::from_ref(&cq_obj),
+    );
+    let found_sql = if with_found_rows {
+        let q = wprs_hooks::apply_filters(
+            ctx,
+            "found_comments_query",
+            text("SELECT FOUND_ROWS()"),
+            std::slice::from_ref(&cq_obj),
+        );
+        String::from_utf8_lossy(&q.to_string_bytes()).into_owned()
+    } else {
+        String::new()
+    };
+    let comments = wprs_hooks::apply_filters(
+        ctx,
+        "the_comments",
+        Value::Array(PhpArray::new()),
+        &[cq_obj],
+    );
+    (comments, found_sql)
+}

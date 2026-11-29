@@ -476,6 +476,14 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-editor-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-pluggable-cq-hooks':
+        ops = [
+            _op('wprs_pluggable_cq_hooks', {'op': 'pluggable_auth_redirect_hooks'}),
+            _op('wprs_pluggable_cq_hooks', {'op': 'pluggable_mail_avatar_hooks'}),
+            _op('wprs_pluggable_cq_hooks', {'op': 'comment_query_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-pluggable-cq-hooks', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

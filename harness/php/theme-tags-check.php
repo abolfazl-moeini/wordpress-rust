@@ -5742,6 +5742,187 @@ function wprs_editor_hooks($spec) {
     throw new RuntimeException('unknown editor_hooks op: ' . $op);
 }
 
+/** Differential probe for wp-includes/pluggable.php (23 hooks) and class-wp-comment-query.php (6 hooks). */
+function wprs_pluggable_cq_hooks($spec) {
+    $op = $spec['op'] ?? '';
+
+    if ($op === 'pluggable_auth_redirect_hooks') {
+        $fired = [];
+        $cbs = [];
+        $hooks = [
+            ['wp_hash_password_algorithm', 1],
+            ['wp_hash_password_options', 2],
+            ['password_needs_rehash', 3],
+            ['check_password', 4],
+            ['set_current_user', 0],
+            ['authenticate', 3],
+            ['wp_login_failed', 2],
+            ['wp_logout', 1],
+            ['set_auth_cookie', 6],
+            ['set_logged_in_cookie', 6],
+            ['check_admin_referer', 2],
+            ['check_ajax_referer', 2],
+            ['wp_safe_redirect_fallback', 2],
+            ['allowed_redirect_hosts', 2],
+            ['wp_redirect', 2],
+            ['wp_redirect_status', 2],
+            ['x_redirect_by', 3],
+        ];
+        foreach ($hooks as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+        // Prevent setcookie() calls in CLI while keeping set_auth_cookie/set_logged_in_cookie active.
+        $cb_nocookie = static function () { return false; };
+        add_filter('send_auth_cookies', $cb_nocookie, 10, 6);
+
+        $hash = wp_hash_password('wprs-secret');
+        $needs_rehash = (bool) wp_password_needs_rehash($hash, 1);
+        $check_ok = (bool) wp_check_password('wprs-secret', $hash, 1);
+
+        $orig_uid = get_current_user_id();
+        wp_set_current_user(1);
+        wp_authenticate('no_such_user', 'wrong_pw');
+        wp_set_auth_cookie(1, false, false, 'tok');
+        wp_logout();
+        wp_set_current_user($orig_uid);
+
+        $nonce = wp_create_nonce('wprs_act');
+        $orig_wpnonce = $_REQUEST['_wpnonce'] ?? null;
+        $had_wpnonce = array_key_exists('_wpnonce', $_REQUEST);
+        $_REQUEST['_wpnonce'] = $nonce;
+        check_admin_referer('wprs_act', '_wpnonce');
+        check_ajax_referer('wprs_act', '_wpnonce', false);
+        if ($had_wpnonce) { $_REQUEST['_wpnonce'] = $orig_wpnonce; } else { unset($_REQUEST['_wpnonce']); }
+
+        $captured_loc = '';
+        $captured_status = 302;
+        $captured_by = '';
+        $cb_loc = static function ($l) use (&$captured_loc) { $captured_loc = (string) $l; return $l; };
+        $cb_st = static function ($s) use (&$captured_status) { $captured_status = (int) $s; return $s; };
+        $cb_by = static function ($b) use (&$captured_by) { $captured_by = (string) $b; return $b; };
+        add_filter('wp_redirect', $cb_loc, 20, 2);
+        add_filter('wp_redirect_status', $cb_st, 20, 2);
+        add_filter('x_redirect_by', $cb_by, 20, 3);
+        @wp_safe_redirect('https://untrusted.example/x', 302, 'WordPress');
+        remove_filter('wp_redirect', $cb_loc, 20);
+        remove_filter('wp_redirect_status', $cb_st, 20);
+        remove_filter('x_redirect_by', $cb_by, 20);
+
+        remove_filter('send_auth_cookies', $cb_nocookie, 10);
+        foreach ($cbs as $h => $cb) { remove_filter($h, $cb, 10); }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'needs_rehash' => $needs_rehash,
+            'check_ok' => $check_ok,
+            'redir_status' => $captured_status,
+            'redir_by' => $captured_by,
+            'loc_has_admin' => str_contains($captured_loc, 'wp-admin'),
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'pluggable_mail_avatar_hooks') {
+        $fired = [];
+
+        // 1. pre_get_avatar & get_avatar
+        $cb_pre_av = static function ($av) use (&$fired) {
+            $fired[] = 'pre_get_avatar';
+            return $av;
+        };
+        $cb_av = static function ($av) use (&$fired) {
+            $fired[] = 'get_avatar';
+            return $av . '<!--av-->';
+        };
+        add_filter('pre_get_avatar', $cb_pre_av, 10, 3);
+        add_filter('get_avatar', $cb_av, 10, 6);
+        $avatar = (string) get_avatar(1, 64, '', 'User');
+        remove_filter('pre_get_avatar', $cb_pre_av, 10);
+        remove_filter('get_avatar', $cb_av, 10);
+
+        // 2. notify_moderator (return false so no email is sent)
+        $cb_mod = static function () use (&$fired) {
+            $fired[] = 'notify_moderator';
+            return false;
+        };
+        add_filter('notify_moderator', $cb_mod, 10, 2);
+        wp_notify_moderator(1);
+        remove_filter('notify_moderator', $cb_mod, 10);
+        $mod_allowed = false;
+
+        // 3. wp_mail_embed_args, phpmailer_init, wp_mail_failed (offline: clear recipients in phpmailer_init)
+        $embed_name = null;
+        $cb_embed = static function ($args) use (&$fired, &$embed_name) {
+            $fired[] = 'wp_mail_embed_args';
+            $embed_name = $args['name'] ?? null;
+            return $args;
+        };
+        $cb_mailer = static function ($phpmailer) use (&$fired) {
+            $fired[] = 'phpmailer_init';
+            $phpmailer->clearAllRecipients();
+        };
+        $cb_fail = static function () use (&$fired) {
+            $fired[] = 'wp_mail_failed';
+        };
+        add_filter('wp_mail_embed_args', $cb_embed, 10, 1);
+        add_action('phpmailer_init', $cb_mailer, 10, 1);
+        add_action('wp_mail_failed', $cb_fail, 10, 1);
+        wp_mail('test@example.com', 'Subj', 'Body', '', [], ['logo' => '/nonexistent/logo.png']);
+        remove_filter('wp_mail_embed_args', $cb_embed, 10);
+        remove_action('phpmailer_init', $cb_mailer, 10);
+        remove_action('wp_mail_failed', $cb_fail, 10);
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'avatar_tagged' => str_ends_with($avatar, '<!--av-->'),
+            'mod_allowed' => $mod_allowed,
+            'embed_name' => $embed_name,
+            'fired' => $uniq,
+        ];
+    }
+
+    if ($op === 'comment_query_hooks') {
+        $fired = [];
+        $cbs = [];
+        $found_sql = '';
+        foreach ([
+            ['parse_comment_query', 1],
+            ['pre_get_comments', 1],
+            ['comments_pre_query', 2],
+            ['comments_clauses', 2],
+            ['found_comments_query', 2],
+            ['the_comments', 2],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, &$found_sql, $h) {
+                $fired[] = $h;
+                if ($h === 'found_comments_query') { $found_sql = (string) $v; }
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+        $cq = new WP_Comment_Query();
+        $cq->query(['number' => 2, 'no_found_rows' => false]);
+        foreach ($cbs as $h => $cb) { remove_filter($h, $cb, 10); }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return [
+            'found_sql' => $found_sql,
+            'fired' => $uniq,
+        ];
+    }
+
+    throw new RuntimeException('unknown pluggable_cq_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

@@ -34,6 +34,8 @@ mod http_ability_hooks;
 mod link_template_hooks;
 #[path = "load_adminbar_theme_hooks.rs"]
 mod load_adminbar_theme_hooks;
+#[path = "pluggable_comment_query_hooks.rs"]
+mod pluggable_comment_query_hooks;
 #[path = "post_template_hooks.rs"]
 mod post_template_hooks;
 #[path = "script_loader_hooks.rs"]
@@ -289,6 +291,8 @@ fn call(
         "wprs_editor_hooks" => {
             editor_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
+        "wprs_pluggable_cq_hooks" => pluggable_comment_query_hooks::run(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_wp_comment_magic" => crate::comment_maintenance::wp_comment_magic(ctx, args)

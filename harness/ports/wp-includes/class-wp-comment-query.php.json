@@ -11,6 +11,42 @@
       "http:rest-comments-search-content"
     ]
   },
+  "hook:wp-includes/class-wp-comment-query.php:comments_clauses": {
+    "cases": [
+      "theme:tags-pluggable-cq-hooks"
+    ],
+    "rust": "wprs_model::comment_query::query_comments_hooks"
+  },
+  "hook:wp-includes/class-wp-comment-query.php:comments_pre_query": {
+    "cases": [
+      "theme:tags-pluggable-cq-hooks"
+    ],
+    "rust": "wprs_model::comment_query::query_comments_hooks"
+  },
+  "hook:wp-includes/class-wp-comment-query.php:found_comments_query": {
+    "cases": [
+      "theme:tags-pluggable-cq-hooks"
+    ],
+    "rust": "wprs_model::comment_query::query_comments_hooks"
+  },
+  "hook:wp-includes/class-wp-comment-query.php:parse_comment_query": {
+    "cases": [
+      "theme:tags-pluggable-cq-hooks"
+    ],
+    "rust": "wprs_model::comment_query::parse_query"
+  },
+  "hook:wp-includes/class-wp-comment-query.php:pre_get_comments": {
+    "cases": [
+      "theme:tags-pluggable-cq-hooks"
+    ],
+    "rust": "wprs_model::comment_query::query_comments_hooks"
+  },
+  "hook:wp-includes/class-wp-comment-query.php:the_comments": {
+    "cases": [
+      "theme:tags-pluggable-cq-hooks"
+    ],
+    "rust": "wprs_model::comment_query::query_comments_hooks"
+  },
   "method:wp-includes/class-wp-comment-query.php:WP_Comment_Query::__call": {
     "rust": "wprs_model::comment_query",
     "cases": [
