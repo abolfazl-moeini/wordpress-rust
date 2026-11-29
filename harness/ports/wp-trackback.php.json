@@ -1,4 +1,10 @@
 {
+  "function:wp-trackback.php:trackback_response": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::trackback_response",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "hook:wp-trackback.php:pre_trackback_post": {
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"

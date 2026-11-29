@@ -1,4 +1,10 @@
 {
+  "function:wp-includes/post.php:_add_post_type_submenus": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_add_post_type_submenus",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-includes/post.php:_count_posts_cache_key": {
     "rust": "wprs_model::post_api::_count_posts_cache_key",
     "cases": [

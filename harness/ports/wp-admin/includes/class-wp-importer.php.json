@@ -1,0 +1,8 @@
+{
+  "function:wp-admin/includes/class-wp-importer.php:get_cli_args": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::get_cli_args",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  }
+}

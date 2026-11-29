@@ -61,6 +61,7 @@ pub(crate) mod file_upload_upgrader;
 pub(crate) mod filesystem_direct;
 pub(crate) mod filesystem_remote;
 pub(crate) mod final_single_hooks_api;
+pub(crate) mod final_small_files_functions_api;
 #[path = "options_general.rs"]
 mod general;
 pub(crate) mod general_template_hooks_api;

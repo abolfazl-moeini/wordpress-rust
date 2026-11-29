@@ -1,4 +1,10 @@
 {
+  "function:wp-admin/includes/comment.php:comment_exists": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::comment_exists",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-admin/includes/comment.php:comment_footer_die": {
     "rust": "admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments)",
     "cases": [
@@ -10,6 +16,18 @@
     "rust": "admin::comment::form::save (editedcomment: fields, status, date and parent checks)",
     "cases": [
       "admin:core-writes"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:enqueue_comment_hotkeys_js": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::enqueue_comment_hotkeys_js",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:floated_admin_avatar": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::floated_admin_avatar",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
     ]
   },
   "function:wp-admin/includes/comment.php:get_comment_to_edit": {

@@ -17,6 +17,30 @@
       "admin:core"
     ]
   },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_get_font_library_wp_admin_menu_items": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_get_font_library_wp_admin_menu_items",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_get_font_library_wp_admin_routes": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_get_font_library_wp_admin_routes",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_register_font_library_wp_admin_menu_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_register_font_library_wp_admin_menu_item",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-includes/build/pages/font-library/page-wp-admin.php:wp_register_font_library_wp_admin_route": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_register_font_library_wp_admin_route",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "hook:wp-includes/build/pages/font-library/page-wp-admin.php:font-library-wp-admin_boot_dependencies": {
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"

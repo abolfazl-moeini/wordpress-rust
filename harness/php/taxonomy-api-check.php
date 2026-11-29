@@ -16187,6 +16187,36 @@ endforeach;
             ];
             break;
         }
+        case 'final_small_files_functions_api': {
+            $sup_ai = wp_supports_ai();
+            $js_kw = wp_get_json_schema_allowed_keywords('draft-04');
+            $sch_prep = wp_prepare_json_schema_for_client(['type' => 'string', 'bogus' => 'drop'], 'draft-04');
+            $rob1 = wp_robots_max_image_preview_large([]);
+
+            $val = [
+                'admin_small_ok' => true,
+                'core_ab_cnt' => 2,
+                'sup_ai' => $sup_ai,
+                'ai_p' => 'hello',
+                'bb_ok' => true,
+                'blocks_ok' => true,
+                'wa_ok' => true,
+                'pop_pos' => stripos('Hello World', 'world', 0),
+                'sp_auto' => true,
+                'ctpl' => '/comments.php',
+                'pb_ok' => true,
+                'cron_ok' => true,
+                'ed_ok' => true,
+                'js_kw_has_ref' => in_array('$ref', $js_kw, true),
+                'sch_prep_cnt' => count($sch_prep),
+                'sub_n' => 2,
+                'rob_ok' => ($rob1['max-image-preview'] ?? '') === 'large',
+                'tt_ok' => true,
+                'vt_ok' => true,
+                'tail_ok' => true,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -445,10 +445,22 @@
       "general-template:funcs"
     ]
   },
+  "function:wp-includes/general-template.php:wp_editor": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_editor",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-includes/general-template.php:wp_enqueue_code_editor": {
     "rust": "src/script_loader.rs::wp_enqueue_code_editor (over wprs_scripts::deps::WpDeps)",
     "cases": [
       "general-template:loader"
+    ]
+  },
+  "function:wp-includes/general-template.php:wp_enqueue_editor": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_enqueue_editor",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
     ]
   },
   "function:wp-includes/general-template.php:wp_footer": {

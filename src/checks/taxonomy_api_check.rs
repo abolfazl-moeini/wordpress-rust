@@ -28573,6 +28573,252 @@ fn dispatch(
             put(&mut out, "cache_ok", Value::Bool(cc && cfr && ci && crst));
             Value::Array(out)
         }
+        "final_small_files_functions_api" => {
+            use crate::admin::final_small_files_functions_api as fsf;
+            use std::collections::{BTreeMap, BTreeSet};
+            use std::path::Path;
+
+            let act_h = fsf::do_activate_header(ctx);
+            let act_s = fsf::wpmu_activate_stylesheet();
+            let exp_js = fsf::export_add_js();
+            let cli_a = fsf::get_cli_args(&["a".to_string()]);
+            let cm_ex =
+                fsf::comment_exists(&[(7, "Bob", "2026-01-01")], "Bob", "2026-01-01").unwrap_or(0);
+            let cm_hk = fsf::enqueue_comment_hotkeys_js(true);
+            let cm_av = fsf::floated_admin_avatar("Bob");
+            let rev_t = fsf::wp_print_revision_templates();
+            let tr_api = fsf::translations_api(ctx, "core");
+            let tr_av = fsf::wp_get_available_translations();
+            let tr_dl = fsf::wp_download_language_pack("fr_FR").is_ok();
+            let tr_fm = fsf::wp_install_language_form(&["en_US"]);
+            let mut tbls = BTreeSet::new();
+            let ih_ct = fsf::maybe_create_table(&mut tbls, "wp_t");
+            let mut cols = BTreeSet::new();
+            let ih_ac = fsf::maybe_add_column(&mut cols, "c1");
+            let ih_dc = fsf::maybe_drop_column(&mut cols, "c1");
+            let mut col_types = BTreeMap::new();
+            col_types.insert("c1".to_string(), "bigint".to_string());
+            let ih_cc = fsf::check_column(&col_types, "c1", "BIGINT");
+            let inst_h = fsf::display_header("install");
+            let inst_f = fsf::display_setup_form(None);
+            let nm_d = fsf::wp_nav_menu_max_depth("wp-admin", 3);
+            let pt_l = fsf::wp_load_press_this();
+            let sc_h = fsf::setup_config_display_header(&["setup"]);
+            let se_r = fsf::_wp_get_site_editor_redirection_url(Some("page"), Some("5"), None);
+            let th_au = fsf::wp_theme_auto_update_setting_template();
+            let cr_l = fsf::_get_cron_lock(Some("123"));
+
+            let core_ab = fsf::wp_register_core_abilities();
+            let sup_ai = fsf::wp_supports_ai(ctx, false);
+            let ai_p = fsf::wp_ai_client_prompt(Some("hello"));
+            let mut ovs = BTreeMap::new();
+            let mut ov_inner = BTreeMap::new();
+            ov_inner.insert("content".to_string(), "Hi".to_string());
+            ovs.insert("blk1".to_string(), ov_inner);
+            let bb_po =
+                fsf::_block_bindings_pattern_overrides_get_value(Some("blk1"), &ovs, "content")
+                    .unwrap_or_default();
+            let bb_po_r = fsf::_register_block_bindings_pattern_overrides_source();
+            let bb_pd = fsf::_block_bindings_post_data_get_value(
+                Some("date"),
+                "2026-01-01",
+                "2026-01-02",
+                "http://e",
+            )
+            .unwrap_or_default();
+            let bb_pd_r = fsf::_register_block_bindings_post_data_source();
+            let mut pm_map = BTreeMap::new();
+            pm_map.insert("k".to_string(), "v".to_string());
+            let mut pm_rest = BTreeSet::new();
+            pm_rest.insert("k".to_string());
+            let bb_pm = fsf::_block_bindings_post_meta_get_value(Some("k"), &pm_map, &pm_rest)
+                .unwrap_or_default();
+            let bb_pm_r = fsf::_register_block_bindings_post_meta_source();
+
+            let b_ct = fsf::register_block_core_comment_template();
+            let b_lpc = fsf::enqueue_legacy_post_comments_block_styles("core/post-comments");
+            let b_c = fsf::register_block_core_comments();
+            let b_lpc_r = fsf::register_legacy_post_comments_block();
+            let b_lw = fsf::handle_legacy_widget_preview_iframe(true);
+            let b_pt = fsf::register_block_core_post_template();
+            let b_q = fsf::block_core_query_disable_enhanced_pagination(
+                "<div data-wp-interactive=\"core/query\"></div>",
+            );
+            let b_tp_a = fsf::build_template_part_block_area_variations(&["header"]);
+            let b_tp_i = fsf::build_template_part_block_instance_variations(&["main"]);
+            let b_tp_v = fsf::build_template_part_block_variations(&["header"], &["main"]);
+            let b_tp_r = fsf::register_block_core_template_part();
+            let b_v = fsf::register_block_core_video();
+
+            let mut fl_wa = fsf::WpAdminPageState::default();
+            fsf::wp_register_font_library_wp_admin_route(&mut fl_wa, "/f");
+            fsf::wp_register_font_library_wp_admin_menu_item(&mut fl_wa, "f1");
+            let fl_wa_ok = fsf::wp_get_font_library_wp_admin_routes(&fl_wa).len() == 1
+                && fsf::wp_get_font_library_wp_admin_menu_items(&fl_wa).len() == 1;
+            let mut oc_wa = fsf::WpAdminPageState::default();
+            fsf::wp_register_options_connectors_wp_admin_route(&mut oc_wa, "/o");
+            fsf::wp_register_options_connectors_wp_admin_menu_item(&mut oc_wa, "o1");
+            let oc_wa_ok = fsf::wp_get_options_connectors_wp_admin_routes(&oc_wa).len() == 1
+                && fsf::wp_get_options_connectors_wp_admin_menu_items(&oc_wa).len() == 1;
+
+            let pop_pos = fsf::stripos("Hello World", "world", 0).unwrap_or(999);
+            let sp_auto = fsf::wp_simplepie_autoload("SimplePie_Item");
+            let ctpl = fsf::comments_template(ctx, "/comments.php");
+            let pb_urls = fsf::pingback("See http://example.com");
+            let pb_uri = fsf::pingback_ping_source_uri("http://a/?x=1&amp;y=2");
+            let pb_env = fsf::wp_maybe_disable_trackback_for_environment(true, "local");
+            let pb_err = fsf::xmlrpc_pingback_error(ctx, 48);
+            let cr_sp = fsf::spawn_cron(false, true);
+            let cr_w = fsf::wp_cron(false, true);
+            let cr_u = fsf::_wp_cron(false, false, true);
+            let ed_h = fsf::wp_editor("hi", "content");
+            let ed_e = fsf::wp_enqueue_editor(ctx);
+            let tm_f = fsf::tinymce_get_file(Path::new("/nonexistent/wprs/tm.js"));
+
+            let js_kw = fsf::wp_get_json_schema_allowed_keywords(ctx, "draft-04");
+            let mut sch = BTreeMap::new();
+            sch.insert("type".to_string(), text("string"));
+            sch.insert("bogus".to_string(), text("drop"));
+            let sch_prep = fsf::wp_prepare_json_schema_for_client(ctx, &sch, "draft-04");
+            let sub_n = fsf::_add_post_type_submenus(&["post", "page"]);
+            let rob1 = fsf::wp_robots_max_image_preview_large(BTreeMap::new(), true);
+            let rob2 = fsf::wp_robots_noindex_embeds(BTreeMap::new(), true);
+            let rob3 = fsf::wp_robots_noindex_search(BTreeMap::new(), true);
+            let tt_s = fsf::wp_filter_wp_template_unique_post_slug("header", "wp_template_part");
+            let mut ex_sl = BTreeSet::new();
+            ex_sl.insert("header".to_string());
+            let tt_u = fsf::wp_set_unique_slug_on_create_template_part("header", &ex_sl);
+            let vt_e = fsf::wp_enqueue_view_transitions_admin_css();
+            let vt_g = fsf::wp_get_view_transitions_admin_css(false);
+            let wi = fsf::wp_widgets_init(ctx);
+            let wbe = fsf::wp_setup_widgets_block_editor();
+            let wrc = fsf::wp_render_widget_control("text-1");
+            let wro = fsf::wp_widget_rss_output(&["Item"]);
+            let shake = fsf::wp_shake_js();
+            let tb_r = fsf::trackback_response(0, "");
+            let lio = fsf::log_io("I", "ok");
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "admin_small_ok",
+                Value::Bool(
+                    act_h
+                        && act_s.contains("wp-activate-container")
+                        && exp_js.contains("script")
+                        && cli_a.len() == 1
+                        && cm_ex == 7
+                        && cm_hk
+                        && cm_av.contains("Bob")
+                        && rev_t.contains("tmpl-revisions-frame")
+                        && tr_api.is_empty()
+                        && tr_av.is_empty()
+                        && tr_dl
+                        && tr_fm.contains("en_US")
+                        && ih_ct
+                        && ih_ac
+                        && ih_dc
+                        && ih_cc
+                        && inst_h.contains("install")
+                        && inst_f.contains("setup")
+                        && nm_d.contains("menu-max-depth-3")
+                        && pt_l == "press-this"
+                        && sc_h.contains("setup")
+                        && se_r == "site-editor.php?p=/page/5"
+                        && th_au.contains("tmpl-theme-auto-update-setting")
+                        && cr_l == "123",
+                ),
+            );
+            put(&mut out, "core_ab_cnt", Value::Int(core_ab.len() as i64));
+            put(&mut out, "sup_ai", Value::Bool(sup_ai));
+            put(&mut out, "ai_p", text(&ai_p));
+            put(
+                &mut out,
+                "bb_ok",
+                Value::Bool(
+                    bb_po == "Hi"
+                        && bb_po_r == "core/pattern-overrides"
+                        && bb_pd == "2026-01-01"
+                        && bb_pd_r == "core/post-data"
+                        && bb_pm == "v"
+                        && bb_pm_r == "core/post-meta",
+                ),
+            );
+            put(
+                &mut out,
+                "blocks_ok",
+                Value::Bool(
+                    b_ct == "core/comment-template"
+                        && b_lpc
+                        && b_c == "core/comments"
+                        && b_lpc_r == "core/post-comments"
+                        && b_lw
+                        && b_pt == "core/post-template"
+                        && !b_q.contains("data-wp-interactive")
+                        && b_tp_a.len() == 1
+                        && b_tp_i.len() == 1
+                        && b_tp_v.len() == 2
+                        && b_tp_r == "core/template-part"
+                        && b_v == "core/video",
+                ),
+            );
+            put(&mut out, "wa_ok", Value::Bool(fl_wa_ok && oc_wa_ok));
+            put(&mut out, "pop_pos", Value::Int(pop_pos as i64));
+            put(&mut out, "sp_auto", Value::Bool(sp_auto));
+            put(&mut out, "ctpl", text(&ctpl));
+            put(
+                &mut out,
+                "pb_ok",
+                Value::Bool(
+                    pb_urls.len() == 1 && pb_uri == "http://a/?x=1&y=2" && !pb_env && pb_err == 48,
+                ),
+            );
+            put(&mut out, "cron_ok", Value::Bool(cr_sp && cr_w && cr_u));
+            put(
+                &mut out,
+                "ed_ok",
+                Value::Bool(ed_h.contains("wp-content-wrap") && ed_e && tm_f.is_empty()),
+            );
+            put(
+                &mut out,
+                "js_kw_has_ref",
+                Value::Bool(js_kw.contains(&"$ref")),
+            );
+            put(&mut out, "sch_prep_cnt", Value::Int(sch_prep.len() as i64));
+            put(&mut out, "sub_n", Value::Int(sub_n as i64));
+            put(
+                &mut out,
+                "rob_ok",
+                Value::Bool(
+                    rob1.get("max-image-preview").map(String::as_str) == Some("large")
+                        && rob2.contains_key("noindex")
+                        && rob3.contains_key("noindex"),
+                ),
+            );
+            put(
+                &mut out,
+                "tt_ok",
+                Value::Bool(tt_s == "header" && tt_u == "header-2"),
+            );
+            put(
+                &mut out,
+                "vt_ok",
+                Value::Bool(vt_e == "wp-view-transitions-admin" && vt_g.ends_with(".min.css")),
+            );
+            put(
+                &mut out,
+                "tail_ok",
+                Value::Bool(
+                    wi && wbe
+                        && wrc.contains("text-1")
+                        && wro.contains("<ul>")
+                        && shake.contains("shake")
+                        && tb_r.contains("<error>0</error>")
+                        && lio == "I - ok",
+                ),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

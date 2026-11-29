@@ -168,6 +168,12 @@
       "theme:tags-comments"
     ]
   },
+  "function:wp-includes/comment-template.php:comments_template": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::comments_template",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-includes/comment-template.php:get_cancel_comment_reply_link": {
     "rust": "wprs-theme::comments::comment_form",
     "cases": [

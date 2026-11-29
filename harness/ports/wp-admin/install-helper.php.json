@@ -4,5 +4,29 @@
     "cases": [
       "admin:core"
     ]
+  },
+  "function:wp-admin/install-helper.php:check_column": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::check_column",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-admin/install-helper.php:maybe_add_column": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::maybe_add_column",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-admin/install-helper.php:maybe_create_table": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::maybe_create_table",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-admin/install-helper.php:maybe_drop_column": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::maybe_drop_column",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
   }
 }

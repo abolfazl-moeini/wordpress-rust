@@ -178,6 +178,18 @@
       "http:rest-comment-reply"
     ]
   },
+  "function:wp-includes/comment.php:pingback": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::pingback",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-includes/comment.php:pingback_ping_source_uri": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::pingback_ping_source_uri",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-includes/comment.php:privacy_ping_filter": {
     "rust": "wprs_model::comment_api::privacy_ping_filter",
     "cases": [
@@ -360,6 +372,12 @@
       "suite:wp_maybe_disable_outgoing_pings_for_environment"
     ]
   },
+  "function:wp-includes/comment.php:wp_maybe_disable_trackback_for_environment": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_maybe_disable_trackback_for_environment",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-includes/comment.php:wp_maybe_disable_xmlrpc_pingback_for_environment": {
     "rust": "wprs_model::comment_api::wp_maybe_disable_xmlrpc_pingback_for_environment",
     "cases": [
@@ -506,6 +524,12 @@
       "cli:comment:status",
       "http:rest-comment-delete-force",
       "comment:submission"
+    ]
+  },
+  "function:wp-includes/comment.php:xmlrpc_pingback_error": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::xmlrpc_pingback_error",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
     ]
   },
   "hook:wp-includes/comment.php:allow_empty_comment": {

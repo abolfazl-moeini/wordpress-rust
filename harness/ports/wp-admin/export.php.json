@@ -6,6 +6,12 @@
       "admin:core-writes"
     ]
   },
+  "function:wp-admin/export.php:export_add_js": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::export_add_js",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
   "function:wp-admin/export.php:export_date_options": {
     "rust": "src/admin/export.rs::date_options",
     "cases": [

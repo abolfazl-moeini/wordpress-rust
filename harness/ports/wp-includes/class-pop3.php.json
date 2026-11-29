@@ -1,0 +1,8 @@
+{
+  "function:wp-includes/class-pop3.php:stripos": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::stripos",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  }
+}
