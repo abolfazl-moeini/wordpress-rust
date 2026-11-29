@@ -41,6 +41,8 @@ impl wprs_admin::upgrade_helpers::UpgradeDbContext for Ctx {
     fn upgrade_constant_str(&self, name: &str) -> Option<String> {
         self.wp_constants.get(name).and_then(|v| match v {
             crate::config::Constant::String(s) => Some(s.clone()),
+            crate::config::Constant::Bool(true) => Some("true".to_owned()),
+            crate::config::Constant::Bool(false) => Some("false".to_owned()),
             _ => None,
         })
     }

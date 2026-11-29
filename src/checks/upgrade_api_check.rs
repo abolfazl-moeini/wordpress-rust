@@ -16,6 +16,7 @@ use wprs_admin::upgrade_historical as hist;
 use wprs_admin::user as adm_user;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
 use wprs_admin::wp_internal_pointers::WpInternalPointers;
+use wprs_admin::wp_site_health_auto_updates::WpSiteHealthAutoUpdates;
 use wprs_admin::wp_upgrader::{
     CoreUpgrader, LanguagePackUpgrader, PluginUpgrader, ThemeUpgrader, WpUpgrader,
     language_pack_skin_complete_actions, plugin_skin_complete_actions, theme_skin_complete_actions,
@@ -3600,6 +3601,127 @@ fn run(
                 out.insert(Key::from_bytes(b"trans".to_vec()), r_trans);
                 out.insert(Key::from_bytes(b"plugin".to_vec()), r_plug);
                 out.insert(Key::from_bytes(b"theme".to_vec()), r_theme);
+                Value::Array(out)
+            }
+            "site_health_auto_updates" => {
+                let abspath = args.first().and_then(Json::as_str).unwrap_or_default();
+                let disable_updater = args.get(1).and_then(Json::as_bool).unwrap_or(false);
+                let allow_vcs = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+                let block_minor = args.get(3).and_then(Json::as_bool).unwrap_or(false);
+                let with_checksums = args.get(4).and_then(Json::as_bool).unwrap_or(false);
+                let sh = WpSiteHealthAutoUpdates::new();
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                if disable_updater {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "test_sh_aud",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _| Value::Bool(true)),
+                        },
+                    );
+                }
+                if allow_vcs {
+                    reg.add(
+                        "automatic_updates_is_vcs_checkout",
+                        "test_sh_vcs",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _| Value::Bool(false)),
+                        },
+                    );
+                }
+                if block_minor {
+                    reg.add(
+                        "allow_minor_auto_core_updates",
+                        "test_sh_minor",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _| Value::Bool(false)),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let prev_consts = ctx.wp_constants.clone();
+                {
+                    let map = Arc::make_mut(&mut ctx.wp_constants);
+                    map.insert(
+                        "WPRS_SH_CONST".into(),
+                        crate::config::Constant::String("custom".into()),
+                    );
+                    map.insert(
+                        "AUTOMATIC_UPDATER_DISABLED".into(),
+                        crate::config::Constant::Bool(true),
+                    );
+                    map.insert(
+                        "WP_AUTO_UPDATE_CORE".into(),
+                        crate::config::Constant::Bool(false),
+                    );
+                }
+                let c_fail = sh.test_constants(
+                    &mut ctx,
+                    "WPRS_SH_CONST",
+                    &[Value::String(b"expected".to_vec())],
+                );
+                let c_pass = sh.test_constants(
+                    &mut ctx,
+                    "WPRS_SH_CONST",
+                    &[Value::String(b"custom".to_vec())],
+                );
+                let c_undef =
+                    sh.test_constants(&mut ctx, "WPRS_SH_UNDEF_CONST", &[Value::Bool(true)]);
+                let vc_ok = sh.test_wp_version_check_attached(true);
+                let vc_missing = sh.test_wp_version_check_attached(false);
+                let filt_dis = sh.test_filters_automatic_updater_disabled(&mut ctx);
+                let auto_dis = sh.test_wp_automatic_updates_disabled(&mut ctx);
+                let failed_upd = sh.test_if_failed_update(&mut ctx)?;
+                let vcs = sh.test_vcs_abspath(&mut ctx, abspath);
+                let fs_ok = sh.test_check_wp_filesystem_method(true);
+                let fs_fail = sh.test_check_wp_filesystem_method(false);
+                let csum_list = vec!["wp-login.php".to_owned(), "wp-content/index.php".to_owned()];
+                let csum_arg = if with_checksums {
+                    Some(csum_list.as_slice())
+                } else {
+                    None
+                };
+                let writable = sh.test_all_files_writable(abspath, true, csum_arg);
+                let dev = sh.test_accepts_dev_updates(&mut ctx, wprs_admin::update::WP_VERSION);
+                let minor = sh.test_accepts_minor_updates(&mut ctx);
+                let run_all = sh.run_tests(&mut ctx, abspath, true, true, csum_arg)?;
+                ctx.wp_constants = prev_consts;
+                // Convert stdClass objects in run_all to arrays for transport parity
+                let mut run_all_arr = PhpArray::new();
+                for (k, v) in run_all.iter() {
+                    let mapped = match v {
+                        Value::Object { properties, .. } => Value::Array(properties.clone()),
+                        other => other.clone(),
+                    };
+                    run_all_arr.insert(k.clone(), mapped);
+                }
+                ctx.hooks = prev;
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"c_fail".to_vec()), c_fail);
+                out.insert(Key::from_bytes(b"c_pass".to_vec()), c_pass);
+                out.insert(Key::from_bytes(b"c_undef".to_vec()), c_undef);
+                out.insert(Key::from_bytes(b"vc_ok".to_vec()), vc_ok);
+                out.insert(Key::from_bytes(b"vc_missing".to_vec()), vc_missing);
+                out.insert(Key::from_bytes(b"filt_dis".to_vec()), filt_dis);
+                out.insert(Key::from_bytes(b"auto_dis".to_vec()), auto_dis);
+                out.insert(Key::from_bytes(b"failed_upd".to_vec()), failed_upd);
+                out.insert(Key::from_bytes(b"vcs".to_vec()), vcs);
+                out.insert(Key::from_bytes(b"fs_ok".to_vec()), fs_ok);
+                out.insert(Key::from_bytes(b"fs_fail".to_vec()), fs_fail);
+                out.insert(Key::from_bytes(b"writable".to_vec()), writable);
+                out.insert(Key::from_bytes(b"dev".to_vec()), dev);
+                out.insert(Key::from_bytes(b"minor".to_vec()), minor);
+                out.insert(
+                    Key::from_bytes(b"run_all".to_vec()),
+                    Value::Array(run_all_arr),
+                );
                 Value::Array(out)
             }
             "set_option" => {

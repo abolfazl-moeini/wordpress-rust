@@ -1915,6 +1915,96 @@ try {
                     remove_filter('update_theme_complete_actions', $cb_th, 10);
                 }
                 break;
+            case 'site_health_auto_updates':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-site-health-auto-updates.php';
+                $disable_updater = (bool) ($cargs[1] ?? false);
+                $allow_vcs = (bool) ($cargs[2] ?? false);
+                $block_minor = (bool) ($cargs[3] ?? false);
+                $with_checksums = (bool) ($cargs[4] ?? false);
+                if (!defined('WPRS_SH_CONST')) {
+                    define('WPRS_SH_CONST', 'custom');
+                }
+                $sh = new WP_Site_Health_Auto_Updates();
+                $cb_aud = static fn() => true;
+                $cb_vcs = static fn() => false;
+                $cb_minor = static fn() => false;
+                $cb_fs = static fn() => 'direct';
+                $cb_http = $with_checksums
+                    ? static fn() => [
+                        'response' => ['code' => 200, 'message' => 'OK'],
+                        'body' => json_encode(['checksums' => ['wp-login.php' => 'abc', 'wp-content/index.php' => 'def']]),
+                    ]
+                    : static fn() => new WP_Error('http_disabled', 'offline');
+                add_filter('filesystem_method', $cb_fs, 10, 1);
+                add_filter('pre_http_request', $cb_http, 10, 3);
+                $had_ref_vcs = remove_filter('automatic_updates_is_vcs_checkout', '__return_false');
+                if ($disable_updater) {
+                    add_filter('automatic_updater_disabled', $cb_aud, 10, 1);
+                }
+                if ($allow_vcs) {
+                    add_filter('automatic_updates_is_vcs_checkout', $cb_vcs, 10, 2);
+                }
+                if ($block_minor) {
+                    add_filter('allow_minor_auto_core_updates', $cb_minor, 10, 1);
+                }
+                try {
+                    $c_fail = $sh->test_constants('WPRS_SH_CONST', 'expected');
+                    $c_pass = $sh->test_constants('WPRS_SH_CONST', 'custom');
+                    $c_undef = $sh->test_constants('WPRS_SH_UNDEF_CONST', true);
+                    $vc_ok = $sh->test_wp_version_check_attached();
+                    remove_action('wp_version_check', 'wp_version_check');
+                    $vc_missing = $sh->test_wp_version_check_attached();
+                    add_action('wp_version_check', 'wp_version_check');
+                    $filt_dis = $sh->test_filters_automatic_updater_disabled();
+                    $auto_dis = $sh->test_wp_automatic_updates_disabled();
+                    $failed_upd = $sh->test_if_failed_update();
+                    $vcs = $sh->test_vcs_abspath();
+                    $fs_ok = $sh->test_check_wp_filesystem_method();
+                    add_filter('request_filesystem_credentials', '__return_false', 99);
+                    $fs_fail = $sh->test_check_wp_filesystem_method();
+                    remove_filter('request_filesystem_credentials', '__return_false', 99);
+                    $writable = $sh->test_all_files_writable();
+                    $dev = $sh->test_accepts_dev_updates();
+                    $minor = $sh->test_accepts_minor_updates();
+                    $run_all_raw = $sh->run_tests();
+                    $run_all = [];
+                    foreach ($run_all_raw as $k => $obj) {
+                        $run_all[$k] = (array) $obj;
+                    }
+                    $val = [
+                        'c_fail' => $c_fail,
+                        'c_pass' => $c_pass,
+                        'c_undef' => $c_undef,
+                        'vc_ok' => $vc_ok,
+                        'vc_missing' => $vc_missing,
+                        'filt_dis' => $filt_dis,
+                        'auto_dis' => $auto_dis,
+                        'failed_upd' => $failed_upd,
+                        'vcs' => $vcs,
+                        'fs_ok' => $fs_ok,
+                        'fs_fail' => $fs_fail,
+                        'writable' => $writable,
+                        'dev' => $dev,
+                        'minor' => $minor,
+                        'run_all' => $run_all,
+                    ];
+                } finally {
+                    remove_filter('filesystem_method', $cb_fs, 10);
+                    remove_filter('pre_http_request', $cb_http, 10);
+                    if ($disable_updater) {
+                        remove_filter('automatic_updater_disabled', $cb_aud, 10);
+                    }
+                    if ($allow_vcs) {
+                        remove_filter('automatic_updates_is_vcs_checkout', $cb_vcs, 10);
+                    }
+                    if ($had_ref_vcs) {
+                        add_filter('automatic_updates_is_vcs_checkout', '__return_false');
+                    }
+                    if ($block_minor) {
+                        remove_filter('allow_minor_auto_core_updates', $cb_minor, 10);
+                    }
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

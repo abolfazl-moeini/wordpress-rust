@@ -1199,6 +1199,26 @@ def noop_pointers_skins_payload(probe_file):
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def site_health_auto_updates_payload(abspath):
+    setup = [
+        "DELETE FROM {prefix}options WHERE option_name = 'auto_core_update_failed'",
+    ]
+    calls = [
+        # Default state, offline checksums failure
+        {'fn': 'site_health_auto_updates', 'args': [abspath, False, False, False, False]},
+        # With filters enabled + fixture checksums + critical failed update
+        {'fn': 'set_option', 'args': ['auto_core_update_failed', {'critical': True, 'error_code': 'copy_failed'}]},
+        {'fn': 'site_health_auto_updates', 'args': [abspath, True, True, True, True]},
+        # Non-critical failed update (no retry)
+        {'fn': 'set_option', 'args': ['auto_core_update_failed', {'critical': False, 'retry': False, 'error_code': 'disk_full'}]},
+        {'fn': 'site_health_auto_updates', 'args': [abspath, False, False, False, True]},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}options WHERE option_name = 'auto_core_update_failed'",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1214,4 +1234,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:user-admin', native, root, local, binary, config, selected, user_admin_payload()))
     out.extend(run_suite('upgrade-api:plugin-admin', native, root, local, binary, config, selected, plugin_admin_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:noop-pointers-skins', native, root, local, binary, config, selected, noop_pointers_skins_payload(str(root / 'harness/php/upgrade-api-check.php'))))
+    out.extend(run_suite('upgrade-api:site-health-auto-updates', native, root, local, binary, config, selected, site_health_auto_updates_payload(str(local / 'wordpress') + '/')))
     return out

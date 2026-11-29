@@ -15,4 +15,5 @@ pub mod upgrade_historical;
 pub mod user;
 pub mod wp_automatic_updater;
 pub mod wp_internal_pointers;
+pub mod wp_site_health_auto_updates;
 pub mod wp_upgrader;
