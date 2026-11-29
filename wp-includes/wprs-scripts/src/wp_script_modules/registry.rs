@@ -63,6 +63,98 @@ impl WpScriptModules {
         Self::default()
     }
 
+    /// `WP_Script_Modules::add_hooks()`.
+    /// Registers the script module printing hooks for front-end and admin,
+    /// returning the list of `(hook_name, callback_tag, priority)` registrations.
+    pub fn add_hooks<C: wprs_hooks::HookContext>(
+        &self,
+        ctx: &mut C,
+        is_block_theme: bool,
+    ) -> Vec<(&'static str, &'static str, i64)> {
+        let position = if is_block_theme {
+            "wp_head"
+        } else {
+            "wp_footer"
+        };
+        let mut regs: Vec<(&'static str, &'static str, i64)> = Vec::new();
+        regs.push((position, "wp_script_modules::print_import_map", 10));
+        if is_block_theme {
+            regs.push((
+                "wp_head",
+                "wp_script_modules::print_head_enqueued_script_modules",
+                10,
+            ));
+        }
+        regs.push((
+            "wp_footer",
+            "wp_script_modules::print_enqueued_script_modules",
+            10,
+        ));
+        regs.push((
+            position,
+            "wp_script_modules::print_script_module_preloads",
+            10,
+        ));
+        regs.push((
+            "admin_print_footer_scripts",
+            "wp_script_modules::print_import_map",
+            9,
+        ));
+        regs.push((
+            "admin_print_footer_scripts",
+            "wp_script_modules::print_enqueued_script_modules",
+            10,
+        ));
+        regs.push((
+            "admin_print_footer_scripts",
+            "wp_script_modules::print_script_module_preloads",
+            10,
+        ));
+        regs.push((
+            "wp_footer",
+            "wp_script_modules::print_script_module_translations",
+            21,
+        ));
+        regs.push((
+            "admin_print_footer_scripts",
+            "wp_script_modules::print_script_module_translations",
+            11,
+        ));
+        regs.push((
+            "wp_footer",
+            "wp_script_modules::print_script_module_data",
+            10,
+        ));
+        regs.push((
+            "admin_print_footer_scripts",
+            "wp_script_modules::print_script_module_data",
+            10,
+        ));
+        regs.push((
+            "wp_footer",
+            "wp_script_modules::print_a11y_script_module_html",
+            20,
+        ));
+        regs.push((
+            "admin_print_footer_scripts",
+            "wp_script_modules::print_a11y_script_module_html",
+            20,
+        ));
+
+        for &(hook, tag, prio) in &regs {
+            ctx.hooks().add(
+                hook,
+                tag,
+                prio,
+                wprs_hooks::Callback {
+                    function: std::sync::Arc::new(|_, _| Value::Null),
+                    accepted_args: 0,
+                },
+            );
+        }
+        regs
+    }
+
     fn get(&self, id: &str) -> Option<&RegisteredModule> {
         self.registered
             .iter()

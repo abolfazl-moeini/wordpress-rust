@@ -2470,6 +2470,7 @@ const VECTORS: &[(&str, Replay)] = &[
     ("_json_wp_die_handler", functions_php),
     ("_jsonp_wp_die_handler", functions_php),
     ("_xml_wp_die_handler", functions_php),
+    ("_xmlrpc_wp_die_handler", functions_php),
     ("_scalar_wp_die_handler", functions_php),
     ("wp_send_json", functions_php),
     ("wp_send_json_success", functions_php),

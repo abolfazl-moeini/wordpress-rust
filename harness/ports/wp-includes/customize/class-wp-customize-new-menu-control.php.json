@@ -1,20 +1,23 @@
 {
   "class:wp-includes/customize/class-wp-customize-new-menu-control.php:WP_Customize_New_Menu_Control": {
+    "rust": "wp_admin::screens::customize_nav_menus::WpCustomizeNewMenuControl",
     "cases": [
-      "taxonomy-api:customize-nav-menus-api"
-    ],
-    "rust": "wp_admin::screens::customize_nav_menus::WpCustomizeNewMenuControl"
+      "taxonomy-api:customize-nav-menus-api",
+      "theme:tags-customize"
+    ]
   },
   "method:wp-includes/customize/class-wp-customize-new-menu-control.php:WP_Customize_New_Menu_Control::__construct": {
+    "rust": "wp_admin::screens::customize_nav_menus::WpCustomizeNewMenuControl::new",
     "cases": [
-      "taxonomy-api:customize-nav-menus-api"
-    ],
-    "rust": "wp_admin::screens::customize_nav_menus::WpCustomizeNewMenuControl::new"
+      "taxonomy-api:customize-nav-menus-api",
+      "theme:tags-customize"
+    ]
   },
   "method:wp-includes/customize/class-wp-customize-new-menu-control.php:WP_Customize_New_Menu_Control::render_content": {
+    "rust": "wp_admin::screens::customize_nav_menus::WpCustomizeNewMenuControl::render_content",
     "cases": [
-      "taxonomy-api:customize-nav-menus-api"
-    ],
-    "rust": "wp_admin::screens::customize_nav_menus::WpCustomizeNewMenuControl::render_content"
+      "taxonomy-api:customize-nav-menus-api",
+      "theme:tags-customize"
+    ]
   }
 }

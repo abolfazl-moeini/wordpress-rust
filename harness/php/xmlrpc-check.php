@@ -116,8 +116,8 @@ if ($mode === 'setup') {
     add_post_meta($fx_post_id, '_xmlrpc_protected_key', 'hidden_secret');
     add_post_meta($fx_post_id, 'enclosure', "https://example.org/audio.mp3\n12345\naudio/mpeg\n");
 
-    // Unattached attachment row to exercise attach_uploads() during wp.newPost.
-    wp_insert_post([
+    // Unattached attachment row to exercise attach_uploads() during wp.newPost and media queries.
+    $unattached_att_id = (int) wp_insert_post([
         'post_title'     => 'XML-RPC Unattached Upload',
         'post_status'    => 'inherit',
         'post_type'      => 'attachment',
@@ -126,6 +126,26 @@ if ($mode === 'setup') {
         'guid'           => 'https://example.org/uploads/xmlrpc-attach.txt',
         'post_author'    => $admin_id,
     ]);
+    // Attached image attachment row with metadata and alt text for wp.getMediaItem / wp.getMediaLibrary.
+    $attached_att_id = (int) wp_insert_post([
+        'post_title'     => 'XML-RPC Attached Photo',
+        'post_excerpt'   => 'Attached photo caption.',
+        'post_content'   => 'Attached photo description.',
+        'post_status'    => 'inherit',
+        'post_type'      => 'attachment',
+        'post_mime_type' => 'image/jpeg',
+        'post_parent'    => $fx_post_id,
+        'guid'           => home_url('/wp-content/uploads/2025/01/xmlrpc-fixture-photo.jpg'),
+        'post_author'    => $admin_id,
+    ]);
+    update_post_meta($attached_att_id, '_wp_attached_file', '2025/01/xmlrpc-fixture-photo.jpg');
+    update_post_meta($attached_att_id, '_wp_attachment_image_alt', 'XML-RPC fixture alt text');
+    update_post_meta($attached_att_id, '_wp_attachment_metadata', [
+        'width'  => 640,
+        'height' => 480,
+        'file'   => '2025/01/xmlrpc-fixture-photo.jpg',
+        'sizes'  => [],
+    ]);
 
     $closed_post_id = (int) wp_insert_post([
         'post_title'     => 'XML-RPC Closed Comments Post',
@@ -133,6 +153,7 @@ if ($mode === 'setup') {
         'post_status'    => 'publish',
         'post_author'    => $admin_id,
         'comment_status' => 'closed',
+        'ping_status'    => 'closed',
     ]);
     $password_post_id = (int) wp_insert_post([
         'post_title'     => 'XML-RPC Password Post',
@@ -194,9 +215,65 @@ if ($mode === 'setup') {
         'comment_approved'     => 'spam',
         'comment_author_IP'    => '127.0.0.1',
     ]);
+    $trackback_comment_id = (int) wp_insert_comment([
+        'comment_post_ID'    => $fx_post_id,
+        'comment_author'     => 'Trackback Blog',
+        'comment_author_url' => 'https://example.org/tb-source',
+        'comment_content'    => "<strong>Trackback Source Title</strong>\n\nTrackback excerpt.",
+        'comment_approved'   => '1',
+        'comment_type'       => 'trackback',
+        'comment_author_IP'  => '198.51.100.42',
+    ]);
+    $pingback_comment_id = (int) wp_insert_comment([
+        'comment_post_ID'    => $fx_post_id,
+        'comment_author'     => 'Existing Pingback Site',
+        'comment_author_url' => home_url('/?p=' . $parent_page_id),
+        'comment_content'    => '[&#8230;] Existing pingback excerpt. [&#8230;]',
+        'comment_approved'   => '1',
+        'comment_type'       => 'pingback',
+        'comment_author_IP'  => '127.0.0.1',
+    ]);
+    $target_url = get_permalink($fx_post_id);
+    $pb_source_post_id = (int) wp_insert_post([
+        'post_title'   => 'XML-RPC Pingback Source Post',
+        'post_content' => 'Linking directly to <a href="' . esc_url($target_url) . '">the XML-RPC fixture post</a> for pingback verification.',
+        'post_status'  => 'publish',
+        'post_type'    => 'post',
+        'post_author'  => $admin_id,
+    ]);
+    $pb_nolink_post_id = (int) wp_insert_post([
+        'post_title'   => 'XML-RPC Pingback No-Link Post',
+        'post_content' => 'This post contains no anchor pointing at the target post.',
+        'post_status'  => 'publish',
+        'post_type'    => 'post',
+        'post_author'  => $admin_id,
+    ]);
+    $draft_post_id = (int) wp_insert_post([
+        'post_title'    => 'XML-RPC Draft Fixture Post',
+        'post_content'  => 'Draft fixture post for mt.publishPost.',
+        'post_status'   => 'draft',
+        'post_type'     => 'post',
+        'post_author'   => $admin_id,
+        'post_category' => [$cat_id],
+    ]);
 
+    $upload_info = wp_get_upload_dir();
+    $data['uploads'] = $upload_info['basedir'];
+    $data['home'] = home_url();
+    $data['media'] = [
+        'unattached_id' => $unattached_att_id,
+        'attached_id'   => $attached_att_id,
+    ];
+    $data['pingback'] = [
+        'target_url'   => $target_url,
+        'source_url'   => get_permalink($pb_source_post_id),
+        'nolink_url'   => get_permalink($pb_nolink_post_id),
+        'closed_url'   => get_permalink($closed_post_id),
+        'existing_url' => home_url('/?p=' . $parent_page_id),
+    ];
     $data['posts'] = [
         'post_id'             => $fx_post_id,
+        'draft_post_id'       => $draft_post_id,
         'oldest_rev_id'       => $oldest_rev,
         'post_meta_id'        => $post_meta_id,
         'post_delete_meta_id' => $post_delete_meta_id,
@@ -207,9 +284,11 @@ if ($mode === 'setup') {
         'child_page_id'       => $child_page_id,
     ];
     $data['comments'] = [
-        'approved_id' => $approved_comment_id,
-        'hold_id'     => $hold_comment_id,
-        'spam_id'     => $spam_comment_id,
+        'approved_id'  => $approved_comment_id,
+        'hold_id'      => $hold_comment_id,
+        'spam_id'      => $spam_comment_id,
+        'trackback_id' => $trackback_comment_id,
+        'pingback_id'  => $pingback_comment_id,
     ];
     wp_set_current_user(0);
     $write();

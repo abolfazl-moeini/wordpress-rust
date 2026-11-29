@@ -7,6 +7,7 @@ pub mod block_functions;
 pub mod block_objects;
 #[path = "wp_block_processor.rs"]
 pub mod block_processor;
+pub mod blocks_compat;
 mod core_blocks;
 pub mod editor_data;
 #[path = "blocks/hooked.rs"]

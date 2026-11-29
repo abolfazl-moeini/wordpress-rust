@@ -13,10 +13,11 @@
     "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:rest_prepare_plugin": {
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
-      "taxonomy-api:misc-three-two-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+      "taxonomy-api:misc-three-two-remaining-hooks",
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",

@@ -1,50 +1,58 @@
 {
   "class:wp-includes/class-wp-list-util.php:WP_List_Util": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
-      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
   },
   "method:wp-includes/class-wp-list-util.php:WP_List_Util::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
-      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
   },
   "method:wp-includes/class-wp-list-util.php:WP_List_Util::filter": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
-      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
   },
   "method:wp-includes/class-wp-list-util.php:WP_List_Util::get_input": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
-      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
   },
   "method:wp-includes/class-wp-list-util.php:WP_List_Util::get_output": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
-      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
   },
   "method:wp-includes/class-wp-list-util.php:WP_List_Util::pluck": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
-      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
   },
   "method:wp-includes/class-wp-list-util.php:WP_List_Util::sort": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
-      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
   },
   "method:wp-includes/class-wp-list-util.php:WP_List_Util::sort_callback": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
-      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
   }
 }

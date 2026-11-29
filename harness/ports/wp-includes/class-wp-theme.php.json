@@ -7,28 +7,32 @@
     ]
   },
   "hook:wp-includes/class-wp-theme.php:allowed_themes": {
+    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)",
     "cases": [
-      "taxonomy-api:theme-hooks-and-recovery-mode"
-    ],
-    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)"
+      "taxonomy-api:theme-hooks-and-recovery-mode",
+      "theme:tags-load-adminbar-theme-hooks"
+    ]
   },
   "hook:wp-includes/class-wp-theme.php:dynamic: \"theme_{$post_type}_templates\", $post_templates, $this, $post, $post_type ); return $post_templates; } /** * Scans a directory for files of a certain extension. * * @since 3.4.0 * * @param string $path Absolute path to search. * @param array|string|null $extensions Optional. Array of extensions to find, string of a single extension, * or null for all extensions. Default null. * @param int $depth Optional. How many levels deep to search for files. Accepts 0, 1+, or * -1 (infinite depth). Default 0. * @param string $relative_path Optional. The basename of the absolute path. Used to control the * returned path for the found files, particularly when this function * recurses to lower depths. Default empty. * @return string[]|false Array of files, keyed by the path to the file relative to the `$path` directory prepended * with `$relative_path`, with the values being absolute paths. False otherwise. */ private static function scandir( $path, $extensions = null, $depth = 0, $relative_path = '' ) { if ( ! is_dir( $path": {
+    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)",
     "cases": [
-      "taxonomy-api:theme-hooks-and-recovery-mode"
-    ],
-    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)"
+      "taxonomy-api:theme-hooks-and-recovery-mode",
+      "theme:tags-load-adminbar-theme-hooks"
+    ]
   },
   "hook:wp-includes/class-wp-theme.php:network_allowed_themes": {
+    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)",
     "cases": [
-      "taxonomy-api:theme-hooks-and-recovery-mode"
-    ],
-    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)"
+      "taxonomy-api:theme-hooks-and-recovery-mode",
+      "theme:tags-load-adminbar-theme-hooks"
+    ]
   },
   "hook:wp-includes/class-wp-theme.php:site_allowed_themes": {
+    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)",
     "cases": [
-      "taxonomy-api:theme-hooks-and-recovery-mode"
-    ],
-    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)"
+      "taxonomy-api:theme-hooks-and-recovery-mode",
+      "theme:tags-load-adminbar-theme-hooks"
+    ]
   },
   "hook:wp-includes/class-wp-theme.php:theme_block_pattern_files": {
     "rust": "src/theme_patterns.rs::get_block_patterns",
@@ -37,10 +41,11 @@
     ]
   },
   "hook:wp-includes/class-wp-theme.php:theme_file_path": {
+    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)",
     "cases": [
-      "taxonomy-api:theme-hooks-and-recovery-mode"
-    ],
-    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)"
+      "taxonomy-api:theme-hooks-and-recovery-mode",
+      "theme:tags-load-adminbar-theme-hooks"
+    ]
   },
   "hook:wp-includes/class-wp-theme.php:theme_scandir_exclusions": {
     "rust": "src/theme_patterns.rs::get_block_patterns",
@@ -49,16 +54,18 @@
     ]
   },
   "hook:wp-includes/class-wp-theme.php:theme_templates": {
+    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)",
     "cases": [
-      "taxonomy-api:theme-hooks-and-recovery-mode"
-    ],
-    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)"
+      "taxonomy-api:theme-hooks-and-recovery-mode",
+      "theme:tags-load-adminbar-theme-hooks"
+    ]
   },
   "hook:wp-includes/class-wp-theme.php:wp_cache_themes_persistently": {
+    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)",
     "cases": [
-      "taxonomy-api:theme-hooks-and-recovery-mode"
-    ],
-    "rust": "wp-includes/wprs-theme/src/server/wp_theme/ (core.rs, files.rs hooks)"
+      "taxonomy-api:theme-hooks-and-recovery-mode",
+      "theme:tags-load-adminbar-theme-hooks"
+    ]
   },
   "hook:wp-includes/class-wp-theme.php:wp_theme_files_cache_ttl": {
     "rust": "src/theme_patterns.rs::get_block_patterns",

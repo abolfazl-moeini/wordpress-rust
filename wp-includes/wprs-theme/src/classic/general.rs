@@ -205,88 +205,92 @@ pub fn get_search_form<C: ThemeContext + 'static>(
     ctx: &mut C,
     args: PhpArray,
 ) -> Result<(), ThemeError> {
-    get_search_form_echo(ctx, args)
+    let _ = get_search_form_value(ctx, args)?;
+    Ok(())
 }
 
-/// get_search_form( $args ): the markup when `echo` is false (the unhooked
-/// builtin form is captured from its echo), None after echoing it.
+/// get_search_form( $args ): the markup when `echo` is false, None after echoing it.
 pub fn get_search_form_value<C: ThemeContext + 'static>(
     ctx: &mut C,
     args: PhpArray,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let key = Key::from_bytes(b"echo".to_vec());
-    if args.get(&key).is_none_or(Value::to_bool) {
-        get_search_form_echo(ctx, args)?;
-        return Ok(None);
-    }
-    let mut forced = args;
-    forced.insert(key, Value::Bool(true));
-    super::ob_start(ctx);
-    let result = get_search_form_echo(ctx, forced);
-    let out = super::ob_get_clean(ctx).unwrap_or_default();
-    result?;
-    Ok(Some(out))
-}
-
-fn get_search_form_echo<C: ThemeContext + 'static>(
-    ctx: &mut C,
-    args: PhpArray,
-) -> Result<(), ThemeError> {
     do_action(ctx, "pre_get_search_form", &[Value::Array(args.clone())]);
     take_hook_error(ctx)?;
-    let mut parsed = args;
-    for (name, value) in [
-        ("echo", Value::Bool(true)),
-        ("aria_label", Value::String(Vec::new())),
-    ] {
-        let key = Key::from_bytes(name.as_bytes().to_vec());
-        if parsed.get(&key).is_none() {
-            parsed.insert(key, value);
+    let echo_key = Key::from_bytes(b"echo".to_vec());
+    let aria_key = Key::from_bytes(b"aria_label".to_vec());
+    let mut defaults = PhpArray::new();
+    defaults.insert(echo_key.clone(), Value::Bool(true));
+    defaults.insert(aria_key.clone(), Value::String(Vec::new()));
+
+    let mut parsed = defaults.clone();
+    for (k, v) in args.iter() {
+        parsed.insert(k.clone(), v.clone());
+    }
+    let filtered_args = apply_filters(ctx, "search_form_args", Value::Array(parsed), &[]);
+    take_hook_error(ctx)?;
+    let mut final_args = defaults;
+    if let Value::Array(arr) = filtered_args {
+        for (k, v) in arr.iter() {
+            final_args.insert(k.clone(), v.clone());
         }
     }
-    crate::comments::require_unhooked(
-        ctx,
-        &["search_form_args", "search_form_format", "get_search_form"],
-    )?;
-    if !parsed
-        .get(&Key::from_bytes(b"echo".to_vec()))
-        .is_some_and(Value::to_bool)
-    {
-        return unsupported("get_search_form() returning its markup");
-    }
-    let Some(active) = super::active(ctx)? else {
-        // A bundled block theme has no searchform.php and supports html5
-        // search forms (_add_default_theme_supports); others refuse.
-        crate::bundled::active(ctx)?;
-        return builtin_search_form(ctx, &parsed, true);
-    };
-    let Some(located) = super::locate_template(ctx, active, &[b"searchform.php".to_vec()])? else {
-        let html5 = super::supports::current_theme_supports(
+
+    let html5_support = match super::active(ctx)? {
+        None => {
+            crate::bundled::active(ctx)?;
+            true
+        }
+        Some(_) => super::supports::current_theme_supports(
             ctx,
             "html5",
             &[Value::String(b"search-form".to_vec())],
-        )?;
-        return builtin_search_form(ctx, &parsed, html5);
+        )?,
     };
-    super::include(ctx, active, &located, false, &parsed)
+    let format_default: &[u8] = if html5_support { b"html5" } else { b"xhtml" };
+    let filtered_format = apply_filters(
+        ctx,
+        "search_form_format",
+        Value::String(format_default.to_vec()),
+        &[Value::Array(final_args.clone())],
+    );
+    take_hook_error(ctx)?;
+    let html5 = matches!(filtered_format, Value::String(f) if f == b"html5");
+
+    let form = if let Some(active) = super::active(ctx)?
+        && let Some(located) = super::locate_template(ctx, active, &[b"searchform.php".to_vec()])?
+    {
+        super::ob_start(ctx);
+        let res = super::include(ctx, active, &located, false, &final_args);
+        let out = super::ob_get_clean(ctx).unwrap_or_default();
+        res?;
+        out
+    } else {
+        builtin_search_form_bytes(ctx, &final_args, html5)?
+    };
+
+    let filtered = apply_filters(
+        ctx,
+        "get_search_form",
+        Value::String(form),
+        &[Value::Array(final_args.clone())],
+    );
+    take_hook_error(ctx)?;
+    let result = filtered.to_string_bytes();
+    if final_args.get(&echo_key).is_none_or(Value::to_bool) {
+        echo(ctx, result);
+        Ok(None)
+    } else {
+        Ok(Some(result))
+    }
 }
 
 /// The markup get_search_form() builds when the theme has no searchform.php.
-fn builtin_search_form<C: ThemeContext + 'static>(
+fn builtin_search_form_bytes<C: ThemeContext + 'static>(
     ctx: &mut C,
     args: &PhpArray,
     html5: bool,
-) -> Result<(), ThemeError> {
+) -> Result<Vec<u8>, ThemeError> {
     crate::widgets::default_locale(ctx)?;
-    let format: &[u8] = if html5 { b"html5" } else { b"xhtml" };
-    let filtered = apply_filters(
-        ctx,
-        "search_form_format",
-        Value::String(format.to_vec()),
-        &[Value::Array(args.clone())],
-    );
-    take_hook_error(ctx)?;
-    let html5 = matches!(filtered, Value::String(f) if f == b"html5");
     let label = match args.get(&Key::from_bytes(b"aria_label".to_vec())) {
         Some(value) if value.to_bool() => {
             let text = match value {
@@ -324,8 +328,31 @@ fn builtin_search_form<C: ThemeContext + 'static>(
         ]
         .concat()
     };
-    echo(ctx, form);
-    Ok(())
+    Ok(form)
+}
+
+/// wp_required_field_indicator().
+pub fn wp_required_field_indicator<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let indicator = b"<span class=\"required\">*</span>".to_vec();
+    let filtered = apply_filters(
+        ctx,
+        "wp_required_field_indicator",
+        Value::String(indicator),
+        &[],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered.to_string_bytes())
+}
+
+/// wp_required_field_message().
+pub fn wp_required_field_message<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
+    let indicator = wp_required_field_indicator(ctx)?;
+    let mut msg = b"<span class=\"required-field-message\">Required fields are marked ".to_vec();
+    msg.extend_from_slice(&indicator);
+    msg.extend_from_slice(b"</span>");
+    let filtered = apply_filters(ctx, "wp_required_field_message", Value::String(msg), &[]);
+    take_hook_error(ctx)?;
+    Ok(filtered.to_string_bytes())
 }
 
 /// get_privacy_policy_url(), with the policy page ID.
@@ -699,23 +726,65 @@ fn truthy_bytes(value: &[u8]) -> bool {
 }
 
 /// post_type_archive_title( $prefix, $display ): `None` is PHP's null (also
-/// after echoing). Post type archives are not served yet.
+/// after echoing).
 pub fn post_type_archive_title<C: ThemeContext>(
     ctx: &mut C,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    post_type_archive_title_args(ctx, b"", true)
+}
+
+/// post_type_archive_title( $prefix, $display ).
+pub fn post_type_archive_title_args<C: ThemeContext>(
+    ctx: &mut C,
+    prefix: &[u8],
+    display: bool,
 ) -> Result<Option<Vec<u8>>, ThemeError> {
     let main = super::conditional::main_query(ctx)?;
     if !main.flags.is_post_type_archive {
         return Ok(None);
     }
-    unsupported("post type archive titles")
+    let post_type = match super::post::get_query_var(ctx, "post_type")? {
+        Some(Value::Array(arr)) => arr
+            .iter()
+            .next()
+            .map(|(_, v)| v.to_string_bytes())
+            .unwrap_or_default(),
+        Some(v) => v.to_string_bytes(),
+        None => Vec::new(),
+    };
+    let label_name: &[u8] = match post_type.as_slice() {
+        b"post" => b"Posts",
+        b"page" => b"Pages",
+        b"attachment" => b"Media",
+        _ => return unsupported("post type archive titles for non-core post types"),
+    };
+    let filtered = apply_filters(
+        ctx,
+        "post_type_archive_title",
+        Value::String(label_name.to_vec()),
+        &[Value::String(post_type)],
+    );
+    take_hook_error(ctx)?;
+    let mut out = prefix.to_vec();
+    out.extend_from_slice(&filtered.to_string_bytes());
+    if display {
+        echo(ctx, out);
+        Ok(None)
+    } else {
+        Ok(Some(out))
+    }
 }
 
-/// get_the_post_type_description(): none of the core post types has a
-/// description, and an unregistered type has no object.
+/// get_the_post_type_description().
 pub fn get_the_post_type_description<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
-    // The filter receives the post type object, which callbacks could inspect.
-    crate::comments::require_unhooked(ctx, &["get_the_post_type_description"])?;
-    Ok(Vec::new())
+    let filtered = apply_filters(
+        ctx,
+        "get_the_post_type_description",
+        Value::String(Vec::new()),
+        &[Value::Null],
+    );
+    take_hook_error(ctx)?;
+    Ok(filtered.to_string_bytes())
 }
 
 /// wp_title( $sep, $display, $seplocation ): `None` after echoing.
@@ -863,9 +932,7 @@ pub fn wp_title<C: ThemeContext>(
         text
     };
     // The default 'wp_title' callbacks (default-filters.php): wptexturize,
-    // convert_chars and esc_html at 10, capital_P_dangit at 11. Other
-    // callbacks would interleave with them.
-    crate::comments::require_unhooked(ctx, &["wp_title"])?;
+    // convert_chars and esc_html at 10, capital_P_dangit at 11.
     let pcre = |e: &dyn std::fmt::Debug| {
         ThemeError::Unsupported(format!("regular expression failure: {e:?}"))
     };

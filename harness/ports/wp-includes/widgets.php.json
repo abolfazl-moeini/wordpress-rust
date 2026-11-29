@@ -343,10 +343,11 @@
     ]
   },
   "hook:wp-includes/widgets.php:widgets_init": {
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
-      "taxonomy-api:misc-two-one-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+      "taxonomy-api:misc-two-one-remaining-hooks",
+      "theme:tags-widget-wp-hooks"
+    ]
   },
   "hook:wp-includes/widgets.php:wp_register_sidebar_widget": {
     "rust": "wprs_model::widgets_api",

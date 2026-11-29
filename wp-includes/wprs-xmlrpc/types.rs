@@ -6,7 +6,7 @@ use super::ixr_server::{CallOutcome, IxrError, key, text};
 use super::server::{WpXmlrpcServer, extract_credentials};
 use crate::Ctx;
 use wprs_auth::capabilities::current_user_can;
-use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_hooks::{apply_filters, do_action};
 use wprs_model::registry::{POST_TYPES, TAXONOMIES, object_taxonomies, post_type, taxonomy};
 use wprs_php::functions_php::wp_filter_object_list;
 use wprs_php::{Key, PhpArray, Value};
@@ -359,13 +359,6 @@ pub fn prepare_post_type(
     obj: wprs_rest::PostTypeObject,
     fields: &[Vec<u8>],
 ) -> Result<Value, String> {
-    if ctx
-        .hooks()
-        .has("xmlrpc_prepare_post_type", None, None)
-        .to_bool()
-    {
-        return Err("xmlrpc_prepare_post_type callbacks".into());
-    }
     let extra = post_type_extra(name);
     let mut out = PhpArray::new();
     out.insert(key("name"), text(name));
@@ -399,7 +392,18 @@ pub fn prepare_post_type(
         }
         out.insert(key("taxonomies"), Value::Array(tax_list));
     }
-    Ok(Value::Array(out))
+    let mut pt_props = PhpArray::new();
+    pt_props.insert(key("name"), text(name));
+    let pt_val = Value::Object {
+        class: "WP_Post_Type".into(),
+        properties: pt_props,
+    };
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_post_type",
+        Value::Array(out),
+        &[pt_val],
+    ))
 }
 
 fn default_posttype_fields(ctx: &mut Ctx, method: &str) -> Vec<Vec<u8>> {
@@ -596,13 +600,6 @@ pub fn prepare_taxonomy(
     obj: wprs_rest::TaxonomyObject,
     fields: &[Vec<u8>],
 ) -> Result<Value, String> {
-    if ctx
-        .hooks()
-        .has("xmlrpc_prepare_taxonomy", None, None)
-        .to_bool()
-    {
-        return Err("xmlrpc_prepare_taxonomy callbacks".into());
-    }
     let extra = taxonomy_extra(name);
     let mut out = PhpArray::new();
     out.insert(key("name"), text(name));
@@ -630,7 +627,22 @@ pub fn prepare_taxonomy(
         }
         out.insert(key("object_type"), Value::Array(obj_types));
     }
-    Ok(Value::Array(out))
+    let mut tax_props = PhpArray::new();
+    tax_props.insert(key("name"), text(name));
+    let tax_val = Value::Object {
+        class: "WP_Taxonomy".into(),
+        properties: tax_props,
+    };
+    let mut fields_arr = PhpArray::new();
+    for (i, f) in fields.iter().enumerate() {
+        fields_arr.insert(Key::Int(i as i64), Value::String(f.clone()));
+    }
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_taxonomy",
+        Value::Array(out),
+        &[tax_val, Value::Array(fields_arr)],
+    ))
 }
 
 fn default_taxonomy_fields(ctx: &mut Ctx, method: &str) -> Vec<Vec<u8>> {

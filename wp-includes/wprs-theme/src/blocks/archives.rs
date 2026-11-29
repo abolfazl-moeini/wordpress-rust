@@ -6,14 +6,14 @@
 //! `getarchives_where`, `getarchives_join`) and translated locales refuse.
 use crate::blocks::{escape_html, escaped, wrapper};
 use crate::widgets::{
-    attributes, default_locale, dropdown_script, get, month_name, query_var, require_unhooked,
+    attributes, default_locale, dropdown_script, get, key, month_name, query_var, require_unhooked,
     strval, truthy, unsupported,
 };
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_feeds::{content, permalinks};
 use wprs_hooks::apply_filters;
-use wprs_php::Value;
+use wprs_php::{PhpArray, Value};
 use wprs_query::Row;
 
 const DROPDOWN_JS: &str = include_str!("../archives_dropdown.js");
@@ -140,11 +140,73 @@ pub fn wp_get_archives<C: ThemeContext>(
     format: &str,
     show_post_count: bool,
 ) -> Result<Vec<u8>, ThemeError> {
-    let kind: &[u8] = if kind.is_empty() { b"monthly" } else { kind };
-    let year = strval(&query_var(ctx, "year"))?;
-    let monthnum = strval(&query_var(ctx, "monthnum"))?;
-    let day = strval(&query_var(ctx, "day"))?;
-    let week = strval(&query_var(ctx, "w"))?;
+    let mut args = PhpArray::new();
+    args.insert(key("type"), Value::String(kind.to_vec()));
+    args.insert(key("format"), Value::String(format.as_bytes().to_vec()));
+    args.insert(key("show_post_count"), Value::Bool(show_post_count));
+    args.insert(key("echo"), Value::Bool(false));
+    wp_get_archives_args(ctx, args)
+}
+
+/// wp_get_archives( $args ) returning the archive HTML (with `wp_get_archives_args`,
+/// `getarchives_where`, and `getarchives_join` filters applied).
+pub fn wp_get_archives_args<C: ThemeContext>(
+    ctx: &mut C,
+    args: PhpArray,
+) -> Result<Vec<u8>, ThemeError> {
+    let filtered = apply_filters(ctx, "wp_get_archives_args", Value::Array(args.clone()), &[]);
+    let filtered_args = match filtered {
+        Value::Array(arr) => arr,
+        _ => args,
+    };
+    let mut parsed = PhpArray::new();
+    parsed.insert(key("type"), Value::String(b"monthly".to_vec()));
+    parsed.insert(key("limit"), Value::String(Vec::new()));
+    parsed.insert(key("format"), Value::String(b"html".to_vec()));
+    parsed.insert(key("before"), Value::String(Vec::new()));
+    parsed.insert(key("after"), Value::String(Vec::new()));
+    parsed.insert(key("show_post_count"), Value::Bool(false));
+    parsed.insert(key("echo"), Value::Int(1));
+    parsed.insert(key("order"), Value::String(b"DESC".to_vec()));
+    parsed.insert(key("post_type"), Value::String(b"post".to_vec()));
+    parsed.insert(key("year"), query_var(ctx, "year"));
+    parsed.insert(key("monthnum"), query_var(ctx, "monthnum"));
+    parsed.insert(key("day"), query_var(ctx, "day"));
+    parsed.insert(key("w"), query_var(ctx, "w"));
+    for (k, v) in filtered_args.iter() {
+        parsed.insert(k.clone(), v.clone());
+    }
+
+    let get_bytes = |name: &str| -> Vec<u8> {
+        parsed
+            .get(&key(name))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default()
+    };
+    let mut kind = get_bytes("type");
+    if kind.is_empty() {
+        kind = b"monthly".to_vec();
+    }
+    let format_bytes = get_bytes("format");
+    let format = String::from_utf8_lossy(&format_bytes).into_owned();
+    let show_post_count = parsed
+        .get(&key("show_post_count"))
+        .is_some_and(Value::to_bool);
+    let post_type_bytes = get_bytes("post_type");
+    let post_type = String::from_utf8_lossy(&post_type_bytes).into_owned();
+    let order = if get_bytes("order").eq_ignore_ascii_case(b"asc") {
+        "ASC"
+    } else {
+        "DESC"
+    };
+    let limit_sql = match parsed.get(&key("limit")) {
+        Some(v) if v.to_bool() => format!(" LIMIT {}", v.to_int().abs()),
+        _ => String::new(),
+    };
+    let year = get_bytes("year");
+    let monthnum = get_bytes("monthnum");
+    let day = get_bytes("day");
+    let week = get_bytes("w");
     let is_archive = ctx
         .theme_state()
         .main
@@ -152,19 +214,46 @@ pub fn wp_get_archives<C: ThemeContext>(
         .is_some_and(|main| main.flags.is_archive);
     let prefix = ctx.table_prefix();
     let posts = format!("{prefix}posts");
-    let where_ = "WHERE post_type = 'post' AND post_status = 'publish'";
+    let sql_where = format!("WHERE post_type = '{post_type}' AND post_status = 'publish'");
+    let where_ = String::from_utf8_lossy(
+        &apply_filters(
+            ctx,
+            "getarchives_where",
+            Value::String(sql_where.into_bytes()),
+            &[Value::Array(parsed.clone())],
+        )
+        .to_string_bytes(),
+    )
+    .into_owned();
+    let join_ = String::from_utf8_lossy(
+        &apply_filters(
+            ctx,
+            "getarchives_join",
+            Value::String(Vec::new()),
+            &[Value::Array(parsed.clone())],
+        )
+        .to_string_bytes(),
+    )
+    .into_owned();
+    let base_after = get_bytes("after");
     let mut output = Vec::new();
     let count_after = |row: &Row| -> Vec<u8> {
         if show_post_count {
-            [b"&nbsp;(".as_slice(), &column(row, "posts"), b")"].concat()
+            [
+                b"&nbsp;(".as_slice(),
+                &column(row, "posts"),
+                b")",
+                &base_after,
+            ]
+            .concat()
         } else {
-            Vec::new()
+            base_after.clone()
         }
     };
-    match kind {
+    match kind.as_slice() {
         b"monthly" => {
             let sql = format!(
-                "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, count(ID) as posts FROM {posts}  {where_} GROUP BY YEAR(post_date), MONTH(post_date) ORDER BY post_date DESC "
+                "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, count(ID) as posts FROM {posts} {join_} {where_} GROUP BY YEAR(post_date), MONTH(post_date) ORDER BY post_date {order} {limit_sql}"
             );
             for row in ctx.query_rows(&sql)? {
                 let (row_year, row_month) = (column(&row, "year"), column(&row, "month"));
@@ -181,7 +270,7 @@ pub fn wp_get_archives<C: ThemeContext>(
                     ctx,
                     &url,
                     text.as_bytes(),
-                    format,
+                    &format,
                     &after,
                     selected,
                 )?);
@@ -189,7 +278,7 @@ pub fn wp_get_archives<C: ThemeContext>(
         }
         b"yearly" => {
             let sql = format!(
-                "SELECT YEAR(post_date) AS `year`, count(ID) as posts FROM {posts}  {where_} GROUP BY YEAR(post_date) ORDER BY post_date DESC "
+                "SELECT YEAR(post_date) AS `year`, count(ID) as posts FROM {posts} {join_} {where_} GROUP BY YEAR(post_date) ORDER BY post_date {order} {limit_sql}"
             );
             for row in ctx.query_rows(&sql)? {
                 let row_year = column(&row, "year");
@@ -202,7 +291,7 @@ pub fn wp_get_archives<C: ThemeContext>(
                     ctx,
                     &url,
                     text.as_bytes(),
-                    format,
+                    &format,
                     &after,
                     selected,
                 )?);
@@ -210,7 +299,7 @@ pub fn wp_get_archives<C: ThemeContext>(
         }
         b"daily" => {
             let sql = format!(
-                "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, DAYOFMONTH(post_date) AS `dayofmonth`, count(ID) as posts FROM {posts}  {where_} GROUP BY YEAR(post_date), MONTH(post_date), DAYOFMONTH(post_date) ORDER BY post_date DESC "
+                "SELECT YEAR(post_date) AS `year`, MONTH(post_date) AS `month`, DAYOFMONTH(post_date) AS `dayofmonth`, count(ID) as posts FROM {posts} {join_} {where_} GROUP BY YEAR(post_date), MONTH(post_date), DAYOFMONTH(post_date) ORDER BY post_date {order} {limit_sql}"
             );
             for row in ctx.query_rows(&sql)? {
                 let (row_year, row_month, row_day) = (
@@ -226,7 +315,7 @@ pub fn wp_get_archives<C: ThemeContext>(
                 let selected =
                     is_archive && year == row_year && monthnum == row_month && day == row_day;
                 let after = count_after(&row);
-                output.extend(archives_link(ctx, &url, &text, format, &after, selected)?);
+                output.extend(archives_link(ctx, &url, &text, &format, &after, selected)?);
             }
         }
         b"weekly" => {
@@ -239,7 +328,7 @@ pub fn wp_get_archives<C: ThemeContext>(
                 _ => "WEEK( `post_date`, 0 )".to_string(),
             };
             let sql = format!(
-                "SELECT DISTINCT {column_sql} AS `week`, YEAR( `post_date` ) AS `yr`, DATE_FORMAT( `post_date`, '%Y-%m-%d' ) AS `yyyymmdd`, count( `ID` ) AS `posts` FROM `{posts}`  {where_} GROUP BY {column_sql}, YEAR( `post_date` ) ORDER BY `post_date` DESC "
+                "SELECT DISTINCT {column_sql} AS `week`, YEAR( `post_date` ) AS `yr`, DATE_FORMAT( `post_date`, '%Y-%m-%d' ) AS `yyyymmdd`, count( `ID` ) AS `posts` FROM `{posts}` {join_} {where_} GROUP BY {column_sql}, YEAR( `post_date` ) ORDER BY `post_date` {order} {limit_sql}"
             );
             let mut last: Vec<u8> = Vec::new();
             for row in ctx.query_rows(&sql)? {
@@ -266,7 +355,7 @@ pub fn wp_get_archives<C: ThemeContext>(
                 .map_err(|e| ThemeError::Unsupported(e.0.into()))?;
                 let selected = is_archive && year == row_year && week == row_week;
                 let after = count_after(&row);
-                output.extend(archives_link(ctx, &url, &text, format, &after, selected)?);
+                output.extend(archives_link(ctx, &url, &text, &format, &after, selected)?);
             }
         }
         b"postbypost" | b"alpha" => {
@@ -275,7 +364,8 @@ pub fn wp_get_archives<C: ThemeContext>(
             } else {
                 "post_date DESC, ID DESC "
             };
-            let sql = format!("SELECT * FROM {posts}  {where_} ORDER BY {orderby} ");
+            let sql =
+                format!("SELECT * FROM {posts} {join_} {where_} ORDER BY {orderby} {limit_sql}");
             for row in ctx.query_rows(&sql)? {
                 if column(&row, "post_date") == b"0000-00-00 00:00:00" {
                     continue;
@@ -297,7 +387,14 @@ pub fn wp_get_archives<C: ThemeContext>(
                     .as_ref()
                     .map(wprs_query::wp_query::post_id);
                 let selected = current == Some(number(&row, "ID"));
-                output.extend(archives_link(ctx, &url, &text, format, b"", selected)?);
+                output.extend(archives_link(
+                    ctx,
+                    &url,
+                    &text,
+                    &format,
+                    &base_after,
+                    selected,
+                )?);
             }
         }
         _ => {}
@@ -330,9 +427,6 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         &[
             "widget_archives_args",
             "widget_archives_dropdown_args",
-            "wp_get_archives_args",
-            "getarchives_where",
-            "getarchives_join",
             "date_i18n",
             "wp_date",
         ],

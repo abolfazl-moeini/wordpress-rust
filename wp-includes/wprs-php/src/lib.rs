@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 
+pub mod class_wp_list_util;
 pub mod date;
 pub mod functions;
 pub mod functions_php;

@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineString",
+    "cases": [
+      "theme:tags-core-classes-batch8"
+    ]
+  },
+  "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::diff": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineString::diff",
+    "cases": [
+      "theme:tags-core-classes-batch8"
+    ]
+  },
+  "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::parseContextDiff": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineString::parse_context_diff",
+    "cases": [
+      "theme:tags-core-classes-batch8"
+    ]
+  },
+  "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::parseUnifiedDiff": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineString::parse_unified_diff",
+    "cases": [
+      "theme:tags-core-classes-batch8"
+    ]
+  }
+}

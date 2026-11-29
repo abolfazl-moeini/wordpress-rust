@@ -661,7 +661,14 @@ fn render_inner<C: RenderContext>(
             );
         }
     }
-    let root = interactive && !ctx.render_state().interactive_root;
+    let directives_enabled = apply_filters(
+        ctx,
+        "interactivity_process_directives",
+        Value::Bool(true),
+        &[],
+    )
+    .to_bool();
+    let root = directives_enabled && interactive && !ctx.render_state().interactive_root;
     if root {
         ctx.render_state().interactive_root = true;
     }
@@ -851,11 +858,16 @@ fn render_rest<C: RenderContext>(
     let state = ctx.render_state();
     if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
     {
+        let block_name = block
+            .name
+            .as_deref()
+            .map(|n| Value::String(n.to_vec()))
+            .unwrap_or(Value::Null);
         let dequeue = !apply_filters(
             ctx,
             "enqueue_empty_block_content_assets",
             Value::Bool(false),
-            &[],
+            &[block_name],
         )
         .to_bool();
         if dequeue {

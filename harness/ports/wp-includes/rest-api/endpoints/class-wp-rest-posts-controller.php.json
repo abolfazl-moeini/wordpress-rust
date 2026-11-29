@@ -91,10 +91,11 @@
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks"
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:get_the_excerpt": {
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:get_the_guid": {
     "rust": "wp-includes/wprs-rest/src/revisions.rs (dispatches get_the_guid)",
@@ -106,22 +107,25 @@
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:rest_block_hooks_post_types": {
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:the_content": {
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:the_excerpt": {
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_rest_posts_controller_remaining_hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-posts-controller.php:WP_REST_Posts_Controller::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_posts_rss_pop3_json_api.rs",

@@ -724,7 +724,16 @@ fn list<C: ThemeContext>(
         defaults.insert(key(name), value);
     }
     let mut parsed = wprs_formatting::query_arg::wp_parse_args(ctx, args, &Value::Array(defaults));
-    c::require_unhooked(ctx, &["wp_list_comments_args"])?;
+    let filtered_args = wprs_hooks::apply_filters(
+        ctx,
+        "wp_list_comments_args",
+        Value::Array(parsed.clone()),
+        &[],
+    );
+    super::take_hook_error(ctx)?;
+    if let Value::Array(arr) = filtered_args {
+        parsed = arr;
+    }
     for name in [
         "reply_text",
         "reply_to_text",

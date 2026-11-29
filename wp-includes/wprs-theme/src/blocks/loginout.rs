@@ -1,5 +1,6 @@
 //! Server-side rendering of `core/loginout` (`wp-includes/blocks/loginout.php`).
 use crate::blocks::{attribute, wrap, wrapper};
+use crate::comments::esc_html;
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
 use wprs_feeds::content;
@@ -61,7 +62,7 @@ fn login_url<C: ThemeContext>(
 }
 
 /// `wp_loginout( $redirect, false )` (`wp-includes/general-template.php`).
-fn wp_loginout<C: ThemeContext>(
+pub fn wp_loginout<C: ThemeContext>(
     ctx: &mut C,
     siteurl: &[u8],
     redirect: &[u8],
@@ -90,39 +91,203 @@ fn wp_loginout<C: ThemeContext>(
     }
 }
 
+/// `wp_login_form( $args )` (`wp-includes/general-template.php`).
+pub fn wp_login_form<C: ThemeContext>(
+    ctx: &mut C,
+    args: wprs_php::PhpArray,
+) -> Result<Option<Vec<u8>>, ThemeError> {
+    use wprs_php::Key;
+    let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+    let txt = |s: &[u8]| Value::String(s.to_vec());
+    let default_redirect = [
+        b"http://".as_slice(),
+        &ctx.request_host(),
+        &ctx.request_uri(),
+    ]
+    .concat();
+    let mut defaults = wprs_php::PhpArray::new();
+    defaults.insert(key("echo"), Value::Bool(true));
+    defaults.insert(key("redirect"), txt(&default_redirect));
+    defaults.insert(key("form_id"), txt(b"loginform"));
+    defaults.insert(key("label_username"), txt(b"Username or Email Address"));
+    defaults.insert(key("label_password"), txt(b"Password"));
+    defaults.insert(key("label_remember"), txt(b"Remember Me"));
+    defaults.insert(key("label_log_in"), txt(b"Log In"));
+    defaults.insert(key("id_username"), txt(b"user_login"));
+    defaults.insert(key("id_password"), txt(b"user_pass"));
+    defaults.insert(key("id_remember"), txt(b"rememberme"));
+    defaults.insert(key("id_submit"), txt(b"wp-submit"));
+    defaults.insert(key("remember"), Value::Bool(true));
+    defaults.insert(key("value_username"), txt(b""));
+    defaults.insert(key("value_remember"), Value::Bool(false));
+    defaults.insert(key("required_username"), Value::Bool(false));
+    defaults.insert(key("required_password"), Value::Bool(false));
+
+    let filtered_defaults = apply_filters(
+        ctx,
+        "login_form_defaults",
+        Value::Array(defaults.clone()),
+        &[],
+    );
+    let mut merged = match filtered_defaults {
+        Value::Array(arr) => arr,
+        _ => defaults,
+    };
+    for (k, v) in args.iter() {
+        merged.insert(k.clone(), v.clone());
+    }
+
+    let get_bytes = |name: &str| -> Vec<u8> {
+        merged
+            .get(&key(name))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default()
+    };
+    let get_bool = |name: &str| -> bool { merged.get(&key(name)).is_some_and(Value::to_bool) };
+
+    let top = apply_filters(
+        ctx,
+        "login_form_top",
+        txt(b""),
+        &[Value::Array(merged.clone())],
+    )
+    .to_string_bytes();
+    let middle = apply_filters(
+        ctx,
+        "login_form_middle",
+        txt(b""),
+        &[Value::Array(merged.clone())],
+    )
+    .to_string_bytes();
+    let bottom = apply_filters(
+        ctx,
+        "login_form_bottom",
+        txt(b""),
+        &[Value::Array(merged.clone())],
+    )
+    .to_string_bytes();
+
+    let action = crate::page::site_url(ctx, "wp-login.php")?;
+    let form_id = content::esc_attr(ctx, &get_bytes("form_id"))?;
+    let id_user = content::esc_attr(ctx, &get_bytes("id_username"))?;
+    let lbl_user = esc_html(ctx, &get_bytes("label_username"))?;
+    let val_user = content::esc_attr(ctx, &get_bytes("value_username"))?;
+    let req_user: &[u8] = if get_bool("required_username") {
+        b" required=\"required\""
+    } else {
+        b""
+    };
+    let id_pass = content::esc_attr(ctx, &get_bytes("id_password"))?;
+    let lbl_pass = esc_html(ctx, &get_bytes("label_password"))?;
+    let req_pass: &[u8] = if get_bool("required_password") {
+        b" required=\"required\""
+    } else {
+        b""
+    };
+    let remember_html = if get_bool("remember") {
+        let id_rem = content::esc_attr(ctx, &get_bytes("id_remember"))?;
+        let lbl_rem = esc_html(ctx, &get_bytes("label_remember"))?;
+        let checked: &[u8] = if get_bool("value_remember") {
+            b" checked=\"checked\""
+        } else {
+            b""
+        };
+        [
+            b"<p class=\"login-remember\"><label><input name=\"rememberme\" type=\"checkbox\" id=\""
+                .as_slice(),
+            &id_rem,
+            b"\" value=\"forever\"",
+            checked,
+            b" /> ",
+            &lbl_rem,
+            b"</label></p>",
+        ]
+        .concat()
+    } else {
+        Vec::new()
+    };
+    let id_submit = content::esc_attr(ctx, &get_bytes("id_submit"))?;
+    let lbl_submit = content::esc_attr(ctx, &get_bytes("label_log_in"))?;
+    let redirect = content::esc_url(ctx, &get_bytes("redirect"))?;
+
+    let mut form = Vec::new();
+    form.extend_from_slice(b"<form name=\"");
+    form.extend_from_slice(&form_id);
+    form.extend_from_slice(b"\" id=\"");
+    form.extend_from_slice(&form_id);
+    form.extend_from_slice(b"\" action=\"");
+    form.extend_from_slice(&content::esc_url(ctx, &action)?);
+    form.extend_from_slice(b"\" method=\"post\">");
+    form.extend_from_slice(&top);
+    form.extend_from_slice(b"<p class=\"login-username\">\n\t\t\t\t<label for=\"");
+    form.extend_from_slice(&id_user);
+    form.extend_from_slice(b"\">");
+    form.extend_from_slice(&lbl_user);
+    form.extend_from_slice(b"</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"");
+    form.extend_from_slice(&id_user);
+    form.extend_from_slice(b"\" autocomplete=\"username\" class=\"input\" value=\"");
+    form.extend_from_slice(&val_user);
+    form.extend_from_slice(b"\" size=\"20\"");
+    form.extend_from_slice(req_user);
+    form.extend_from_slice(b" />\n\t\t\t</p><p class=\"login-password\">\n\t\t\t\t<label for=\"");
+    form.extend_from_slice(&id_pass);
+    form.extend_from_slice(b"\">");
+    form.extend_from_slice(&lbl_pass);
+    form.extend_from_slice(b"</label>\n\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"");
+    form.extend_from_slice(&id_pass);
+    form.extend_from_slice(
+        b"\" autocomplete=\"current-password\" spellcheck=\"false\" class=\"input\" value=\"\" size=\"20\"",
+    );
+    form.extend_from_slice(req_pass);
+    form.extend_from_slice(b" />\n\t\t\t</p>");
+    form.extend_from_slice(&middle);
+    form.extend_from_slice(&remember_html);
+    form.extend_from_slice(
+        b"<p class=\"login-submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"",
+    );
+    form.extend_from_slice(&id_submit);
+    form.extend_from_slice(b"\" class=\"button button-primary\" value=\"");
+    form.extend_from_slice(&lbl_submit);
+    form.extend_from_slice(b"\" />\n\t\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"");
+    form.extend_from_slice(&redirect);
+    form.extend_from_slice(b"\" />\n\t\t\t</p>");
+    form.extend_from_slice(&bottom);
+    form.extend_from_slice(b"</form>");
+
+    if get_bool("echo") {
+        crate::classic::echo(ctx, form);
+        Ok(None)
+    } else {
+        Ok(Some(form))
+    }
+}
+
 /// `wp_login_form( array( 'echo' => false ) )` with the block-theme button
 /// classes applied to the submit input (`render_block_core_loginout`).
 fn login_form<C: ThemeContext>(
     ctx: &mut C,
-    siteurl: &[u8],
+    _siteurl: &[u8],
     current_url: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
-    for hook in [
-        "login_form_defaults",
-        "login_form_top",
-        "login_form_middle",
-        "login_form_bottom",
-    ] {
-        if ctx.hooks().has(hook, None, None).to_bool() {
-            return unsupported(format!("{hook} callbacks"));
-        }
-    }
-    let action = [siteurl, b"/wp-login.php"].concat();
-    let form = [
-        b"<form name=\"loginform\" id=\"loginform\" action=\"".as_slice(),
-        &content::esc_url(ctx, &action)?,
-        b"\" method=\"post\"><p class=\"login-username\">\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"user_login\" autocomplete=\"username\" class=\"input\" value=\"\" size=\"20\" />\n\t\t\t</p><p class=\"login-password\">\n\t\t\t\t<label for=\"user_pass\">Password</label>\n\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\" autocomplete=\"current-password\" spellcheck=\"false\" class=\"input\" value=\"\" size=\"20\" />\n\t\t\t</p><p class=\"login-remember\"><label><input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\" /> Remember Me</label></p><p class=\"login-submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary%BLOCK_BUTTON%\" value=\"Log In\" />\n\t\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"",
-        &content::esc_url(ctx, current_url)?,
-        b"\" />\n\t\t\t</p></form>",
-    ]
-    .concat();
-    // wp_is_block_theme(): the submit input gets the button classes.
-    let button: &[u8] = if crate::classic::loaded(ctx).is_none() {
-        b" wp-block-button__link wp-element-button"
+    let mut args = wprs_php::PhpArray::new();
+    args.insert(
+        wprs_php::Key::from_bytes(b"echo".to_vec()),
+        Value::Bool(false),
+    );
+    args.insert(
+        wprs_php::Key::from_bytes(b"redirect".to_vec()),
+        Value::String(current_url.to_vec()),
+    );
+    let form = wp_login_form(ctx, args)?.unwrap_or_default();
+    if crate::classic::loaded(ctx).is_none() {
+        Ok(content::replace(
+            &form,
+            b"class=\"button button-primary\"",
+            b"class=\"button button-primary wp-block-button__link wp-element-button\"",
+        ))
     } else {
-        b""
-    };
-    Ok(content::replace(&form, b"%BLOCK_BUTTON%", button))
+        Ok(form)
+    }
 }
 
 /// `render_block_core_loginout` (`wp-includes/blocks/loginout.php`).
