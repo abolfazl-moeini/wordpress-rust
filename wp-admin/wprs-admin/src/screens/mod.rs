@@ -80,6 +80,7 @@ pub(crate) mod image_edit;
 mod importers;
 pub(crate) mod includes_deprecated_part1_api;
 pub(crate) mod includes_deprecated_part2_api;
+pub(crate) mod l10n_classes_api;
 pub(crate) mod l10n_core_api;
 pub(crate) mod links;
 pub(crate) mod list_block_upgrader_hooks_api;
