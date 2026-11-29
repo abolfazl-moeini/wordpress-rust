@@ -5,7 +5,7 @@ use super::cache::data_cache::DataCache;
 use super::cache::name_filter::NameFilter;
 use super::http::client::{Client, METHOD_GET};
 use super::http_client::CLIENT_EXCEPTION_CLASS;
-use super::item::NAMESPACE_RDF;
+use super::item::{NAMESPACE_RDF, parse_georss_point};
 use super::locator;
 use super::misc::{fix_protocol, is_remote_uri, transcode_to_utf8, xml_encoding};
 use super::parser::Parser;
@@ -13,6 +13,7 @@ use super::sniffer::Sniffer;
 use super::source::{
     NAMESPACE_ATOM_03, NAMESPACE_ATOM_10, NAMESPACE_RSS_10, NAMESPACE_RSS_20, NAMESPACE_RSS_090,
 };
+use super::source::{NAMESPACE_GEORSS, NAMESPACE_W3C_BASIC_GEO};
 use super::strings::truthy;
 use crate::requests::Thrown;
 use wprs_php::functions::{md5_hex, trim_default};
@@ -604,5 +605,37 @@ impl SimplePie {
             cache.set_data(&final_key, self.data.clone(), Some(self.cache_duration))?;
         }
         Ok(parsed)
+    }
+}
+
+impl SimplePie {
+    /// `SimplePie::get_latitude()`.
+    pub fn get_latitude(&mut self) -> Option<f64> {
+        if let Some(tags) = self.get_channel_tags(NAMESPACE_W3C_BASIC_GEO, b"lat")
+            && let Some(tag) = first(&tags)
+        {
+            return Some(tag.get_bytes(b"data").unwrap_or(&Value::Null).to_float());
+        }
+        self.georss_point().map(|(latitude, _)| latitude)
+    }
+
+    /// `SimplePie::get_longitude()`.
+    pub fn get_longitude(&mut self) -> Option<f64> {
+        for tag in [b"long".as_slice(), b"lon"] {
+            if let Some(tags) = self.get_channel_tags(NAMESPACE_W3C_BASIC_GEO, tag)
+                && let Some(tag) = first(&tags)
+            {
+                return Some(tag.get_bytes(b"data").unwrap_or(&Value::Null).to_float());
+            }
+        }
+        self.georss_point().map(|(_, longitude)| longitude)
+    }
+
+    fn georss_point(&mut self) -> Option<(f64, f64)> {
+        let tags = self.get_channel_tags(NAMESPACE_GEORSS, b"point")?;
+        let Value::String(data) = first(&tags)?.get_bytes(b"data")? else {
+            return None;
+        };
+        parse_georss_point(data)
     }
 }

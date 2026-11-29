@@ -76,5 +76,17 @@
   },
   "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::set_cache_name_function": {
     "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::set_cache_name_function"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_latitude": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_latitude",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_latitude"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::get_longitude": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::get_longitude",
+    "cases": [
+      "suite:SimplePie\\SimplePie::get_latitude"
+    ]
   }
 }

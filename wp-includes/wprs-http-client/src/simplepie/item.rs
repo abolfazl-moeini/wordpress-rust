@@ -200,8 +200,8 @@ fn array_unique_strings(items: &PhpArray) -> PhpArray {
     out
 }
 
-fn parse_georss_point(raw: &[u8]) -> Option<(f64, f64)> {
-    let s = std::str::from_utf8(raw).ok()?.trim();
+pub(super) fn parse_georss_point(raw: &[u8]) -> Option<(f64, f64)> {
+    let s = std::str::from_utf8(wprs_php::functions::trim_default(raw)).ok()?;
     let (a, b) = s.split_once(' ')?;
     if !is_georss_decimal(a) || !is_georss_decimal(b) {
         return None;
