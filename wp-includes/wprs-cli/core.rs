@@ -4,9 +4,36 @@
 //! never contacts wordpress.org.
 
 use super::format::{arg_string, truthy};
-use super::{Assoc, Cli, Command, Halt};
+use super::{Assoc, Cli, Command, Halt, Param};
 use wprs_php::Value;
 use wprs_query::QueryContext;
+
+const CORE_INSTALL_PARAMS: &[Param] = &[
+    Param {
+        name: "url",
+        desc: "The address of the new site.",
+        options: &[],
+        default: None,
+    },
+    Param {
+        name: "title",
+        desc: "The title of the new site.",
+        options: &[],
+        default: None,
+    },
+    Param {
+        name: "admin_user",
+        desc: "The name of the admin user.",
+        options: &[],
+        default: None,
+    },
+    Param {
+        name: "admin_email",
+        desc: "The email address for the admin user.",
+        options: &[],
+        default: None,
+    },
+];
 
 /// The pinned wp-includes/version.php values Core_Command::get_wp_details
 /// reads (`$wp_local_package` is not set there).
@@ -32,8 +59,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "core install",
         alias: None,
         synopsis: "--url=<url> --title=<site-title> --admin_user=<username> [--admin_password=<password>] --admin_email=<email> [--locale=<locale>] [--skip-email]",
-        params: &[],
-        run: None,
+        params: CORE_INSTALL_PARAMS,
+        run: Some(install),
     },
     Command {
         path: "core is-installed",
@@ -88,6 +115,13 @@ pub(super) static COMMANDS: &[Command] = &[
 
 fn flag(assoc: &Assoc, name: &str) -> bool {
     assoc.get(name).is_some_and(|a| truthy(&arg_string(a)))
+}
+
+/// Core_Command::install. The site already booted (`is_blog_installed()` is
+/// true), so WP-CLI prints the already-installed notice and exits 0.
+fn install(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    cli.log(b"WordPress is already installed.");
+    Ok(())
 }
 
 /// Core_Command::is_installed. The site booted, so is_blog_installed() is

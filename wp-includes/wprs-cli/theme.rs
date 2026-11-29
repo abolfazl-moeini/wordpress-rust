@@ -174,8 +174,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "theme update",
         alias: None,
         synopsis: "[<theme>...] [--all] [--exclude=<theme-names>] [--minor] [--patch] [--format=<format>] [--version=<version>] [--dry-run] [--insecure]",
-        params: &[],
-        run: None,
+        params: &[UPDATE_FORMAT],
+        run: Some(update),
     },
 ];
 
@@ -756,4 +756,59 @@ fn auto_updates_status(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<
     Formatter::new(assoc, &["name", "status"])
         .prefix("theme")
         .display_items(cli, results)
+}
+
+const UPDATE_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "summary"],
+    default: Some("table"),
+};
+
+/// Theme_Command::update (offline: no remote WordPress.org updates available).
+fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    if !all && args.is_empty() {
+        return Err(cli.error("Please specify one or more themes, or use --all."));
+    }
+    if assoc.get("version").is_some() {
+        return Err(super::unsupported("`wp theme update --version`"));
+    }
+    theme_info::update_check(cli)?;
+    if !all {
+        let existing = installed(cli)?;
+        for name in args {
+            if !existing.iter().any(|t| t.stylesheet == name) {
+                let lower: Vec<String> = existing
+                    .iter()
+                    .map(|t| t.stylesheet.to_lowercase())
+                    .collect();
+                let target = name.to_lowercase();
+                let options: Vec<&str> = lower.iter().map(String::as_str).collect();
+                let inexact = if options.contains(&target.as_str()) {
+                    target
+                } else {
+                    super::suggestion(&target, &options).to_string()
+                };
+                let mut msg = format!("The '{name}' theme could not be found.");
+                if !inexact.is_empty() {
+                    msg.push_str(&format!(" Did you mean '{inexact}'?"));
+                }
+                return Err(cli.error(&msg));
+            }
+        }
+    }
+    let format = assoc
+        .get("format")
+        .map(arg_string)
+        .unwrap_or_else(|| "table".to_string());
+    if matches!(format.as_str(), "json" | "csv") {
+        return Ok(());
+    }
+    if flag(assoc, "dry-run") {
+        cli.log(b"No theme updates available.");
+    } else {
+        cli.success("Theme already updated.");
+    }
+    Ok(())
 }

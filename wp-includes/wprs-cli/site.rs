@@ -47,8 +47,20 @@ const fn later(path: &'static str, synopsis: &'static str) -> Command {
 }
 
 pub(super) static COMMANDS: &[Command] = &[
-    later("site activate", "[<id>...] [--slug=<slug>]"),
-    later("site archive", "[<id>...] [--slug=<slug>]"),
+    Command {
+        path: "site activate",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
+    Command {
+        path: "site archive",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
     Command {
         path: "site create",
         alias: None,
@@ -56,7 +68,13 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(not_multisite),
     },
-    later("site deactivate", "[<id>...] [--slug=<slug>]"),
+    Command {
+        path: "site deactivate",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
     Command {
         path: "site delete",
         alias: None,
@@ -85,7 +103,13 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[SITE_LIST_FORMAT],
         run: Some(not_multisite),
     },
-    later("site mature", "[<id>...] [--slug=<slug>]"),
+    Command {
+        path: "site mature",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
     later("site meta", "<command>"),
     Command {
         path: "site meta add",
@@ -186,9 +210,27 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[META_WRITE_FORMAT],
         run: Some(not_multisite),
     },
-    later("site private", "[<id>...] [--slug=<slug>]"),
-    later("site public", "[<id>...] [--slug=<slug>]"),
-    later("site spam", "[<id>...] [--slug=<slug>]"),
+    Command {
+        path: "site private",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
+    Command {
+        path: "site public",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
+    Command {
+        path: "site spam",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
     Command {
         path: "site switch-language",
         alias: None,
@@ -196,10 +238,43 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[],
         run: Some(super::language::site_switch_language),
     },
-    later("site unarchive", "[<id>...] [--slug=<slug>]"),
-    later("site unmature", "[<id>...] [--slug=<slug>]"),
-    later("site unspam", "[<id>...] [--slug=<slug>]"),
+    Command {
+        path: "site unarchive",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
+    Command {
+        path: "site unmature",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
+    Command {
+        path: "site unspam",
+        alias: None,
+        synopsis: "[<id>...] [--slug=<slug>]",
+        params: &[],
+        run: Some(update_site_status),
+    },
 ];
+
+/// `Site_Command::get_sites_ids` + `update_site_status` on single-site installs.
+fn update_site_status(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if assoc.get("slug").is_some() {
+        return Err(unsupported("`wp site <status> --slug` on single-site"));
+    }
+    if args.is_empty() {
+        return Err(cli.error(
+            "Please specify one or more IDs of sites, or pass the slug for a single site using --slug.",
+        ));
+    }
+    // Single-site: get_site( (int) $id ) always returns null because wp_blogs does not exist.
+    let id = Value::String(args[0].as_bytes().to_vec()).to_int();
+    Err(cli.error(&format!("Could not find the site with ID {id}.")))
+}
 
 fn flag_set(assoc: &Assoc, key: &str) -> bool {
     assoc.get(key).is_some_and(|v| truthy(&arg_string(v)))

@@ -424,6 +424,12 @@
       "cli:core:version"
     ]
   },
+  "cli-command:WP-CLI:wp core install": {
+    "rust": "wp-includes/wprs-cli/core.rs::install",
+    "cases": [
+      "cli:offline:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp core is-installed": {
     "rust": "src/cli/core.rs (Core_Command::is_installed)",
     "cases": [
@@ -679,6 +685,12 @@
       "cli:embed:provider"
     ]
   },
+  "cli-command:WP-CLI:wp eval-file": {
+    "rust": "wp-includes/wprs-cli/eval_import.rs::eval_file",
+    "cases": [
+      "cli:offline:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp export": {
     "rust": "src/cli/export.rs (Export_Command, WP_Export_Query, WP_Export_WXR_Formatter, WP_Export_File_Writer, WP_Export_Split_Files_Writer)",
     "cases": [
@@ -725,6 +737,12 @@
     "rust": "wp-includes/wprs-cli/i18n.rs (UpdatePoCommand::__invoke)",
     "cases": [
       "cli:i18n:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp import": {
+    "rust": "wp-includes/wprs-cli/eval_import.rs::import_cmd",
+    "cases": [
+      "cli:offline:commands"
     ]
   },
   "cli-command:WP-CLI:wp language": {
@@ -775,6 +793,12 @@
       "cli:language:commands"
     ]
   },
+  "cli-command:WP-CLI:wp language plugin list": {
+    "rust": "wp-includes/wprs-cli/language.rs::plugin_list",
+    "cases": [
+      "cli:offline:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp language plugin uninstall": {
     "rust": "wp-includes/wprs-cli/language.rs",
     "cases": [
@@ -797,6 +821,12 @@
     "rust": "wp-includes/wprs-cli/language.rs (Theme_Language_Command::is_installed)",
     "cases": [
       "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp language theme list": {
+    "rust": "wp-includes/wprs-cli/language.rs::theme_list",
+    "cases": [
+      "cli:offline:commands"
     ]
   },
   "cli-command:WP-CLI:wp language theme uninstall": {
@@ -1100,6 +1130,12 @@
       "cli:package:commands"
     ]
   },
+  "cli-command:WP-CLI:wp package uninstall": {
+    "rust": "wp-includes/wprs-cli/package.rs::cmd_uninstall",
+    "cases": [
+      "cli:offline:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp plugin": {
     "rust": "src/cli/mod.rs (wp plugin usage)",
     "cases": [
@@ -1178,6 +1214,12 @@
       "cli:theme:path"
     ]
   },
+  "cli-command:WP-CLI:wp plugin status": {
+    "rust": "wp-includes/wprs-cli/plugin.rs::status",
+    "cases": [
+      "cli:offline:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp plugin toggle": {
     "rust": "src/cli/plugin.rs (Plugin_Command::toggle)",
     "cases": [
@@ -1188,6 +1230,18 @@
     "rust": "src/cli/plugin.rs (Plugin_Command::uninstall)",
     "cases": [
       "cli:plugin:manage"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin update": {
+    "rust": "wp-includes/wprs-cli/plugin.rs::update",
+    "cases": [
+      "cli:offline:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp plugin verify-checksums": {
+    "rust": "wp-includes/wprs-cli/plugin.rs::verify_checksums",
+    "cases": [
+      "cli:offline:commands"
     ]
   },
   "cli-command:WP-CLI:wp post": {
@@ -1490,10 +1544,28 @@
       "cli:site:empty"
     ]
   },
+  "cli-command:WP-CLI:wp site activate": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
+    ]
+  },
+  "cli-command:WP-CLI:wp site archive": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
+    ]
+  },
   "cli-command:WP-CLI:wp site create": {
     "rust": "wp-includes/wprs-cli/site.rs",
     "cases": [
       "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site deactivate": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
     ]
   },
   "cli-command:WP-CLI:wp site delete": {
@@ -1518,6 +1590,12 @@
     "rust": "wp-includes/wprs-cli/site.rs",
     "cases": [
       "cli:multisite:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site mature": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
     ]
   },
   "cli-command:WP-CLI:wp site meta": {
@@ -1616,10 +1694,46 @@
       "cli:multisite:commands"
     ]
   },
+  "cli-command:WP-CLI:wp site private": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
+    ]
+  },
+  "cli-command:WP-CLI:wp site public": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
+    ]
+  },
+  "cli-command:WP-CLI:wp site spam": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
+    ]
+  },
   "cli-command:WP-CLI:wp site switch-language": {
     "rust": "wp-includes/wprs-cli/language.rs (Site_Switch_Language_Command::__invoke)",
     "cases": [
       "cli:language:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp site unarchive": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
+    ]
+  },
+  "cli-command:WP-CLI:wp site unmature": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
+    ]
+  },
+  "cli-command:WP-CLI:wp site unspam": {
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "cases": [
+      "cli:site:status-guards"
     ]
   },
   "cli-command:WP-CLI:wp super-admin": {
@@ -1884,6 +1998,12 @@
     "rust": "src/cli/theme_info.rs (Theme_Command::status / CommandWithUpgrade::status)",
     "cases": [
       "cli:theme:list"
+    ]
+  },
+  "cli-command:WP-CLI:wp theme update": {
+    "rust": "wp-includes/wprs-cli/theme.rs::update",
+    "cases": [
+      "cli:offline:commands"
     ]
   },
   "cli-command:WP-CLI:wp transient": {

@@ -53,7 +53,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<name> [--insecure]",
         params: &[],
-        run: None,
+        run: Some(unreachable_after_load),
     },
     Command {
         path: "package update",
@@ -78,8 +78,21 @@ pub(super) fn try_run_before_wp_load(
     match path {
         "package path" => Some(cmd_path(args)),
         "package list" => Some(cmd_list(assoc)),
+        "package uninstall" => Some(cmd_uninstall(args)),
         _ => None,
     }
+}
+
+/// `Package_Command::uninstall` (offline guard when package is not installed).
+fn cmd_uninstall(args: &[String]) -> Result<(), Halt> {
+    let name = args.first().map(String::as_str).unwrap_or("");
+    let items = read_installed_packages();
+    if !items.iter().any(|p| p.name == name) {
+        return Err(error("Package not installed."));
+    }
+    Err(super::unsupported(
+        "uninstalling an installed package via Composer",
+    ))
 }
 
 /// `WP_CLI\Runner::get_packages_dir_path()`.

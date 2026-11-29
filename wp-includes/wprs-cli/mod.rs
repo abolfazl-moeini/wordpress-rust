@@ -18,6 +18,7 @@ mod core;
 mod cron;
 mod db;
 mod embed;
+mod eval_import;
 mod export;
 mod format;
 mod help;
@@ -76,6 +77,7 @@ static TABLES: &[&[Command]] = &[
     cron::COMMANDS,
     db::COMMANDS,
     embed::COMMANDS,
+    eval_import::COMMANDS,
     export::COMMANDS,
     help::COMMANDS,
     i18n::COMMANDS,
@@ -280,6 +282,7 @@ pub(super) struct Globals {
     pub quiet: bool,
     /// Whether --url was given (WP_CLI::set_url sets REQUEST_URI).
     url: bool,
+    url_value: Option<String>,
 }
 
 fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
@@ -288,6 +291,7 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         path: None,
         quiet: false,
         url: false,
+        url_value: None,
     };
     if let Some(value) = assoc.remove("config") {
         match value {
@@ -301,7 +305,10 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         };
         match (*name, value) {
             ("path", Arg::Str(path)) => globals.path = Some(path.into()),
-            ("url", Arg::Str(_)) => globals.url = true,
+            ("url", Arg::Str(u)) => {
+                globals.url = true;
+                globals.url_value = Some(u);
+            }
             ("color", _) => {}
             ("quiet", Arg::Bool(quiet)) => globals.quiet = quiet,
             _ => {
@@ -385,6 +392,11 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
         return Err(unsupported(format_args!("'wp {}' yet", command.path)));
     };
     let args = positional[depth..].to_vec();
+    if command.synopsis.contains("--url=")
+        && let Some(ref url_val) = globals.url_value
+    {
+        assoc.set("url", Arg::Str(url_val.clone()));
+    }
     let (args, assoc) = validate(command, args, assoc)?;
     if let Some(result) = cli_cmd::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
         return result;
@@ -399,6 +411,10 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
         return result;
     }
     if let Some(result) = package::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    if let Some(result) = eval_import::try_run_before_wp_load(command.path, &globals, &args, &assoc)
+    {
         return result;
     }
     if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {

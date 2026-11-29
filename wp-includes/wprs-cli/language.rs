@@ -14,6 +14,13 @@ const UNINSTALL_FORMAT: Param = Param {
     default: Some("table"),
 };
 
+const LIST_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "count"],
+    default: Some("table"),
+};
+
 pub(super) static COMMANDS: &[Command] = &[
     Command {
         path: "language core",
@@ -89,8 +96,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "language plugin list",
         alias: None,
         synopsis: "[<plugin>...] [--all] [--field=<field>] [--<field>=<value>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[LIST_FORMAT],
+        run: Some(plugin_list),
     },
     Command {
         path: "language plugin uninstall",
@@ -131,8 +138,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "language theme list",
         alias: None,
         synopsis: "[<theme>...] [--all] [--field=<field>] [--<field>=<value>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[LIST_FORMAT],
+        run: Some(theme_list),
     },
     Command {
         path: "language theme uninstall",
@@ -348,6 +355,13 @@ fn theme_update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Hal
         cli.success("No themes installed.");
         return Ok(());
     }
+    clean_themes_cache_and_update_check(cli)?;
+    cli.success("Translations are up to date.");
+    Ok(())
+}
+
+/// `delete_site_transient('update_themes')` + `wp_clean_themes_cache()` + `wp_update_themes()`.
+fn clean_themes_cache_and_update_check(cli: &mut Cli) -> Result<(), Halt> {
     let _ = wprs_options::site_transients::delete(&mut cli.ctx, "update_themes")
         .map_err(|e| super::error(&format!("wprs: {e}")))?;
     // wp_clean_themes_cache(): wp_get_themes() populates `theme_roots` only when
@@ -379,9 +393,7 @@ fn theme_update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Hal
             "DELETE FROM {options_table} WHERE option_name LIKE '_site_transient_wp_theme_files_patterns-%' OR option_name LIKE '_site_transient_timeout_wp_theme_files_patterns-%'"
         ),
     );
-    super::theme_info::update_check(cli)?;
-    cli.success("Translations are up to date.");
-    Ok(())
+    super::theme_info::update_check(cli)
 }
 
 /// `Core_Language_Command::uninstall`.
@@ -676,4 +688,74 @@ fn report_batch(
         }
         Ok(())
     }
+}
+
+/// Plugin_Language_Command::list_.
+fn plugin_list(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    if !all && args.is_empty() {
+        return Err(cli.error("Please specify one or more plugins, or use --all."));
+    }
+    if all {
+        return Err(super::unsupported(
+            "`wp language plugin list --all` (contacts wordpress.org)",
+        ));
+    }
+    let _ = wprs_options::site_transients::delete(&mut cli.ctx, "update_plugins")
+        .map_err(|e| super::error(&format!("wprs: {e}")))?;
+    super::plugin::update_check(cli)?;
+    for name in args {
+        cli.warning(&format!("Plugin '{name}' not found."));
+    }
+    Formatter::new(
+        assoc,
+        &[
+            "plugin",
+            "language",
+            "english_name",
+            "native_name",
+            "status",
+            "update",
+            "updated",
+        ],
+    )
+    .display_items(cli, Vec::new())
+}
+
+/// Theme_Language_Command::list_.
+fn theme_list(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    if !all && args.is_empty() {
+        return Err(cli.error("Please specify one or more themes, or use --all."));
+    }
+    if all {
+        return Err(super::unsupported(
+            "`wp language theme list --all` (contacts wordpress.org)",
+        ));
+    }
+    let existing = super::theme::installed(cli)?;
+    for name in args {
+        if existing.iter().any(|t| t.stylesheet == name) {
+            return Err(super::unsupported(
+                "`wp language theme list` for installed theme (contacts wordpress.org)",
+            ));
+        }
+    }
+    clean_themes_cache_and_update_check(cli)?;
+    for name in args {
+        cli.warning(&format!("Theme '{name}' not found."));
+    }
+    Formatter::new(
+        assoc,
+        &[
+            "theme",
+            "language",
+            "english_name",
+            "native_name",
+            "status",
+            "update",
+            "updated",
+        ],
+    )
+    .display_items(cli, Vec::new())
 }

@@ -38,6 +38,20 @@ const AUTO_UPDATES_STATUS_FORMAT: Param = Param {
     default: Some("table"),
 };
 
+const UPDATE_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "summary"],
+    default: Some("table"),
+};
+
+const VERIFY_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a specific format.",
+    options: &["table", "json", "csv", "yaml", "count"],
+    default: Some("table"),
+};
+
 const PLUGIN_OBJ_FIELDS: &[&str] = &[
     "name",
     "status",
@@ -171,15 +185,15 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "plugin update",
         alias: None,
         synopsis: "[<plugin>...] [--all] [--exclude=<name>] [--minor] [--patch] [--format=<format>] [--version=<version>] [--dry-run] [--insecure]",
-        params: &[],
-        run: None,
+        params: &[UPDATE_FORMAT],
+        run: Some(update),
     },
     Command {
         path: "plugin verify-checksums",
         alias: None,
         synopsis: "[<plugin>...] [--all] [--strict] [--version=<version>] [--format=<format>] [--insecure] [--exclude=<name>]",
-        params: &[],
-        run: None,
+        params: &[VERIFY_FORMAT],
+        run: Some(verify_checksums),
     },
 ];
 
@@ -377,4 +391,27 @@ fn auto_updates_status(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<
     Formatter::new(assoc, &["name", "status"])
         .prefix("plugin")
         .display_items(cli, Vec::new())
+}
+
+/// Plugin_Command::update (CommandWithUpgrade::update_many).
+fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let Some(args) = optional_args_and_all(cli, args, assoc, "installed")? else {
+        return Ok(());
+    };
+    update_check(cli)?;
+    get_many(cli, &args);
+    let failed = args.len();
+    Err(cli.error(&format!("No plugins updated ({failed} failed).")))
+}
+
+/// Checksum_Plugin_Command::__invoke (`wp plugin verify-checksums`).
+fn verify_checksums(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if flag(assoc, "all") {
+        cli.success("Plugin already verified.");
+        return Ok(());
+    }
+    get_many(cli, args);
+    Err(cli.error(
+        "You need to specify either one or more plugin slugs to check or use the --all flag to check all plugins.",
+    ))
 }

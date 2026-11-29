@@ -2412,18 +2412,69 @@ CASES = [
         ['language', 'theme', 'uninstall', '--all', 'fr_FR'],
         ['language', 'theme', 'uninstall', 'twentytwentyfive', 'fr_FR'],
     ]]),
+    ('site:status-guards', [
+        ['site', 'activate'],
+        ['site', 'activate', '1'],
+        ['site', 'activate', 'abc'],
+        ['site', 'archive'],
+        ['site', 'archive', '1'],
+        ['site', 'deactivate', '1'],
+        ['site', 'mature', '1'],
+        ['site', 'private', '1'],
+        ['site', 'public', '1'],
+        ['site', 'spam', '1'],
+        ['site', 'unarchive', '1'],
+        ['site', 'unmature', '1'],
+        ['site', 'unspam', '1'],
+    ]),
+    ('offline:commands', [
+        {'argv': ['plugin', 'status', 'nonexistent-plug'], 'clock': True},
+        {'argv': ['plugin', 'update'], 'clock': True},
+        {'argv': ['plugin', 'update', '--all'], 'clock': True},
+        {'argv': ['plugin', 'update', '--all', '--dry-run'], 'clock': True},
+        {'argv': ['plugin', 'update', '--all', '--format=json'], 'clock': True},
+        {'argv': ['plugin', 'update', '--all', '--format=summary'], 'clock': True},
+        {'argv': ['plugin', 'update', 'a', 'b'], 'clock': True},
+        {'argv': ['plugin', 'verify-checksums']},
+        {'argv': ['plugin', 'verify-checksums', '--all']},
+        {'argv': ['plugin', 'verify-checksums', 'a', 'b']},
+        {'argv': ['plugin', 'verify-checksums', '--format=bogus']},
+        {'argv': ['theme', 'update'], 'clock': True},
+        {'argv': ['theme', 'update', '--all'], 'clock': True},
+        {'argv': ['theme', 'update', '--all', '--dry-run'], 'clock': True},
+        {'argv': ['theme', 'update', '--all', '--format=json'], 'clock': True},
+        {'argv': ['theme', 'update', 'twentytwentyfive'], 'clock': True},
+        {'argv': ['theme', 'update', 'twentytwentyfive', '--dry-run'], 'clock': True},
+        {'argv': ['theme', 'update', 'a', 'b'], 'clock': True},
+        {'argv': ['core', 'install']},
+        {'argv': ['core', 'install', '--url=http://example.test', '--title=T',
+                  '--admin_user=a', '--admin_email=a@b.test', '--skip-email']},
+        {'argv': ['import']},
+        {'argv': ['import', '/nonexistent.xml']},
+        {'argv': ['import', '/nonexistent.xml', '--authors=create']},
+        {'argv': ['eval-file', '/nonexistent-wprs-file.php']},
+        {'argv': ['eval-file', '/nonexistent-wprs-file.php', '--skip-wordpress'], 'no_php_deprecated': True},
+        {'argv': ['language', 'plugin', 'list'], 'clock': True},
+        {'argv': ['language', 'plugin', 'list', 'a', 'b'], 'clock': True},
+        {'argv': ['language', 'plugin', 'list', 'a', 'b', '--format=json'], 'clock': True},
+        {'argv': ['language', 'theme', 'list'], 'clock': True},
+        {'argv': ['language', 'theme', 'list', 'a', 'b'], 'clock': True},
+        {'argv': ['language', 'theme', 'list', 'a', 'b', '--format=csv'], 'clock': True},
+        {'argv': ['package', 'uninstall', 'missing/pkg'],
+         'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}, 'no_php_deprecated': True},
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
 # switch: docs/DEVIATIONS.md, "Theme pattern file caches are not stored".
 # Those rows are mirrored to the target after each invocation, as
 # admin_core_check does, so later rows get the same option IDs.
-MIRROR_PATTERN_CACHES = {'theme:activate', 'language:manage'}
+MIRROR_PATTERN_CACHES = {'theme:activate', 'language:manage', 'offline:commands'}
 
 # Cases run with the reference site's stock PHP plugins moved aside
 # (admin_core_check.no_php_plugins).
 PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list', 'theme:path',
-                     'language:manage'}
+                     'language:manage', 'offline:commands'}
 
 # Cases where target runs with `--path=<reference site>` so read-only path
 # output (`wp theme path`, `wp plugin path`) compares equal.
@@ -2434,7 +2485,7 @@ SAME_PATH_CASES = {'theme:path'}
 RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
-                 'post:edit', 'language:manage'}
+                 'post:edit', 'language:manage', 'offline:commands'}
 
 # Cases that write uploaded files into wp-content/uploads: newly created files
 # are removed on both sides after the case so repeated runs stay deterministic.
