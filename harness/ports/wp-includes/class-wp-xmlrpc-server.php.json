@@ -348,6 +348,12 @@
       "xmlrpc:core"
     ]
   },
+  "method:wp-includes/class-wp-xmlrpc-server.php:wp_xmlrpc_server::_multisite_getUsersBlogs": {
+    "rust": "wp-includes/wprs-xmlrpc/server.rs::WpXmlrpcServer::multisite_get_users_blogs",
+    "cases": [
+      "suite:wp_xmlrpc_server::_multisite_getUsersBlogs"
+    ]
+  },
   "method:wp-includes/class-wp-xmlrpc-server.php:wp_xmlrpc_server::_prepare_comment": {
     "rust": "wp-includes/wprs-xmlrpc/comments.rs::prepare_comment",
     "cases": [
