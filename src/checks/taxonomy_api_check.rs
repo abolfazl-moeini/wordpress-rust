@@ -25846,6 +25846,120 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "blocks_rest_revision_remaining_hooks_ops" => {
+            use crate::admin::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "block_editor_no_javascript_message",
+                "default_page_template_title",
+                "enqueue_block_editor_assets",
+                "enter_title_here",
+                "show_post_locked_dialog",
+                "write_your_story",
+                "after_core_auto_updates_settings",
+                "allow_dev_auto_core_updates",
+                "allow_major_auto_core_updates",
+                "allow_minor_auto_core_updates",
+                "core_upgrade_preamble",
+                "update-core-custom_test",
+                "rest_api_init",
+                "rest_post_dispatch",
+                "rest_queried_resource_route",
+                "wp_rest_search_handlers",
+                "wp_rest_server_class",
+                "allowed_http_origin",
+                "allowed_http_origins",
+                "http_allowed_safe_ports",
+                "http_origin",
+                "http_request_host_is_external",
+                "atom_author",
+                "atom_entry",
+                "atom_head",
+                "atom_ns",
+                "rss_tag_pre",
+                "block_widgets_no_javascript_message",
+                "sidebar_admin_page",
+                "sidebar_admin_setup",
+                "widgets_admin_page",
+                "autocomplete_users_for_site_admins",
+                "invite_user",
+                "invited_user_email",
+                "user_new_form",
+                "user_new_form_tag",
+                "default_hidden_columns",
+                "default_hidden_meta_boxes",
+                "manage_post_columns",
+                "hidden_columns",
+                "hidden_meta_boxes",
+                "_wp_post_revision_field_post_title",
+                "revision_text_diff_options",
+                "wp_get_revision_ui_diff",
+                "wp_prepare_revision_for_js",
+                "automatic_updates_complete",
+                "automatic_updates_send_debug_email",
+                "auto_update_plugin",
+                "https_local_ssl_verify",
+                "pre_auto_update",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("brr_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_blocks_rest_revision_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "rest_srv_cls",
+                res.get_bytes(b"rest_srv_cls")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "rev_field",
+                res.get_bytes(b"rev_field").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dbg_email",
+                res.get_bytes(b"dbg_email").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

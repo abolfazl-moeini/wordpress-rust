@@ -14367,6 +14367,154 @@ endforeach;
             ];
             break;
         }
+        case 'blocks_rest_revision_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'block_editor_no_javascript_message',
+                'default_page_template_title',
+                'enqueue_block_editor_assets',
+                'enter_title_here',
+                'show_post_locked_dialog',
+                'write_your_story',
+                'after_core_auto_updates_settings',
+                'allow_dev_auto_core_updates',
+                'allow_major_auto_core_updates',
+                'allow_minor_auto_core_updates',
+                'core_upgrade_preamble',
+                'update-core-custom_test',
+                'rest_api_init',
+                'rest_post_dispatch',
+                'rest_queried_resource_route',
+                'wp_rest_search_handlers',
+                'wp_rest_server_class',
+                'allowed_http_origin',
+                'allowed_http_origins',
+                'http_allowed_safe_ports',
+                'http_origin',
+                'http_request_host_is_external',
+                'atom_author',
+                'atom_entry',
+                'atom_head',
+                'atom_ns',
+                'rss_tag_pre',
+                'block_widgets_no_javascript_message',
+                'sidebar_admin_page',
+                'sidebar_admin_setup',
+                'widgets_admin_page',
+                'autocomplete_users_for_site_admins',
+                'invite_user',
+                'invited_user_email',
+                'user_new_form',
+                'user_new_form_tag',
+                'default_hidden_columns',
+                'default_hidden_meta_boxes',
+                'manage_post_columns',
+                'hidden_columns',
+                'hidden_meta_boxes',
+                '_wp_post_revision_field_post_title',
+                'revision_text_diff_options',
+                'wp_get_revision_ui_diff',
+                'wp_prepare_revision_for_js',
+                'automatic_updates_complete',
+                'automatic_updates_send_debug_email',
+                'auto_update_plugin',
+                'https_local_ssl_verify',
+                'pre_auto_update',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $post = (object) ['ID' => 1, 'post_type' => 'post', 'post_title' => 'Hello'];
+            $scr = (object) ['id' => 'post'];
+            $srv = rest_get_server();
+            $req = new WP_REST_Request('GET', '/wp/v2/posts');
+            $resp = new WP_REST_Response([]);
+
+            apply_filters('block_editor_no_javascript_message', 'Requires JS', $post, false);
+            apply_filters('default_page_template_title', 'Default template', 'rest-api');
+            do_action('enqueue_block_editor_assets');
+            apply_filters('enter_title_here', 'Add title', $post);
+            apply_filters('show_post_locked_dialog', true, $post, 1);
+            apply_filters('write_your_story', 'Type / to choose a block', $post);
+
+            apply_filters('allow_dev_auto_core_updates', true);
+            apply_filters('allow_minor_auto_core_updates', true);
+            apply_filters('allow_major_auto_core_updates', false);
+            do_action('after_core_auto_updates_settings', []);
+            do_action('core_upgrade_preamble');
+            do_action('update-core-custom_test');
+
+            $rest_srv_cls = apply_filters('wp_rest_server_class', 'WP_REST_Server');
+            do_action('rest_api_init', $srv);
+            apply_filters('rest_post_dispatch', $resp, $srv, $req);
+            apply_filters('rest_queried_resource_route', '');
+            apply_filters('wp_rest_search_handlers', []);
+
+            apply_filters('http_origin', 'http://example.com');
+            apply_filters('allowed_http_origins', []);
+            apply_filters('allowed_http_origin', 'http://example.com', 'http://example.com');
+            apply_filters('http_request_host_is_external', false, 'example.com', 'http://example.com/');
+            apply_filters('http_allowed_safe_ports', [], 'example.com', 'http://example.com/');
+
+            do_action('rss_tag_pre', 'atom');
+            do_action('atom_ns');
+            do_action('atom_head');
+            do_action('atom_author');
+            do_action('atom_entry');
+
+            apply_filters('block_widgets_no_javascript_message', 'Requires JS', false);
+            do_action('sidebar_admin_setup');
+            do_action('widgets_admin_page');
+            do_action('sidebar_admin_page');
+
+            apply_filters('autocomplete_users_for_site_admins', false);
+            do_action('invite_user', 1, 'subscriber', 'key');
+            apply_filters('invited_user_email', [], 1, 'subscriber', 'key');
+            do_action('user_new_form_tag');
+            do_action('user_new_form', 'add-existing-user');
+
+            apply_filters('manage_post_columns', []);
+            $dhc = apply_filters('default_hidden_columns', [], $scr);
+            apply_filters('hidden_columns', $dhc, $scr, false);
+            $dhm = apply_filters('default_hidden_meta_boxes', [], $scr);
+            apply_filters('hidden_meta_boxes', $dhm, $scr, false);
+
+            $rev_field = apply_filters('_wp_post_revision_field_post_title', 'Hello', 'post_title', $post, 'from');
+            apply_filters('revision_text_diff_options', [], 'post_title', $post, $post);
+            apply_filters('wp_get_revision_ui_diff', [], $post, $post);
+            apply_filters('wp_prepare_revision_for_js', [], $post, $post);
+
+            apply_filters('auto_update_plugin', false, (object) []);
+            do_action('pre_auto_update', 'plugin', (object) [], '/tmp');
+            $dbg_email = apply_filters('automatic_updates_send_debug_email', false);
+            do_action('automatic_updates_complete', []);
+            apply_filters('https_local_ssl_verify', false, 'http://example.com/');
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'rest_srv_cls' => $rest_srv_cls,
+                'rev_field' => $rev_field,
+                'dbg_email' => $dbg_email,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

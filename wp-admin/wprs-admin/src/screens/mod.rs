@@ -11,6 +11,7 @@ mod anonymous;
 mod authorize_application;
 mod block_editor_settings;
 pub(crate) mod blocks_cron_editor_hooks_api;
+pub(crate) mod blocks_rest_revision_hooks_api;
 mod boot_pages;
 mod comment;
 #[path = "includes/ajax_actions/comments.rs"]
