@@ -24152,6 +24152,132 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "feed_formatting_remaining_hooks_ops" => {
+            use crate::admin::feed_formatting_hooks_api::{
+                wp_feed_remaining_hooks, wp_formatting_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // feed.php (22)
+                "atom_enclosure",
+                "bloginfo_rss",
+                "comment_author_rss",
+                "comment_link",
+                "comment_text_rss",
+                "comments_link_feed",
+                "default_feed",
+                "feed_content_type",
+                "get_bloginfo_rss",
+                "get_feed_build_date",
+                "get_wp_title_rss",
+                "rss_enclosure",
+                "self_link",
+                "the_category_rss",
+                "the_content",
+                "the_content_feed",
+                "the_excerpt_rss",
+                "the_permalink_rss",
+                "the_title_rss",
+                "wp_feed_cache_transient_lifetime",
+                "wp_feed_options",
+                "wp_title_rss",
+                // formatting.php (21, the_content shared)
+                "attribute_escape",
+                "sanitize_option_blogname",
+                "emoji_svg_ext",
+                "emoji_svg_url",
+                "esc_textarea",
+                "esc_xml",
+                "excerpt_length",
+                "excerpt_more",
+                "is_email",
+                "js_escape",
+                "make_clickable_rel",
+                "no_texturize_shortcodes",
+                "no_texturize_tags",
+                "sanitize_email",
+                "sanitize_locale_name",
+                "sanitize_mime_type",
+                "script_loader_src",
+                "tag_escape",
+                "wp_parse_str",
+                "wp_trim_excerpt",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("ff_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 4,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let f_res = wp_feed_remaining_hooks(ctx, "http://example.com/feed/");
+            let fmt_res = wp_formatting_remaining_hooks(ctx, "blogname");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "default_feed",
+                f_res
+                    .get_bytes(b"default_feed")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "cache_lifetime",
+                f_res
+                    .get_bytes(b"cache_lifetime")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "excerpt_len",
+                fmt_res
+                    .get_bytes(b"excerpt_len")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "emoji_ext",
+                fmt_res
+                    .get_bytes(b"emoji_ext")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

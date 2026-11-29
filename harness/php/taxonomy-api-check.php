@@ -12412,6 +12412,126 @@ endforeach;
             ];
             break;
         }
+        case 'feed_formatting_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'atom_enclosure',
+                'bloginfo_rss',
+                'comment_author_rss',
+                'comment_link',
+                'comment_text_rss',
+                'comments_link_feed',
+                'default_feed',
+                'feed_content_type',
+                'get_bloginfo_rss',
+                'get_feed_build_date',
+                'get_wp_title_rss',
+                'rss_enclosure',
+                'self_link',
+                'the_category_rss',
+                'the_content',
+                'the_content_feed',
+                'the_excerpt_rss',
+                'the_permalink_rss',
+                'the_title_rss',
+                'wp_feed_cache_transient_lifetime',
+                'wp_feed_options',
+                'wp_title_rss',
+                'attribute_escape',
+                'sanitize_option_blogname',
+                'emoji_svg_ext',
+                'emoji_svg_url',
+                'esc_textarea',
+                'esc_xml',
+                'excerpt_length',
+                'excerpt_more',
+                'is_email',
+                'js_escape',
+                'make_clickable_rel',
+                'no_texturize_shortcodes',
+                'no_texturize_tags',
+                'sanitize_email',
+                'sanitize_locale_name',
+                'sanitize_mime_type',
+                'script_loader_src',
+                'tag_escape',
+                'wp_parse_str',
+                'wp_trim_excerpt',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 4);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $feed_url = 'http://example.com/feed/';
+            apply_filters('atom_enclosure', '<link rel="enclosure" href="http://example.com/a.mp3" />');
+            $gbr = apply_filters('get_bloginfo_rss', 'Test Blog', 'name');
+            apply_filters('bloginfo_rss', $gbr, 'name');
+            apply_filters('comment_author_rss', 'Alice');
+            apply_filters('comment_link', 'http://example.com/?p=1#comment-1');
+            apply_filters('comment_text_rss', 'Nice post');
+            apply_filters('comments_link_feed', 'http://example.com/?p=1#comments');
+            $default_feed = apply_filters('default_feed', 'rss2');
+            apply_filters('feed_content_type', 'application/rss+xml', 'rss2');
+            apply_filters('get_feed_build_date', 'Sun, 29 Nov 2026 12:00:00 +0000', 'r');
+            $gwtr = apply_filters('get_wp_title_rss', 'Test Blog', '');
+            apply_filters('wp_title_rss', $gwtr, '');
+            apply_filters('rss_enclosure', '<enclosure url="http://example.com/a.mp3" length="10" type="audio/mpeg" />');
+            apply_filters('self_link', $feed_url);
+            apply_filters('the_category_rss', '<category><![CDATA[Uncategorized]]></category>', 'rss2');
+            $tc = apply_filters('the_content', 'Hello world');
+            apply_filters('the_content_feed', $tc, 'rss2');
+            apply_filters('the_excerpt_rss', 'Hello');
+            apply_filters('the_permalink_rss', 'http://example.com/?p=1');
+            apply_filters('the_title_rss', 'Hello World');
+            $cache_lifetime = apply_filters('wp_feed_cache_transient_lifetime', 43200, $feed_url);
+            do_action('wp_feed_options', [], $feed_url);
+
+            apply_filters('attribute_escape', 'safe', 'safe');
+            apply_filters('sanitize_option_blogname', 'Test', 'blogname', 'Test');
+            $emoji_ext = apply_filters('emoji_svg_ext', '.svg');
+            apply_filters('emoji_svg_url', 'https://s.w.org/images/core/emoji/17.0.2/svg/');
+            apply_filters('esc_textarea', 'hello', 'hello');
+            apply_filters('esc_xml', 'hello', 'hello');
+            $excerpt_len = apply_filters('excerpt_length', 55);
+            apply_filters('excerpt_more', ' [&hellip;]');
+            apply_filters('is_email', false, 'a@b', 'email_too_short');
+            apply_filters('js_escape', 'hello', 'hello');
+            apply_filters('make_clickable_rel', 'nofollow ugc', 'http://example.com');
+            apply_filters('no_texturize_shortcodes', []);
+            apply_filters('no_texturize_tags', []);
+            apply_filters('sanitize_email', '', 'a@b', 'email_too_short');
+            apply_filters('sanitize_locale_name', 'en_US', 'en_US');
+            apply_filters('sanitize_mime_type', 'image/png', 'image/png');
+            apply_filters('script_loader_src', 'http://example.com/wp-includes/js/wp-emoji.js', 'wpemoji');
+            apply_filters('tag_escape', 'div', 'div');
+            apply_filters('wp_parse_str', []);
+            apply_filters('wp_trim_excerpt', 'Hello', 'Hello');
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'default_feed' => $default_feed,
+                'cache_lifetime' => $cache_lifetime,
+                'excerpt_len' => $excerpt_len,
+                'emoji_ext' => $emoji_ext,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
