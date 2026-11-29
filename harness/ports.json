@@ -75341,5 +75341,71 @@
     "cases": [
       "upgrade-api:update-misc"
     ]
+  },
+  "function:wp-admin/includes/theme.php:_get_template_edit_filename": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::get_template_edit_filename",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "function:wp-admin/includes/theme.php:get_theme_feature_list": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::get_theme_feature_list",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "function:wp-admin/includes/theme.php:themes_api": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "hook:wp-admin/includes/theme.php:themes_api_args": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api (apply_filters)",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "hook:wp-admin/includes/theme.php:themes_api": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api (apply_filters)",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "hook:wp-admin/includes/theme.php:themes_api_result": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api (apply_filters)",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "function:wp-admin/includes/theme.php:is_theme_paused": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::is_theme_paused",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "function:wp-admin/includes/theme.php:wp_get_theme_error": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::wp_get_theme_error",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "function:wp-admin/includes/theme.php:paused_themes_notice": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::paused_themes_notice",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "function:wp-admin/includes/theme.php:get_theme_update_available": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::get_theme_update_available",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
+  },
+  "function:wp-admin/includes/theme.php:theme_update_available": {
+    "rust": "wp-admin/wprs-admin/src/theme.rs::theme_update_available",
+    "cases": [
+      "upgrade-api:theme-admin"
+    ]
   }
 }

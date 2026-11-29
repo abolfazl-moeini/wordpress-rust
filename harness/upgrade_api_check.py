@@ -1023,6 +1023,47 @@ def update_misc_payload(abspath):
     return {'abspath': abspath, 'setup': setup, 'calls': calls, 'teardown': []}
 
 
+def theme_admin_payload():
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}ta_options LIKE {prefix}options',
+        'INSERT INTO {prefix}ta_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}ta_options RENAME TO {prefix}options',
+    ]
+    calls = [
+        # _get_template_edit_filename
+        {'fn': 'theme_edit_filename', 'args': ['/var/www/wp-content/themes/twentytwentyfive/style.css', '/var/www/wp-content/themes/twentytwentyfive']},
+        {'fn': 'theme_edit_filename', 'args': ['/var/www/wp-content/themes/twentytwentyfive/templates/index.html', '/var/www/wp-content/themes/twentytwentyfive']},
+        # get_theme_feature_list (offline hardcoded, cached transient, and via themes_api filter)
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'theme_feature_list', 'args': [False, 'none']},
+        {'fn': 'theme_feature_list', 'args': [True, 'none']},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'set_site_transient', 'args': ['wporg_theme_feature_list', None]},
+        {'fn': 'theme_feature_list', 'args': [True, 'override_api']},
+        {'fn': 'theme_feature_list', 'args': [True, 'none']},
+        # themes_api + themes_api_args / themes_api / themes_api_result hooks
+        {'fn': 'themes_api_filtered', 'args': ['query_themes', {'search': 'block'}]},
+        {'fn': 'themes_api_filtered', 'args': ['theme_information', {'slug': 'twentytwentyfive', 'per_page': 10}]},
+        # is_theme_paused, wp_get_theme_error, paused_themes_notice
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'theme_paused_ops', 'args': [None, 'twentytwentyfive', 'index.php']},
+        {'fn': 'theme_paused_ops', 'args': [{'twentytwentyfive': {'type': 1, 'message': 'Fatal'}}, 'twentytwentyfive', 'index.php']},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'theme_paused_ops', 'args': [{'twentytwentyfive': {'type': 1, 'message': 'Fatal'}}, 'twentytwentyfive', 'index.php']},
+        {'fn': 'theme_paused_ops', 'args': [{'twentytwentyfive': {'type': 1, 'message': 'Fatal'}}, 'twentytwentyfive', 'themes.php']},
+        {'fn': 'theme_paused_ops', 'args': [{'other-theme': {'type': 1, 'message': 'Err'}}, 'other-theme', 'index.php']},
+        {'fn': 'theme_paused_ops', 'args': [{}, 'twentytwentyfive', 'index.php']},
+        # get_theme_update_available & theme_update_available (note: PHP caches static $themes_update once authorized!)
+        {'fn': 'set_site_transient', 'args': ['update_themes', {'response': {'twentytwentyfive': {'url': 'https://example.org/theme', 'new_version': '9.9', 'package': ''}}}]},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'theme_update_avail', 'args': ['twentytwentyfive']},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'theme_update_avail', 'args': ['twentytwentyfive']},
+        {'fn': 'theme_update_avail', 'args': ['twentytwentyfour']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1034,4 +1075,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:upgrader-subclasses', native, root, local, binary, config, selected, upgrader_subclasses_payload(local / 'upg_pkg_probe', str(local / 'wordpress') + '/')))
     out.extend(run_suite('upgrade-api:historical', native, root, local, binary, config, selected, historical_payload()))
     out.extend(run_suite('upgrade-api:update-misc', native, root, local, binary, config, selected, update_misc_payload(str(local / 'wordpress') + '/')))
+    out.extend(run_suite('upgrade-api:theme-admin', native, root, local, binary, config, selected, theme_admin_payload()))
     return out

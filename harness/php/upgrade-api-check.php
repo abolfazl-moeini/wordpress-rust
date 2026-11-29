@@ -5,6 +5,7 @@
 require_once __DIR__ . '/golden-output.php';
 require_once ABSPATH . 'wp-admin/includes/file.php';
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
+require_once ABSPATH . 'wp-admin/includes/theme.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 require_once ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php';
@@ -1326,6 +1327,91 @@ try {
                 $u = new Wprs_Test_Upgrader();
                 $u->init();
                 $val = $u->strings;
+                break;
+            case 'theme_edit_filename':
+                $val = _get_template_edit_filename((string) ($cargs[0] ?? ''), (string) ($cargs[1] ?? ''));
+                break;
+            case 'theme_feature_list':
+                $api = !empty($cargs[0]);
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cb = null;
+                if ($mode === 'override_api') {
+                    $cb = static fn($res, $action, $args) => [
+                        'Subject' => ['blog', 'custom-tag'],
+                        'Layout' => ['one-column'],
+                    ];
+                    add_filter('themes_api', $cb, 10, 3);
+                }
+                $val = get_theme_feature_list($api);
+                if ($cb !== null) {
+                    remove_filter('themes_api', $cb, 10);
+                }
+                break;
+            case 'themes_api_filtered':
+                $action = (string) ($cargs[0] ?? 'query_themes');
+                $a = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+                $cb_args = static function ($args_obj, $act) {
+                    $args_obj->injected = 'yes_' . $act;
+                    return $args_obj;
+                };
+                $cb_api = static function ($res, $act, $args_obj) {
+                    return (object) [
+                        'action' => $act,
+                        'per_page' => $args_obj->per_page ?? null,
+                        'locale' => $args_obj->locale ?? null,
+                        'wp_version' => $args_obj->wp_version ?? null,
+                        'injected' => $args_obj->injected ?? null,
+                    ];
+                };
+                $cb_res = static function ($res, $act, $args_obj) {
+                    $res->filtered_result = true;
+                    return $res;
+                };
+                add_filter('themes_api_args', $cb_args, 10, 2);
+                add_filter('themes_api', $cb_api, 10, 3);
+                add_filter('themes_api_result', $cb_res, 10, 3);
+                $res = themes_api($action, $a);
+                remove_filter('themes_api_args', $cb_args, 10);
+                remove_filter('themes_api', $cb_api, 10);
+                remove_filter('themes_api_result', $cb_res, 10);
+                $val = is_object($res) ? (array) $res : $res;
+                break;
+            case 'theme_paused_ops':
+                $paused = $cargs[0] ?? null;
+                $theme_slug = (string) ($cargs[1] ?? '');
+                $pagenow_val = (string) ($cargs[2] ?? 'index.php');
+                $prev_paused = $GLOBALS['_paused_themes'] ?? null;
+                $had_paused = array_key_exists('_paused_themes', $GLOBALS);
+                $prev_pagenow = $GLOBALS['pagenow'] ?? null;
+                if ($paused === null) {
+                    unset($GLOBALS['_paused_themes']);
+                } else {
+                    $GLOBALS['_paused_themes'] = $paused;
+                }
+                $GLOBALS['pagenow'] = $pagenow_val;
+                ob_start();
+                paused_themes_notice();
+                $notice_html = ob_get_clean();
+                $val = [
+                    'is_paused' => is_theme_paused($theme_slug),
+                    'error' => wp_get_theme_error($theme_slug),
+                    'notice' => $notice_html,
+                ];
+                if ($had_paused) {
+                    $GLOBALS['_paused_themes'] = $prev_paused;
+                } else {
+                    unset($GLOBALS['_paused_themes']);
+                }
+                $GLOBALS['pagenow'] = $prev_pagenow;
+                break;
+            case 'theme_update_avail':
+                $slug = (string) ($cargs[0] ?? 'twentytwentyfive');
+                $theme_obj = wp_get_theme($slug);
+                $got = get_theme_update_available($theme_obj);
+                ob_start();
+                theme_update_available($theme_obj);
+                $echoed = ob_get_clean();
+                $val = ['get' => $got, 'echo' => $echoed];
                 break;
             case 'set_site_transient':
                 $tname = (string) ($cargs[0] ?? '');

@@ -7,8 +7,9 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
+use wprs_admin::theme as adm_theme;
 use wprs_admin::update as upd;
-use wprs_admin::upgrade_helpers as upg;
+use wprs_admin::upgrade_helpers::{self as upg, UpgradeDbContext};
 use wprs_admin::upgrade_historical as hist;
 use wprs_admin::wp_automatic_updater::{UpdateError, UpdateResultEntry, WpAutomaticUpdater};
 use wprs_admin::wp_upgrader::{
@@ -71,10 +72,13 @@ fn run(
     secrets: Arc<wprs_auth::cookie::Secrets>,
     wp_constants: Arc<std::collections::BTreeMap<String, config::Constant>>,
 ) -> Result<Json> {
+    let mut base_reg = Registry::<Ctx>::default();
+    wprs_auth::capabilities::register_defaults(&mut base_reg, database.prefix());
     let mut ctx = Ctx {
         request_uri: b"/".to_vec(),
         secrets,
         wp_constants,
+        hooks: wprs_hooks::Hooks::new(Arc::new(base_reg)),
         ..Ctx::new("GET", Arc::clone(database), database.connection()?)
     };
     let prefix = database.prefix().to_string();
@@ -2426,6 +2430,183 @@ fn run(
                 let mut u = WpUpgrader::new();
                 u.init();
                 Value::Array(u.strings)
+            }
+            "theme_edit_filename" => {
+                let fp = args.first().and_then(Json::as_str).unwrap_or_default();
+                let folder = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                Value::String(adm_theme::get_template_edit_filename(fp, folder).into_bytes())
+            }
+            "theme_feature_list" => {
+                let api = args.first().and_then(Json::as_bool).unwrap_or(false);
+                let mode = args.get(1).and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "override_api" {
+                    reg.add(
+                        "themes_api",
+                        "ovr",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(|_ctx, _args| {
+                                let mut subj = PhpArray::new();
+                                subj.insert(Key::Int(0), Value::String(b"blog".to_vec()));
+                                subj.insert(Key::Int(1), Value::String(b"custom-tag".to_vec()));
+                                let mut lay = PhpArray::new();
+                                lay.insert(Key::Int(0), Value::String(b"one-column".to_vec()));
+                                let mut out = PhpArray::new();
+                                out.insert(
+                                    Key::from_bytes(b"Subject".to_vec()),
+                                    Value::Array(subj),
+                                );
+                                out.insert(Key::from_bytes(b"Layout".to_vec()), Value::Array(lay));
+                                Value::Array(out)
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = adm_theme::get_theme_feature_list(&mut ctx, api)?;
+                ctx.hooks = prev;
+                Value::Array(res)
+            }
+            "themes_api_filtered" => {
+                let action = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or("query_themes");
+                let a = args
+                    .get(1)
+                    .map(value_from_json)
+                    .unwrap_or_else(|| Value::Array(PhpArray::new()));
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "themes_api_args",
+                    "ta",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, fargs| {
+                            let act = fargs
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let mut props = match fargs.first() {
+                                Some(Value::Object { properties, .. }) => properties.clone(),
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            props.insert(
+                                Key::from_bytes(b"injected".to_vec()),
+                                Value::String(format!("yes_{act}").into_bytes()),
+                            );
+                            Value::Object {
+                                class: "stdClass".into(),
+                                properties: props,
+                            }
+                        }),
+                    },
+                );
+                reg.add(
+                    "themes_api",
+                    "tapi",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_ctx, fargs| {
+                            let act = fargs.get(1).cloned().unwrap_or(Value::Null);
+                            let props = match fargs.get(2) {
+                                Some(Value::Object { properties, .. }) => properties,
+                                Some(Value::Array(a)) => a,
+                                _ => return Value::Bool(false),
+                            };
+                            let mut out = PhpArray::new();
+                            out.insert(Key::from_bytes(b"action".to_vec()), act);
+                            for k in ["per_page", "locale", "wp_version", "injected"] {
+                                let kk = Key::from_bytes(k.as_bytes().to_vec());
+                                out.insert(
+                                    kk.clone(),
+                                    props.get(&kk).cloned().unwrap_or(Value::Null),
+                                );
+                            }
+                            Value::Object {
+                                class: "stdClass".into(),
+                                properties: out,
+                            }
+                        }),
+                    },
+                );
+                reg.add(
+                    "themes_api_result",
+                    "tres",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_ctx, fargs| {
+                            let mut props = match fargs.first() {
+                                Some(Value::Object { properties, .. }) => properties.clone(),
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            props.insert(
+                                Key::from_bytes(b"filtered_result".to_vec()),
+                                Value::Bool(true),
+                            );
+                            Value::Object {
+                                class: "stdClass".into(),
+                                properties: props,
+                            }
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = adm_theme::themes_api(&mut ctx, action, a)?;
+                ctx.hooks = prev;
+                match res {
+                    Value::Object { properties, .. } => Value::Array(properties),
+                    other => other,
+                }
+            }
+            "theme_paused_ops" => {
+                let paused_opt = match args.first() {
+                    Some(v) if !v.is_null() => match value_from_json(v) {
+                        Value::Array(a) => Some(a),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                let slug = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let pagenow = args.get(2).and_then(Json::as_str).unwrap_or("index.php");
+                let is_p = adm_theme::is_theme_paused(&mut ctx, slug, paused_opt.as_ref())?;
+                let err = adm_theme::wp_get_theme_error(slug, paused_opt.as_ref());
+                let notice =
+                    adm_theme::paused_themes_notice(&mut ctx, pagenow, paused_opt.as_ref())?;
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"is_paused".to_vec()), Value::Bool(is_p));
+                out.insert(Key::from_bytes(b"error".to_vec()), err);
+                out.insert(
+                    Key::from_bytes(b"notice".to_vec()),
+                    Value::String(notice.into_bytes()),
+                );
+                Value::Array(out)
+            }
+            "theme_update_avail" => {
+                let slug = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or("twentytwentyfive");
+                let theme_name = ctx
+                    .upgrade_theme_info(slug)
+                    .map(|(n, _, _, _)| n)
+                    .unwrap_or_else(|| slug.to_owned());
+                let got = adm_theme::get_theme_update_available(&mut ctx, slug, &theme_name)?;
+                let echoed = adm_theme::theme_update_available(&mut ctx, slug, &theme_name)?;
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"get".to_vec()), got);
+                out.insert(
+                    Key::from_bytes(b"echo".to_vec()),
+                    Value::String(echoed.into_bytes()),
+                );
+                Value::Array(out)
             }
             "set_site_transient" => {
                 let tname = args.first().and_then(Json::as_str).unwrap_or_default();
