@@ -21,7 +21,7 @@
   "hook:wp-includes/class-wp-customize-manager.php:customize_changeset_save_data": {
     "rust": "src/admin/customize_ajax.rs (handle_save)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_dynamic_setting_args": {
@@ -41,7 +41,7 @@
   "hook:wp-includes/class-wp-customize-manager.php:customize_load_themes": {
     "rust": "src/admin/customize_ajax.rs (handle_load_themes)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_loaded_components": {
@@ -60,7 +60,7 @@
   "hook:wp-includes/class-wp-customize-manager.php:customize_preview_init": {
     "rust": "src/front.rs (customize_preview_init)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_previewable_devices": {
@@ -72,7 +72,7 @@
   "hook:wp-includes/class-wp-customize-manager.php:customize_refresh_nonces": {
     "rust": "src/admin/customize_ajax.rs (handle_refresh_nonces)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_register": {
@@ -84,25 +84,25 @@
   "hook:wp-includes/class-wp-customize-manager.php:customize_save": {
     "rust": "src/admin/customize_ajax.rs (handle_save)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_save_after": {
     "rust": "src/admin/customize_ajax.rs (handle_save)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_save_response": {
     "rust": "src/admin/customize_ajax.rs (handle_save)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_save_validation_before": {
     "rust": "src/admin/customize_ajax.rs (handle_save)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"customize_post_value_set_{$setting_id}\", $value, $this ); /** * Announces when any setting's unsanitized post value has been set. * * Fires when the WP_Customize_Manager::set_post_value() method is called. * * This is useful for `WP_Customize_Setting` instances to watch * in order to update a cached previewed value. * * @since 4.4.0 * * @param string $setting_id Setting ID. * @param mixed $value Unsanitized setting post value. * @param WP_Customize_Manager $manager WP_Customize_Manager instance. */ do_action( 'customize_post_value_set', $setting_id, $value, $this ); } /** * Prints JavaScript settings. * * @since 3.4.0 */ public function customize_preview_init() { /* * Now that Customizer previews are loaded into iframes via GET requests * and natural URLs with transaction UUIDs added, we need to ensure that * the responses are never cached by proxies. In practice, this will not * be needed if the user is logged-in anyway. But if anonymous access is * allowed then the auth cookies would not be sent and WordPress would * not send no-cache headers by default. */ if ( ! headers_sent(": {
@@ -153,13 +153,13 @@
   "hook:wp-includes/class-wp-customize-manager.php:start_previewing_theme": {
     "rust": "src/front.rs (customize_preview_init)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:stop_previewing_theme": {
     "rust": "src/front.rs (customize_preview_init)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-manager.php:trashed_post": {

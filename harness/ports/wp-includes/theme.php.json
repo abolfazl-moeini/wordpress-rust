@@ -51,7 +51,7 @@
     "rust": "src/front.rs (customize_preview_init), src/admin/customize.rs (serve)",
     "cases": [
       "admin:core",
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "function:wp-includes/theme.php:_wp_customize_loader_settings": {

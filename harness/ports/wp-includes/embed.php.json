@@ -6,7 +6,7 @@
       "http:rest-oembed-proxy-post",
       "editor:anonymous:oembed-embed-xml",
       "http:rest-oembed-proxy-page-xml-format",
-      "media:upload:rest-oembed-embed-xml",
+      "media:upload",
       "taxonomy-api:embed-functions"
     ]
   },
@@ -19,7 +19,7 @@
   "function:wp-includes/embed.php:_oembed_rest_pre_serve_request": {
     "rust": "wprs-rest::oembed::serve_xml",
     "cases": [
-      "media:upload:rest-oembed-embed-xml",
+      "media:upload",
       "taxonomy-api:embed-functions"
     ]
   },
@@ -38,32 +38,28 @@
   "function:wp-includes/embed.php:get_oembed_endpoint_url": {
     "rust": "wprs-theme::page::oembed_discovery_links",
     "cases": [
-      "http:post-1",
-      "http:page-2",
+      "http:home",
       "taxonomy-api:embed-functions"
     ]
   },
   "function:wp-includes/embed.php:get_oembed_response_data": {
     "rust": "wprs-rest::oembed::local_oembed_data",
     "cases": [
-      "media:upload:rest-oembed-embed",
-      "media:upload:rest-oembed-embed-xml",
+      "media:upload",
       "taxonomy-api:embed-functions"
     ]
   },
   "function:wp-includes/embed.php:get_oembed_response_data_for_url": {
     "rust": "wprs-rest::oembed::local_oembed_data",
     "cases": [
-      "media:upload:rest-oembed-embed",
-      "media:upload:rest-oembed-embed-xml",
+      "media:upload",
       "taxonomy-api:embed-functions"
     ]
   },
   "function:wp-includes/embed.php:get_oembed_response_data_rich": {
     "rust": "wprs-rest::oembed::local_oembed_data",
     "cases": [
-      "media:upload:rest-oembed-embed",
-      "media:upload:rest-oembed-embed-xml",
+      "media:upload",
       "taxonomy-api:embed-functions"
     ]
   },
@@ -185,7 +181,7 @@
   "function:wp-includes/embed.php:wp_filter_pre_oembed_result": {
     "rust": "wprs-feeds::content::filter_pre_oembed_result",
     "cases": [
-      "media:upload:front-media-oembed-local",
+      "media:upload",
       "taxonomy-api:embed-functions"
     ]
   },
@@ -205,8 +201,6 @@
     "rust": "wprs-theme::page::oembed_discovery_links",
     "cases": [
       "http:home",
-      "http:post-1",
-      "http:page-2",
       "taxonomy-api:embed-functions"
     ]
   },

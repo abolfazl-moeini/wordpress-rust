@@ -1,15 +1,17 @@
 {
   "class:wp-includes/ID3/module.audio.ac3.php:getid3_ac3": {
     "cases": [
-      "taxonomy-api:getid3-modules"
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ac3::Analyze"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Ac3"
   },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::Analyze": {
     "cases": [
-      "taxonomy-api:getid3-modules"
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ac3::Analyze"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Ac3"
   },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::audioCodingModeLookup": {
     "rust": "wprs_media::getid3_modules::ac3_audio_coding_mode_lookup",
@@ -61,9 +63,10 @@
   },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::readHeaderBSI": {
     "cases": [
-      "taxonomy-api:getid3-modules"
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ac3::Analyze"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Ac3"
   },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::roomTypeLookup": {
     "rust": "wprs_media::getid3_modules::ac3_room_type_lookup",
