@@ -6,6 +6,7 @@ pub mod decode_entities;
 pub mod enclosure;
 pub mod file;
 pub mod gzdecode;
+pub mod http;
 pub mod http_client;
 pub mod http_parser;
 pub mod http_response;

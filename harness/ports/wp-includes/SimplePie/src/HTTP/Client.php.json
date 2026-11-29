@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/SimplePie/src/HTTP/Client.php:SimplePie\\HTTP\\Client": {
+    "rust": "wprs_http_client::simplepie::http::client::Client",
+    "cases": [
+      "suite:SimplePie\\SimplePie::fetch_data"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Client.php:SimplePie\\HTTP\\Client::request": {
+    "rust": "wprs_http_client::simplepie::http::client::Client::request",
+    "cases": [
+      "suite:SimplePie\\SimplePie::fetch_data"
+    ]
+  }
+}

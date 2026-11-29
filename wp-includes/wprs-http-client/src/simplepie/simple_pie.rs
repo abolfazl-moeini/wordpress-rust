@@ -1,14 +1,18 @@
 //! Parsed feed state from `wp-includes/SimplePie/src/SimplePie.php`.
 
+use super::cache::data_cache::DataCache;
+use super::http::client::{Client, METHOD_GET};
+use super::http_client::CLIENT_EXCEPTION_CLASS;
 use super::item::NAMESPACE_RDF;
-use super::misc::{transcode_to_utf8, xml_encoding};
+use super::misc::{fix_protocol, is_remote_uri, transcode_to_utf8, xml_encoding};
 use super::parser::Parser;
+use super::sniffer::Sniffer;
 use super::source::{
     NAMESPACE_ATOM_03, NAMESPACE_ATOM_10, NAMESPACE_RSS_10, NAMESPACE_RSS_20, NAMESPACE_RSS_090,
 };
 use super::strings::truthy;
 use crate::requests::Thrown;
-use wprs_php::functions::trim_default;
+use wprs_php::functions::{md5_hex, trim_default};
 use wprs_php::{Key, PhpArray, Value};
 
 pub const TYPE_NONE: i64 = 0;
@@ -29,12 +33,40 @@ const TYPE_ATOM_10: i64 = 512;
 const TYPE_ATOM_ALL: i64 = 768;
 const TYPE_ALL: i64 = 1023;
 
-#[derive(Debug, Default)]
+const DEFAULT_CACHE_DURATION: i64 = 3600;
+const DEFAULT_HTTP_ACCEPT_HEADER: &str = "application/atom+xml, application/rss+xml, application/rdf+xml;q=0.9, application/xml;q=0.8, text/xml;q=0.8, text/html;q=0.7, unknown/unknown;q=0.1, application/unknown;q=0.1, */*;q=0.1";
+
+#[derive(Debug)]
 pub struct SimplePie {
     pub data: PhpArray,
-    raw_data: Option<Vec<u8>>,
+    raw_data: Value,
+    feed_url: Option<String>,
+    permanent_url: Option<String>,
+    status_code: u16,
+    check_modified: bool,
+    pub force_feed: bool,
+    pub force_cache_fallback: bool,
+    pub cache_duration: i64,
     input_encoding: Option<Vec<u8>>,
     error: Option<Vec<u8>>,
+}
+
+impl Default for SimplePie {
+    fn default() -> Self {
+        Self {
+            data: PhpArray::new(),
+            raw_data: Value::Null,
+            feed_url: None,
+            permanent_url: None,
+            input_encoding: None,
+            error: None,
+            status_code: 0,
+            check_modified: false,
+            force_feed: false,
+            force_cache_fallback: false,
+            cache_duration: DEFAULT_CACHE_DURATION,
+        }
+    }
 }
 
 fn array(value: &Value) -> Option<&PhpArray> {
@@ -222,12 +254,12 @@ impl SimplePie {
 impl SimplePie {
     /// `SimplePie::set_raw_data()`.
     pub fn set_raw_data(&mut self, data: Vec<u8>) {
-        self.raw_data = Some(data);
+        self.raw_data = Value::String(data);
     }
 
     /// `SimplePie::get_raw_data()`.
-    pub fn get_raw_data(&self) -> Option<&[u8]> {
-        self.raw_data.as_deref()
+    pub fn get_raw_data(&self) -> &Value {
+        &self.raw_data
     }
 
     /// `SimplePie::set_input_encoding()`.
@@ -243,13 +275,31 @@ impl SimplePie {
     /// The raw-data path of `SimplePie::init()` without a configured feed URL.
     /// Cache metadata uses the request's clock and the caller's build timestamp.
     pub fn init_raw_data(&mut self, now: i64, build: i64) -> Result<bool, Thrown> {
-        let Some(raw) = self.raw_data.as_deref() else {
+        if matches!(self.raw_data, Value::Null) {
             return Ok(false);
-        };
+        }
+        self.reset();
+        self.parse_data(now, build, None, None)
+    }
+
+    fn reset(&mut self) {
         self.error = None;
         self.data = PhpArray::new();
-        if !truthy(raw) {
-            self.error = Some(b"A feed could not be found at ``. Empty body.".to_vec());
+        self.check_modified = false;
+    }
+
+    fn parse_data(
+        &mut self,
+        now: i64,
+        build: i64,
+        headers: Option<PhpArray>,
+        sniffed: Option<&[u8]>,
+    ) -> Result<bool, Thrown> {
+        let url = self.feed_url.as_deref().unwrap_or_default();
+        let raw = self.raw_data.to_string_bytes();
+        if !truthy(&raw) {
+            self.error =
+                Some(format!("A feed could not be found at `{url}`. Empty body.").into_bytes());
             return Ok(false);
         }
 
@@ -257,7 +307,37 @@ impl SimplePie {
         if let Some(input_encoding) = &self.input_encoding {
             encodings.push(input_encoding.to_ascii_uppercase());
         }
-        encodings.extend(xml_encoding(raw));
+        let xml_encodings = xml_encoding(&raw);
+        if let Some(mime) = sniffed {
+            let application_xml = matches!(
+                mime,
+                b"application/xml"
+                    | b"application/xml-dtd"
+                    | b"application/xml-external-parsed-entity"
+            ) || mime.starts_with(b"application/") && mime.ends_with(b"+xml");
+            let text_xml = matches!(mime, b"text/xml" | b"text/xml-external-parsed-entity")
+                || mime.starts_with(b"text/") && mime.ends_with(b"+xml");
+            if application_xml || text_xml {
+                if let Some(Value::String(content_type)) = headers
+                    .as_ref()
+                    .and_then(|headers| headers.get_bytes(b"content-type"))
+                    && let Ok(Some(charset)) =
+                        wprs_php::pcre::preg_match(b"/;\x20?charset=([^;]*)/i", content_type)
+                    && let Some(Some((start, end))) = charset.get(1)
+                {
+                    encodings.push(content_type[*start..*end].to_ascii_uppercase());
+                }
+                if application_xml {
+                    encodings.extend(xml_encodings.iter().cloned());
+                    encodings.push(b"UTF-8".to_vec());
+                } else {
+                    encodings.push(b"US-ASCII".to_vec());
+                }
+            } else if mime.starts_with(b"text/") {
+                encodings.push(b"UTF-8".to_vec());
+            }
+        }
+        encodings.extend(xml_encodings);
         encodings.extend([b"UTF-8".to_vec(), b"ISO-8859-1".to_vec()]);
         let mut attempted = Vec::new();
         let mut last_parser = None;
@@ -265,34 +345,46 @@ impl SimplePie {
             if attempted.contains(&encoding) {
                 continue;
             }
-            let decoded = transcode_to_utf8(raw, &encoding);
+            let decoded = transcode_to_utf8(&raw, &encoding);
             attempted.push(encoding);
             let Some(decoded) = decoded.filter(|data| truthy(data)) else {
                 continue;
             };
             let mut parser = Parser::new();
-            if !parser.parse(&[Value::String(decoded), Value::String(b"UTF-8".to_vec())])? {
+            let permanent = self.permanent_url.as_deref().unwrap_or_default();
+            if !parser.parse(&[
+                Value::String(decoded),
+                Value::String(b"UTF-8".to_vec()),
+                Value::String(permanent.as_bytes().to_vec()),
+            ])? {
                 last_parser = Some(parser);
                 continue;
             }
             self.data = parser.get_data();
             if self.get_type() == TYPE_NONE {
-                self.error = Some(b"A feed could not be found at ``. This does not appear to be a valid RSS or Atom feed.".to_vec());
+                let url = self.feed_url.as_deref().unwrap_or_default();
+                self.error = Some(format!("A feed could not be found at `{url}`. This does not appear to be a valid RSS or Atom feed.").into_bytes());
                 return Ok(false);
+            }
+            if let Some(headers) = headers {
+                self.data
+                    .insert(Key::from_bytes(b"headers".to_vec()), Value::Array(headers));
             }
             self.data
                 .insert(Key::from_bytes(b"build".to_vec()), Value::Int(build));
-            self.data.insert(
-                Key::from_bytes(b"cache_expiration_time".to_vec()),
-                Value::Int(now + 3600),
-            );
+            self.set_expiration(now);
             return Ok(true);
         }
 
         self.error = Some(match last_parser {
             Some(parser) => {
-                let mut error =
-                    b" is invalid XML, likely due to invalid characters. XML error: ".to_vec();
+                let mut error = self
+                    .feed_url
+                    .as_deref()
+                    .unwrap_or_default()
+                    .as_bytes()
+                    .to_vec();
+                error.extend(b" is invalid XML, likely due to invalid characters. XML error: ");
                 error.extend(parser.get_error_string().to_string_bytes());
                 error.extend(b" at line ");
                 error.extend(
@@ -318,5 +410,198 @@ impl SimplePie {
             }
         });
         Ok(false)
+    }
+}
+
+impl SimplePie {
+    /// The single-URL path of `SimplePie::set_feed_url()`.
+    pub fn set_feed_url(&mut self, url: &[u8]) -> Result<(), Thrown> {
+        let url = fix_protocol(&Value::String(url.to_vec()), None)?.to_string_bytes();
+        let url = String::from_utf8(url).map_err(|_| Thrown {
+            class: "InvalidArgumentException",
+            message: "Feed URL must be valid UTF-8".into(),
+        })?;
+        self.permanent_url = Some(url.clone());
+        self.feed_url = Some(url);
+        Ok(())
+    }
+
+    /// `SimplePie::status_code()`.
+    pub fn status_code(&self) -> u16 {
+        self.status_code
+    }
+
+    pub fn checked_modified(&self) -> bool {
+        self.check_modified
+    }
+
+    fn set_expiration(&mut self, now: i64) {
+        let expiration = now.checked_add(self.cache_duration).map_or_else(
+            || Value::Float(now as f64 + self.cache_duration as f64),
+            Value::Int,
+        );
+        self.data.insert(
+            Key::from_bytes(b"cache_expiration_time".to_vec()),
+            expiration,
+        );
+    }
+
+    /// Initialize a configured single feed URL through the supplied client and
+    /// cache. With no URL, use the raw data previously supplied by the caller.
+    pub fn init(
+        &mut self,
+        client: &mut dyn Client,
+        mut cache: Option<&mut dyn DataCache>,
+        now: i64,
+        build: i64,
+    ) -> Result<bool, Thrown> {
+        let Some(url) = self.feed_url.clone() else {
+            return self.init_raw_data(now, build);
+        };
+        self.reset();
+
+        let mut name = url.as_bytes().to_vec();
+        if self.force_feed {
+            name.extend(b"#force_feed");
+        }
+        let key = md5_hex(&name);
+        let mut collision = false;
+        let mut request_headers =
+            vec![("Accept".to_owned(), DEFAULT_HTTP_ACCEPT_HEADER.to_owned())];
+        if let Some(backend) = cache.as_deref_mut()
+            && let Value::Array(data) =
+                backend.get_data(key.as_bytes(), Value::Array(PhpArray::new()))?
+            && !data.is_empty()
+        {
+            if data.get_bytes(b"build") != Some(&Value::Int(build)) {
+                backend.delete_data(key.as_bytes())?;
+            } else if data.get_bytes(b"url").is_some_and(|value| {
+                !matches!(value, Value::Null) && value != &Value::String(url.as_bytes().to_vec())
+            }) {
+                collision = true;
+            } else if data
+                .get_bytes(b"feed_url")
+                .is_some_and(|value| !matches!(value, Value::Null))
+            {
+                return Err(Thrown {
+                    class: "Unsupported",
+                    message: "Cached SimplePie autodiscovery aliases are not ported".into(),
+                });
+            } else {
+                self.data = data;
+                if let Some(Value::Int(expiration)) = self.data.get_bytes(b"cache_expiration_time")
+                    && *expiration >= now
+                {
+                    self.raw_data = Value::Bool(false);
+                    return Ok(true);
+                }
+                self.check_modified = true;
+                if let Some(headers) = self.data.get_bytes(b"headers").and_then(array) {
+                    for (header, conditional) in [
+                        ("last-modified", "if-modified-since"),
+                        ("etag", "if-none-match"),
+                    ] {
+                        if let Some(Value::String(value)) = headers.get_bytes(header.as_bytes()) {
+                            request_headers.push((
+                                conditional.to_owned(),
+                                String::from_utf8_lossy(value).into_owned(),
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+        if collision {
+            cache = None;
+        }
+
+        let revalidating = request_headers.len() > 1;
+        let file = match client.request(METHOD_GET, &url, &request_headers) {
+            Ok(file) => file,
+            Err(error) if error.class == CLIENT_EXCEPTION_CLASS => {
+                if revalidating {
+                    self.check_modified = false;
+                    self.status_code = 0;
+                    if self.force_cache_fallback
+                        && let Some(cache) = cache
+                    {
+                        self.set_expiration(now);
+                        cache.set_data(
+                            key.as_bytes(),
+                            self.data.clone(),
+                            Some(self.cache_duration),
+                        )?;
+                        return Ok(true);
+                    }
+                }
+                self.error = Some(error.message.into_bytes());
+                return Ok(!self.data.is_empty());
+            }
+            Err(error) => return Err(error),
+        };
+        let status = file.http.response.code;
+        self.status_code = status;
+        if revalidating
+            && status == 304
+            && let Some(cache) = cache
+        {
+            self.raw_data = Value::Bool(false);
+            self.set_expiration(now);
+            cache.set_data(key.as_bytes(), self.data.clone(), Some(self.cache_duration))?;
+            return Ok(true);
+        }
+        if is_remote_uri(file.requested_uri.as_bytes()) && !matches!(status, 200 | 207..=299) {
+            self.error =
+                Some(format!("Retrieved unsupported status code \"{status}\"").into_bytes());
+            return Ok(!self.data.is_empty());
+        }
+
+        let sniffed = Sniffer { file: &file }.get_type();
+        if !self.force_feed {
+            if is_remote_uri(file.requested_uri.as_bytes())
+                && !matches!(
+                    sniffed.as_deref(),
+                    Some(
+                        b"application/rss+xml"
+                            | b"application/rdf+xml"
+                            | b"text/rdf"
+                            | b"application/atom+xml"
+                            | b"text/xml"
+                            | b"application/xml"
+                            | b"application/x-rss+xml"
+                    )
+                )
+            {
+                return Err(Thrown {
+                    class: "Unsupported",
+                    message: "SimplePie feed autodiscovery is not ported".into(),
+                });
+            }
+            self.feed_url = Some(file.requested_uri);
+        }
+        self.raw_data = Value::String(file.http.body);
+        self.permanent_url = Some(file.permanent_uri);
+        let mut headers = PhpArray::new();
+        for (name, value) in file.http.headers.iter() {
+            headers.insert(
+                Key::from_bytes(name.as_bytes().to_vec()),
+                Value::String(value.as_vec().join(", ").into_bytes()),
+            );
+        }
+        let parsed = self.parse_data(now, build, Some(headers), sniffed.as_deref())?;
+        if parsed && let Some(cache) = cache {
+            let final_url = self.feed_url.as_deref().unwrap_or_default();
+            let final_key = if final_url == url {
+                key
+            } else {
+                md5_hex(final_url.as_bytes())
+            };
+            cache.set_data(
+                final_key.as_bytes(),
+                self.data.clone(),
+                Some(self.cache_duration),
+            )?;
+        }
+        Ok(parsed)
     }
 }

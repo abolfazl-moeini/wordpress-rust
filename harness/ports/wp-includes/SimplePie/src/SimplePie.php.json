@@ -27,7 +27,7 @@
     ]
   },
   "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::init": {
-    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::init_raw_data"
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::init"
   },
   "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::set_raw_data": {
     "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::set_raw_data",
@@ -51,6 +51,18 @@
     "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::error",
     "cases": [
       "suite:SimplePie\\SimplePie::init"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::fetch_data": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::init"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::set_feed_url": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::set_feed_url"
+  },
+  "method:wp-includes/SimplePie/src/SimplePie.php:SimplePie\\SimplePie::status_code": {
+    "rust": "wprs_http_client::simplepie::simple_pie::SimplePie::status_code",
+    "cases": [
+      "suite:SimplePie\\SimplePie::fetch_data"
     ]
   }
 }

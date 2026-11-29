@@ -10,7 +10,7 @@ pub const NAMES: &[&str] = &["SimplePie\\SimplePie::init"];
 
 pub fn replay(_: &str, input: Json) -> Result<Json, Box<dyn std::error::Error>> {
     let mut feed = SimplePie::default();
-    let initial_raw = feed.get_raw_data().map(hex_out);
+    let initial_raw = match feed.get_raw_data() { Value::String(bytes) => hex_out(bytes), _ => Json::Null };
     if !input["xml"].is_null() {
         feed.set_raw_data(hex_bytes(&json!({"hex": input["xml"]}))?);
     }
@@ -22,7 +22,7 @@ pub fn replay(_: &str, input: Json) -> Result<Json, Box<dyn std::error::Error>> 
     Ok(json!({
         "success": success,
         "initial_raw": initial_raw,
-        "raw": feed.get_raw_data().map(hex_out),
+        "raw": match feed.get_raw_data() { Value::String(bytes) => hex_out(bytes), _ => Json::Null },
         "error": feed.error().map(hex_out),
         "data": hex_out(&php_serialize(&Value::Array(feed.data))?),
     }))
