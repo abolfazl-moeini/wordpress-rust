@@ -160,5 +160,11 @@
     "cases": [
       "suite:SimplePie\\IRI::to_uri"
     ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__destruct": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::destruct",
+    "cases": [
+      "suite:SimplePie\\IRI::__destruct"
+    ]
   }
 }
