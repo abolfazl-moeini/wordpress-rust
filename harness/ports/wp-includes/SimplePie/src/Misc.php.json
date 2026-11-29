@@ -166,5 +166,11 @@
     "cases": [
       "suite:SimplePie\\Misc::windows_1252_to_utf8"
     ]
+  },
+  "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::xml_encoding": {
+    "rust": "wprs_http_client::simplepie::misc::xml_encoding",
+    "cases": [
+      "suite:SimplePie\\Misc::xml_encoding"
+    ]
   }
 }

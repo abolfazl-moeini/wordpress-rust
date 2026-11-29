@@ -1894,3 +1894,87 @@ pub fn get_element(realname: &Value, input: &Value) -> Result<PhpArray, Thrown> 
     }
     Ok(out)
 }
+/// `SimplePie\Misc::xml_encoding()` in `wp-includes/SimplePie/src/Misc.php`.
+///
+/// Check the XML Appendix F prefixes in PHP's order, then use the XML
+/// declaration parser wherever the source permits a declaration to override
+/// the default. The BOM branches return immediately.
+pub fn xml_encoding(data: &[u8]) -> Vec<Vec<u8>> {
+    for (bom, encoding) in [
+        (&b"\0\0\xfe\xff"[..], &b"UTF-32BE"[..]),
+        (b"\xff\xfe\0\0", b"UTF-32LE"),
+        (b"\xfe\xff", b"UTF-16BE"),
+        (b"\xff\xfe", b"UTF-16LE"),
+        (b"\xef\xbb\xbf", b"UTF-8"),
+    ] {
+        if data.starts_with(bom) {
+            return vec![encoding.to_vec()];
+        }
+    }
+
+    for (prefix, close, offset, encoding) in [
+        (
+            &b"\0\0\0<\0\0\0?\0\0\0x\0\0\0m\0\0\0l"[..],
+            &b"\0\0\0?\0\0\0>"[..],
+            20,
+            "UTF-32BE",
+        ),
+        (
+            b"<\0\0\0?\0\0\0x\0\0\0m\0\0\0l\0\0\0",
+            b"?\0\0\0>\0\0\0",
+            20,
+            "UTF-32LE",
+        ),
+        (b"\0<\0?\0x\0m\0l", b"\0?\0>", 20, "UTF-16BE"),
+        (b"<\0?\0x\0m\0l\0", b"?\0>\0", 20, "UTF-16LE"),
+        (b"<?xml", b"?>", 5, "UTF-8"),
+    ] {
+        if !data.starts_with(prefix) {
+            continue;
+        }
+        let mut candidates = Vec::new();
+        if let Some(end) = data.windows(close.len()).position(|window| window == close) {
+            // The pinned UTF-16 branches start at byte 20 but still calculate
+            // the length from byte 10.
+            let limit = (offset + end.saturating_sub(prefix.len())).min(data.len());
+            let declaration = data.get(offset..limit).unwrap_or_default();
+            let decoded = match encoding {
+                "UTF-32BE" | "UTF-32LE" => declaration
+                    .as_chunks::<4>()
+                    .0
+                    .iter()
+                    .map(|&bytes| {
+                        let codepoint = if encoding == "UTF-32BE" {
+                            u32::from_be_bytes(bytes)
+                        } else {
+                            u32::from_le_bytes(bytes)
+                        };
+                        char::from_u32(codepoint).unwrap_or('?')
+                    })
+                    .collect::<String>()
+                    .into_bytes(),
+                "UTF-16BE" | "UTF-16LE" => {
+                    char::decode_utf16(declaration.as_chunks::<2>().0.iter().map(|&bytes| {
+                        if encoding == "UTF-16BE" {
+                            u16::from_be_bytes(bytes)
+                        } else {
+                            u16::from_le_bytes(bytes)
+                        }
+                    }))
+                    .map(|decoded| decoded.unwrap_or('?'))
+                    .collect::<String>()
+                    .into_bytes()
+                }
+                _ => declaration.to_vec(),
+            };
+            let mut parser = super::xml_declaration::Parser::new(&decoded);
+            if parser.parse() {
+                candidates.push(parser.encoding);
+            }
+        }
+        candidates.push(encoding.as_bytes().to_vec());
+        return candidates;
+    }
+
+    vec![b"UTF-8".to_vec()]
+}
