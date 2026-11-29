@@ -1,4 +1,16 @@
 {
+  "class:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::Analyze": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
   "method:wp-includes/ID3/module.tag.id3v1.php:getid3_id3v1::ArrayOfGenres": {
     "rust": "wprs_media::getid3_modules::id3v1_array_of_genres",
     "cases": [

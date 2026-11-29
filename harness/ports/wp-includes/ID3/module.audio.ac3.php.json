@@ -1,4 +1,16 @@
 {
+  "class:wp-includes/ID3/module.audio.ac3.php:getid3_ac3": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::Analyze": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::audioCodingModeLookup": {
     "rust": "wprs_media::getid3_modules::ac3_audio_coding_mode_lookup",
     "cases": [
@@ -46,6 +58,12 @@
     "cases": [
       "suite:getid3_ac3::heavyCompression"
     ]
+  },
+  "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::readHeaderBSI": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::roomTypeLookup": {
     "rust": "wprs_media::getid3_modules::ac3_room_type_lookup",

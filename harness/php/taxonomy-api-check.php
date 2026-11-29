@@ -17402,6 +17402,75 @@ endforeach;
             ];
             break;
         }
+        case 'getid3_modules_api': {
+            require_once ABSPATH . WPINC . '/ID3/getid3.php';
+            require_once ABSPATH . WPINC . '/ID3/getid3.lib.php';
+            require_once ABSPATH . WPINC . '/ID3/module.tag.id3v2.php';
+            require_once ABSPATH . WPINC . '/ID3/module.tag.apetag.php';
+            require_once ABSPATH . WPINC . '/ID3/module.tag.lyrics3.php';
+            require_once ABSPATH . WPINC . '/ID3/module.audio-video.quicktime.php';
+
+            $g = new getID3();
+            $ver = $g->version();
+            $buf = $g->fread_buffer_size();
+
+            // Build a valid minimal 1-second 8kHz mono 8-bit PCM WAV file and analyze it
+            $tmp_wav = sys_get_temp_dir() . '/wprs_test_' . getmypid() . '.wav';
+            $pcm = str_repeat("\x80", 8000);
+            $fmt_chunk = pack('vvVVvv', 1, 1, 8000, 8000, 1, 8);
+            $riff_body = 'WAVE' . 'fmt ' . pack('V', strlen($fmt_chunk)) . $fmt_chunk
+                . 'data' . pack('V', strlen($pcm)) . $pcm;
+            $wav_bytes = 'RIFF' . pack('V', strlen($riff_body)) . $riff_body;
+            file_put_contents($tmp_wav, $wav_bytes);
+            $info = $g->analyze($tmp_wav);
+            @unlink($tmp_wav);
+
+            $id3v2 = new getid3_id3v2($g);
+            $deunsync = $id3v2->DeUnsynchronise("\xFF\x00\xAB\xFF\x00\xCD");
+
+            $ape = new getid3_apetag($g);
+            $ape_types = [
+                $ape->APEcontentTypeFlagLookup(0),
+                $ape->APEcontentTypeFlagLookup(1),
+                $ape->APEcontentTypeFlagLookup(2),
+                $ape->APEcontentTypeFlagLookup(99),
+            ];
+            $ape_flags = $ape->parseAPEtagFlags(0x80000003);
+
+            $lyr = new getid3_lyrics3($g);
+            $lyr_sec = $lyr->Lyrics3Timestamp2Seconds('[02:35]');
+            $lyr_bad = $lyr->Lyrics3Timestamp2Seconds('bad');
+            $lyr_b1 = $lyr->IntString2Bool('1');
+            $lyr_b0 = $lyr->IntString2Bool('0');
+
+            $qt = new getid3_quicktime($g);
+            $qt_nn = $qt->NoNullString("abc\x00");
+            $qt_ps = $qt->Pascal2String("\x03foo");
+            $qt_mps = $qt->MaybePascal2String("\x03bar");
+
+            $val = [
+                'ver' => $ver,
+                'buf' => $buf,
+                'wav_format' => $info['fileformat'] ?? '',
+                'wav_sr' => (int) ($info['audio']['sample_rate'] ?? 0),
+                'wav_ch' => (int) ($info['audio']['channels'] ?? 0),
+                'wav_bps' => (int) ($info['audio']['bits_per_sample'] ?? 0),
+                'wav_playtime_ms' => (int) round(((float) ($info['playtime_seconds'] ?? 0.0)) * 1000),
+                'deunsync_hex' => bin2hex($deunsync),
+                'ape_types' => $ape_types,
+                'ape_header' => $ape_flags['header'],
+                'ape_ro' => $ape_flags['read_only'],
+                'ape_contents' => $ape_flags['item_contents'],
+                'lyr_sec' => $lyr_sec,
+                'lyr_bad' => $lyr_bad,
+                'lyr_b1' => $lyr_b1,
+                'lyr_b0' => $lyr_b0,
+                'qt_nn' => $qt_nn,
+                'qt_ps' => $qt_ps,
+                'qt_mps' => $qt_mps,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

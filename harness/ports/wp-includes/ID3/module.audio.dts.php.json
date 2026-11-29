@@ -1,4 +1,16 @@
 {
+  "class:wp-includes/ID3/module.audio.dts.php:getid3_dts": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::Analyze": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::bitPerSampleLookup": {
     "rust": "wprs_media::getid3_modules::dts_bit_per_sample_lookup",
     "cases": [
@@ -28,6 +40,12 @@
     "cases": [
       "suite:getid3_dts::numChannelsLookup"
     ]
+  },
+  "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::readBinData": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::sampleRateLookup": {
     "rust": "wprs_media::getid3_modules::dts_sample_rate_lookup",

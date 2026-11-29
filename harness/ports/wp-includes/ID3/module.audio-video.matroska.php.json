@@ -1,4 +1,16 @@
 {
+  "class:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::Analyze": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::BlockLacingType": {
     "rust": "wprs_media::getid3_modules::mkv_block_lacing_type",
     "cases": [
@@ -11,16 +23,124 @@
       "suite:getid3_matroska::CodecIDtoCommonName"
     ]
   },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::EBML2Int": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::EBMLdate2unix": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::EBMLidName": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::EnsureBufferHasEnoughData": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::ExtractCommentsSimpleTag": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::HandleEMBLClusterBlock": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::HandleEMBLSimpleTag": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::TargetTypeValue": {
     "rust": "wprs_media::getid3_modules::mkv_target_type_value",
     "cases": [
       "suite:getid3_matroska::TargetTypeValue"
     ]
   },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::calculatePlaytimeFromClusters": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::displayUnit": {
     "rust": "wprs_media::getid3_modules::mkv_display_unit",
     "cases": [
       "suite:getid3_matroska::displayUnit"
     ]
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::getDefaultStreamInfo": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::getEBMLelement": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::getTimecodeScale": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::parseEBML": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::playtimeFromMetadata": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::readEBMLelementData": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::readEBMLint": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::resetParserBuffer": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::scanStartEndForClusters": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+  },
+  "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::unhandledElement": {
+    "cases": [
+      "taxonomy-api:getid3-modules"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   }
 }

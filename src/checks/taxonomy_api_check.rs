@@ -32336,6 +32336,91 @@ fn dispatch(
             put(&mut out, "oai_sizes", Value::Array(oai_sizes));
             Value::Array(out)
         }
+        "getid3_modules_api" => {
+            use crate::admin::getid3_modules_api as g3;
+
+            let mut g = g3::GetId3Core::new();
+            let ver = g.version();
+            let buf = g.fread_buffer_size();
+
+            let tmp_wav =
+                std::env::temp_dir().join(format!("wprs_rs_test_{}.wav", std::process::id()));
+            let pcm = vec![0x80u8; 8000];
+            let mut fmt_chunk = Vec::new();
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8000u32.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8000u32.to_le_bytes());
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8u16.to_le_bytes());
+            let mut riff_body = Vec::new();
+            riff_body.extend_from_slice(b"WAVE");
+            riff_body.extend_from_slice(b"fmt ");
+            riff_body.extend_from_slice(&(fmt_chunk.len() as u32).to_le_bytes());
+            riff_body.extend_from_slice(&fmt_chunk);
+            riff_body.extend_from_slice(b"data");
+            riff_body.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+            riff_body.extend_from_slice(&pcm);
+            let mut wav_bytes = Vec::new();
+            wav_bytes.extend_from_slice(b"RIFF");
+            wav_bytes.extend_from_slice(&(riff_body.len() as u32).to_le_bytes());
+            wav_bytes.extend_from_slice(&riff_body);
+            let _ = std::fs::write(&tmp_wav, &wav_bytes);
+            let info = g.analyze(&tmp_wav.to_string_lossy());
+            let _ = std::fs::remove_file(&tmp_wav);
+
+            let deunsync = g3::GetId3Id3v2::de_unsynchronise(&[0xFF, 0x00, 0xAB, 0xFF, 0x00, 0xCD]);
+            let deunsync_hex: String = deunsync.iter().map(|b| format!("{b:02x}")).collect();
+
+            let mut ape_types = PhpArray::new();
+            for (i, id) in [0u32, 1, 2, 99].into_iter().enumerate() {
+                ape_types.insert(
+                    Key::Int(i as i64),
+                    text(g3::GetId3ApeTag::ape_content_type_flag_lookup(id)),
+                );
+            }
+            let (ape_header, _f, _tih, _raw, ape_ro, ape_contents) =
+                g3::GetId3ApeTag::parse_ape_tag_flags(0x8000_0003);
+
+            let lyr_sec = g3::GetId3Lyrics3::lyrics3_timestamp_2_seconds("[02:35]").unwrap_or(0);
+            let lyr_bad = g3::GetId3Lyrics3::lyrics3_timestamp_2_seconds("bad").is_some();
+            let lyr_b1 = g3::GetId3Lyrics3::int_string_2_bool("1").unwrap_or(false);
+            let lyr_b0 = g3::GetId3Lyrics3::int_string_2_bool("0").unwrap_or(true);
+
+            let qt_nn = g3::GetId3Quicktime::no_null_string("abc\0");
+            let qt_ps = g3::GetId3Quicktime::pascal_2_string("\x03foo");
+            let qt_mps = g3::GetId3Quicktime::maybe_pascal_2_string("\x03bar");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ver", text(ver));
+            put(&mut out, "buf", Value::Int(buf as i64));
+            put(&mut out, "wav_format", text(&info.fileformat));
+            put(&mut out, "wav_sr", Value::Int(i64::from(info.sample_rate)));
+            put(&mut out, "wav_ch", Value::Int(i64::from(info.channels)));
+            put(
+                &mut out,
+                "wav_bps",
+                Value::Int(i64::from(info.bits_per_sample)),
+            );
+            put(
+                &mut out,
+                "wav_playtime_ms",
+                Value::Int((info.playtime_seconds * 1000.0).round() as i64),
+            );
+            put(&mut out, "deunsync_hex", text(&deunsync_hex));
+            put(&mut out, "ape_types", Value::Array(ape_types));
+            put(&mut out, "ape_header", Value::Bool(ape_header));
+            put(&mut out, "ape_ro", Value::Bool(ape_ro));
+            put(&mut out, "ape_contents", text(ape_contents));
+            put(&mut out, "lyr_sec", Value::Int(lyr_sec));
+            put(&mut out, "lyr_bad", Value::Bool(lyr_bad));
+            put(&mut out, "lyr_b1", Value::Bool(lyr_b1));
+            put(&mut out, "lyr_b0", Value::Bool(lyr_b0));
+            put(&mut out, "qt_nn", text(qt_nn));
+            put(&mut out, "qt_ps", text(qt_ps));
+            put(&mut out, "qt_mps", text(qt_mps));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
