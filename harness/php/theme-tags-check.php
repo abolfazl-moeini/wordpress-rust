@@ -5120,6 +5120,194 @@ function wprs_load_adminbar_theme_hooks($spec) {
     throw new RuntimeException('unknown load_adminbar_theme_hooks op: ' . $op);
 }
 
+/** Differential probe for wp-includes/class-wp-http.php and class-wp-ability.php hooks. */
+function wprs_http_ability_hooks($spec) {
+    $op = $spec['op'] ?? '';
+
+    if ($op === 'http_hooks') {
+        $url = (string) ($spec['url'] ?? '');
+
+        // 1. Default arg filters + http_request_args + pre_http_request
+        $seen_args = [];
+        $cb_to = static function () { return 12; };
+        $cb_rc = static function () { return 3; };
+        $cb_ver = static function () { return '1.1'; };
+        $cb_ua = static function () { return 'WprsProbe/1.0'; };
+        $cb_ru = static function () { return true; };
+        $cb_args = static function ($args) use (&$seen_args) {
+            $seen_args[] = sprintf(
+                '%s|%s|%s|%s|%s',
+                (string) ($args['timeout'] ?? ''),
+                (string) ($args['redirection'] ?? ''),
+                (string) ($args['httpversion'] ?? ''),
+                (string) ($args['user-agent'] ?? ''),
+                !empty($args['reject_unsafe_urls']) ? 'true' : 'false'
+            );
+            return $args;
+        };
+        $cb_pre = static function () {
+            return [
+                'headers' => [],
+                'body' => 'pre-body',
+                'response' => ['code' => 201, 'message' => 'Short'],
+                'cookies' => [],
+            ];
+        };
+        add_filter('http_request_timeout', $cb_to, 10, 2);
+        add_filter('http_request_redirection_count', $cb_rc, 10, 2);
+        add_filter('http_request_version', $cb_ver, 10, 2);
+        add_filter('http_headers_useragent', $cb_ua, 10, 2);
+        add_filter('http_request_reject_unsafe_urls', $cb_ru, 10, 2);
+        add_filter('http_request_args', $cb_args, 10, 2);
+        add_filter('pre_http_request', $cb_pre, 10, 3);
+        $pre_res = wp_remote_get($url);
+        remove_filter('http_request_timeout', $cb_to, 10);
+        remove_filter('http_request_redirection_count', $cb_rc, 10);
+        remove_filter('http_request_version', $cb_ver, 10);
+        remove_filter('http_headers_useragent', $cb_ua, 10);
+        remove_filter('http_request_reject_unsafe_urls', $cb_ru, 10);
+        remove_filter('http_request_args', $cb_args, 10);
+        remove_filter('pre_http_request', $cb_pre, 10);
+
+        // 2. Live loopback request -> https_ssl_verify, http_api_debug, http_response
+        $ssl_seen = [];
+        $cb_ssl = static function ($verify) use (&$ssl_seen) {
+            $ssl_seen[] = (bool) $verify;
+            return false;
+        };
+        $debug_seen = [];
+        $cb_dbg = static function ($resp, $context) use (&$debug_seen) {
+            $debug_seen[] = (string) $context;
+        };
+        $cb_resp = static function ($resp) {
+            $resp['body'] = ($resp['body'] ?? '') . ':filtered';
+            return $resp;
+        };
+        add_filter('https_ssl_verify', $cb_ssl, 10, 2);
+        add_action('http_api_debug', $cb_dbg, 10, 5);
+        add_filter('http_response', $cb_resp, 10, 3);
+        $live_res = wp_remote_get($url);
+        remove_filter('https_ssl_verify', $cb_ssl, 10);
+        remove_action('http_api_debug', $cb_dbg, 10);
+        remove_filter('http_response', $cb_resp, 10);
+
+        // 3. block_local_requests
+        if (!defined('WP_HTTP_BLOCK_EXTERNAL')) {
+            define('WP_HTTP_BLOCK_EXTERNAL', true);
+        }
+        $blr_seen = [];
+        $cb_blr = static function ($block) use (&$blr_seen) {
+            $blr_seen[] = (bool) $block;
+            return true;
+        };
+        add_filter('block_local_requests', $cb_blr, 10, 1);
+        $http = _wp_http_get_object();
+        $local_blocked = (bool) $http->block_request('http://localhost/test');
+        remove_filter('block_local_requests', $cb_blr, 10);
+
+        // 4. http_api_transports via _get_first_available_transport
+        $tr_seen = [];
+        $cb_tr = static function ($transports) use (&$tr_seen) {
+            foreach ((array) $transports as $t) { $tr_seen[] = (string) $t; }
+            return ['streams'];
+        };
+        add_filter('http_api_transports', $cb_tr, 10, 3);
+        $transport = $http->_get_first_available_transport([], $url);
+        remove_filter('http_api_transports', $cb_tr, 10);
+
+        return [
+            'seen_args' => $seen_args,
+            'pre_code' => (int) wp_remote_retrieve_response_code($pre_res),
+            'pre_body' => (string) wp_remote_retrieve_body($pre_res),
+            'live_code' => (int) wp_remote_retrieve_response_code($live_res),
+            'live_body' => (string) wp_remote_retrieve_body($live_res),
+            'ssl_seen' => $ssl_seen,
+            'debug_seen' => $debug_seen,
+            'local_blocked' => [$local_blocked, $blr_seen],
+            'transports' => [$transport ?: null, $tr_seen],
+        ];
+    }
+
+    if ($op === 'ability_hooks') {
+        $ability = new WP_Ability('test/echo', [
+            'label' => 'Test Echo',
+            'description' => 'Echoes input',
+            'category' => 'site',
+            'input_schema' => ['type' => 'string', 'default' => 'def-in'],
+            'output_schema' => ['type' => 'string'],
+            'meta' => ['show_in_rest' => true, 'custom_tag' => 'v1'],
+            'permission_callback' => static function () { return true; },
+            'execute_callback' => static function ($input) { return 'exec(' . (string) $input . ')'; },
+        ]);
+
+        $getters = [
+            'name' => $ability->get_name(),
+            'label' => $ability->get_label(),
+            'description' => $ability->get_description(),
+            'category' => $ability->get_category(),
+            'meta_tag' => (string) $ability->get_meta_item('custom_tag'),
+            'show_in_rest' => (bool) $ability->get_meta_item('show_in_rest'),
+            'has_in_schema' => !empty($ability->get_input_schema()),
+            'has_out_schema' => !empty($ability->get_output_schema()),
+        ];
+
+        // Run 1: Full execute() firing all 9 hooks
+        $trace = [];
+        $cb_inv = static function ($name) use (&$trace) { $trace[] = 'invoked:' . $name; };
+        $cb_pre = static function ($pre, $name) use (&$trace) { $trace[] = 'pre:' . $name; return $pre; };
+        $cb_norm = static function ($input) use (&$trace) { $trace[] = 'norm:' . (string) $input; return (string) $input . '+n'; };
+        $cb_vin = static function ($valid, $input) use (&$trace) { $trace[] = 'vin:' . (string) $input; return $valid; };
+        $cb_perm = static function ($perm) use (&$trace) { $trace[] = 'perm:' . ($perm ? 'true' : 'false'); return true; };
+        $cb_bef = static function ($name, $input) use (&$trace) { $trace[] = 'before:' . (string) $input; };
+        $cb_res = static function ($res) use (&$trace) { $trace[] = 'result:' . (string) $res; return (string) $res . '+f'; };
+        $cb_vout = static function ($valid, $out) use (&$trace) { $trace[] = 'vout:' . (string) $out; return $valid; };
+        $cb_aft = static function ($name, $in, $res) use (&$trace) { $trace[] = 'after:' . (string) $res; };
+
+        add_action('wp_ability_invoked', $cb_inv, 10, 3);
+        add_filter('wp_pre_execute_ability', $cb_pre, 10, 4);
+        add_filter('wp_ability_normalize_input', $cb_norm, 10, 3);
+        add_filter('wp_ability_validate_input', $cb_vin, 10, 3);
+        add_filter('wp_ability_permission_result', $cb_perm, 10, 4);
+        add_action('wp_before_execute_ability', $cb_bef, 10, 3);
+        add_filter('wp_ability_execute_result', $cb_res, 10, 4);
+        add_filter('wp_ability_validate_output', $cb_vout, 10, 3);
+        add_action('wp_after_execute_ability', $cb_aft, 10, 4);
+        $full_res = $ability->execute(null);
+        remove_action('wp_ability_invoked', $cb_inv, 10);
+        remove_filter('wp_pre_execute_ability', $cb_pre, 10);
+        remove_filter('wp_ability_normalize_input', $cb_norm, 10);
+        remove_filter('wp_ability_validate_input', $cb_vin, 10);
+        remove_filter('wp_ability_permission_result', $cb_perm, 10);
+        remove_action('wp_before_execute_ability', $cb_bef, 10);
+        remove_filter('wp_ability_execute_result', $cb_res, 10);
+        remove_filter('wp_ability_validate_output', $cb_vout, 10);
+        remove_action('wp_after_execute_ability', $cb_aft, 10);
+
+        // Run 2: wp_pre_execute_ability short-circuit
+        $cb_sc = static function () { return 'short-circuited'; };
+        add_filter('wp_pre_execute_ability', $cb_sc, 10, 4);
+        $sc_res = $ability->execute('hi');
+        remove_filter('wp_pre_execute_ability', $cb_sc, 10);
+
+        // Run 3: wp_ability_validate_output returning false -> WP_Error(ability_invalid_output)
+        $cb_bad_out = static function () { return false; };
+        add_filter('wp_ability_validate_output', $cb_bad_out, 10, 3);
+        $bad_out = $ability->execute('hi');
+        remove_filter('wp_ability_validate_output', $cb_bad_out, 10);
+        $bad_out_code = is_wp_error($bad_out) ? (string) $bad_out->get_error_code() : '';
+
+        return [
+            'getters' => $getters,
+            'full_res' => (string) $full_res,
+            'trace' => $trace,
+            'sc_res' => (string) $sc_res,
+            'bad_out_code' => $bad_out_code,
+        ];
+    }
+
+    throw new RuntimeException('unknown http_ability_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

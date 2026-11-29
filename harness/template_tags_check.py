@@ -431,6 +431,35 @@ def cases(native, root, local, binary, config, selected):
             {'path': '/', 'ops': ops, 'the_post': False},
         ]
         out.append(_run(native, root, local, binary, config, 'theme:tags-load-adminbar-theme-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-http-ability-hooks':
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+
+        class _LoopbackHandler(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+            def log_message(self, fmt, *args): pass
+            def do_GET(self):
+                body = b'wprs-http-ok'
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Connection', 'close')
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = HTTPServer(('127.0.0.1', 0), _LoopbackHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f'http://127.0.0.1:{srv.server_address[1]}/probe'
+            ops = [
+                _op('wprs_http_ability_hooks', {'op': 'http_hooks', 'url': url}),
+                _op('wprs_http_ability_hooks', {'op': 'ability_hooks'}),
+            ]
+            items = [{'path': '/', 'ops': ops, 'the_post': False}]
+            out.append(_run(native, root, local, binary, config, 'theme:tags-http-ability-hooks', ops, False, items))
+        finally:
+            srv.shutdown()
+            srv.server_close()
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

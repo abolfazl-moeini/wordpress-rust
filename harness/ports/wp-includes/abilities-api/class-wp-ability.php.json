@@ -1,0 +1,158 @@
+{
+  "class:wp-includes/abilities-api/class-wp-ability.php:WP_Ability": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_execute_result": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_do_execute"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_invoked": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_execute"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_normalize_input": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_normalize_input"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_permission_result": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_check_permissions"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_validate_input": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_validate_input"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_ability_validate_output": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_validate_output"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_after_execute_ability": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_execute"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_before_execute_ability": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_execute"
+  },
+  "hook:wp-includes/abilities-api/class-wp-ability.php:wp_pre_execute_ability": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_execute"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::__construct": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::with_default_meta"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::check_permissions": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_check_permissions"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::do_execute": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_do_execute"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::execute": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_execute"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_category": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::get_category"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_description": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::get_description"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_input_schema": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::get_input_schema"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_label": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::get_label"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_meta": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::get_meta"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_meta_item": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::get_meta_item"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_name": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::get_name"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::get_output_schema": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::get_output_schema"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::normalize_input": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_normalize_input"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::prepare_properties": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::RestAbilitySpec::with_default_meta"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::validate_input": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_validate_input"
+  },
+  "method:wp-includes/abilities-api/class-wp-ability.php:WP_Ability::validate_output": {
+    "cases": [
+      "theme:tags-http-ability-hooks"
+    ],
+    "rust": "wprs_rest::abilities_controllers::default_ability_validate_output"
+  }
+}

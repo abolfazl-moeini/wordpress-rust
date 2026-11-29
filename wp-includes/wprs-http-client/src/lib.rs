@@ -399,11 +399,161 @@ fn pre_http_response_from_value(pre: Value) -> Result<HttpResponse, HttpError> {
     }
 }
 
+fn http_response_to_value(resp: &HttpResponse) -> Value {
+    let mut hdrs = wprs_php::PhpArray::new();
+    for (k, v) in resp.headers.iter() {
+        hdrs.insert(
+            wprs_php::Key::from_bytes(k.as_bytes().to_vec()),
+            Value::String(v.as_str().as_bytes().to_vec()),
+        );
+    }
+    let mut status = wprs_php::PhpArray::new();
+    status.insert(
+        wprs_php::Key::from_bytes(b"code".to_vec()),
+        Value::Int(i64::from(resp.response.code)),
+    );
+    status.insert(
+        wprs_php::Key::from_bytes(b"message".to_vec()),
+        Value::String(resp.response.message.as_bytes().to_vec()),
+    );
+    let mut arr = wprs_php::PhpArray::new();
+    arr.insert(
+        wprs_php::Key::from_bytes(b"headers".to_vec()),
+        Value::Array(hdrs),
+    );
+    arr.insert(
+        wprs_php::Key::from_bytes(b"body".to_vec()),
+        Value::String(resp.body.clone()),
+    );
+    arr.insert(
+        wprs_php::Key::from_bytes(b"response".to_vec()),
+        Value::Array(status),
+    );
+    arr.insert(
+        wprs_php::Key::from_bytes(b"cookies".to_vec()),
+        Value::Array(wprs_php::PhpArray::new()),
+    );
+    arr.insert(
+        wprs_php::Key::from_bytes(b"filename".to_vec()),
+        resp.filename.as_ref().map_or(Value::Null, |p| {
+            Value::String(p.to_string_lossy().as_bytes().to_vec())
+        }),
+    );
+    Value::Array(arr)
+}
+
+fn wp_error_from_http_error(err: &HttpError) -> Value {
+    let mut msgs = wprs_php::PhpArray::new();
+    msgs.insert(
+        wprs_php::Key::Int(0),
+        Value::String(err.message.as_bytes().to_vec()),
+    );
+    let mut errors = wprs_php::PhpArray::new();
+    errors.insert(
+        wprs_php::Key::from_bytes(err.code.as_bytes().to_vec()),
+        Value::Array(msgs),
+    );
+    let mut props = wprs_php::PhpArray::new();
+    props.insert(
+        wprs_php::Key::from_bytes(b"errors".to_vec()),
+        Value::Array(errors),
+    );
+    Value::Object {
+        class: "WP_Error".into(),
+        properties: props,
+    }
+}
+
+fn apply_filtered_request_args(resolved: &mut ResolvedArgs, filtered: &Value) {
+    let Value::Array(arr) = filtered else {
+        return;
+    };
+    let get = |k: &[u8]| arr.get(&wprs_php::Key::from_bytes(k.to_vec()));
+    if let Some(v) = get(b"method") {
+        resolved.method = String::from_utf8_lossy(&v.to_string_bytes()).to_ascii_uppercase();
+    }
+    if let Some(v) = get(b"timeout") {
+        match v {
+            Value::Float(f) => resolved.timeout = *f,
+            Value::Int(i) => resolved.timeout = *i as f64,
+            _ => {}
+        }
+    }
+    if let Some(v) = get(b"redirection") {
+        let new_r = v.to_int() as i32;
+        if new_r != resolved.redirection {
+            resolved.redirection = new_r;
+            resolved.original_redirection = new_r;
+        }
+    }
+    if let Some(v) = get(b"httpversion") {
+        resolved.httpversion = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+    }
+    if let Some(v) = get(b"user-agent") {
+        resolved.user_agent = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+    }
+    if let Some(v) = get(b"reject_unsafe_urls") {
+        resolved.reject_unsafe_urls = v.to_bool();
+    }
+    if let Some(v) = get(b"blocking") {
+        resolved.blocking = v.to_bool();
+    }
+    if let Some(v) = get(b"sslverify") {
+        resolved.sslverify = v.to_bool();
+    }
+    if let Some(Value::Array(hdrs)) = get(b"headers") {
+        let mut out = Vec::new();
+        for (k, v) in hdrs.iter() {
+            if let wprs_php::Key::String(kb) = k {
+                out.push((
+                    String::from_utf8_lossy(kb).into_owned(),
+                    String::from_utf8_lossy(&v.to_string_bytes()).into_owned(),
+                ));
+            }
+        }
+        resolved.headers = out;
+    }
+}
+
+/// Port of `WP_Http::_get_first_available_transport( $args, $url = null )`.
+pub fn get_first_available_transport<C: HttpContext>(
+    ctx: &mut C,
+    args: &wprs_php::PhpArray,
+    url: Option<&str>,
+) -> Option<String> {
+    let mut defaults = wprs_php::PhpArray::new();
+    defaults.insert(wprs_php::Key::Int(0), Value::String(b"curl".to_vec()));
+    defaults.insert(wprs_php::Key::Int(1), Value::String(b"streams".to_vec()));
+    let url_val = url.map_or(Value::Null, |u| Value::String(u.as_bytes().to_vec()));
+    let filtered = apply_filters(
+        ctx,
+        "http_api_transports",
+        Value::Array(defaults),
+        &[Value::Array(args.clone()), url_val],
+    );
+    let Value::Array(order) = filtered else {
+        return None;
+    };
+    for (_, item) in order.iter() {
+        let raw = String::from_utf8_lossy(&item.to_string_bytes()).into_owned();
+        let name = match raw.as_str() {
+            "curl" => "Curl",
+            "streams" => "Streams",
+            other => other,
+        };
+        if name == "Curl" || name == "Streams" {
+            return Some(format!("WP_Http_{name}"));
+        }
+    }
+    None
+}
+
 fn execute_request<C: HttpContext>(
     ctx: &mut C,
     raw_url: &str,
     resolved: &mut ResolvedArgs,
 ) -> Result<HttpResponse, HttpError> {
+    let url_val = Value::String(raw_url.as_bytes().to_vec());
     let mut parsed_args_arr = wprs_php::PhpArray::new();
     parsed_args_arr.insert(
         wprs_php::Key::from_bytes(b"method".to_vec()),
@@ -418,8 +568,35 @@ fn execute_request<C: HttpContext>(
         Value::Int(i64::from(resolved.redirection)),
     );
     parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"httpversion".to_vec()),
+        Value::String(resolved.httpversion.as_bytes().to_vec()),
+    );
+    parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"user-agent".to_vec()),
+        Value::String(resolved.user_agent.as_bytes().to_vec()),
+    );
+    parsed_args_arr.insert(
         wprs_php::Key::from_bytes(b"reject_unsafe_urls".to_vec()),
         Value::Bool(resolved.reject_unsafe_urls),
+    );
+    parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"blocking".to_vec()),
+        Value::Bool(resolved.blocking),
+    );
+    parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"sslverify".to_vec()),
+        Value::Bool(resolved.sslverify),
+    );
+    let mut hdrs_arr = wprs_php::PhpArray::new();
+    for (k, v) in &resolved.headers {
+        hdrs_arr.insert(
+            wprs_php::Key::from_bytes(k.as_bytes().to_vec()),
+            Value::String(v.as_bytes().to_vec()),
+        );
+    }
+    parsed_args_arr.insert(
+        wprs_php::Key::from_bytes(b"headers".to_vec()),
+        Value::Array(hdrs_arr),
     );
     if let Some(limit) = resolved.limit_response_size {
         parsed_args_arr.insert(
@@ -427,14 +604,19 @@ fn execute_request<C: HttpContext>(
             Value::Int(limit as i64),
         );
     }
+    let parsed_args_val = apply_filters(
+        ctx,
+        "http_request_args",
+        Value::Array(parsed_args_arr),
+        std::slice::from_ref(&url_val),
+    );
+    apply_filtered_request_args(resolved, &parsed_args_val);
+
     let pre = apply_filters(
         ctx,
         "pre_http_request",
         Value::Bool(false),
-        &[
-            Value::Array(parsed_args_arr),
-            Value::String(raw_url.as_bytes().to_vec()),
-        ],
+        &[parsed_args_val.clone(), url_val.clone()],
     );
     if pre != Value::Bool(false) {
         return pre_http_response_from_value(pre);
@@ -461,7 +643,17 @@ fn execute_request<C: HttpContext>(
             .is_none_or(str::is_empty)
     {
         let err = HttpError::new("http_request_failed", "A valid URL was not provided.");
-        do_action(ctx, "http_api_debug", &[]);
+        do_action(
+            ctx,
+            "http_api_debug",
+            &[
+                wp_error_from_http_error(&err),
+                Value::String(b"response".to_vec()),
+                Value::String(b"WpOrg\\Requests\\Requests".to_vec()),
+                parsed_args_val.clone(),
+                Value::String(url.as_bytes().to_vec()),
+            ],
+        );
         return Err(err);
     }
 
@@ -470,7 +662,17 @@ fn execute_request<C: HttpContext>(
             "http_request_not_executed",
             format!("User has blocked requests through HTTP to the URL: {url}."),
         );
-        do_action(ctx, "http_api_debug", &[]);
+        do_action(
+            ctx,
+            "http_api_debug",
+            &[
+                wp_error_from_http_error(&err),
+                Value::String(b"response".to_vec()),
+                Value::String(b"WpOrg\\Requests\\Requests".to_vec()),
+                parsed_args_val.clone(),
+                Value::String(url.as_bytes().to_vec()),
+            ],
+        );
         return Err(err);
     }
 
@@ -495,8 +697,32 @@ fn execute_request<C: HttpContext>(
         }
     }
 
+    let verify = apply_filters(
+        ctx,
+        "https_ssl_verify",
+        Value::Bool(resolved.sslverify),
+        &[Value::String(url.as_bytes().to_vec())],
+    );
+    resolved.sslverify = verify.to_bool();
+
     let req_args = resolved.to_request_args();
-    let response = transport::send_single_request(ctx, &url, &req_args)?;
+    let send_res = transport::send_single_request(ctx, &url, &req_args);
+    let debug_val = match &send_res {
+        Ok(resp) => http_response_to_value(resp),
+        Err(err) => wp_error_from_http_error(err),
+    };
+    do_action(
+        ctx,
+        "http_api_debug",
+        &[
+            debug_val,
+            Value::String(b"response".to_vec()),
+            Value::String(b"WpOrg\\Requests\\Requests".to_vec()),
+            parsed_args_val.clone(),
+            Value::String(url.as_bytes().to_vec()),
+        ],
+    );
+    let mut response = send_res?;
 
     // Handle redirects (`WP_Http::handle_redirects`).
     if resolved.original_redirection != 0
@@ -530,6 +756,31 @@ fn execute_request<C: HttpContext>(
         }
         final_resp.cookies = merged;
         return Ok(final_resp);
+    }
+
+    if resolved.blocking {
+        let filtered_resp = apply_filters(
+            ctx,
+            "http_response",
+            http_response_to_value(&response),
+            &[parsed_args_val, Value::String(url.as_bytes().to_vec())],
+        );
+        if let Value::Array(arr) = filtered_resp {
+            if let Some(body) = arr.get(&wprs_php::Key::from_bytes(b"body".to_vec())) {
+                response.body = body.to_string_bytes();
+            }
+            if let Some(Value::Array(status)) =
+                arr.get(&wprs_php::Key::from_bytes(b"response".to_vec()))
+            {
+                if let Some(c) = status.get(&wprs_php::Key::from_bytes(b"code".to_vec())) {
+                    response.response.code = c.to_int().clamp(0, u16::MAX as i64) as u16;
+                }
+                if let Some(m) = status.get(&wprs_php::Key::from_bytes(b"message".to_vec())) {
+                    response.response.message =
+                        String::from_utf8_lossy(&m.to_string_bytes()).into_owned();
+                }
+            }
+        }
     }
 
     Ok(response)
