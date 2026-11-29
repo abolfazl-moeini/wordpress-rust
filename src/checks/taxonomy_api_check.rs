@@ -27868,6 +27868,274 @@ fn dispatch(
             put(&mut out, "hb_auto_cnt", Value::Int(hb_auto.len() as i64));
             Value::Array(out)
         }
+        "post_metabox_plugin_template_api" => {
+            use crate::admin::post_metabox_plugin_template_api as pm;
+            use std::collections::{BTreeMap, BTreeSet};
+
+            // 1. post.php (23)
+            let mut pd = BTreeMap::new();
+            pd.insert("post_ID".to_string(), "42".to_string());
+            pd.insert("content".to_string(), "Hello".to_string());
+            let tr_ok = pm::_wp_translate_postdata(true, &pd, true).is_ok();
+            let ep_id = pm::edit_post(&pd, true).unwrap_or(0);
+            let mut locked = BTreeSet::new();
+            locked.insert(2);
+            let (be_upd, be_lck) = pm::bulk_edit_posts(&[1, 2, 3], &locked);
+            let sample_post = pm::AdminPostRecord {
+                id: 1001,
+                post_title: "Hello".to_string(),
+                post_content: "World".to_string(),
+                post_excerpt: "Exc".to_string(),
+                post_name: "hello".to_string(),
+                post_date: "2026-01-01 00:00:00".to_string(),
+                post_type: "post".to_string(),
+                post_status: "publish".to_string(),
+                post_author: 1,
+                post_parent: 0,
+                menu_order: 0,
+                comment_status: "open".to_string(),
+                ping_status: "open".to_string(),
+                post_password: String::new(),
+            };
+            let pe_hit =
+                pm::post_exists(std::slice::from_ref(&sample_post), "Hello", "", "", "", "");
+            let pe_miss =
+                pm::post_exists(std::slice::from_ref(&sample_post), "Nope", "", "", "", "");
+            let wp_wr_err = pm::wp_write_post(false, &BTreeMap::new()).is_err();
+            let wr_ok = pm::write_post(true, &pd).unwrap_or(0);
+            let mut mrows = vec![pm::AdminMetaRow {
+                meta_id: 10,
+                post_id: 1001,
+                meta_key: "k1".to_string(),
+                meta_value: "v1".to_string(),
+            }];
+            let mk = pm::get_meta_keys(&mrows);
+            let mb = pm::get_post_meta_by_id(&mrows, 10).is_some();
+            let hm = pm::has_meta(&mrows, 1001).len();
+            let um = pm::update_meta(&mut mrows, 10, "k1", "v2");
+            let dm = pm::delete_meta(&mut mrows, 10);
+            let avail_st = pm::get_available_post_statuses("post").len();
+            let eq_st = pm::wp_edit_posts_query("post").len();
+            let lock_ok = pm::wp_set_post_lock(1001, 1, 1700000000).is_some();
+            let lock_html = pm::_admin_notice_post_locked(Some("Admin"));
+            let auto_id = pm::wp_create_post_autosave(1001, "T").unwrap_or(0);
+            let rev_meta = pm::wp_autosave_post_revisioned_meta_fields(&[], &BTreeMap::new());
+            let prev_url = pm::post_preview(1001, "http://example.com");
+            let auto2 = pm::wp_autosave(1001, "T").unwrap_or(0);
+            let redir_loc = pm::redirect_post(ctx, 1001, "publish", true);
+            let srv_blk =
+                pm::get_block_editor_server_block_settings(&[("core/paragraph", "Paragraph")]);
+            let be_mb = pm::the_block_editor_meta_boxes(&["normal"]);
+            let be_hid = pm::the_block_editor_meta_box_post_form_hidden_fields(1001, "post");
+
+            // 2. meta-boxes.php (13)
+            let mb_sub = pm::post_submit_meta_box(&sample_post);
+            let mb_fmt = pm::post_format_meta_box("aside");
+            let mb_exc = pm::post_excerpt_meta_box(&sample_post);
+            let mb_tb = pm::post_trackback_meta_box("");
+            let mb_cus = pm::post_custom_meta_box(1001);
+            let mb_cs = pm::post_comment_status_meta_box(&sample_post);
+            let mut cth_in = BTreeMap::new();
+            cth_in.insert("cb".to_string(), "1".to_string());
+            cth_in.insert("author".to_string(), "Author".to_string());
+            cth_in.insert("comment".to_string(), "Comment".to_string());
+            cth_in.insert("response".to_string(), "In Response To".to_string());
+            let mb_cth = pm::post_comment_meta_box_thead(cth_in);
+            let mb_cm = pm::post_comment_meta_box(1001);
+            let mb_sl = pm::post_slug_meta_box(&sample_post);
+            let mb_au = pm::post_author_meta_box(&sample_post);
+            let mb_rv = pm::post_revisions_meta_box(1001);
+            let mb_pa = pm::page_attributes_meta_box(&sample_post);
+            let mb_reg = pm::register_and_do_post_meta_boxes(ctx, "post");
+
+            // 3. plugin.php (18)
+            let mut pmgr = pm::PluginManager::default();
+            pmgr.installed
+                .insert("hello.php".to_string(), "Hello Dolly".to_string());
+            pmgr.paused.insert("broken".to_string());
+            pmgr.uninstallable.insert("hello.php".to_string());
+            let pf = pm::get_plugin_files(ctx, "hello.php");
+            let gp = pm::get_plugins(&pmgr, "");
+            let gmu = pm::get_mu_plugins(&[]);
+            let gdr = pm::get_dropins(&["db.php"]);
+            let act1 = pm::activate_plugin(ctx, &mut pmgr, "hello.php", false).is_ok();
+            let act_many =
+                pm::activate_plugins(ctx, &mut pmgr, &["hello.php"], true).unwrap_or(false);
+            let deact = pm::deactivate_plugins(ctx, &mut pmgr, &["hello.php"], false);
+            pmgr.active.insert("missing.php".to_string());
+            let val_inv = pm::validate_active_plugins(ctx, &mut pmgr);
+            let val_req = pm::validate_plugin_requirements(true, true).unwrap_or(false);
+            let is_uninst = pm::is_uninstallable_plugin(&pmgr, "hello.php");
+            let uninst_ok = pm::uninstall_plugin(&mut pmgr, "hello.php");
+            pm::wp_clean_plugins_cache(&mut pmgr, true);
+            let scrape_ok = pm::plugin_sandbox_scrape(&pmgr, "hello.php");
+            let priv_ok = pm::wp_add_privacy_policy_content(&mut pmgr, true, "Hello", "Policy");
+            let res_ok = pm::resume_plugin(&mut pmgr, "broken/broken.php").unwrap_or(false);
+            let del_ok = pm::delete_plugins(ctx, &mut pmgr, &["hello.php"]).unwrap_or(false);
+            let p_notice = pm::paused_plugins_notice("index.php", true, 1);
+            let d_notice = pm::deactivated_plugins_notice("index.php", true, 1);
+
+            // 4. template.php (9)
+            let inl = pm::get_inline_data(&sample_post);
+            let lm = pm::list_meta(&[]);
+            let mf = pm::meta_form(&["k1".to_string()]);
+            let tt = pm::touch_time("2026", "01", "01");
+            let pd_html = pm::parent_dropdown(&[(1, "Home")], 1);
+            let pcb = pm::_get_plugin_from_callback("/wp/plugins/my-plug/init.php", "/wp/plugins");
+            let acc = pm::do_accordion_sections(&[("s1", "Sec 1")]);
+            let fp = pm::find_posts_div("Select");
+            let ct = pm::compression_test("abc");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "tr_ok", Value::Bool(tr_ok));
+            put(&mut out, "ep_id", Value::Int(ep_id as i64));
+            put(&mut out, "be_upd", Value::Int(be_upd.len() as i64));
+            put(&mut out, "be_lck", Value::Int(be_lck.len() as i64));
+            put(&mut out, "pe_hit", Value::Int(pe_hit as i64));
+            put(&mut out, "pe_miss", Value::Int(pe_miss as i64));
+            put(&mut out, "wp_wr_err", Value::Bool(wp_wr_err));
+            put(&mut out, "wr_ok", Value::Int(wr_ok as i64));
+            put(&mut out, "mk_cnt", Value::Int(mk.len() as i64));
+            put(&mut out, "mb_found", Value::Bool(mb));
+            put(&mut out, "hm_cnt", Value::Int(hm as i64));
+            put(&mut out, "um_ok", Value::Bool(um));
+            put(&mut out, "dm_ok", Value::Bool(dm));
+            put(
+                &mut out,
+                "avail_st_gt0",
+                Value::Bool(avail_st > 0 && eq_st > 0),
+            );
+            put(&mut out, "lock_ok", Value::Bool(lock_ok));
+            put(
+                &mut out,
+                "lock_html_ok",
+                Value::Bool(lock_html.contains("post-lock-dialog")),
+            );
+            put(&mut out, "auto_ok", Value::Bool(auto_id > 0 && auto2 > 0));
+            put(&mut out, "rev_meta", Value::Int(rev_meta as i64));
+            put(
+                &mut out,
+                "prev_ok",
+                Value::Bool(prev_url.contains("preview=true")),
+            );
+            put(
+                &mut out,
+                "redir_ok",
+                Value::Bool(redir_loc.contains("message=6")),
+            );
+            put(&mut out, "srv_blk_gt0", Value::Bool(!srv_blk.is_empty()));
+            put(
+                &mut out,
+                "be_mb_ok",
+                Value::Bool(be_mb.contains("metabox-location-normal")),
+            );
+            put(
+                &mut out,
+                "be_hid_ok",
+                Value::Bool(be_hid.contains("name=\"post_ID\"")),
+            );
+            put(
+                &mut out,
+                "mb_sub_ok",
+                Value::Bool(mb_sub.contains("submitbox")),
+            );
+            put(
+                &mut out,
+                "mb_fmt_ok",
+                Value::Bool(mb_fmt.contains("post-formats-select")),
+            );
+            put(
+                &mut out,
+                "mb_exc_ok",
+                Value::Bool(mb_exc.contains("id=\"excerpt\"")),
+            );
+            put(
+                &mut out,
+                "mb_tb_ok",
+                Value::Bool(mb_tb.contains("trackback_url")),
+            );
+            put(
+                &mut out,
+                "mb_cus_ok",
+                Value::Bool(mb_cus.contains("postcustomstuff")),
+            );
+            put(
+                &mut out,
+                "mb_cs_ok",
+                Value::Bool(mb_cs.contains("comment_status")),
+            );
+            put(&mut out, "mb_cth_cnt", Value::Int(mb_cth.len() as i64));
+            put(
+                &mut out,
+                "mb_cm_ok",
+                Value::Bool(mb_cm.contains("add-new-comment")),
+            );
+            put(
+                &mut out,
+                "mb_sl_ok",
+                Value::Bool(mb_sl.contains("id=\"post_name\"")),
+            );
+            put(
+                &mut out,
+                "mb_au_ok",
+                Value::Bool(mb_au.contains("post_author_override")),
+            );
+            put(
+                &mut out,
+                "mb_rv_ok",
+                Value::Bool(mb_rv.contains("post-revisions")),
+            );
+            put(
+                &mut out,
+                "mb_pa_ok",
+                Value::Bool(mb_pa.contains("id=\"menu_order\"")),
+            );
+            put(&mut out, "mb_reg", Value::Bool(mb_reg));
+            put(&mut out, "pf_cnt", Value::Int(pf.len() as i64));
+            put(&mut out, "gp_cnt", Value::Int(gp.len() as i64));
+            put(&mut out, "gmu_cnt", Value::Int(gmu.len() as i64));
+            put(&mut out, "gdr_cnt", Value::Int(gdr.len() as i64));
+            put(&mut out, "act1", Value::Bool(act1));
+            put(&mut out, "act_many", Value::Bool(act_many));
+            put(&mut out, "deact", Value::Int(deact as i64));
+            put(&mut out, "val_inv_cnt", Value::Int(val_inv.len() as i64));
+            put(&mut out, "val_req", Value::Bool(val_req));
+            put(&mut out, "is_uninst", Value::Bool(is_uninst));
+            put(&mut out, "uninst_ok", Value::Bool(uninst_ok));
+            put(&mut out, "cache_clr", Value::Bool(pmgr.cache_cleared));
+            put(&mut out, "scrape_ok", Value::Bool(scrape_ok));
+            put(&mut out, "priv_ok", Value::Bool(priv_ok));
+            put(&mut out, "res_ok", Value::Bool(res_ok));
+            put(&mut out, "del_ok", Value::Bool(del_ok));
+            put(
+                &mut out,
+                "p_notice_ok",
+                Value::Bool(p_notice.contains("notice-error")),
+            );
+            put(
+                &mut out,
+                "d_notice_ok",
+                Value::Bool(d_notice.contains("notice-warning")),
+            );
+            put(&mut out, "inl_ok", Value::Bool(inl.contains("inline_1001")));
+            put(&mut out, "lm_ok", Value::Bool(lm.contains("list-table")));
+            put(&mut out, "mf_ok", Value::Bool(mf.contains("newmeta")));
+            put(&mut out, "tt_ok", Value::Bool(tt.contains("timestampdiv")));
+            put(
+                &mut out,
+                "pd_ok",
+                Value::Bool(pd_html.contains("selected='selected'")),
+            );
+            put(&mut out, "pcb", text(pcb.as_deref().unwrap_or("")));
+            put(&mut out, "acc", Value::Int(acc as i64));
+            put(&mut out, "fp_ok", Value::Bool(fp.contains("find-posts")));
+            put(
+                &mut out,
+                "ct_ok",
+                Value::Bool(ct.contains("compressionNonce")),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

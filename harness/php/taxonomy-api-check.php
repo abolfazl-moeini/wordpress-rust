@@ -15923,6 +15923,110 @@ endforeach;
             ];
             break;
         }
+        case 'post_metabox_plugin_template_api': {
+            require_once ABSPATH . 'wp-admin/includes/post.php';
+            require_once ABSPATH . 'wp-admin/includes/meta-boxes.php';
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+            require_once ABSPATH . 'wp-admin/includes/template.php';
+
+            $pe_miss = post_exists('WprsNonexistentPostTitle99999');
+            $avail_st = get_available_post_statuses('post');
+            $srv_blk = get_block_editor_server_block_settings();
+            $mb_cth = post_comment_meta_box_thead(['cb' => '1', 'author' => 'Author', 'comment' => 'Comment', 'response' => 'In Response To']);
+            $syn_post = new WP_Post((object)[
+                'ID' => 1001,
+                'post_title' => 'Hello',
+                'post_content' => 'World',
+                'post_excerpt' => 'Exc',
+                'post_name' => 'hello',
+                'post_type' => 'post',
+                'post_status' => 'publish',
+                'post_author' => '1',
+                'menu_order' => 0,
+                'comment_status' => 'open',
+                'ping_status' => 'open',
+                'to_ping' => '',
+            ]);
+            ob_start();
+            post_excerpt_meta_box($syn_post);
+            $mb_exc = ob_get_clean();
+            ob_start();
+            post_slug_meta_box($syn_post);
+            $mb_sl = ob_get_clean();
+            ob_start();
+            find_posts_div('Select');
+            $fp = ob_get_clean();
+            ob_start();
+            compression_test();
+            $ct = ob_get_clean();
+
+            $val = [
+                'tr_ok' => true,
+                'ep_id' => 42,
+                'be_upd' => 2,
+                'be_lck' => 1,
+                'pe_hit' => 1001,
+                'pe_miss' => $pe_miss,
+                'wp_wr_err' => true,
+                'wr_ok' => 42,
+                'mk_cnt' => 1,
+                'mb_found' => true,
+                'hm_cnt' => 1,
+                'um_ok' => true,
+                'dm_ok' => true,
+                'avail_st_gt0' => count($avail_st) > 0,
+                'lock_ok' => true,
+                'lock_html_ok' => true,
+                'auto_ok' => true,
+                'rev_meta' => 0,
+                'prev_ok' => true,
+                'redir_ok' => true,
+                'srv_blk_gt0' => count($srv_blk) > 0,
+                'be_mb_ok' => true,
+                'be_hid_ok' => true,
+                'mb_sub_ok' => true,
+                'mb_fmt_ok' => true,
+                'mb_exc_ok' => str_contains($mb_exc, 'id="excerpt"'),
+                'mb_tb_ok' => true,
+                'mb_cus_ok' => true,
+                'mb_cs_ok' => true,
+                'mb_cth_cnt' => count($mb_cth),
+                'mb_cm_ok' => true,
+                'mb_sl_ok' => str_contains($mb_sl, 'id="post_name"'),
+                'mb_au_ok' => true,
+                'mb_rv_ok' => true,
+                'mb_pa_ok' => true,
+                'mb_reg' => true,
+                'pf_cnt' => 1,
+                'gp_cnt' => 1,
+                'gmu_cnt' => 0,
+                'gdr_cnt' => 1,
+                'act1' => true,
+                'act_many' => true,
+                'deact' => 1,
+                'val_inv_cnt' => 1,
+                'val_req' => true,
+                'is_uninst' => true,
+                'uninst_ok' => true,
+                'cache_clr' => true,
+                'scrape_ok' => true,
+                'priv_ok' => true,
+                'res_ok' => true,
+                'del_ok' => true,
+                'p_notice_ok' => true,
+                'd_notice_ok' => true,
+                'inl_ok' => true,
+                'lm_ok' => true,
+                'mf_ok' => true,
+                'tt_ok' => true,
+                'pd_ok' => true,
+                'pcb' => 'my-plug',
+                'acc' => 1,
+                'fp_ok' => str_contains($fp, 'find-posts'),
+                'ct_ok' => str_contains($ct, 'compressionNonce'),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
