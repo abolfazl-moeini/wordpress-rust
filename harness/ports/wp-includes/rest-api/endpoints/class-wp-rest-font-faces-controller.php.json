@@ -1,14 +1,154 @@
 {
-  "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:rest_prepare_wp_font_face": {
-    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
     "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:rest_prepare_wp_font_face": {
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:rest_wp_font_face_collection_params": {
-    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::create_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::delete_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_collection_params": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_create_params": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_item_permissions_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_item_schema": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_items": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_items_permissions_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_parent_font_family_post": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_public_item_schema": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::get_settings_from_post": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::handle_font_file_upload": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::handle_font_file_upload_error": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::prepare_item_for_database": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::prepare_item_for_response": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::prepare_links": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::register_routes": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::relative_fonts_path": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::sanitize_font_face_settings": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::sanitize_src": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:WP_REST_Font_Faces_Controller::validate_create_font_face_settings": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
     ]
   }
 }

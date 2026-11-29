@@ -5,5 +5,11 @@
       "admin:settings",
       "admin:settings-writes"
     ]
+  },
+  "hook:wp-admin/options-reading.php:blog_privacy_selector": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

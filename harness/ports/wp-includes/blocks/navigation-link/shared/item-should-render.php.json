@@ -6,8 +6,9 @@
     ]
   },
   "hook:wp-includes/blocks/navigation-link/shared/item-should-render.php:render_block_core_navigation_link_allowed_post_status": {
-    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
     ]
   }

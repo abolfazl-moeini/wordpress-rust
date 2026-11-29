@@ -1,19 +1,22 @@
 {
   "class:wp-includes/class-wp-phpmailer.php:WP_PHPMailer": {
-    "rust": "wp-includes/wprs-mail/src/class_wp_phpmailer.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch5"
     ]
   },
   "method:wp-includes/class-wp-phpmailer.php:WP_PHPMailer::__construct": {
-    "rust": "wp-includes/wprs-mail/src/class_wp_phpmailer.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch5"
     ]
   },
   "method:wp-includes/class-wp-phpmailer.php:WP_PHPMailer::setLanguage": {
-    "rust": "wp-includes/wprs-mail/src/class_wp_phpmailer.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch5"
     ]
   }

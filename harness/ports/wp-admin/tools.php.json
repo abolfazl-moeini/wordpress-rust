@@ -5,5 +5,11 @@
       "admin:screen:administrator:/wp-admin/tools.php",
       "admin:core"
     ]
+  },
+  "hook:wp-admin/tools.php:tool_box": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

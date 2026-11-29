@@ -6,7 +6,7 @@
 
 use crate::Ctx;
 use serde_json::{Map, Value as Json, json};
-use wprs_auth::recovery_mode::{
+use wprs_auth::recovery_mode_full::{
     RecoveryExtension, WpRecoveryMode, WpRecoveryModeCookieService, WpRecoveryModeEmailService,
     WpRecoveryModeKeyService, WpRecoveryModeLinkService,
 };

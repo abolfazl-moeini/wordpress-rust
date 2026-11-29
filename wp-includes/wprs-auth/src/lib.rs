@@ -11,6 +11,7 @@ pub mod fast_hash;
 pub mod pluggable;
 pub mod pluggable_compat;
 pub mod recovery_mode;
+pub mod recovery_mode_full;
 #[path = "wp_roles.rs"]
 pub mod roles;
 #[path = "wp_user_meta_session_tokens.rs"]

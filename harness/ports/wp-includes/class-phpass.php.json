@@ -1,61 +1,71 @@
 {
   "class:wp-includes/class-phpass.php:PasswordHash": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::CheckPassword": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::HashPassword": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::PasswordHash": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::__construct": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::crypt_private": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::encode64": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::gensalt_blowfish": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::gensalt_private": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   },
   "method:wp-includes/class-phpass.php:PasswordHash::get_random_bytes": {
-    "rust": "wp-includes/wprs-auth/src/class_phpass.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
+      "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "theme:tags-core-classes-batch6"
     ]
   }

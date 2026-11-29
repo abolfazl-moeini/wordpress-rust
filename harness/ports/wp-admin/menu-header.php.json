@@ -5,5 +5,29 @@
       "admin:core",
       "admin:core-writes"
     ]
+  },
+  "function:wp-admin/menu-header.php:_wp_menu_output": {
+    "cases": [
+      "taxonomy-api:admin-menu-api"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_menu_output_val, wp_menu_header_filters)"
+  },
+  "hook:wp-admin/menu-header.php:adminmenu": {
+    "cases": [
+      "taxonomy-api:admin-menu-api"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_menu_output_val, wp_menu_header_filters)"
+  },
+  "hook:wp-admin/menu-header.php:parent_file": {
+    "cases": [
+      "taxonomy-api:admin-menu-api"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_menu_output_val, wp_menu_header_filters)"
+  },
+  "hook:wp-admin/menu-header.php:submenu_file": {
+    "cases": [
+      "taxonomy-api:admin-menu-api"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_menu_output_val, wp_menu_header_filters)"
   }
 }

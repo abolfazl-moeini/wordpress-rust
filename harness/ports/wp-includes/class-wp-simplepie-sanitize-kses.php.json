@@ -1,13 +1,15 @@
 {
   "class:wp-includes/class-wp-simplepie-sanitize-kses.php:WP_SimplePie_Sanitize_KSES": {
-    "rust": "wprs-feeds::class_wp_simplepie_sanitize_kses::WpSimplePieSanitizeKses",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch3"
     ]
   },
   "method:wp-includes/class-wp-simplepie-sanitize-kses.php:WP_SimplePie_Sanitize_KSES::sanitize": {
-    "rust": "wprs-feeds::class_wp_simplepie_sanitize_kses::WpSimplePieSanitizeKses::sanitize",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch3"
     ]
   }

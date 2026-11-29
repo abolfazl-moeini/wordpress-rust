@@ -1,7 +1,8 @@
 {
   "class:wp-includes/class-wp-filter-sentinel.php:WP_Filter_Sentinel": {
-    "rust": "wprs-hooks::class_wp_filter_sentinel::WpFilterSentinel",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch1"
     ]
   }

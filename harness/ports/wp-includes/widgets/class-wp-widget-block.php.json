@@ -1,13 +1,15 @@
 {
   "class:wp-includes/widgets/class-wp-widget-block.php:WP_Widget_Block": {
-    "rust": "wp-includes/wprs-theme/src/classic/widgets.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-widgets"
     ]
   },
   "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_content": {
-    "rust": "wprs-model::widget_hooks::widget_block_hooks (widget_block_content)",
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks",
       "theme:tags-widget-wp-hooks"
     ]
   },

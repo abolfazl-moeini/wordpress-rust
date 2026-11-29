@@ -12,5 +12,29 @@
       "admin:core",
       "admin:settings"
     ]
+  },
+  "hook:wp-admin/admin-post.php:admin_post": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-admin/admin-post.php:admin_post_nopriv": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-admin/admin-post.php:dynamic: \"admin_post_nopriv_{$action}\" ); } } else { if ( empty( $action ) ) { /** * Fires on an authenticated admin post request where no action is supplied. * * @since 2.6.0 */ do_action( 'admin_post' ); } else { // If no action is registered, return a Bad Request response. if ( ! has_action( \"admin_post_{$action}\" ) ) { wp_die( '', 400 ); } /** * Fires on an authenticated admin post request for the given action. * * The dynamic portion of the hook name, `$action`, refers to the given * request action. * * @since 2.6.0 */ do_action( \"admin_post_{$action}\" ); } }": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-admin/admin-post.php:dynamic: \"admin_post_{$action}\" ); } }": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
   }
 }

@@ -1,7 +1,8 @@
 {
   "class:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver": {
-    "rust": "wp-includes/wprs-theme/src/class_wp_font_face_resolver.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch4"
     ]
   },
@@ -12,14 +13,16 @@
     ]
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::get_fonts_from_style_variations": {
-    "rust": "wp-includes/wprs-theme/src/class_wp_font_face_resolver.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch4"
     ]
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::get_fonts_from_theme_json": {
-    "rust": "wp-includes/wprs-theme/src/class_wp_font_face_resolver.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch4"
     ]
   },

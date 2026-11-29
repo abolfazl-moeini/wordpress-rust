@@ -1,13 +1,15 @@
 {
   "class:wp-includes/customize/class-wp-sidebar-block-editor-control.php:WP_Sidebar_Block_Editor_Control": {
-    "rust": "wprs_model::customize::controls::SidebarBlockEditorControl",
+    "rust": "wp_admin::screens::customize_controls_api::WpSidebarBlockEditorControl",
     "cases": [
+      "taxonomy-api:customize-controls-api",
       "theme:tags-customize"
     ]
   },
   "method:wp-includes/customize/class-wp-sidebar-block-editor-control.php:WP_Sidebar_Block_Editor_Control::render_content": {
-    "rust": "wprs_model::customize::controls::SidebarBlockEditorControl::render_content",
+    "rust": "wp_admin::screens::customize_controls_api::WpSidebarBlockEditorControl::render_content",
     "cases": [
+      "taxonomy-api:customize-controls-api",
       "theme:tags-customize"
     ]
   }

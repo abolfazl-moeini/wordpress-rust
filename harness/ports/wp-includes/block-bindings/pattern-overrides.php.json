@@ -1,13 +1,15 @@
 {
   "function:wp-includes/block-bindings/pattern-overrides.php:_block_bindings_pattern_overrides_get_value": {
-    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::_block_bindings_pattern_overrides_get_value",
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_block_bindings_pattern_overrides_get_value",
     "cases": [
+      "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch17"
     ]
   },
   "function:wp-includes/block-bindings/pattern-overrides.php:_register_block_bindings_pattern_overrides_source": {
-    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::_register_block_bindings_pattern_overrides_source",
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_register_block_bindings_pattern_overrides_source",
     "cases": [
+      "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch17"
     ]
   }

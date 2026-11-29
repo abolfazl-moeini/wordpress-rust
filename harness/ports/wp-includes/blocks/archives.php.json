@@ -20,14 +20,16 @@
     ]
   },
   "hook:wp-includes/blocks/archives.php:widget_archives_args": {
-    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
     ]
   },
   "hook:wp-includes/blocks/archives.php:widget_archives_dropdown_args": {
-    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
     ]
   }

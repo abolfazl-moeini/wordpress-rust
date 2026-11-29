@@ -1,55 +1,64 @@
 {
   "class:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler": {
-    "rust": "wprs-hooks::class_wp_fatal_error_handler::WpFatalErrorHandler",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "hook:wp-includes/class-wp-fatal-error-handler.php:wp_php_error_args": {
-    "rust": "wprs-hooks::core_misc_hooks::fatal_error_handler_hooks (wp_php_error_args)",
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-core-misc-hooks"
     ]
   },
   "hook:wp-includes/class-wp-fatal-error-handler.php:wp_php_error_message": {
-    "rust": "wprs-hooks::core_misc_hooks::fatal_error_handler_hooks (wp_php_error_message)",
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-core-misc-hooks"
     ]
   },
   "hook:wp-includes/class-wp-fatal-error-handler.php:wp_should_handle_php_error": {
-    "rust": "wprs-hooks::core_misc_hooks::fatal_error_handler_hooks (wp_should_handle_php_error)",
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-core-misc-hooks"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::detect_error": {
-    "rust": "wprs-hooks::class_wp_fatal_error_handler::WpFatalErrorHandler::detect_error",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::display_default_error_template": {
-    "rust": "wprs-hooks::class_wp_fatal_error_handler::WpFatalErrorHandler::display_default_error_template",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::display_error_template": {
-    "rust": "wprs-hooks::class_wp_fatal_error_handler::WpFatalErrorHandler::display_error_template",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::handle": {
-    "rust": "wprs-hooks::class_wp_fatal_error_handler::WpFatalErrorHandler::handle",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::should_handle_error": {
-    "rust": "wprs-hooks::class_wp_fatal_error_handler::WpFatalErrorHandler::should_handle_error",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   }

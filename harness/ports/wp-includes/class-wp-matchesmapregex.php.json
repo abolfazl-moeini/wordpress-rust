@@ -1,31 +1,36 @@
 {
   "class:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex": {
-    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "method:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex::__construct": {
-    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex::new",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "method:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex::_map": {
-    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex::map_subject",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "method:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex::apply": {
-    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex::apply",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   },
   "method:wp-includes/class-wp-matchesmapregex.php:WP_MatchesMapRegex::callback": {
-    "rust": "wprs-query::class_wp_matchesmapregex::WpMatchesMapRegex::callback",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch1"
     ]
   }

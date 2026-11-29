@@ -1,7 +1,8 @@
 {
   "class:wp-includes/interactivity-api/class-wp-interactivity-api.php:WP_Interactivity_API": {
-    "rust": "wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
     ]
   },
@@ -66,8 +67,9 @@
     ]
   },
   "method:wp-includes/interactivity-api/class-wp-interactivity-api.php:WP_Interactivity_API::data_wp_router_region_processor": {
-    "rust": "wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
     ]
   },
@@ -156,14 +158,16 @@
     ]
   },
   "method:wp-includes/interactivity-api/class-wp-interactivity-api.php:WP_Interactivity_API::print_client_interactivity_data": {
-    "rust": "wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
     ]
   },
   "method:wp-includes/interactivity-api/class-wp-interactivity-api.php:WP_Interactivity_API::print_router_loading_and_screen_reader_markup": {
-    "rust": "wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
     ]
   },
@@ -180,8 +184,9 @@
     ]
   },
   "method:wp-includes/interactivity-api/class-wp-interactivity-api.php:WP_Interactivity_API::register_script_modules": {
-    "rust": "wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
     ]
   },

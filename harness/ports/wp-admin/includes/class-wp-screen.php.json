@@ -8,6 +8,90 @@
       "admin:users"
     ]
   },
+  "hook:wp-admin/includes/class-wp-screen.php:comments_per_page": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:contextual_help": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:contextual_help_list": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:current_screen": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:default_contextual_help": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:dynamic: \"{$option}\", $per_page ); } // Back compat. if ( isset( $this->post_type ) ) { /** This filter is documented in wp-admin/includes/post.php */ $per_page = apply_filters( 'edit_posts_per_page', $per_page, $this->post_type ); } // This needs a submit button. add_filter( 'screen_options_show_submit', '__return_true' ); ?> <fieldset class=\"screen-options\"> <legend><?php _e( 'Pagination' ); ?></legend> <?php if ( $per_page_label ) : ?> <label for=\"<?php echo esc_attr( $option ); ?>\"><?php echo $per_page_label; ?></label> <input type=\"number\" step=\"1\" min=\"1\" max=\"999\" class=\"screen-per-page small-text\" name=\"wp_screen_options[value]\" id=\"<?php echo esc_attr( $option ); ?>\" value=\"<?php echo esc_attr( $per_page ); ?>\" /> <?php endif; ?> <input type=\"hidden\" name=\"wp_screen_options[option]\" value=\"<?php echo esc_attr( $option ); ?>\" /> </fieldset> <?php } /** * Renders the list table view mode preferences. * * @since 4.4.0 * * @global string $mode List table view mode. */ public function render_view_mode() { global $mode; $screen = get_current_screen(); // Currently only enabled for posts and comments lists. if ( 'edit' !== $screen->base && 'edit-comments' !== $screen->base ) { return; } $view_mode_post_types = get_post_types( array( 'show_ui' => true ) ); /** * Filters the post types that have different view mode options. * * @since 4.4.0 * * @param string[] $view_mode_post_types Array of post types that can change view modes. * Default post types with show_ui on. */ $view_mode_post_types = apply_filters( 'view_mode_post_types', $view_mode_post_types ); if ( 'edit' === $screen->base && ! in_array( $this->post_type, $view_mode_post_types, true ) ) { return; } if ( ! isset( $mode ) ) { $mode = get_user_setting( 'posts_list_mode', 'list' ); } // This needs a submit button. add_filter( 'screen_options_show_submit', '__return_true' ); ?> <fieldset class=\"metabox-prefs view-mode\"> <legend><?php _e( 'View mode' ); ?></legend> <label for=\"list-view-mode\"> <input id=\"list-view-mode\" type=\"radio\" name=\"mode\" value=\"list\" <?php checked( 'list', $mode ); ?> /> <?php _e( 'Compact view' ); ?> </label> <label for=\"excerpt-view-mode\"> <input id=\"excerpt-view-mode\" type=\"radio\" name=\"mode\" value=\"excerpt\" <?php checked( 'excerpt', $mode ); ?> /> <?php _e( 'Extended view' ); ?> </label> </fieldset> <?php } /** * Renders screen reader text. * * @since 4.4.0 * * @param string $key The screen reader text array named key. * @param string $tag Optional. The HTML tag to wrap the screen reader text. Default h2. */ public function render_screen_reader_content( $key = '', $tag = 'h2' ) { if ( ! isset( $this->_screen_reader_content[ $key ] ) ) { return; } echo \"<$tag class='screen-reader-text'>\" . $this->_screen_reader_content[ $key ] . \"</$tag>\"; } }": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:edit_categories_per_page": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:edit_posts_per_page": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:replace_editor": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:screen_layout_columns": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:screen_options_show_screen": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:screen_options_show_submit": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:screen_settings": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-screen.php:view_mode_post_types": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks"
+  },
   "method:wp-admin/includes/class-wp-screen.php:WP_Screen::__construct": {
     "rust": "src/admin/screen_post_api.rs::WpScreenExt::construct",
     "cases": [

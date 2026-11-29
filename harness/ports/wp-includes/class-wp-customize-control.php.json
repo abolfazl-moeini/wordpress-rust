@@ -17,6 +17,12 @@
       "admin:core"
     ]
   },
+  "hook:wp-includes/class-wp-customize-control.php:dynamic: \"customize_render_control_{$this->id}\", $this ); $this->render(); } /** * Renders the control wrapper and calls $this->render_content() for the internals. * * @since 3.4.0 */ protected function render() { $id = 'customize-control-' . str_replace( array( '['": {
+    "cases": [
+      "taxonomy-api:customize-settings-api"
+    ],
+    "rust": "wp_admin::screens::customize_settings_api::render_control_hook"
+  },
   "method:wp-includes/class-wp-customize-control.php:WP_Customize_Control::__construct": {
     "rust": "src/admin/customize.rs (Control)",
     "cases": [

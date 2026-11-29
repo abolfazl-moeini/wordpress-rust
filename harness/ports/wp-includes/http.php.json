@@ -1,25 +1,29 @@
 {
   "function:wp-includes/http.php:_get_component_from_parsed_url_array": {
-    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::_get_component_from_parsed_url_array",
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_get_component_from_parsed_url_array",
     "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch17"
     ]
   },
   "function:wp-includes/http.php:_wp_http_get_object": {
-    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::_wp_http_get_object",
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_http_get_object",
     "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch17"
     ]
   },
   "function:wp-includes/http.php:_wp_translate_php_url_constant_to_key": {
-    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::_wp_translate_php_url_constant_to_key",
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_translate_php_url_constant_to_key",
     "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch17"
     ]
   },
   "function:wp-includes/http.php:allowed_http_request_hosts": {
-    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::allowed_http_request_hosts",
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::allowed_http_request_hosts",
     "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch17"
     ]
   },
@@ -44,8 +48,9 @@
     ]
   },
   "function:wp-includes/http.php:ms_allowed_http_request_hosts": {
-    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::ms_allowed_http_request_hosts",
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::ms_allowed_http_request_hosts",
     "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch17"
     ]
   },
@@ -56,8 +61,9 @@
     ]
   },
   "function:wp-includes/http.php:wp_http_supports": {
-    "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_http_supports",
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_http_supports",
     "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch17"
     ]
   },
@@ -188,32 +194,37 @@
     ]
   },
   "hook:wp-includes/http.php:allowed_http_origin": {
-    "rust": "wprs-http-client::is_allowed_http_origin / admin::misc::is_allowed_http_origin",
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/http.php:allowed_http_origins": {
-    "rust": "wprs-http-client::get_allowed_http_origins / admin::misc::get_allowed_http_origins",
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/http.php:http_allowed_safe_ports": {
-    "rust": "wprs-http-client::wp_http_validate_url (http_allowed_safe_ports)",
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/http.php:http_origin": {
-    "rust": "wprs-http-client::get_http_origin / admin::misc::get_http_origin",
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/http.php:http_request_host_is_external": {
-    "rust": "wprs-http-client::wp_http_validate_url (http_request_host_is_external)",
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   }

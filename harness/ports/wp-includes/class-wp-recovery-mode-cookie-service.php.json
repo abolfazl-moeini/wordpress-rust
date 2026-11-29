@@ -1,61 +1,71 @@
 {
   "class:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   },
   "hook:wp-includes/class-wp-recovery-mode-cookie-service.php:recovery_mode_cookie_length": {
-    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_recovery_mode_hooks",
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
     ]
   },
   "method:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service::clear_cookie": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService::clear_cookie",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   },
   "method:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service::generate_cookie": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService::generate_cookie",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   },
   "method:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service::get_session_id_from_cookie": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService::get_session_id_from_cookie",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   },
   "method:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service::is_cookie_set": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService::is_cookie_set",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   },
   "method:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service::parse_cookie": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService::parse_cookie",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   },
   "method:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service::recovery_mode_hash": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService::recovery_mode_hash",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   },
   "method:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service::set_cookie": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService::set_cookie",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   },
   "method:wp-includes/class-wp-recovery-mode-cookie-service.php:WP_Recovery_Mode_Cookie_Service::validate_cookie": {
-    "rust": "wprs-auth::recovery_mode::WpRecoveryModeCookieService::validate_cookie",
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
     "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
       "theme:tags-core-classes-batch2"
     ]
   }

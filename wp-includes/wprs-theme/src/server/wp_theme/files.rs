@@ -236,28 +236,25 @@ pub(crate) fn get_page_templates(
             out.insert(Key::from_bytes(k.into_bytes()), v);
         }
     }
-    let to_arr = |val: Value| match val {
-        Value::Array(a) => a,
-        Value::Null => PhpArray::new(),
-        other => {
-            let mut a = PhpArray::new();
-            a.insert(Key::Int(0), other);
-            a
-        }
+    let theme_obj = Value::Object {
+        class: "WP_Theme".into(),
+        properties: PhpArray::new(),
     };
-    let theme_val = Value::String(theme.stylesheet_name().into_bytes());
-    let pt_val = Value::String(post_type.as_bytes().to_vec());
-    let out = to_arr(wprs_hooks::apply_filters(
+    let post_type_val = Value::String(post_type.as_bytes().to_vec());
+    let filtered = wprs_hooks::apply_filters(
         ctx,
         "theme_templates",
         Value::Array(out),
-        &[theme_val.clone(), Value::Null, pt_val.clone()],
-    ));
-    let out = to_arr(wprs_hooks::apply_filters(
+        &[theme_obj.clone(), Value::Null, post_type_val.clone()],
+    );
+    let filtered = wprs_hooks::apply_filters(
         ctx,
         &format!("theme_{post_type}_templates"),
-        Value::Array(out),
-        &[theme_val, Value::Null, pt_val],
-    ));
-    Ok(out)
+        filtered,
+        &[theme_obj, Value::Null, post_type_val],
+    );
+    match filtered {
+        Value::Array(arr) => Ok(arr),
+        _ => Ok(PhpArray::new()),
+    }
 }

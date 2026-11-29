@@ -1,13 +1,15 @@
 {
   "hook:wp-includes/feed-rss.php:rss_head": {
-    "rust": "wprs-feeds::formats::rss (rss_head)",
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/feed-rss.php:rss_item": {
-    "rust": "wprs-feeds::formats::rss (rss_item)",
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   }

@@ -6,8 +6,9 @@
     ]
   },
   "hook:wp-includes/class-wp-block-bindings-source.php:block_bindings_source_value": {
-    "rust": "wprs-hooks::core_misc_hooks::block_subsystem_hooks (block_bindings_source_value)",
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-core-misc-hooks"
     ]
   },

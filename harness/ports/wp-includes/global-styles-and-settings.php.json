@@ -72,8 +72,9 @@
     ]
   },
   "hook:wp-includes/global-styles-and-settings.php:theme_file_path": {
-    "rust": "wprs-hooks::core_misc_hooks::theme_json_and_global_styles_hooks (theme_file_path)",
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-core-misc-hooks"
     ]
   }

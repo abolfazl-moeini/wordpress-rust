@@ -1,37 +1,43 @@
 {
   "hook:wp-includes/template-loader.php:do_favicon": {
-    "rust": "wprs-feeds::robots::dispatch_do_favicon (do_favicon)",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/template-loader.php:do_robots": {
-    "rust": "wprs-feeds::robots::serve (do_robots)",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/template-loader.php:exit_on_http_head": {
-    "rust": "wprs-theme::exit_on_http_head (exit_on_http_head)",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/template-loader.php:template_include": {
-    "rust": "wprs-theme::resolve_template_include / wprs-theme::classic::hierarchy::template_loader (template_include)",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/template-loader.php:template_redirect": {
-    "rust": "wprs-theme::template_redirect (template_redirect)",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   },
   "hook:wp-includes/template-loader.php:wp_before_include_template": {
-    "rust": "wprs-theme::resolve_template_include / wprs-theme::classic::serve (wp_before_include_template)",
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-feed-tpl-http-loader-hooks"
     ]
   }

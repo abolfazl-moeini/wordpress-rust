@@ -12,8 +12,9 @@
     ]
   },
   "hook:wp-includes/block-supports/generated-classname.php:block_default_classname": {
-    "rust": "wprs-hooks::core_misc_hooks::block_subsystem_hooks (block_default_classname)",
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-core-misc-hooks"
     ]
   }

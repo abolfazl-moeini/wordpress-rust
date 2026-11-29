@@ -6,8 +6,9 @@
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:rest_block_directory_collection_params": {
-    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
     ]
   },
@@ -24,6 +25,12 @@
       "http:rest-block-directory-context-array"
     ]
   },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::find_plugin_for_slug": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "cases": [
+      "taxonomy-api:rest-remaining-controllers"
+    ]
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::get_collection_params": {
     "rust": "wprs-rest::params (context view default, term required minLength 1, search unset)",
     "cases": [
@@ -35,6 +42,12 @@
       "http:rest-block-directory-subscriber",
       "http:rest-block-directory-anonymous",
       "http:rest-block-directory-context-array"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::get_item_schema": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "cases": [
+      "taxonomy-api:rest-remaining-controllers"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::get_items": {
@@ -61,6 +74,18 @@
       "http:rest-block-directory-subscriber",
       "http:rest-block-directory-anonymous",
       "http:rest-block-directory-context-array"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::prepare_item_for_response": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "cases": [
+      "taxonomy-api:rest-remaining-controllers"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::prepare_links": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "cases": [
+      "taxonomy-api:rest-remaining-controllers"
     ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-directory-controller.php:WP_REST_Block_Directory_Controller::register_routes": {
