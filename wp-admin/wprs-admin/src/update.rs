@@ -577,3 +577,372 @@ pub fn wp_is_auto_update_forced_for_item<C: UpgradeDbContext>(
 ) -> Value {
     apply_filters(ctx, &format!("auto_update_{kind}"), update, &[item])
 }
+
+/// Pure helper for `find_core_auto_update()` over an already-loaded `update_core`
+/// transient and a `should_update` predicate.
+pub fn find_core_auto_update_from(
+    from_api: &Value,
+    mut should_update: impl FnMut(&Value) -> bool,
+) -> Value {
+    let Some(Value::Array(updates)) = obj_prop(from_api, "updates") else {
+        return Value::Bool(false);
+    };
+    if updates.is_empty() {
+        return Value::Bool(false);
+    }
+
+    let mut auto_update: Option<Value> = None;
+    for (_, update) in updates.iter() {
+        if prop_str(update, "response") != "autoupdate" {
+            continue;
+        }
+        if !should_update(update) {
+            continue;
+        }
+        let take = match &auto_update {
+            None => true,
+            Some(best) => {
+                version_compare_parts(&prop_str(update, "current"), &prop_str(best, "current"))
+                    == std::cmp::Ordering::Greater
+            }
+        };
+        if take {
+            auto_update = Some(match obj_props(update) {
+                Some(props) => Value::Object {
+                    class: match update {
+                        Value::Object { class, .. } => class.clone(),
+                        _ => "stdClass".into(),
+                    },
+                    properties: props.clone(),
+                },
+                None => update.clone(),
+            });
+        }
+    }
+
+    auto_update.unwrap_or(Value::Bool(false))
+}
+
+/// `wp-admin/includes/update.php::find_core_auto_update()`.
+pub fn find_core_auto_update<C: UpgradeDbContext>(ctx: &mut C) -> Result<Value, ModelError> {
+    let updates = site_transients::get(ctx, "update_core")?;
+    let enabled = !automatic_updater_is_disabled(ctx);
+    Ok(find_core_auto_update_from(&updates, |_| enabled))
+}
+
+fn urlencode_component(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for &b in s.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' => out.push(b as char),
+            b' ' => out.push('+'),
+            other => out.push_str(&format!("%{other:02X}")),
+        }
+    }
+    out
+}
+
+/// Build the WordPress.org checksums API URL used by `get_core_checksums()`.
+pub fn get_core_checksums_url(version: &str, locale: &str, ssl: bool) -> String {
+    let scheme = if ssl { "https" } else { "http" };
+    format!(
+        "{scheme}://api.wordpress.org/core/checksums/1.0/?version={}&locale={}",
+        urlencode_component(version),
+        urlencode_component(locale),
+    )
+}
+
+/// Parse the HTTP body returned by the WordPress.org checksums API
+/// (`get_core_checksums()`). Returns `Value::Bool(false)` on invalid/error responses.
+pub fn parse_core_checksums_response(status_code: i64, body: &str) -> Value {
+    if status_code != 200 {
+        return Value::Bool(false);
+    }
+    let trimmed = body.trim();
+    let Ok(Value::Array(parsed)) =
+        wprs_php::functions_php::json_decode_bytes(trimmed.as_bytes(), true)
+    else {
+        return Value::Bool(false);
+    };
+    match parsed.get(&key("checksums")) {
+        Some(Value::Array(checksums)) => Value::Array(checksums.clone()),
+        _ => Value::Bool(false),
+    }
+}
+
+/// `wp-admin/includes/update.php::get_core_checksums()`.
+/// Offline implementation: WordPress.org external requests are blocked, so this
+/// returns `false` (matching `WP_HTTP_BLOCK_EXTERNAL`).
+pub fn get_core_checksums(_version: &str, _locale: &str) -> Value {
+    Value::Bool(false)
+}
+
+fn esc_attr_simple(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for ch in s.chars() {
+        match ch {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&#039;"),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+fn esc_url_simple(s: &str) -> String {
+    s.replace('&', "&#038;")
+}
+
+fn append_query_args(base_url: &str, extra: &[(&str, &str)]) -> String {
+    let sep = if base_url.contains('?') { '&' } else { '?' };
+    let mut out = String::from(base_url);
+    for (i, (k, v)) in extra.iter().enumerate() {
+        out.push(if i == 0 { sep } else { '&' });
+        out.push_str(k);
+        out.push('=');
+        out.push_str(v);
+    }
+    out
+}
+
+/// Parameters for rendering `wp_plugin_update_row()`.
+pub struct PluginUpdateRowArgs<'a> {
+    pub file: &'a str,
+    pub plugin_name: &'a str,
+    pub plugin_uri: &'a str,
+    pub admin_base_url: &'a str,
+    pub active: bool,
+    pub colspan: usize,
+    pub can_update_plugins: bool,
+    pub compatible_php: bool,
+    pub update_php_url: &'a str,
+    pub update_nonce_url: &'a str,
+}
+
+/// `wp-admin/includes/update.php::wp_plugin_update_row()`.
+/// Returns `None` (`false` in PHP) when `$current->response[$file]` is not set,
+/// or `Some(html)` when an update row is rendered.
+pub fn wp_plugin_update_row_html(
+    update_plugins: &Value,
+    args: &PluginUpdateRowArgs<'_>,
+) -> Option<String> {
+    let response_map = match obj_prop(update_plugins, "response") {
+        Some(Value::Array(arr)) => arr,
+        _ => return None,
+    };
+    let response = response_map.get(&key(args.file))?;
+    let has_slug = obj_prop(response, "slug").is_some_and(|v| !matches!(v, Value::Null));
+    let plugin_slug = if has_slug {
+        prop_str(response, "slug")
+    } else {
+        prop_str(response, "id")
+    };
+    let details_base = if has_slug {
+        format!(
+            "{}plugin-install.php?tab=plugin-information&plugin={plugin_slug}&section=changelog",
+            args.admin_base_url
+        )
+    } else if obj_prop(response, "url").is_some_and(|v| !matches!(v, Value::Null)) {
+        prop_str(response, "url")
+    } else {
+        args.plugin_uri.to_string()
+    };
+    let details_url = append_query_args(
+        &details_base,
+        &[("TB_iframe", "true"), ("width", "600"), ("height", "800")],
+    );
+
+    let active_class = if args.active { " active" } else { "" };
+    let notice_type = if args.compatible_php {
+        "notice-warning"
+    } else {
+        "notice-error"
+    };
+    let new_version = prop_str(response, "new_version");
+    let package = prop_str(response, "package");
+    let package_empty = package.is_empty() || package == "0";
+
+    let mut html = format!(
+        "<tr class=\"plugin-update-tr{active_class}\" id=\"{}\" data-slug=\"{}\" data-plugin=\"{}\"><td colspan=\"{}\" class=\"plugin-update colspanchange\"><div class=\"update-message notice inline {notice_type} notice-alt\"><p>",
+        esc_attr_simple(&format!("{plugin_slug}-update")),
+        esc_attr_simple(&plugin_slug),
+        esc_attr_simple(args.file),
+        args.colspan,
+    );
+
+    let details_link_attrs = format!(
+        "class=\"thickbox open-plugin-details-modal\" aria-label=\"{}\"",
+        esc_attr_simple(&format!(
+            "View {} version {new_version} details",
+            args.plugin_name
+        ))
+    );
+    let details_href = esc_url_simple(&details_url);
+    let ver_attr = esc_attr_simple(&new_version);
+
+    if !args.can_update_plugins {
+        html.push_str(&format!(
+            "There is a new version of {} available. <a href=\"{details_href}\" {details_link_attrs}>View version {ver_attr} details</a>.",
+            args.plugin_name
+        ));
+    } else if package_empty {
+        html.push_str(&format!(
+            "There is a new version of {} available. <a href=\"{details_href}\" {details_link_attrs}>View version {ver_attr} details</a>. <em>Automatic update is unavailable for this plugin.</em>",
+            args.plugin_name
+        ));
+    } else if args.compatible_php {
+        let update_attrs = format!(
+            "class=\"update-link\" aria-label=\"{}\"",
+            esc_attr_simple(&format!("Update {} now", args.plugin_name))
+        );
+        html.push_str(&format!(
+            "There is a new version of {} available. <a href=\"{details_href}\" {details_link_attrs}>View version {ver_attr} details</a> or <a href=\"{}\" {update_attrs}>update now</a>.",
+            args.plugin_name, args.update_nonce_url
+        ));
+    } else {
+        html.push_str(&format!(
+            "There is a new version of {} available, but it does not work with your version of PHP. <a href=\"{details_href}\" {details_link_attrs}>View version {ver_attr} details</a> or <a href=\"{}\">learn more about updating PHP</a>.",
+            args.plugin_name,
+            esc_url_simple(args.update_php_url)
+        ));
+    }
+
+    html.push_str("</p></div></td></tr>");
+    Some(html)
+}
+
+/// Parameters for rendering `wp_theme_update_row()`.
+pub struct ThemeUpdateRowArgs<'a> {
+    pub theme_key: &'a str,
+    pub stylesheet: &'a str,
+    pub theme_name: &'a str,
+    pub admin_base_url: &'a str,
+    pub network_allowed: bool,
+    pub colspan: usize,
+    pub can_update_themes: bool,
+    pub can_update_core: bool,
+    pub can_update_php: bool,
+    pub compatible_wp: bool,
+    pub compatible_php: bool,
+    pub update_php_url: &'a str,
+    pub update_nonce_url: &'a str,
+}
+
+fn arr_or_prop_str(val: &Value, name: &str) -> String {
+    match val {
+        Value::Array(arr) => arr
+            .get(&key(name))
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default(),
+        _ => prop_str(val, name),
+    }
+}
+
+/// `wp-admin/includes/update.php::wp_theme_update_row()`.
+/// Returns `None` (`false` in PHP) when `$current->response[$theme_key]` is not set,
+/// or `Some(html)` when an update row is rendered.
+pub fn wp_theme_update_row_html(
+    update_themes: &Value,
+    args: &ThemeUpdateRowArgs<'_>,
+) -> Option<String> {
+    let response_map = match obj_prop(update_themes, "response") {
+        Some(Value::Array(arr)) => arr,
+        _ => return None,
+    };
+    let response = response_map.get(&key(args.theme_key))?;
+    let resp_url = arr_or_prop_str(response, "url");
+    let new_version = arr_or_prop_str(response, "new_version");
+    let package = arr_or_prop_str(response, "package");
+    let package_empty = package.is_empty() || package == "0";
+
+    let details_url = append_query_args(
+        &resp_url,
+        &[("TB_iframe", "true"), ("width", "1024"), ("height", "800")],
+    );
+    let active = if args.network_allowed { " active" } else { "" };
+
+    let mut html = format!(
+        "<tr class=\"plugin-update-tr{active}\" id=\"{}\" data-slug=\"{}\"><td colspan=\"{}\" class=\"plugin-update colspanchange\"><div class=\"update-message notice inline notice-warning notice-alt\"><p>",
+        esc_attr_simple(&format!("{}-update", args.stylesheet)),
+        esc_attr_simple(args.stylesheet),
+        args.colspan,
+    );
+
+    let details_link_attrs = format!(
+        "class=\"thickbox open-plugin-details-modal\" aria-label=\"{}\"",
+        esc_attr_simple(&format!(
+            "View {} version {new_version} details",
+            args.theme_name
+        ))
+    );
+    let details_href = esc_url_simple(&details_url);
+    let update_core_url = format!("{}update-core.php", args.admin_base_url);
+    let php_url = esc_url_simple(args.update_php_url);
+
+    if args.compatible_wp && args.compatible_php {
+        if !args.can_update_themes {
+            html.push_str(&format!(
+                "There is a new version of {} available. <a href=\"{details_href}\" {details_link_attrs}>View version {new_version} details</a>.",
+                args.theme_name
+            ));
+        } else if package_empty {
+            html.push_str(&format!(
+                "There is a new version of {} available. <a href=\"{details_href}\" {details_link_attrs}>View version {new_version} details</a>. <em>Automatic update is unavailable for this theme.</em>",
+                args.theme_name
+            ));
+        } else {
+            let update_attrs = format!(
+                "class=\"update-link\" aria-label=\"{}\"",
+                esc_attr_simple(&format!("Update {} now", args.theme_name))
+            );
+            html.push_str(&format!(
+                "There is a new version of {} available. <a href=\"{details_href}\" {details_link_attrs}>View version {new_version} details</a> or <a href=\"{}\" {update_attrs}>update now</a>.",
+                args.theme_name, args.update_nonce_url
+            ));
+        }
+    } else if !args.compatible_wp && !args.compatible_php {
+        html.push_str(&format!(
+            "There is a new version of {} available, but it does not work with your versions of WordPress and PHP.",
+            args.theme_name
+        ));
+        if args.can_update_core && args.can_update_php {
+            html.push_str(&format!(
+                " <a href=\"{update_core_url}\">Please update WordPress</a>, and then <a href=\"{php_url}\">learn more about updating PHP</a>."
+            ));
+        } else if args.can_update_core {
+            html.push_str(&format!(
+                " <a href=\"{update_core_url}\">Please update WordPress</a>."
+            ));
+        } else if args.can_update_php {
+            html.push_str(&format!(
+                " <a href=\"{php_url}\">Learn more about updating PHP</a>."
+            ));
+        }
+    } else if !args.compatible_wp {
+        html.push_str(&format!(
+            "There is a new version of {} available, but it does not work with your version of WordPress.",
+            args.theme_name
+        ));
+        if args.can_update_core {
+            html.push_str(&format!(
+                " <a href=\"{update_core_url}\">Please update WordPress</a>."
+            ));
+        }
+    } else if !args.compatible_php {
+        html.push_str(&format!(
+            "There is a new version of {} available, but it does not work with your version of PHP.",
+            args.theme_name
+        ));
+        if args.can_update_php {
+            html.push_str(&format!(
+                " <a href=\"{php_url}\">Learn more about updating PHP</a>."
+            ));
+        }
+    }
+
+    html.push_str("</p></div></td></tr>");
+    Some(html)
+}
