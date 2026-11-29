@@ -17471,6 +17471,63 @@ endforeach;
             ];
             break;
         }
+        case 'simplepie_core_api': {
+            require_once ABSPATH . WPINC . '/class-simplepie.php';
+
+            $rss_xml = '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<rss version="2.0"><channel>'
+                . '<title>Test RSS Feed</title>'
+                . '<link>https://example.org/</link>'
+                . '<description>Feed Desc</description>'
+                . '<language>en-US</language>'
+                . '<copyright>2026 Example</copyright>'
+                . '<image><title>Logo</title><url>https://example.org/logo.png</url><link>https://example.org/</link></image>'
+                . '<item><title>First Post</title><link>https://example.org/1</link><description>Body 1</description></item>'
+                . '<item><title>Second Post</title><link>https://example.org/2</link><description>Body 2</description></item>'
+                . '</channel></rss>';
+
+            $sp = new \SimplePie\SimplePie();
+            $sp->enable_cache(false);
+            $sp->enable_order_by_date(false);
+            $sp->set_raw_data($rss_xml);
+            $rss_init = $sp->init();
+
+            $atom_xml = '<?xml version="1.0" encoding="UTF-8"?>'
+                . '<feed xmlns="http://www.w3.org/2005/Atom">'
+                . '<title>Test Atom Feed</title>'
+                . '<subtitle>Atom Sub</subtitle>'
+                . '<link href="https://atom.example.org/"/>'
+                . '<entry><title>Atom Entry 1</title><link href="https://atom.example.org/1"/><summary>Sum 1</summary></entry>'
+                . '</feed>';
+            $sp_atom = new \SimplePie\SimplePie();
+            $sp_atom->enable_cache(false);
+            $sp_atom->set_raw_data($atom_xml);
+            $atom_init = $sp_atom->init();
+
+            $val = [
+                'rss_init' => $rss_init,
+                'rss_type' => $sp->get_type(),
+                'rss_title' => $sp->get_title(),
+                'rss_desc' => $sp->get_description(),
+                'rss_link' => $sp->get_link(),
+                'rss_lang' => $sp->get_language(),
+                'rss_copy' => $sp->get_copyright(),
+                'rss_img_title' => $sp->get_image_title(),
+                'rss_img_url' => $sp->get_image_url(),
+                'rss_count' => $sp->get_item_quantity(),
+                'rss_item0_title' => $sp->get_item(0)->get_title(),
+                'rss_item1_title' => $sp->get_item(1)->get_title(),
+                'rss_enc' => $sp->get_encoding(),
+                'cache_fn' => $sp->get_cache_filename('https://example.org/feed/'),
+                'atom_init' => $atom_init,
+                'atom_type' => $sp_atom->get_type(),
+                'atom_title' => $sp_atom->get_title(),
+                'atom_desc' => $sp_atom->get_description(),
+                'atom_count' => $sp_atom->get_item_quantity(),
+                'atom_item0_title' => $sp_atom->get_item(0)->get_title(),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

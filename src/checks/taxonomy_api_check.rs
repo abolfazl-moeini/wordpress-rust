@@ -32421,6 +32421,117 @@ fn dispatch(
             put(&mut out, "qt_mps", text(qt_mps));
             Value::Array(out)
         }
+        "simplepie_core_api" => {
+            use crate::admin::simplepie_core_api as sp;
+
+            let rss_xml = concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<rss version="2.0"><channel>"#,
+                r#"<title>Test RSS Feed</title>"#,
+                r#"<link>https://example.org/</link>"#,
+                r#"<description>Feed Desc</description>"#,
+                r#"<language>en-US</language>"#,
+                r#"<copyright>2026 Example</copyright>"#,
+                r#"<image><title>Logo</title><url>https://example.org/logo.png</url><link>https://example.org/</link></image>"#,
+                r#"<item><title>First Post</title><link>https://example.org/1</link><description>Body 1</description></item>"#,
+                r#"<item><title>Second Post</title><link>https://example.org/2</link><description>Body 2</description></item>"#,
+                r#"</channel></rss>"#
+            );
+            let mut feed = sp::SimplePieFeed::new();
+            feed.enable_cache(false);
+            feed.enable_order_by_date(false);
+            feed.set_raw_data(rss_xml);
+            let rss_init = feed.init();
+
+            let atom_xml = concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<feed xmlns="http://www.w3.org/2005/Atom">"#,
+                r#"<title>Test Atom Feed</title>"#,
+                r#"<subtitle>Atom Sub</subtitle>"#,
+                r#"<link href="https://atom.example.org/"/>"#,
+                r#"<entry><title>Atom Entry 1</title><link href="https://atom.example.org/1"/><summary>Sum 1</summary></entry>"#,
+                r#"</feed>"#
+            );
+            let mut atom = sp::SimplePieFeed::new();
+            atom.enable_cache(false);
+            atom.set_raw_data(atom_xml);
+            let atom_init = atom.init();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "rss_init", Value::Bool(rss_init));
+            put(&mut out, "rss_type", Value::Int(i64::from(feed.get_type())));
+            put(&mut out, "rss_title", text(feed.get_title().unwrap_or("")));
+            put(
+                &mut out,
+                "rss_desc",
+                text(feed.get_description().unwrap_or("")),
+            );
+            put(&mut out, "rss_link", text(feed.get_link().unwrap_or("")));
+            put(
+                &mut out,
+                "rss_lang",
+                text(feed.get_language().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_copy",
+                text(feed.get_copyright().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_img_title",
+                text(feed.get_image_title().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_img_url",
+                text(feed.get_image_url().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_count",
+                Value::Int(feed.get_item_quantity(0) as i64),
+            );
+            put(
+                &mut out,
+                "rss_item0_title",
+                text(feed.get_item(0).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_item1_title",
+                text(feed.get_item(1).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            put(&mut out, "rss_enc", text(feed.get_encoding()));
+            put(
+                &mut out,
+                "cache_fn",
+                text(&feed.get_cache_filename("https://example.org/feed/")),
+            );
+            put(&mut out, "atom_init", Value::Bool(atom_init));
+            put(
+                &mut out,
+                "atom_type",
+                Value::Int(i64::from(atom.get_type())),
+            );
+            put(&mut out, "atom_title", text(atom.get_title().unwrap_or("")));
+            put(
+                &mut out,
+                "atom_desc",
+                text(atom.get_description().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "atom_count",
+                Value::Int(atom.get_item_quantity(0) as i64),
+            );
+            put(
+                &mut out,
+                "atom_item0_title",
+                text(atom.get_item(0).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
