@@ -4106,6 +4106,36 @@ def core_final_remaining_classes_hooks_calls():
     ]
 
 
+def ms_site_network_blogs_load_constants_calls():
+    return [
+        {'fn': 'ms_site_network_blogs_load_constants_api'},
+    ]
+
+
+def ms_functions_calls():
+    return [
+        {'fn': 'ms_functions_api'},
+    ]
+
+
+def ms_admin_and_list_tables_calls():
+    return [
+        {'fn': 'ms_admin_and_list_tables_api'},
+    ]
+
+
+def ms_deprecated_network_hooks_calls():
+    return [
+        {'fn': 'ms_deprecated_network_hooks_api'},
+    ]
+
+
+def l10n_core_calls():
+    return [
+        {'fn': 'l10n_core_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4233,6 +4263,11 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list', native, root, local, binary, config, selected, core_abilities_ai_editor_recovery_token_conn_http_list_calls())
         + run_suite('taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity', native, root, local, binary, config, selected, core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_calls())
         + run_suite('taxonomy-api:core-final-remaining-classes-hooks', native, root, local, binary, config, selected, core_final_remaining_classes_hooks_calls())
+        + run_suite('taxonomy-api:ms-site-network-blogs-load-constants', native, root, local, binary, config, selected, ms_site_network_blogs_load_constants_calls())
+        + run_suite('taxonomy-api:ms-functions', native, root, local, binary, config, selected, ms_functions_calls())
+        + run_suite('taxonomy-api:ms-admin-and-list-tables', native, root, local, binary, config, selected, ms_admin_and_list_tables_calls())
+        + run_suite('taxonomy-api:ms-deprecated-network-hooks', native, root, local, binary, config, selected, ms_deprecated_network_hooks_calls())
+        + run_suite('taxonomy-api:l10n-core', native, root, local, binary, config, selected, l10n_core_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

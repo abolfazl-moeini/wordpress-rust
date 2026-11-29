@@ -1,193 +1,225 @@
 {
   "class:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (class WP_MS_Sites_List_Table)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "hook:wp-admin/includes/class-wp-ms-sites-list-table.php:display_site_states": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (hook display_site_states)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "hook:wp-admin/includes/class-wp-ms-sites-list-table.php:manage_sites_action_links": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (hook manage_sites_action_links)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "hook:wp-admin/includes/class-wp-ms-sites-list-table.php:manage_sites_custom_column": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (hook manage_sites_custom_column)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "hook:wp-admin/includes/class-wp-ms-sites-list-table.php:manage_sites_extra_tablenav": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (hook manage_sites_extra_tablenav)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "hook:wp-admin/includes/class-wp-ms-sites-list-table.php:ms_sites_list_table_query_args": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (hook ms_sites_list_table_query_args)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "hook:wp-admin/includes/class-wp-ms-sites-list-table.php:restrict_manage_sites": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (hook restrict_manage_sites)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "hook:wp-admin/includes/class-wp-ms-sites-list-table.php:wpmu_blogs_columns": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (hook wpmu_blogs_columns)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "hook:wp-admin/includes/class-wp-ms-sites-list-table.php:wpmublogsaction": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (hook wpmublogsaction)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::__construct": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::__construct)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::ajax_user_can": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::ajax_user_can)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::column_blogname": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::column_blogname)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::column_cb": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::column_cb)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::column_default": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::column_default)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::column_id": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::column_id)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::column_lastupdated": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::column_lastupdated)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::column_plugins": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::column_plugins)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::column_registered": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::column_registered)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::column_users": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::column_users)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::display_rows": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::display_rows)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::extra_tablenav": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::extra_tablenav)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::get_bulk_actions": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::get_bulk_actions)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::get_columns": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::get_columns)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::get_default_primary_column_name": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::get_default_primary_column_name)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::get_primary_column_aria_label": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::get_primary_column_aria_label)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::get_sortable_columns": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::get_sortable_columns)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::get_views": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::get_views)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::handle_row_actions": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::handle_row_actions)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::no_items": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::no_items)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::pagination": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::pagination)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::prepare_items": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::prepare_items)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   },
   "method:wp-admin/includes/class-wp-ms-sites-list-table.php:WP_MS_Sites_List_Table::site_states": {
-    "rust": "wp-admin/wprs-admin/src/ms_list_tables.rs (method WP_MS_Sites_List_Table::site_states)",
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs",
     "cases": [
+      "taxonomy-api:ms-admin-and-list-tables",
       "upgrade-api:ms-list-tables"
     ]
   }
