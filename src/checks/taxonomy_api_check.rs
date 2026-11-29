@@ -23819,6 +23819,94 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "editor_hooks_ops" => {
+            use crate::admin::editor_hooks_api::wp_editor_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "after_wp_tiny_mce",
+                "before_wp_tiny_mce",
+                "disable_captions",
+                "htmledit_pre",
+                "mce_buttons",
+                "mce_buttons_2",
+                "mce_buttons_3",
+                "mce_buttons_4",
+                "mce_css",
+                "mce_external_languages",
+                "mce_external_plugins",
+                "media_buttons",
+                "print_default_editor_scripts",
+                "quicktags_settings",
+                "richedit_pre",
+                "teeny_mce_before_init",
+                "teeny_mce_buttons",
+                "teeny_mce_plugins",
+                "the_editor",
+                "the_editor_content",
+                "tiny_mce_before_init",
+                "tiny_mce_plugins",
+                "wp_enqueue_editor",
+                "wp_link_query",
+                "wp_link_query_args",
+                "wp_tiny_mce_init",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_ed_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_editor_hooks(ctx, "content", "Hello");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let qt_id = match res.get_bytes(b"qt_init") {
+                Some(Value::Array(a)) => a.get_bytes(b"id").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let link_s = match res.get_bytes(b"link_q") {
+                Some(Value::Array(a)) => a.get_bytes(b"s").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "content",
+                res.get_bytes(b"content").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "qt_id", qt_id);
+            put(&mut out, "link_s", link_s);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

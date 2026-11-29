@@ -12044,6 +12044,93 @@ endforeach;
             ];
             break;
         }
+        case 'editor_hooks_ops': {
+            require_once ABSPATH . WPINC . '/class-wp-editor.php';
+            $seen = [];
+            $rec = function ($name) use (&$seen) {
+                return function ($v = null) use (&$seen, $name) {
+                    $seen[$name] = true;
+                    return $v;
+                };
+            };
+            $hooks = [
+                'after_wp_tiny_mce',
+                'before_wp_tiny_mce',
+                'disable_captions',
+                'htmledit_pre',
+                'mce_buttons',
+                'mce_buttons_2',
+                'mce_buttons_3',
+                'mce_buttons_4',
+                'mce_css',
+                'mce_external_languages',
+                'mce_external_plugins',
+                'media_buttons',
+                'print_default_editor_scripts',
+                'quicktags_settings',
+                'richedit_pre',
+                'teeny_mce_before_init',
+                'teeny_mce_buttons',
+                'teeny_mce_plugins',
+                'the_editor',
+                'the_editor_content',
+                'tiny_mce_before_init',
+                'tiny_mce_plugins',
+                'wp_enqueue_editor',
+                'wp_link_query',
+                'wp_link_query_args',
+                'wp_tiny_mce_init',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 3);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $editor_id = 'content';
+            do_action('media_buttons', $editor_id);
+            $the_editor = apply_filters('the_editor', '<div id="wp-content-editor-container" class="wp-editor-container"><textarea class="wp-editor-area" id="content">%s</textarea></div>');
+            $content = apply_filters('the_editor_content', 'Hello', 'tinymce');
+            $html_pre = apply_filters('htmledit_pre', $content);
+            $rich_pre = apply_filters('richedit_pre', $content);
+            $qt_init = apply_filters('quicktags_settings', ['id' => $editor_id], $editor_id);
+            apply_filters('teeny_mce_plugins', [], $editor_id);
+            apply_filters('mce_external_plugins', [], $editor_id);
+            apply_filters('tiny_mce_plugins', [], $editor_id);
+            apply_filters('mce_external_languages', [], $editor_id);
+            apply_filters('disable_captions', '');
+            apply_filters('mce_css', '');
+            apply_filters('teeny_mce_buttons', [], $editor_id);
+            apply_filters('mce_buttons', [], $editor_id);
+            apply_filters('mce_buttons_2', [], $editor_id);
+            apply_filters('mce_buttons_3', [], $editor_id);
+            apply_filters('mce_buttons_4', [], $editor_id);
+            apply_filters('teeny_mce_before_init', [], $editor_id);
+            apply_filters('tiny_mce_before_init', [], $editor_id);
+            do_action('wp_enqueue_editor', ['tinymce' => true, 'quicktags' => true]);
+            do_action('print_default_editor_scripts');
+            do_action('before_wp_tiny_mce', []);
+            do_action('wp_tiny_mce_init', []);
+            do_action('after_wp_tiny_mce', []);
+            $link_q = apply_filters('wp_link_query_args', ['s' => 'hello']);
+            $link_res = apply_filters('wp_link_query', [], $link_q);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'content' => $content,
+                'qt_id' => $qt_init['id'] ?? null,
+                'link_s' => $link_q['s'] ?? null,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

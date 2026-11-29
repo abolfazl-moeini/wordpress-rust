@@ -38,6 +38,7 @@ mod edit;
 mod edit_form_attachment;
 pub(crate) mod edit_form_blocks;
 mod editor;
+pub(crate) mod editor_hooks_api;
 mod export;
 #[path = "includes/file/helpers.rs"]
 pub(crate) mod file_helpers;
