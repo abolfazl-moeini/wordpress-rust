@@ -5,5 +5,17 @@
       "http:rest-plugins-active",
       "http:rest-plugins-index"
     ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:plugins_update_check_locales": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:rest_prepare_plugin": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
   }
 }

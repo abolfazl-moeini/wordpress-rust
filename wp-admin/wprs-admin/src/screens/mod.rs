@@ -89,6 +89,7 @@ pub(crate) mod meta_boxes_tax_media;
 mod misc;
 #[path = "includes/misc/rewrite.rs"]
 pub(crate) mod misc_rewrite;
+pub(crate) mod misc_three_two_hooks_api;
 pub(crate) mod nav_menu_api;
 mod nav_menus;
 pub(crate) mod option_meta_hooks_api;

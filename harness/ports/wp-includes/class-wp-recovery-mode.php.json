@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/class-wp-recovery-mode.php:recovery_mode_email_link_ttl": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-includes/class-wp-recovery-mode.php:recovery_mode_email_rate_limit": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  }
+}

@@ -14827,6 +14827,177 @@ endforeach;
             ];
             break;
         }
+        case 'misc_three_two_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'block_core_breadcrumbs_items',
+                'block_core_breadcrumbs_post_type_settings',
+                'post_type_archive_title',
+                'cron_reschedule_event_error',
+                'cron_unschedule_event_error',
+                'my_cron_hook',
+                'delete_user_form',
+                'handle_bulk_actions-users',
+                'users_have_additional_content',
+                'install_themes_pre_custom',
+                'install_themes_custom',
+                'install_themes_tabs',
+                'date_formats',
+                'default_role_dropdown_excluded_roles',
+                'time_formats',
+                'avatar_defaults',
+                'default_avatar_select',
+                'thread_comments_depth_max',
+                'plugins_api',
+                'plugins_api_args',
+                'plugins_api_result',
+                'allow_dev_auto_core_updates',
+                'update_feedback',
+                'upgrader_process_complete',
+                'add_meta_boxes',
+                'add_meta_boxes_comment',
+                'edit_comment_misc_actions',
+                'pre_trackback_post',
+                'trackback_post',
+                'use_google_chrome_frame',
+                'wp_is_mobile',
+                'single_template',
+                'single_template_hierarchy',
+                'rest_pre_get_setting',
+                'rest_pre_update_setting',
+                'plugins_update_check_locales',
+                'rest_prepare_plugin',
+                'rest_pattern_directory_collection_params',
+                'rest_prepare_block_pattern',
+                'rest_prepare_wp_font_family',
+                'rest_wp_font_family_collection_params',
+                'rest_prepare_wp_font_face',
+                'rest_wp_font_face_collection_params',
+                'pre_wp_get_https_detection_errors',
+                'site_url',
+                'rss_head',
+                'rss_item',
+                'lang_dir_for_domain',
+                'pre_get_language_files_from_path',
+                'script_module_data_core/test',
+                'script_module_loader_src',
+                'recovery_mode_email_link_ttl',
+                'recovery_mode_email_rate_limit',
+                'requests-requests.before_request',
+                'http_api_curl',
+                'add_admin_bar_menus',
+                'admin_bar_init',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 6);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+            apply_filters('block_core_breadcrumbs_items', []);
+            apply_filters('block_core_breadcrumbs_post_type_settings', [], 'post');
+            apply_filters('post_type_archive_title', 'Posts', 'post');
+
+            do_action('cron_reschedule_event_error', new WP_Error(), 'my_cron_hook', []);
+            do_action('cron_unschedule_event_error', new WP_Error(), 'my_cron_hook', []);
+            do_action('my_cron_hook');
+
+            do_action('delete_user_form', (object) [], []);
+            apply_filters('handle_bulk_actions-users', 'users.php', 'delete', []);
+            apply_filters('users_have_additional_content', false, []);
+
+            do_action('install_themes_pre_custom');
+            do_action('install_themes_custom', 1);
+            apply_filters('install_themes_tabs', []);
+
+            apply_filters('date_formats', []);
+            apply_filters('default_role_dropdown_excluded_roles', []);
+            apply_filters('time_formats', []);
+
+            apply_filters('avatar_defaults', []);
+            apply_filters('default_avatar_select', '');
+            $thread_max = apply_filters('thread_comments_depth_max', 10);
+
+            $pia = apply_filters('plugins_api_args', (object) [], 'query_plugins');
+            $pi = apply_filters('plugins_api', false, 'query_plugins', $pia);
+            apply_filters('plugins_api_result', $pi, 'query_plugins', $pia);
+
+            apply_filters('allow_dev_auto_core_updates', true);
+            apply_filters('update_feedback', 'Updating...');
+            do_action('upgrader_process_complete', (object) [], []);
+
+            $cmt = new WP_Comment((object) ['comment_ID' => 1]);
+            do_action('add_meta_boxes', 'comment', $cmt);
+            do_action('add_meta_boxes_comment', $cmt);
+            apply_filters('edit_comment_misc_actions', '', $cmt);
+
+            do_action('pre_trackback_post', 1, 'http://example.com/', 'UTF-8', 'Title', 'Exc', 'Blog');
+            do_action('trackback_post', 1);
+
+            apply_filters('use_google_chrome_frame', false);
+            apply_filters('wp_is_mobile', false);
+
+            $th = apply_filters('single_template_hierarchy', []);
+            apply_filters('single_template', '/single.php', 'single', $th);
+
+            $req = new WP_REST_Request('GET', '/wp/v2/settings');
+            $resp = new WP_REST_Response([]);
+            apply_filters('rest_pre_get_setting', null, 'title', []);
+            apply_filters('rest_pre_update_setting', false, 'title', 'Test', []);
+            apply_filters('plugins_update_check_locales', []);
+            apply_filters('rest_prepare_plugin', $resp, [], $req);
+            apply_filters('rest_pattern_directory_collection_params', []);
+            apply_filters('rest_prepare_block_pattern', $resp, [], $req);
+            apply_filters('rest_prepare_wp_font_family', $resp, (object) [], $req);
+            apply_filters('rest_wp_font_family_collection_params', []);
+            apply_filters('rest_prepare_wp_font_face', $resp, (object) [], $req);
+            apply_filters('rest_wp_font_face_collection_params', []);
+
+            apply_filters('pre_wp_get_https_detection_errors', null);
+            apply_filters('site_url', 'http://example.com', '', null, null);
+
+            do_action('rss_head');
+            do_action('rss_item');
+
+            $lang_dir = apply_filters('lang_dir_for_domain', '/languages', 'default', 'en_US');
+            apply_filters('pre_get_language_files_from_path', null, '/languages');
+
+            apply_filters('script_module_data_core/test', []);
+            apply_filters('script_module_loader_src', 'http://example.com/mod.js', 'core/test');
+
+            $rec_ttl = apply_filters('recovery_mode_email_link_ttl', 86400);
+            apply_filters('recovery_mode_email_rate_limit', 86400);
+
+            $ch = null;
+            do_action_ref_array('requests-requests.before_request', [[], 'https://example.com/']);
+            do_action_ref_array('http_api_curl', [&$ch, [], 'https://example.com/']);
+
+            do_action('admin_bar_init');
+            do_action('add_admin_bar_menus');
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'thread_max' => $thread_max,
+                'rec_ttl' => $rec_ttl,
+                'lang_dir' => $lang_dir,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

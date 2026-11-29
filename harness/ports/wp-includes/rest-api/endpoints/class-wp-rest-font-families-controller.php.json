@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-families-controller.php:rest_prepare_wp_font_family": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-families-controller.php:rest_wp_font_family_collection_params": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  }
+}
