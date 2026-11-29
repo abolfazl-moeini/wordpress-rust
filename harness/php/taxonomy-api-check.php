@@ -15334,6 +15334,69 @@ endforeach;
             ];
             break;
         }
+        case 'compat_cache_ops': {
+            $list_arr = [10, 20, 30];
+            $assoc_arr = ['a' => 1, 'b' => 5];
+            $batch = ['k1' => 'v1', 'k2' => 'v2'];
+
+            $add_m = wp_cache_add_multiple($batch, 'compat_grp');
+            $get_m = wp_cache_get_multiple(['k1', 'k2', 'missing'], 'compat_grp');
+            $set_m = wp_cache_set_multiple(['k1' => 'v1b'], 'compat_grp');
+            $del_m = wp_cache_delete_multiple(['k2'], 'compat_grp');
+
+            $set_s = wp_cache_set_salted('sk1', 'sv1', 'compat_grp', 'salt1');
+            $get_s_hit = wp_cache_get_salted('sk1', 'compat_grp', 'salt1');
+            $get_s_miss = wp_cache_get_salted('sk1', 'compat_grp', 'salt2');
+            $set_ms = wp_cache_set_multiple_salted($batch, 'compat_grp', 'ms1');
+            $get_ms = wp_cache_get_multiple_salted(['k1', 'k2'], 'compat_grp', 'ms1');
+            $sup_add = wp_cache_supports('add_multiple');
+            $sup_bogus = wp_cache_supports('nonexistent_feature');
+            $flush_g = wp_cache_flush_group('compat_grp');
+            $flush_r = wp_cache_flush_runtime();
+            $switch_b = wp_cache_switch_to_blog(1);
+
+            $val = [
+                'gettext' => _('hi'),
+                'pcre_u' => _wp_can_use_pcre_u(),
+                'mb_strlen' => mb_strlen('héllo', 'UTF-8'),
+                'mb_strlen_i' => _mb_strlen('héllo', 'UTF-8'),
+                'mb_substr' => mb_substr('héllo', 1, 3, 'UTF-8'),
+                'mb_substr_i' => _mb_substr('héllo', -2, null, 'UTF-8'),
+                'mb_ord' => mb_ord('é', 'UTF-8'),
+                'mb_ord_i' => _mb_ord('é', 'UTF-8'),
+                'mb_chr' => mb_chr(0xE9, 'UTF-8'),
+                'mb_chr_i' => _mb_chr(0xE9, 'UTF-8'),
+                'utf8_enc' => @utf8_encode("a\xE9"),
+                'utf8_dec_len' => strlen(@utf8_decode('aé')),
+                'str_contains' => str_contains('hello world', 'world'),
+                'str_starts' => str_starts_with('hello world', 'hello'),
+                'str_ends' => str_ends_with('hello world', 'world'),
+                'is_list_t' => array_is_list($list_arr),
+                'is_list_f' => array_is_list($assoc_arr),
+                'arr_find' => array_find($list_arr, fn($v) => $v > 15),
+                'arr_find_key' => array_find_key($assoc_arr, fn($v) => $v > 3),
+                'arr_any' => array_any($list_arr, fn($v) => $v === 20),
+                'arr_all' => array_all($list_arr, fn($v) => $v > 0),
+                'arr_first' => array_first($list_arr),
+                'arr_last' => array_last($list_arr),
+                'clamp_hi' => clamp(50, 0, 10),
+                'add_m' => $add_m,
+                'get_m' => $get_m,
+                'set_m' => $set_m,
+                'del_m' => $del_m,
+                'set_s' => $set_s,
+                'get_s_hit' => $get_s_hit,
+                'get_s_miss' => $get_s_miss,
+                'set_ms' => $set_ms,
+                'get_ms' => $get_ms,
+                'sup_add' => $sup_add,
+                'sup_bogus' => $sup_bogus,
+                'flush_g' => $flush_g,
+                'flush_r' => $flush_r,
+                'switch_b' => $switch_b,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

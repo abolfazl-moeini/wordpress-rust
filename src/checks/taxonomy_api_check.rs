@@ -26553,6 +26553,193 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "compat_cache_ops" => {
+            use crate::admin::compat_cache_api as cc;
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let text = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut list_arr = PhpArray::new();
+            list_arr.insert(Key::Int(0), Value::Int(10));
+            list_arr.insert(Key::Int(1), Value::Int(20));
+            list_arr.insert(Key::Int(2), Value::Int(30));
+
+            let mut assoc_arr = PhpArray::new();
+            assoc_arr.insert(key("a"), Value::Int(1));
+            assoc_arr.insert(key("b"), Value::Int(5));
+
+            let mut batch = PhpArray::new();
+            batch.insert(key("k1"), text("v1"));
+            batch.insert(key("k2"), text("v2"));
+
+            let add_m = cc::wp_cache_add_multiple(ctx, &batch, "compat_grp");
+            let get_m = cc::wp_cache_get_multiple(
+                ctx,
+                &["k1".to_string(), "k2".to_string(), "missing".to_string()],
+                "compat_grp",
+            );
+            let mut batch2 = PhpArray::new();
+            batch2.insert(key("k1"), text("v1b"));
+            let set_m = cc::wp_cache_set_multiple(ctx, &batch2, "compat_grp");
+            let del_m = cc::wp_cache_delete_multiple(ctx, &["k2".to_string()], "compat_grp");
+
+            let set_s = cc::wp_cache_set_salted(ctx, "sk1", text("sv1"), "compat_grp", "salt1");
+            let get_s_hit = cc::wp_cache_get_salted(ctx, "sk1", "compat_grp", "salt1");
+            let get_s_miss = cc::wp_cache_get_salted(ctx, "sk1", "compat_grp", "salt2");
+            let set_ms = cc::wp_cache_set_multiple_salted(ctx, &batch, "compat_grp", "ms1");
+            let get_ms = cc::wp_cache_get_multiple_salted(
+                ctx,
+                &["k1".to_string(), "k2".to_string()],
+                "compat_grp",
+                "ms1",
+            );
+            let sup_add = cc::wp_cache_supports("add_multiple");
+            let sup_bogus = cc::wp_cache_supports("nonexistent_feature");
+            let flush_g = cc::wp_cache_flush_group(ctx, "compat_grp");
+            let flush_r = cc::wp_cache_flush_runtime(ctx);
+            cc::wp_cache_switch_to_blog(ctx, 1);
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "gettext",
+                text(&cc::compat_gettext_fallback("hi")),
+            );
+            put(&mut out, "pcre_u", Value::Bool(cc::wp_can_use_pcre_u(None)));
+            put(
+                &mut out,
+                "mb_strlen",
+                Value::Int(cc::compat_mb_strlen("héllo")),
+            );
+            put(
+                &mut out,
+                "mb_strlen_i",
+                Value::Int(cc::compat_internal_mb_strlen("héllo")),
+            );
+            put(
+                &mut out,
+                "mb_substr",
+                text(&cc::compat_mb_substr("héllo", 1, Some(3))),
+            );
+            put(
+                &mut out,
+                "mb_substr_i",
+                text(&cc::compat_internal_mb_substr("héllo", -2, None)),
+            );
+            put(
+                &mut out,
+                "mb_ord",
+                cc::compat_mb_ord("é")
+                    .map(Value::Int)
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "mb_ord_i",
+                cc::compat_internal_mb_ord("é")
+                    .map(Value::Int)
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "mb_chr",
+                cc::compat_mb_chr(0xE9)
+                    .map(|s| text(&s))
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "mb_chr_i",
+                cc::compat_internal_mb_chr(0xE9)
+                    .map(|s| text(&s))
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "utf8_enc",
+                text(&cc::compat_utf8_encode(&[b'a', 0xE9])),
+            );
+            put(
+                &mut out,
+                "utf8_dec_len",
+                Value::Int(cc::compat_utf8_decode("aé").len() as i64),
+            );
+            put(
+                &mut out,
+                "str_contains",
+                Value::Bool(cc::compat_str_contains("hello world", "world")),
+            );
+            put(
+                &mut out,
+                "str_starts",
+                Value::Bool(cc::compat_str_starts_with("hello world", "hello")),
+            );
+            put(
+                &mut out,
+                "str_ends",
+                Value::Bool(cc::compat_str_ends_with("hello world", "world")),
+            );
+            put(
+                &mut out,
+                "is_list_t",
+                Value::Bool(cc::compat_array_is_list(&list_arr)),
+            );
+            put(
+                &mut out,
+                "is_list_f",
+                Value::Bool(cc::compat_array_is_list(&assoc_arr)),
+            );
+            put(
+                &mut out,
+                "arr_find",
+                cc::compat_array_find(&list_arr, |v, _| matches!(v, Value::Int(n) if *n > 15)),
+            );
+            put(
+                &mut out,
+                "arr_find_key",
+                cc::compat_array_find_key(&assoc_arr, |v, _| matches!(v, Value::Int(n) if *n > 3)),
+            );
+            put(
+                &mut out,
+                "arr_any",
+                Value::Bool(cc::compat_array_any(&list_arr, |v, _| {
+                    matches!(v, Value::Int(20))
+                })),
+            );
+            put(
+                &mut out,
+                "arr_all",
+                Value::Bool(cc::compat_array_all(
+                    &list_arr,
+                    |v, _| matches!(v, Value::Int(n) if *n > 0),
+                )),
+            );
+            put(&mut out, "arr_first", cc::compat_array_first(&list_arr));
+            put(&mut out, "arr_last", cc::compat_array_last(&list_arr));
+            put(
+                &mut out,
+                "clamp_hi",
+                Value::Int(cc::compat_clamp(50, 0, 10)),
+            );
+            put(&mut out, "add_m", Value::Array(add_m));
+            put(&mut out, "get_m", Value::Array(get_m));
+            put(&mut out, "set_m", Value::Array(set_m));
+            put(&mut out, "del_m", Value::Array(del_m));
+            put(&mut out, "set_s", Value::Bool(set_s));
+            put(&mut out, "get_s_hit", get_s_hit);
+            put(&mut out, "get_s_miss", get_s_miss);
+            put(&mut out, "set_ms", Value::Array(set_ms));
+            put(&mut out, "get_ms", Value::Array(get_ms));
+            put(&mut out, "sup_add", Value::Bool(sup_add));
+            put(&mut out, "sup_bogus", Value::Bool(sup_bogus));
+            put(&mut out, "flush_g", Value::Bool(flush_g));
+            put(&mut out, "flush_r", Value::Bool(flush_r));
+            put(&mut out, "switch_b", Value::Null);
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

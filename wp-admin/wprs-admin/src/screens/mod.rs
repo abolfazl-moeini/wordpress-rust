@@ -21,6 +21,7 @@ pub(crate) mod comment_hooks_api;
 mod comments_bulk;
 #[path = "edit_comments/list.rs"]
 mod comments_list;
+pub(crate) mod compat_cache_api;
 pub(crate) mod cron;
 pub(crate) mod cross_origin;
 #[path = "includes/custom_background.rs"]
