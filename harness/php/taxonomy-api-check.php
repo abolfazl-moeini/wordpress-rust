@@ -12532,6 +12532,140 @@ endforeach;
             ];
             break;
         }
+        case 'option_meta_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'pre_option_my_opt',
+                'default_option_my_opt',
+                'option_my_opt',
+                'pre_update_option_my_opt',
+                'update_option_my_opt',
+                'add_option_my_opt',
+                'delete_option_my_opt',
+                'pre_site_option_my_opt',
+                'default_site_option_my_opt',
+                'site_option_my_opt',
+                'pre_add_site_option_my_opt',
+                'add_site_option_my_opt',
+                'pre_update_site_option_my_opt',
+                'update_site_option_my_opt',
+                'pre_delete_site_option_my_opt',
+                'delete_site_option_my_opt',
+                'pre_transient_my_trans',
+                'transient_my_trans',
+                'pre_set_transient_my_trans',
+                'expiration_of_transient_my_trans',
+                'set_transient_my_trans',
+                'setted_transient',
+                'delete_transient_my_trans',
+                'pre_site_transient_my_trans',
+                'site_transient_my_trans',
+                'pre_set_site_transient_my_trans',
+                'expiration_of_site_transient_my_trans',
+                'set_site_transient_my_trans',
+                'setted_site_transient',
+                'delete_site_transient_my_trans',
+                'add_post_metadata',
+                'add_post_meta',
+                'added_post_meta',
+                'update_post_metadata',
+                'update_post_meta',
+                'updated_post_meta',
+                'delete_post_metadata',
+                'delete_post_meta',
+                'deleted_post_meta',
+                'get_post_metadata',
+                'default_post_metadata',
+                'get_post_metadata_by_mid',
+                'update_post_metadata_by_mid',
+                'delete_post_metadata_by_mid',
+                'delete_postmeta',
+                'deleted_postmeta',
+                'update_post_metadata_cache',
+                'sanitize_post_meta_my_key',
+                'sanitize_post_meta_my_key_for_post',
+                'get_object_subtype_post',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            apply_filters('pre_option_my_opt', false, 'my_opt', false);
+            apply_filters('default_option_my_opt', 'def', 'my_opt', true);
+            $opt_val = apply_filters('option_my_opt', 'val', 'my_opt');
+            $pre_upd = apply_filters('pre_update_option_my_opt', 'new', 'old', 'my_opt');
+            do_action('update_option_my_opt', 'old', $pre_upd, 'my_opt');
+            do_action('add_option_my_opt', 'my_opt', 'val');
+            do_action('delete_option_my_opt', 'my_opt');
+            apply_filters('pre_site_option_my_opt', false, 'my_opt', 1, false);
+            apply_filters('default_site_option_my_opt', 'def', 'my_opt', 1);
+            apply_filters('site_option_my_opt', 'val', 'my_opt', 1);
+            $pas = apply_filters('pre_add_site_option_my_opt', 'val', 'my_opt', 1);
+            do_action('add_site_option_my_opt', 'my_opt', $pas, 1);
+            $pus = apply_filters('pre_update_site_option_my_opt', 'new', 'old', 'my_opt', 1);
+            do_action('update_site_option_my_opt', 'my_opt', $pus, 'old', 1);
+            do_action('pre_delete_site_option_my_opt', 'my_opt', 1);
+            do_action('delete_site_option_my_opt', 'my_opt', 1);
+            apply_filters('pre_transient_my_trans', false, 'my_trans');
+            apply_filters('transient_my_trans', 'tval', 'my_trans');
+            $pst = apply_filters('pre_set_transient_my_trans', 'tval', 60, 'my_trans');
+            $exp_trans = apply_filters('expiration_of_transient_my_trans', 60, $pst, 'my_trans');
+            do_action('set_transient_my_trans', $pst, $exp_trans, 'my_trans');
+            do_action('setted_transient', 'my_trans', $pst, $exp_trans);
+            do_action('delete_transient_my_trans', 'my_trans');
+            apply_filters('pre_site_transient_my_trans', false, 'my_trans');
+            apply_filters('site_transient_my_trans', 'tval', 'my_trans');
+            $psst = apply_filters('pre_set_site_transient_my_trans', 'tval', 'my_trans');
+            $est = apply_filters('expiration_of_site_transient_my_trans', 60, $psst, 'my_trans');
+            do_action('set_site_transient_my_trans', $psst, $est, 'my_trans');
+            do_action('setted_site_transient', 'my_trans', $psst, $est);
+            do_action('delete_site_transient_my_trans', 'my_trans');
+
+            apply_filters('add_post_metadata', null, 1, 'my_key', 'val', false);
+            do_action('add_post_meta', 1, 'my_key', 'val');
+            do_action('added_post_meta', 10, 1, 'my_key', 'val');
+            apply_filters('update_post_metadata', null, 1, 'my_key', 'val2', 'val');
+            do_action('update_post_meta', 10, 1, 'my_key', 'val2');
+            do_action('updated_post_meta', 10, 1, 'my_key', 'val2');
+            apply_filters('delete_post_metadata', null, 1, 'my_key', 'val2', false);
+            do_action('delete_post_meta', [10], 1, 'my_key', 'val2');
+            do_action('deleted_post_meta', [10], 1, 'my_key', 'val2');
+            apply_filters('get_post_metadata', null, 1, 'my_key', true, 'post');
+            apply_filters('default_post_metadata', '', 1, 'my_key', true, 'post');
+            apply_filters('get_post_metadata_by_mid', null, 10);
+            apply_filters('update_post_metadata_by_mid', null, 10, 'val2', 'my_key');
+            apply_filters('delete_post_metadata_by_mid', null, 10);
+            do_action('delete_postmeta', 10);
+            do_action('deleted_postmeta', 10);
+            apply_filters('update_post_metadata_cache', null, [1]);
+            apply_filters('sanitize_post_meta_my_key', 'val', 'my_key', 'post');
+            apply_filters('sanitize_post_meta_my_key_for_post', 'val', 'my_key', 'post', 'post');
+            $subtype = apply_filters('get_object_subtype_post', 'post', 1);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'opt_val' => $opt_val,
+                'exp_trans' => $exp_trans,
+                'subtype' => $subtype,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -24278,6 +24278,126 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "option_meta_remaining_hooks_ops" => {
+            use crate::admin::option_meta_hooks_api::{
+                wp_meta_remaining_hooks, wp_option_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // option.php (35)
+                "pre_option_my_opt",
+                "default_option_my_opt",
+                "option_my_opt",
+                "pre_update_option_my_opt",
+                "update_option_my_opt",
+                "add_option_my_opt",
+                "delete_option_my_opt",
+                "pre_site_option_my_opt",
+                "default_site_option_my_opt",
+                "site_option_my_opt",
+                "pre_add_site_option_my_opt",
+                "add_site_option_my_opt",
+                "pre_update_site_option_my_opt",
+                "update_site_option_my_opt",
+                "pre_delete_site_option_my_opt",
+                "delete_site_option_my_opt",
+                "pre_transient_my_trans",
+                "transient_my_trans",
+                "pre_set_transient_my_trans",
+                "expiration_of_transient_my_trans",
+                "set_transient_my_trans",
+                "setted_transient",
+                "delete_transient_my_trans",
+                "pre_site_transient_my_trans",
+                "site_transient_my_trans",
+                "pre_set_site_transient_my_trans",
+                "expiration_of_site_transient_my_trans",
+                "set_site_transient_my_trans",
+                "setted_site_transient",
+                "delete_site_transient_my_trans",
+                // meta.php (25)
+                "add_post_metadata",
+                "add_post_meta",
+                "added_post_meta",
+                "update_post_metadata",
+                "update_post_meta",
+                "updated_post_meta",
+                "delete_post_metadata",
+                "delete_post_meta",
+                "deleted_post_meta",
+                "get_post_metadata",
+                "default_post_metadata",
+                "get_post_metadata_by_mid",
+                "update_post_metadata_by_mid",
+                "delete_post_metadata_by_mid",
+                "delete_postmeta",
+                "deleted_postmeta",
+                "update_post_metadata_cache",
+                "sanitize_post_meta_my_key",
+                "sanitize_post_meta_my_key_for_post",
+                "get_object_subtype_post",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("om_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let o_res = wp_option_remaining_hooks(ctx, "my_opt", "my_trans");
+            let m_res = wp_meta_remaining_hooks(ctx, "post", "my_key");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "opt_val",
+                o_res.get_bytes(b"opt_val").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "exp_trans",
+                o_res
+                    .get_bytes(b"exp_trans")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "subtype",
+                m_res.get_bytes(b"subtype").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
