@@ -74867,5 +74867,71 @@
     "cases": [
       "upgrade-api:upgrader"
     ]
+  },
+  "hook:wp-includes/cron.php:cron_schedules": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_get_schedules (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:get_schedule": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_get_schedule (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_clear_scheduled_hook": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_clear_scheduled_hook (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_get_ready_cron_jobs": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_get_ready_cron_jobs (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_get_scheduled_event": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_get_scheduled_event (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_reschedule_event": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_reschedule_event (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_schedule_event": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_schedule_single_event/wp_schedule_event (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_unschedule_event": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_unschedule_event (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:pre_unschedule_hook": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_unschedule_hook (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:schedule_event": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_schedule_single_event/wp_schedule_event (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
+  },
+  "hook:wp-includes/cron.php:wp_next_scheduled": {
+    "rust": "wp-includes/wprs-cron/cron.rs::wp_next_scheduled (apply_filters)",
+    "cases": [
+      "theme-api:cron"
+    ]
   }
 }
