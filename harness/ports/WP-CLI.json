@@ -220,6 +220,72 @@
       "cli:comment:list"
     ]
   },
+  "cli-command:WP-CLI:wp config": {
+    "rust": "wp-includes/wprs-cli/config.rs (wp config usage and subcommand suggestions)",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config create": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_create",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config delete": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_delete",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config edit": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_edit",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config get": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_get",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config has": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_has",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config is-true": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_is_true",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config list": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_list",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config path": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_path",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config set": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_set",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
+  "cli-command:WP-CLI:wp config shuffle-salts": {
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_shuffle_salts",
+    "cases": [
+      "cli:config:commands"
+    ]
+  },
   "cli-command:WP-CLI:wp comment meta": {
     "rust": "wp-includes/wprs-cli/comment_meta.rs (wp comment meta usage and subcommand dispatch)",
     "cases": [

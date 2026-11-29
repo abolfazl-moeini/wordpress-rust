@@ -13,6 +13,7 @@ mod comment;
 mod comment_list;
 mod comment_meta;
 mod comment_write;
+mod config;
 mod core;
 mod cron;
 mod db;
@@ -65,6 +66,7 @@ static TABLES: &[&[Command]] = &[
     cli_cmd::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
+    config::COMMANDS,
     core::COMMANDS,
     cron::COMMANDS,
     db::COMMANDS,
@@ -374,6 +376,9 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     };
     let args = positional[depth..].to_vec();
     let (args, assoc) = validate(command, args, assoc)?;
+    if let Some(result) = config::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
     if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {
         return result;
     }

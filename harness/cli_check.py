@@ -28,6 +28,10 @@ import media_upload_check  # noqa: E402
 # A 21x15 PNG in this checkout, read in place by both programs.
 # A scratch directory for wp export's files, shared by both programs.
 EXPORT_DIR = tempfile.mkdtemp(prefix='wprs-cli-export-')
+# Scratch directories for wp config commands (isolated per side via PER_SIDE_RUN).
+CONFIG_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-config-'))
+CONFIG_EMPTY_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-config-empty-'))
+CONFIG_FILE = str(CONFIG_DIR / 'wp-config.php')
 
 SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
 
@@ -2078,6 +2082,65 @@ CASES = [
         ['language', 'theme', 'is-installed', 'twentytwentyfive', 'fr_FR'],
         ['language', 'theme', 'is-installed', 'twentytwentyfive', 'en_US', 'fr_FR'],
     ]),
+    ('config:commands', [
+        ['config'],
+        ['config', 'bogus'],
+        ['config', 'pat'],
+        ['config', 'path', f'--path={CONFIG_EMPTY_DIR}'],
+        ['config', 'create', '--dbname=testdb', '--dbuser=testuser', '--dbpass=secret',
+         '--dbhost=127.0.0.1', '--dbprefix=xx_', '--skip-check', '--skip-salts',
+         '--force', f'--config-file={CONFIG_FILE}'],
+        ['config', 'path', f'--path={CONFIG_DIR}'],
+        ['config', 'create', '--dbname=testdb', '--dbuser=testuser',
+         '--skip-check', '--skip-salts', f'--config-file={CONFIG_FILE}'],
+        {'argv': ['config', 'create', '--dbname=testdb', '--dbuser=testuser', '--dbpass=secret',
+                  '--skip-check', '--skip-salts', '--force', '--extra-php',
+                  f'--config-file={CONFIG_FILE}'],
+         'stdin': "define( 'EXTRA_ONE', 123 );\n"},
+        ['config', 'get', 'DB_NAME', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'table_prefix', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'EXTRA_ONE', '--format=json', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'WP_DEBUG', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'WP_DEBUG', '--format=json', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'DB_NAME', '--format=dotenv', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'DB_NAME', '--format=yaml', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'MISSING', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'table_prefix', '--type=constant', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'DB_NAME', '--type=variable', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'DB_NAME', '--type=bogus', f'--config-file={CONFIG_FILE}'],
+        ['config', 'has', 'DB_NAME', f'--config-file={CONFIG_FILE}'],
+        ['config', 'has', 'MISSING', f'--config-file={CONFIG_FILE}'],
+        ['config', 'has', 'table_prefix', '--type=variable', f'--config-file={CONFIG_FILE}'],
+        ['config', 'has', 'table_prefix', '--type=constant', f'--config-file={CONFIG_FILE}'],
+        ['config', 'is-true', 'WP_DEBUG', f'--config-file={CONFIG_FILE}'],
+        ['config', 'is-true', 'DB_NAME', f'--config-file={CONFIG_FILE}'],
+        ['config', 'is-true', 'MISSING', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'WP_DEBUG', 'true', '--raw', f'--config-file={CONFIG_FILE}'],
+        ['config', 'is-true', 'WP_DEBUG', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'FOO', 'bar', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'MY_INT', '42', '--raw', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'custom_var', 'val', '--type=variable', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'MISSING_NO_ADD', 'x', '--no-add', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'ANCH_TEST', 'val1', "--anchor=define( 'DB_NAME', 'testdb' );",
+         '--placement=after', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', '--format=json', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', 'DB_', '--format=csv', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', 'DB_NAME', '--strict', '--format=csv', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', 'DB_NAME', 'WP_DEBUG', '--fields=name,value', '--format=dotenv',
+         f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', '--format=yaml', '--fields=name,type', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', '--format=bogus', f'--config-file={CONFIG_FILE}'],
+        ['config', 'delete', 'FOO', f'--config-file={CONFIG_FILE}'],
+        ['config', 'delete', 'custom_var', '--type=variable', f'--config-file={CONFIG_FILE}'],
+        ['config', 'delete', 'MISSING', f'--config-file={CONFIG_FILE}'],
+        ['config', 'delete', 'table_prefix', '--type=constant', f'--config-file={CONFIG_FILE}'],
+        ['config', 'shuffle-salts', f'--config-file={CONFIG_FILE}'],
+        ['config', 'shuffle-salts', 'AUTH_KEY', f'--config-file={CONFIG_FILE}'],
+        ['config', 'shuffle-salts', 'UNKNOWN_KEY', f'--config-file={CONFIG_FILE}'],
+        ['config', 'shuffle-salts', 'UNKNOWN_KEY', '--force', f'--config-file={CONFIG_FILE}'],
+        {'argv': ['config', 'edit', f'--config-file={CONFIG_FILE}'], 'env': {'EDITOR': 'true'}},
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2103,7 +2166,7 @@ CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation'}
 # Cases whose steps share a local SQL dump file between export and import:
 # reference stores PHP-serialized options while target stores JSON (ADR 0004),
 # so each side runs its full sequence against its own dump before comparing.
-PER_SIDE_RUN = {'db:export-import'}
+PER_SIDE_RUN = {'db:export-import', 'config:commands'}
 
 
 @contextlib.contextmanager
@@ -2152,6 +2215,8 @@ def cases(native, root, local, binary, config, selected, fetch):
         if dated and command[0] == native.PHP:
             command = [fixed_clock.php(native.PHP)] + command[1:]
         env = {**os.environ, **fixed_clock.env()} if dated else None
+        if isinstance(step, dict) and step.get('env'):
+            env = {**(env or os.environ), **step['env']}
         result = subprocess.run([str(x) for x in command + argv], input=stdin, text=True,
                                 capture_output=True, timeout=120, cwd=root, env=env)
         return {'stdout': result.stdout, 'stderr': result.stderr, 'exit': result.returncode}
