@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithRequestAuthenticationTrait": {
+    "rust": "wprs_http_client::ai_client::runtime::WithRequestAuthenticationState",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithRequestAuthenticationTrait::getRequestAuthentication": {
+    "rust": "wprs_http_client::ai_client::runtime::WithRequestAuthenticationState",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Traits/WithRequestAuthenticationTrait.php:WordPress\\AiClient\\Providers\\Http\\Traits\\WithRequestAuthenticationTrait::setRequestAuthentication": {
+    "rust": "wprs_http_client::ai_client::runtime::WithRequestAuthenticationState",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  }
+}

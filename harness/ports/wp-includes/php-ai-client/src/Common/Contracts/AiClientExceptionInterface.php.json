@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/src/Common/Contracts/AiClientExceptionInterface.php:WordPress\\AiClient\\Common\\Contracts\\AiClientExceptionInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  }
+}

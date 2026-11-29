@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery::createException": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery::findRequestFactory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery::findResponseFactory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery::findServerRequestFactory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery::findStreamFactory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery::findUploadedFileFactory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery::findUriFactory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Psr17FactoryDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Psr17FactoryDiscovery::findUrlFactory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::psr17_not_found_message",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  }
+}

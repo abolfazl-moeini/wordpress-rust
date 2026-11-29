@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Psr/Http/Client/ClientExceptionInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Client\\ClientExceptionInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders"
+    ]
+  }
+}

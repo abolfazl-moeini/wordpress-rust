@@ -1,4 +1,10 @@
 {
+  "class:wp-includes/ID3/getid3.php:getID3": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
   "class:wp-includes/ID3/getid3.php:getid3_exception": {
     "rust": "wprs_media::getid3_lib::Thrown (getid3_exception)",
     "cases": [
@@ -26,6 +32,48 @@
       "suite:getid3_handler::saveAttachment"
     ]
   },
+  "method:wp-includes/ID3/getid3.php:getID3::CalculateCompressionRatioAudio": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::CalculateCompressionRatioVideo": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::CalculateReplayGain": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::ChannelsBitratePlaytimeCalculations": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::CharConvert": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::CleanUp": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::CopyTagsToComments": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
   "method:wp-includes/ID3/getid3.php:getID3::GetFileFormat": {
     "rust": "wprs_media::getid3_modules::getid3_get_file_format",
     "cases": [
@@ -36,6 +84,90 @@
     "rust": "wprs_media::getid3_modules::getid3_get_file_format_array",
     "cases": [
       "suite:getID3::GetFileFormatArray"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::HandleAllTags": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::ProcessAudioStreams": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::__construct": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::analyze": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::error": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::fread_buffer_size": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::getHashdata": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::getid3_tempnam": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::include_module": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::is_writable": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::openfile": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::setOption": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::version": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
+    ]
+  },
+  "method:wp-includes/ID3/getid3.php:getID3::warning": {
+    "rust": "wprs_media::getid3_core::GetId3",
+    "cases": [
+      "suite:getID3::analyze"
     ]
   },
   "method:wp-includes/ID3/getid3.php:getid3_handler::Analyze": {

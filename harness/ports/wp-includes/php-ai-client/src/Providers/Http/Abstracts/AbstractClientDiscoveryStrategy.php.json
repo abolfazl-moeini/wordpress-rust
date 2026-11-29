@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Abstracts/AbstractClientDiscoveryStrategy.php:WordPress\\AiClient\\Providers\\Http\\Abstracts\\AbstractClientDiscoveryStrategy": {
+    "rust": "wprs_http_client::ai_client::runtime::AbstractClientDiscoveryStrategyRuntime",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Abstracts/AbstractClientDiscoveryStrategy.php:WordPress\\AiClient\\Providers\\Http\\Abstracts\\AbstractClientDiscoveryStrategy::createClient": {
+    "rust": "wprs_http_client::ai_client::runtime::AbstractClientDiscoveryStrategyRuntime",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Abstracts/AbstractClientDiscoveryStrategy.php:WordPress\\AiClient\\Providers\\Http\\Abstracts\\AbstractClientDiscoveryStrategy::getCandidates": {
+    "rust": "wprs_http_client::ai_client::runtime::AbstractClientDiscoveryStrategyRuntime",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Abstracts/AbstractClientDiscoveryStrategy.php:WordPress\\AiClient\\Providers\\Http\\Abstracts\\AbstractClientDiscoveryStrategy::init": {
+    "rust": "wprs_http_client::ai_client::runtime::AbstractClientDiscoveryStrategyRuntime",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\HttpTransporter::send"
+    ]
+  }
+}

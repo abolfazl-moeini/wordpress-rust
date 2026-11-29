@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleModelMetadataDirectory": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::throw_if_not_successful",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleModelMetadataDirectory::createRequest": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::throw_if_not_successful",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleModelMetadataDirectory::parseResponseToModelMetadataList": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::throw_if_not_successful",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleModelMetadataDirectory::sendListModelsRequest": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::throw_if_not_successful",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/OpenAiCompatibleImplementation/AbstractOpenAiCompatibleModelMetadataDirectory.php:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleModelMetadataDirectory::throwIfNotSuccessful": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::throw_if_not_successful",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\OpenAiCompatibleImplementation\\AbstractOpenAiCompatibleImageGenerationModel::generateImageResult"
+    ]
+  }
+}

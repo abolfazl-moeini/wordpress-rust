@@ -1,0 +1,38 @@
+{
+  "class:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getAdditionalData": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getId": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getModelMetadata": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getProviderMetadata": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getTokenUsage": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  }
+}

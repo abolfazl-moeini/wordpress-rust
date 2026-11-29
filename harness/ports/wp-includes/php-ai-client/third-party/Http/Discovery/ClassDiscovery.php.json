@@ -1,0 +1,74 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::appendStrategy": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::clearCache": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::evaluateCondition": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::findOneByType": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::getFromCache": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::getStrategies": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::instantiateClass": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::prependStrategy": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::safeClassExists": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::storeInCache": {
+    "rust": "wprs_http_client::ai_client::openai_discovery::ClassDiscoveryRuntime",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies"
+    ]
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Contracts/WithHttpTransporterInterface.php:WordPress\\AiClient\\Providers\\Http\\Contracts\\WithHttpTransporterInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Contracts/WithHttpTransporterInterface.php:WordPress\\AiClient\\Providers\\Http\\Contracts\\WithHttpTransporterInterface::getHttpTransporter": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Contracts/WithHttpTransporterInterface.php:WordPress\\AiClient\\Providers\\Http\\Contracts\\WithHttpTransporterInterface::setHttpTransporter": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  }
+}

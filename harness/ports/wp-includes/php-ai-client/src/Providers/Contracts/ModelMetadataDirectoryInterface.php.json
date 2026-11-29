@@ -1,0 +1,26 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Contracts/ModelMetadataDirectoryInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ModelMetadataDirectoryInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface::getModelMetadata": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ModelMetadataDirectoryInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface::hasModelMetadata": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ModelMetadataDirectoryInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ModelMetadataDirectoryInterface::listModelMetadata": {
+    "rust": "wprs_http_client::ai_client::contracts::ALL_CONTRACTS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray"
+    ]
+  }
+}
