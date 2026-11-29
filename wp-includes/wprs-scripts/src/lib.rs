@@ -21,6 +21,8 @@ pub mod loader_functions;
 pub mod module_registry;
 #[path = "wp_script_modules/defaults.rs"]
 pub mod modules;
+pub mod script_loader_compat;
+pub mod script_modules_api;
 
 use std::collections::HashMap;
 use std::fmt;

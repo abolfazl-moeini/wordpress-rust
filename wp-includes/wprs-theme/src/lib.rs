@@ -17,6 +17,7 @@ pub mod attachment;
 pub mod author_template;
 #[path = "block_supports/settings.rs"]
 pub mod block_settings;
+pub mod block_template_utils_compat;
 #[path = "block_template_utils/templates.rs"]
 pub mod block_templates;
 #[path = "block_supports/block_visibility.rs"]
