@@ -24549,6 +24549,142 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "post_functions_remaining_hooks_ops" => {
+            use crate::admin::post_functions_hooks_api::{
+                wp_functions_remaining_hooks, wp_post_remaining_hooks,
+                wp_post_template_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // post-template.php (21)
+                "body_class",
+                "get_the_excerpt",
+                "post_password_required",
+                "private_title_format",
+                "protected_title_format",
+                "the_content",
+                "the_content_more_link",
+                "the_excerpt",
+                "the_guid",
+                "the_meta_key",
+                "the_password_form",
+                "the_password_form_incorrect_password",
+                "wp_dropdown_pages",
+                "wp_link_pages",
+                "wp_link_pages_args",
+                "wp_link_pages_link",
+                "wp_list_pages",
+                "wp_list_pages_excludes",
+                "wp_page_menu",
+                "wp_page_menu_args",
+                "wp_post_revision_title_expanded",
+                // post.php (20)
+                "delete_post_post",
+                "deleted_post_post",
+                "edit_post_title",
+                "edit_post_post",
+                "edit_title",
+                "post_type_labels_post",
+                "post_title",
+                "pre_post_title",
+                "pre_title",
+                "registered_post_type_post",
+                "save_post_post",
+                "title_edit_pre",
+                "title_save_pre",
+                "title",
+                "title_pre",
+                "publish_post",
+                "draft_to_publish",
+                "xmlrpc_publish_post",
+                // functions.php (21)
+                "admin_referrer_policy",
+                "do_faviconico",
+                "do_robotstxt",
+                "do_feed_custom",
+                "extra_plugin_headers",
+                "admin_memory_limit",
+                "enclosure_links",
+                "ext2type",
+                "get_main_network_id",
+                "getimagesize_mimes_to_exts",
+                "kses_allowed_protocols",
+                "mime_types",
+                "number_format_i18n",
+                "robots_txt",
+                "wp_check_filetype_and_ext",
+                "wp_die_ajax_handler",
+                "wp_die_handler",
+                "wp_die_json_handler",
+                "wp_die_jsonp_handler",
+                "wp_die_xml_handler",
+                "wp_die_xmlrpc_handler",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("pf_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let pt_res = wp_post_template_remaining_hooks(ctx, 1);
+            let p_res = wp_post_remaining_hooks(ctx, 1, "post");
+            let fn_res = wp_functions_remaining_hooks(ctx, 1);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "priv_fmt",
+                pt_res
+                    .get_bytes(b"priv_fmt")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "save_pre",
+                p_res.get_bytes(b"save_pre").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "main_net",
+                fn_res
+                    .get_bytes(b"main_net")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

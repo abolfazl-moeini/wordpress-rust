@@ -98,6 +98,7 @@ mod plugin_install;
 mod plugins;
 #[path = "includes/ajax_actions/posts.rs"]
 pub(crate) mod post_ajax;
+pub(crate) mod post_functions_hooks_api;
 #[path = "includes/wp_posts_list_table.rs"]
 pub(crate) mod posts_list_table_api;
 mod pre_admin;

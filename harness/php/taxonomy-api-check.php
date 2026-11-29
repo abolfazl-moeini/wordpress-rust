@@ -12869,6 +12869,162 @@ endforeach;
             ];
             break;
         }
+        case 'post_functions_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'body_class',
+                'get_the_excerpt',
+                'post_password_required',
+                'private_title_format',
+                'protected_title_format',
+                'the_content',
+                'the_content_more_link',
+                'the_excerpt',
+                'the_guid',
+                'the_meta_key',
+                'the_password_form',
+                'the_password_form_incorrect_password',
+                'wp_dropdown_pages',
+                'wp_link_pages',
+                'wp_link_pages_args',
+                'wp_link_pages_link',
+                'wp_list_pages',
+                'wp_list_pages_excludes',
+                'wp_page_menu',
+                'wp_page_menu_args',
+                'wp_post_revision_title_expanded',
+                'delete_post_post',
+                'deleted_post_post',
+                'edit_post_title',
+                'edit_post_post',
+                'edit_title',
+                'post_type_labels_post',
+                'post_title',
+                'pre_post_title',
+                'pre_title',
+                'registered_post_type_post',
+                'save_post_post',
+                'title_edit_pre',
+                'title_save_pre',
+                'title',
+                'title_pre',
+                'publish_post',
+                'draft_to_publish',
+                'xmlrpc_publish_post',
+                'admin_referrer_policy',
+                'do_faviconico',
+                'do_robotstxt',
+                'do_feed_custom',
+                'extra_plugin_headers',
+                'admin_memory_limit',
+                'enclosure_links',
+                'ext2type',
+                'get_main_network_id',
+                'getimagesize_mimes_to_exts',
+                'kses_allowed_protocols',
+                'mime_types',
+                'number_format_i18n',
+                'robots_txt',
+                'wp_check_filetype_and_ext',
+                'wp_die_ajax_handler',
+                'wp_die_handler',
+                'wp_die_json_handler',
+                'wp_die_jsonp_handler',
+                'wp_die_xml_handler',
+                'wp_die_xmlrpc_handler',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $post = (object) ['ID' => 1, 'post_type' => 'post', 'post_title' => 'Hello World'];
+            apply_filters('body_class', [], []);
+            $ge = apply_filters('get_the_excerpt', 'Hello', $post);
+            apply_filters('the_excerpt', $ge);
+            apply_filters('post_password_required', false, $post);
+            $priv_fmt = apply_filters('private_title_format', 'Private: %s', $post);
+            apply_filters('protected_title_format', 'Protected: %s', $post);
+            apply_filters('the_content', 'Hello world');
+            apply_filters('the_content_more_link', '<a href="#more">more</a>', 'more');
+            apply_filters('the_guid', 'http://example.com/?p=1', 1);
+            apply_filters('the_meta_key', '<li>k: v</li>', 'k', 'v');
+            $bp = apply_filters('the_password_form_incorrect_password', 'Invalid password.', $post);
+            apply_filters('the_password_form', '<form></form>', $post, $bp);
+            apply_filters('wp_dropdown_pages', '<select></select>', [], []);
+            $lpa = apply_filters('wp_link_pages_args', []);
+            apply_filters('wp_link_pages_link', '1', 1);
+            apply_filters('wp_link_pages', '', $lpa);
+            apply_filters('wp_list_pages_excludes', []);
+            apply_filters('wp_list_pages', '', [], []);
+            $pma = apply_filters('wp_page_menu_args', []);
+            apply_filters('wp_page_menu', '<div></div>', $pma);
+            apply_filters('wp_post_revision_title_expanded', 'Revision', $post, true);
+
+            do_action('delete_post_post', 1, $post);
+            do_action('deleted_post_post', 1, $post);
+            apply_filters('edit_post_title', 'Hello', 1);
+            do_action('edit_post_post', 1, $post);
+            apply_filters('edit_title', 'Hello', 1);
+            apply_filters('post_type_labels_post', []);
+            apply_filters('post_title', 'Hello', 1);
+            apply_filters('pre_post_title', 'Hello');
+            apply_filters('pre_title', 'Hello');
+            do_action('registered_post_type_post', 'post', []);
+            do_action('save_post_post', 1, $post, true);
+            apply_filters('title_edit_pre', 'Hello', 1);
+            $save_pre = apply_filters('title_save_pre', 'Hello');
+            apply_filters('title', 'Hello', 1);
+            apply_filters('title_pre', 'Hello');
+            do_action('publish_post', 1, $post, 'draft');
+            do_action('draft_to_publish', $post);
+            do_action('xmlrpc_publish_post', 1);
+
+            apply_filters('admin_referrer_policy', 'strict-origin-when-cross-origin');
+            do_action('do_faviconico');
+            do_action('do_robotstxt');
+            do_action('do_feed_custom', false, 'custom');
+            apply_filters('extra_plugin_headers', []);
+            apply_filters('admin_memory_limit', '256M');
+            apply_filters('enclosure_links', [], 1);
+            apply_filters('ext2type', []);
+            $main_net = apply_filters('get_main_network_id', 1);
+            apply_filters('getimagesize_mimes_to_exts', []);
+            apply_filters('kses_allowed_protocols', []);
+            apply_filters('mime_types', []);
+            apply_filters('number_format_i18n', '1,000', 1000, 0);
+            apply_filters('robots_txt', "User-agent: *\n", true);
+            apply_filters('wp_check_filetype_and_ext', [], '/tmp/a.png', 'a.png', [], 'image/png');
+            apply_filters('wp_die_ajax_handler', '_ajax_wp_die_handler');
+            apply_filters('wp_die_handler', '_default_wp_die_handler');
+            apply_filters('wp_die_json_handler', '_json_wp_die_handler');
+            apply_filters('wp_die_jsonp_handler', '_jsonp_wp_die_handler');
+            apply_filters('wp_die_xml_handler', '_xml_wp_die_handler');
+            apply_filters('wp_die_xmlrpc_handler', '_xmlrpc_wp_die_handler');
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'priv_fmt' => $priv_fmt,
+                'save_pre' => $save_pre,
+                'main_net' => $main_net,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
