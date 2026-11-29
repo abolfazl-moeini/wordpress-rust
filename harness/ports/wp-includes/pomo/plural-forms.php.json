@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/pomo/plural-forms.php:Plural_Forms": {
+    "rust": "wprs_formatting::pomo::plural_forms::PluralForms",
+    "cases": [
+      "suite:Plural_Forms::execute"
+    ]
+  },
+  "method:wp-includes/pomo/plural-forms.php:Plural_Forms::__construct": {
+    "rust": "wprs_formatting::pomo::plural_forms::PluralForms::new",
+    "cases": [
+      "suite:Plural_Forms::execute"
+    ]
+  },
+  "method:wp-includes/pomo/plural-forms.php:Plural_Forms::execute": {
+    "rust": "wprs_formatting::pomo::plural_forms::PluralForms::execute",
+    "cases": [
+      "suite:Plural_Forms::execute"
+    ]
+  },
+  "method:wp-includes/pomo/plural-forms.php:Plural_Forms::get": {
+    "rust": "wprs_formatting::pomo::plural_forms::PluralForms::get",
+    "cases": [
+      "suite:Plural_Forms::execute"
+    ]
+  },
+  "method:wp-includes/pomo/plural-forms.php:Plural_Forms::parse": {
+    "rust": "wprs_formatting::pomo::plural_forms::PluralForms::parse",
+    "cases": [
+      "suite:Plural_Forms::execute"
+    ]
+  }
+}

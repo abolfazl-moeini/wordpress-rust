@@ -1,0 +1,188 @@
+{
+  "class:wp-includes/pomo/translations.php:Gettext_Translations": {
+    "rust": "wprs_formatting::pomo::translations::GettextTranslations",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "class:wp-includes/pomo/translations.php:NOOP_Translations": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "class:wp-includes/pomo/translations.php:Translations": {
+    "rust": "wprs_formatting::pomo::translations::Translations",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Gettext_Translations::gettext_select_plural_form": {
+    "rust": "wprs_formatting::pomo::translations::GettextTranslations::gettext_select_plural_form",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Gettext_Translations::make_headers": {
+    "rust": "wprs_formatting::pomo::translations::GettextTranslations::make_headers",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Gettext_Translations::make_plural_form_function": {
+    "rust": "wprs_formatting::pomo::translations::GettextTranslations::make_plural_form_function",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Gettext_Translations::nplurals_and_expression_from_header": {
+    "rust": "wprs_formatting::pomo::translations::GettextTranslations::nplurals_and_expression_from_header",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Gettext_Translations::parenthesize_plural_exression": {
+    "rust": "wprs_formatting::pomo::translations::GettextTranslations::parenthesize_plural_exression",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Gettext_Translations::set_header": {
+    "rust": "wprs_formatting::pomo::translations::GettextTranslations::set_header",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::add_entry": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::add_entry",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::get_header": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::get_header",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::get_plural_forms_count": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::get_plural_forms_count",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::merge_with": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::merge_with",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::select_plural_form": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::select_plural_form",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::set_header": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::set_header",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::set_headers": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::set_headers",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::translate": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::translate",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::translate_entry": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::translate_entry",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:NOOP_Translations::translate_plural": {
+    "rust": "wprs_formatting::pomo::translations::NoopTranslations::translate_plural",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::add_entry": {
+    "rust": "wprs_formatting::pomo::translations::Translations::add_entry",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::add_entry_or_merge": {
+    "rust": "wprs_formatting::pomo::translations::Translations::add_entry_or_merge",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::get_header": {
+    "rust": "wprs_formatting::pomo::translations::Translations::get_header",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::get_plural_forms_count": {
+    "rust": "wprs_formatting::pomo::translations::Translations::get_plural_forms_count",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::merge_originals_with": {
+    "rust": "wprs_formatting::pomo::translations::Translations::merge_originals_with",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::merge_with": {
+    "rust": "wprs_formatting::pomo::translations::Translations::merge_with",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::select_plural_form": {
+    "rust": "wprs_formatting::pomo::translations::Translations::select_plural_form",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::set_header": {
+    "rust": "wprs_formatting::pomo::translations::Translations::set_header",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::set_headers": {
+    "rust": "wprs_formatting::pomo::translations::Translations::set_headers",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::translate": {
+    "rust": "wprs_formatting::pomo::translations::Translations::translate",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::translate_entry": {
+    "rust": "wprs_formatting::pomo::translations::Translations::translate_entry",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  },
+  "method:wp-includes/pomo/translations.php:Translations::translate_plural": {
+    "rust": "wprs_formatting::pomo::translations::Translations::translate_plural",
+    "cases": [
+      "suite:Translations::translate"
+    ]
+  }
+}
