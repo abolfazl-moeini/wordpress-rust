@@ -171,6 +171,8 @@ pub mod attachments_controller;
 #[path = "endpoints/wp_rest_block_directory_controller.rs"]
 mod block_directory;
 pub mod block_patterns_controller;
+#[path = "endpoints/wp_rest_edit_site_export_controller.rs"]
+pub mod edit_site_export;
 pub mod font_collections_controller;
 pub mod icons_controllers;
 pub mod navigation_fallback_controller;
@@ -476,6 +478,10 @@ pub(crate) struct RestResponse {
     /// The handler already applied the `_fields` link check itself
     /// (WP_REST_Server::get_index), so every link it added is output.
     pub links_checked: bool,
+    /// When set, the endpoint streams raw bytes and exits immediately
+    /// (e.g. `WP_REST_Edit_Site_Export_Controller::export` streaming a ZIP),
+    /// bypassing `rest_post_dispatch`, JSON serialization, and trailing headers.
+    pub raw_body: Option<Vec<u8>>,
 }
 impl RestResponse {
     pub fn new(data: Value) -> Self {
@@ -486,6 +492,7 @@ impl RestResponse {
             links: Links::new(),
             matched_route: None,
             links_checked: false,
+            raw_body: None,
         }
     }
     /// WP_REST_Response::header($key, $value, $replace).
@@ -1695,6 +1702,16 @@ pub fn serve<C: RestContext + 'static>(
         Some(error) => error.into_response(),
         None => dispatch(ctx, &route, &method, get)?,
     };
+    if let Some(raw_body) = result.raw_body.take() {
+        for (name, value) in &result.headers {
+            send_header(&mut headers, name, value.clone());
+        }
+        return Ok(Response {
+            status: result.status,
+            headers,
+            body: if head { Vec::new() } else { raw_body },
+        });
+    }
     // rest_post_dispatch: rest_send_allow_header, then rest_filter_response_fields
     // (a no-op without `_fields`).
     require_unhooked(ctx, "rest_post_dispatch")?;

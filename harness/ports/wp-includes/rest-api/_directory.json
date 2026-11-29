@@ -372,6 +372,15 @@
       "http:rest-namespace-block-editor"
     ]
   },
+  "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1/export": {
+    "rust": "wprs-rest::edit_site_export (WP_REST_Edit_Site_Export_Controller::export, wp_generate_block_templates_export_file)",
+    "cases": [
+      "suite:WP_REST_Edit_Site_Export_Controller::export",
+      "editor:editor:matrix-export",
+      "editor:subscriber:matrix-export",
+      "editor:anonymous:matrix-export"
+    ]
+  },
   "rest-route:wp-includes/rest-api/:GET /wp-block-editor/v1/navigation-fallback": {
     "rust": "wprs-rest::navigation_fallback (WP_REST_Navigation_Fallback_Controller)",
     "cases": [
