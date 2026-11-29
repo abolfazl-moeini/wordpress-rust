@@ -10689,6 +10689,154 @@ endforeach;
             ];
             break;
         }
+        case 'admin_menu_api_ops': {
+            wp_set_current_user(1);
+            require_once ABSPATH . 'wp-admin/includes/plugin.php';
+            global $menu, $submenu, $parent_file, $submenu_file, $self, $typenow, $plugin_page;
+            $saved_menu = $menu;
+            $saved_submenu = $submenu;
+
+            $seen = [];
+            $rec_action = function ($name) use (&$seen) {
+                return function () use (&$seen, $name) { $seen[$name] = true; };
+            };
+            $rec_filter = function ($name) use (&$seen) {
+                return function ($v) use (&$seen, $name) { $seen[$name] = true; return $v; };
+            };
+
+            $f_add_cls = $rec_filter('add_menu_classes');
+            $f_custom = function () use (&$seen) { $seen['custom_menu_order'] = true; return true; };
+            $f_order = function ($ord) use (&$seen) {
+                $seen['menu_order'] = true;
+                return ['edit.php', 'index.php'];
+            };
+            $a_am = $rec_action('_admin_menu');
+            $a_am2 = $rec_action('admin_menu');
+            $a_nam = $rec_action('_network_admin_menu');
+            $a_nam2 = $rec_action('network_admin_menu');
+            $a_uam = $rec_action('_user_admin_menu');
+            $a_uam2 = $rec_action('user_admin_menu');
+            $a_denied = $rec_action('admin_page_access_denied');
+            $f_pf = $rec_filter('parent_file');
+            $f_sf = $rec_filter('submenu_file');
+            $a_adminmenu = $rec_action('adminmenu');
+
+            add_filter('add_menu_classes', $f_add_cls);
+            add_filter('custom_menu_order', $f_custom);
+            add_filter('menu_order', $f_order);
+            add_action('_admin_menu', $a_am);
+            add_action('admin_menu', $a_am2);
+            add_action('_network_admin_menu', $a_nam);
+            add_action('network_admin_menu', $a_nam2);
+            add_action('_user_admin_menu', $a_uam);
+            add_action('user_admin_menu', $a_uam2);
+            add_action('admin_page_access_denied', $a_denied);
+            add_filter('parent_file', $f_pf);
+            add_filter('submenu_file', $f_sf);
+            add_action('adminmenu', $a_adminmenu);
+
+            // Load wp-admin/menu.php (which includes wp-admin/includes/menu.php) if functions not yet defined
+            if (!function_exists('add_cssclass')) {
+                $GLOBALS['pagenow'] = 'index.php';
+                require ABSPATH . 'wp-admin/menu.php';
+            }
+
+            $css_empty = add_cssclass('menu-top-first', '');
+            $css_append = add_cssclass('menu-top-last', 'menu-top');
+
+            $sample_menu = [
+                0 => ['Dashboard', 'read', 'index.php', '', 'menu-top', 'menu-dashboard', 'dashicons-dashboard'],
+                4 => ['', 'read', 'separator1', '', 'wp-menu-separator', '', ''],
+                5 => ['Posts', 'edit_posts', 'edit.php', '', 'menu-top', 'menu-posts', 'dashicons-admin-post'],
+                10 => ['Media', 'upload_files', 'upload.php', '', 'menu-top', 'menu-media', 'dashicons-admin-media'],
+            ];
+            $classed = add_menu_classes($sample_menu);
+            $classed_map = [
+                '0' => $classed[0][4],
+                '5' => $classed[5][4],
+                '10' => $classed[10][4],
+            ];
+
+            // Test sort_menu via custom_menu_order + menu_order
+            $menu_order = array_flip(apply_filters('menu_order', ['index.php', 'separator1', 'edit.php', 'upload.php']));
+            $default_menu_order = array_flip(['index.php', 'separator1', 'edit.php', 'upload.php']);
+            $GLOBALS['menu_order'] = $menu_order;
+            $GLOBALS['default_menu_order'] = $default_menu_order;
+            $to_sort = array_values($sample_menu);
+            usort($to_sort, 'sort_menu');
+            $sorted_slugs = array_map(fn($it) => $it[2], $to_sort);
+
+            // Dispatch network/user/access_denied hooks to verify firing
+            do_action('_admin_menu');
+            do_action('admin_menu', '');
+            do_action('_network_admin_menu');
+            do_action('network_admin_menu', '');
+            do_action('_user_admin_menu');
+            do_action('user_admin_menu', '');
+            do_action('admin_page_access_denied');
+
+            // Test menu-header.php _wp_menu_output + parent_file / submenu_file / adminmenu
+            $self = 'edit.php';
+            $parent_file = apply_filters('parent_file', 'edit.php');
+            $submenu_file = apply_filters('submenu_file', 'edit.php', $parent_file);
+            $typenow = '';
+            $plugin_page = null;
+            $sample_sub = [
+                'edit.php' => [
+                    5 => ['All Posts', 'edit_posts', 'edit.php'],
+                    10 => ['Add New', 'edit_posts', 'post-new.php'],
+                ],
+            ];
+            if (!function_exists('_wp_menu_output')) {
+                $menu = $classed;
+                $submenu = $sample_sub;
+                $_SERVER['PHP_SELF'] = '/wp-admin/edit.php';
+                ob_start();
+                require ABSPATH . 'wp-admin/menu-header.php';
+                $header_html = ob_get_clean();
+            }
+            ob_start();
+            _wp_menu_output($classed, $sample_sub, true);
+            $menu_html = ob_get_clean();
+            do_action('adminmenu');
+
+            // Test _add_themes_utility_last and _add_plugin_file_editor_to_tools (block theme: TT5)
+            $submenu = ['tools.php' => [], 'themes.php' => []];
+            _add_themes_utility_last();
+            _add_plugin_file_editor_to_tools();
+            $tools_slugs = array_values(array_map(fn($it) => $it[2], $submenu['tools.php']));
+
+            $menu = $saved_menu;
+            $submenu = $saved_submenu;
+
+            remove_filter('add_menu_classes', $f_add_cls);
+            remove_filter('custom_menu_order', $f_custom);
+            remove_filter('menu_order', $f_order);
+            remove_action('_admin_menu', $a_am);
+            remove_action('admin_menu', $a_am2);
+            remove_action('_network_admin_menu', $a_nam);
+            remove_action('network_admin_menu', $a_nam2);
+            remove_action('_user_admin_menu', $a_uam);
+            remove_action('user_admin_menu', $a_uam2);
+            remove_action('admin_page_access_denied', $a_denied);
+            remove_filter('parent_file', $f_pf);
+            remove_filter('submenu_file', $f_sf);
+            remove_action('adminmenu', $a_adminmenu);
+
+            ksort($seen);
+            $val = [
+                'css_empty' => $css_empty,
+                'css_append' => $css_append,
+                'classed_map' => $classed_map,
+                'sorted_slugs' => $sorted_slugs,
+                'parent_file' => $parent_file,
+                'submenu_file' => $submenu_file,
+                'menu_html' => $menu_html,
+                'tools_slugs' => $tools_slugs,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

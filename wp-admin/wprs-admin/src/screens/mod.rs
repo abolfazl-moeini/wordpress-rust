@@ -66,7 +66,7 @@ mod media_list;
 pub(crate) mod media_list_table;
 pub(crate) mod media_ops;
 mod media_upload;
-mod menu;
+pub mod menu;
 pub(crate) mod meta_boxes_tax_media;
 mod misc;
 #[path = "includes/misc/rewrite.rs"]

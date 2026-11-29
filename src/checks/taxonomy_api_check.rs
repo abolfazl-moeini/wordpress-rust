@@ -21331,6 +21331,239 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "admin_menu_api_ops" => {
+            use crate::admin::menu::{
+                wp_add_cssclass, wp_add_menu_classes, wp_add_plugin_file_editor_to_tools,
+                wp_add_themes_utility_last, wp_apply_custom_menu_order,
+                wp_dispatch_admin_menu_hooks, wp_dispatch_admin_page_access_denied,
+                wp_menu_header_filters, wp_menu_output_val,
+            };
+            use std::collections::BTreeMap;
+
+            let key = |k: &str| Key::from_bytes(k.as_bytes().to_vec());
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_h {
+                ($hook:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hn = $hook.to_string();
+                    let cid = format!("probe_ama_{hn}");
+                    let hn2 = hn.clone();
+                    ctx.hooks.add(
+                        &hn,
+                        &cid,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(hn2.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                            accepted_args: 2,
+                        },
+                    );
+                    toks.push((hn, cid));
+                }};
+            }
+            rec_h!("add_menu_classes");
+            rec_h!("_admin_menu");
+            rec_h!("admin_menu");
+            rec_h!("_network_admin_menu");
+            rec_h!("network_admin_menu");
+            rec_h!("_user_admin_menu");
+            rec_h!("user_admin_menu");
+            rec_h!("admin_page_access_denied");
+            rec_h!("parent_file");
+            rec_h!("submenu_file");
+            rec_h!("adminmenu");
+
+            {
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "custom_menu_order",
+                    "probe_ama_custom",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("custom_menu_order".to_string(), true);
+                            Value::Bool(true)
+                        }),
+                        accepted_args: 1,
+                    },
+                );
+                toks.push(("custom_menu_order".into(), "probe_ama_custom".into()));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "menu_order",
+                    "probe_ama_order",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("menu_order".to_string(), true);
+                            let mut a = PhpArray::new();
+                            a.insert(Key::Int(0), Value::String(b"edit.php".to_vec()));
+                            a.insert(Key::Int(1), Value::String(b"index.php".to_vec()));
+                            Value::Array(a)
+                        }),
+                        accepted_args: 1,
+                    },
+                );
+                toks.push(("menu_order".into(), "probe_ama_order".into()));
+            }
+
+            let css_empty = wp_add_cssclass("menu-top-first", "");
+            let css_append = wp_add_cssclass("menu-top-last", "menu-top");
+
+            let make_item = |fields: &[&str]| -> Value {
+                let mut a = PhpArray::new();
+                for (i, f) in fields.iter().enumerate() {
+                    a.insert(Key::Int(i as i64), s(f));
+                }
+                Value::Array(a)
+            };
+            let mut sample_menu = PhpArray::new();
+            sample_menu.insert(
+                Key::Int(0),
+                make_item(&[
+                    "Dashboard",
+                    "read",
+                    "index.php",
+                    "",
+                    "menu-top",
+                    "menu-dashboard",
+                    "dashicons-dashboard",
+                ]),
+            );
+            sample_menu.insert(
+                Key::Int(4),
+                make_item(&["", "read", "separator1", "", "wp-menu-separator", "", ""]),
+            );
+            sample_menu.insert(
+                Key::Int(5),
+                make_item(&[
+                    "Posts",
+                    "edit_posts",
+                    "edit.php",
+                    "",
+                    "menu-top",
+                    "menu-posts",
+                    "dashicons-admin-post",
+                ]),
+            );
+            sample_menu.insert(
+                Key::Int(10),
+                make_item(&[
+                    "Media",
+                    "upload_files",
+                    "upload.php",
+                    "",
+                    "menu-top",
+                    "menu-media",
+                    "dashicons-admin-media",
+                ]),
+            );
+
+            let classed_val = wp_add_menu_classes(ctx, &sample_menu);
+            let classed_arr = match &classed_val {
+                Value::Array(a) => a.clone(),
+                _ => PhpArray::new(),
+            };
+            let mut classed_map = PhpArray::new();
+            for idx in [0i64, 5, 10] {
+                let cls = match classed_arr.get(&Key::Int(idx)) {
+                    Some(Value::Array(a)) => a.get(&Key::Int(4)).cloned().unwrap_or(Value::Null),
+                    _ => Value::Null,
+                };
+                classed_map.insert(key(&idx.to_string()), cls);
+            }
+
+            let sorted_val = wp_apply_custom_menu_order(ctx, &sample_menu);
+            let mut sorted_slugs = PhpArray::new();
+            if let Value::Array(arr) = sorted_val {
+                for (i, (_, v)) in arr.iter().enumerate() {
+                    if let Value::Array(a) = v {
+                        let slug = a.get(&Key::Int(2)).cloned().unwrap_or(Value::Null);
+                        sorted_slugs.insert(Key::Int(i as i64), slug);
+                    }
+                }
+            }
+
+            wp_dispatch_admin_menu_hooks(ctx, "admin");
+            wp_dispatch_admin_menu_hooks(ctx, "network");
+            wp_dispatch_admin_menu_hooks(ctx, "user");
+            wp_dispatch_admin_page_access_denied(ctx);
+
+            let (parent_file, submenu_file) =
+                wp_menu_header_filters(ctx, s("edit.php"), s("edit.php"));
+            let pf_str = String::from_utf8_lossy(&parent_file.to_string_bytes()).into_owned();
+            let sf_str = String::from_utf8_lossy(&submenu_file.to_string_bytes()).into_owned();
+
+            let mut sample_sub = PhpArray::new();
+            let mut edit_subs = PhpArray::new();
+            edit_subs.insert(
+                Key::Int(5),
+                make_item(&["All Posts", "edit_posts", "edit.php"]),
+            );
+            edit_subs.insert(
+                Key::Int(10),
+                make_item(&["Add New", "edit_posts", "post-new.php"]),
+            );
+            sample_sub.insert(key("edit.php"), Value::Array(edit_subs));
+
+            let menu_html = wp_menu_output_val(
+                ctx,
+                &classed_arr,
+                &sample_sub,
+                true,
+                "edit.php",
+                &pf_str,
+                Some(&sf_str),
+                "",
+                |_| true,
+            )
+            .map_err(|_| QueryError::Unsupported("wp_menu_output_val"))?;
+
+            let mut tools_slugs = PhpArray::new();
+            let mut ti = 0i64;
+            let (p1, _, _, slug1) = wp_add_themes_utility_last(true);
+            if p1 == "tools.php" {
+                tools_slugs.insert(Key::Int(ti), s(slug1));
+                ti += 1;
+            }
+            if let Some((p2, _, _, slug2)) = wp_add_plugin_file_editor_to_tools(true)
+                && p2 == "tools.php"
+            {
+                tools_slugs.insert(Key::Int(ti), s(slug2));
+            }
+
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "css_empty", s(&css_empty));
+            put(&mut out, "css_append", s(&css_append));
+            put(&mut out, "classed_map", Value::Array(classed_map));
+            put(&mut out, "sorted_slugs", Value::Array(sorted_slugs));
+            put(&mut out, "parent_file", parent_file);
+            put(&mut out, "submenu_file", submenu_file);
+            put(&mut out, "menu_html", s(&menu_html));
+            put(&mut out, "tools_slugs", Value::Array(tools_slugs));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
