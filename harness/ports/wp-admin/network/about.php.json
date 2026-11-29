@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/network/about.php:wp-admin/network/about.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/about.php single-site handler)"
+  }
+}

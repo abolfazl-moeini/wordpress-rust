@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/network/credits.php:wp-admin/network/credits.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/credits.php single-site handler)"
+  }
+}

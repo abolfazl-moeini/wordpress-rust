@@ -118,6 +118,7 @@ pub(crate) mod ms_admin_and_list_tables_api;
 pub(crate) mod ms_deprecated_network_hooks_api;
 pub(crate) mod ms_functions_api;
 pub(crate) mod ms_site_network_blogs_load_constants_api;
+mod multisite_entries;
 pub(crate) mod nav_menu_api;
 mod nav_menus;
 pub(crate) mod option_meta_hooks_api;
