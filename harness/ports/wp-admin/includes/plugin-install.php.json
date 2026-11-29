@@ -1,0 +1,62 @@
+{
+  "function:wp-admin/includes/plugin-install.php:install_plugin_install_status": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::install_plugin_install_status"
+  },
+  "function:wp-admin/includes/plugin-install.php:install_plugins_favorites_form": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::install_plugins_favorites_form"
+  },
+  "function:wp-admin/includes/plugin-install.php:install_plugins_upload": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::install_plugins_upload"
+  },
+  "function:wp-admin/includes/plugin-install.php:install_popular_tags": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::install_popular_tags"
+  },
+  "function:wp-admin/includes/plugin-install.php:install_search_form": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::install_search_form"
+  },
+  "function:wp-admin/includes/plugin-install.php:plugins_api": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::plugins_api"
+  },
+  "function:wp-admin/includes/plugin-install.php:wp_get_plugin_action_button": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::wp_get_plugin_action_button"
+  },
+  "hook:wp-admin/includes/plugin-install.php:plugins_api": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::plugins_api (apply_filters)"
+  },
+  "hook:wp-admin/includes/plugin-install.php:plugins_api_args": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::plugins_api (apply_filters)"
+  },
+  "hook:wp-admin/includes/plugin-install.php:plugins_api_result": {
+    "cases": [
+      "upgrade-api:plugin-install"
+    ],
+    "rust": "wp-admin/wprs-admin/src/plugin_install.rs::plugins_api (apply_filters)"
+  }
+}

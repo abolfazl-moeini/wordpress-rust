@@ -10,6 +10,7 @@ use std::{
 use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
+use wprs_admin::plugin_install as adm_pi;
 use wprs_admin::theme as adm_theme;
 use wprs_admin::update as upd;
 use wprs_admin::update_core as upd_core;
@@ -4272,6 +4273,221 @@ fn run(
                     Value::String(canon_html.into_bytes()),
                 );
                 out.insert(Key::from_bytes(b"php_check".to_vec()), php_check);
+                Value::Array(out)
+            }
+            "plugin_install_all" => {
+                let wp_root = args.first().and_then(Json::as_str).unwrap_or_default();
+                let pdir = format!("{}/wp-content/plugins", wp_root.trim_end_matches('/'));
+                let mudir = format!("{}/wp-content/mu-plugins", wp_root.trim_end_matches('/'));
+
+                // 1. plugins_api with all 3 hooks (plugins_api_args, plugins_api, plugins_api_result)
+                //    + install_popular_tags
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                reg.add(
+                    "plugins_api_args",
+                    "test_pia",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, fargs| {
+                            let mut props = match fargs.first() {
+                                Some(Value::Object { properties, .. }) => properties.clone(),
+                                Some(Value::Array(a)) => a.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            props.insert(
+                                Key::from_bytes(b"injected".to_vec()),
+                                Value::String(b"ok".to_vec()),
+                            );
+                            Value::Object {
+                                class: "stdClass".into(),
+                                properties: props,
+                            }
+                        }),
+                    },
+                );
+                reg.add(
+                    "plugins_api",
+                    "test_pi",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_ctx, fargs| {
+                            let act = fargs
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            if act == "hot_tags" {
+                                let mut t = PhpArray::new();
+                                let mut tag = PhpArray::new();
+                                tag.insert(
+                                    Key::from_bytes(b"name".to_vec()),
+                                    Value::String(b"seo".to_vec()),
+                                );
+                                tag.insert(
+                                    Key::from_bytes(b"slug".to_vec()),
+                                    Value::String(b"seo".to_vec()),
+                                );
+                                tag.insert(Key::from_bytes(b"count".to_vec()), Value::Int(10));
+                                t.insert(Key::from_bytes(b"seo".to_vec()), Value::Array(tag));
+                                return Value::Object {
+                                    class: "stdClass".into(),
+                                    properties: t,
+                                };
+                            }
+                            let props = match fargs.get(2) {
+                                Some(Value::Object { properties, .. }) => properties,
+                                Some(Value::Array(a)) => a,
+                                _ => return Value::Bool(false),
+                            };
+                            let mut out = PhpArray::new();
+                            out.insert(
+                                Key::from_bytes(b"action".to_vec()),
+                                Value::String(act.into_bytes()),
+                            );
+                            for k in ["per_page", "locale", "wp_version", "injected"] {
+                                let kk = Key::from_bytes(k.as_bytes().to_vec());
+                                out.insert(
+                                    kk.clone(),
+                                    props.get(&kk).cloned().unwrap_or(Value::Null),
+                                );
+                            }
+                            Value::Object {
+                                class: "stdClass".into(),
+                                properties: out,
+                            }
+                        }),
+                    },
+                );
+                reg.add(
+                    "plugins_api_result",
+                    "test_pir",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_ctx, fargs| {
+                            let Some(val) = fargs.first() else {
+                                return Value::Null;
+                            };
+                            match val {
+                                Value::Object { properties, .. } => {
+                                    let mut p = properties.clone();
+                                    p.insert(
+                                        Key::from_bytes(b"result_filtered".to_vec()),
+                                        Value::Bool(true),
+                                    );
+                                    Value::Object {
+                                        class: "stdClass".into(),
+                                        properties: p,
+                                    }
+                                }
+                                other => other.clone(),
+                            }
+                        }),
+                    },
+                );
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let api_res =
+                    adm_pi::plugins_api(&mut ctx, "query_plugins", Value::Array(PhpArray::new()))?;
+                let api_arr = match api_res {
+                    Value::Object { properties, .. } => Value::Array(properties),
+                    other => other,
+                };
+                // md5(serialize([])) = md5("a:0:{}") = "d751713988987e9331980363e24189ce"
+                let _ = wprs_options::site_transients::delete(
+                    &mut ctx,
+                    "poptags_d751713988987e9331980363e24189ce",
+                )?;
+                let pop_tags_raw = adm_pi::install_popular_tags(
+                    &mut ctx,
+                    PhpArray::new(),
+                    "d751713988987e9331980363e24189ce",
+                )?;
+                let pop_tags = match pop_tags_raw {
+                    Value::Object { properties, .. } => Value::Array(properties),
+                    other => other,
+                };
+                let _ = wprs_options::site_transients::delete(
+                    &mut ctx,
+                    "poptags_d751713988987e9331980363e24189ce",
+                )?;
+                ctx.hooks = prev;
+
+                // 2. HTML form helpers
+                let search_form = adm_pi::install_search_form("author", "test<q>");
+                let upload_form = adm_pi::install_plugins_upload(
+                    &mut ctx,
+                    "NONCE",
+                    "/wp-admin/plugin-install.php",
+                )?;
+                let fav_form = adm_pi::install_plugins_favorites_form("janedoe", "NONCE");
+
+                // 3. install_plugin_install_status & wp_get_plugin_action_button
+                let mut new_api = PhpArray::new();
+                new_api.insert(
+                    Key::from_bytes(b"slug".to_vec()),
+                    Value::String(b"brand-new-plugin".to_vec()),
+                );
+                new_api.insert(
+                    Key::from_bytes(b"version".to_vec()),
+                    Value::String(b"1.0".to_vec()),
+                );
+                new_api.insert(
+                    Key::from_bytes(b"download_link".to_vec()),
+                    Value::String(b"https://example.org/pkg.zip".to_vec()),
+                );
+                let st_install = adm_pi::install_plugin_install_status(
+                    &mut ctx, &new_api, &pdir, &mudir, "NONCE", None,
+                )?;
+                let btn_install = adm_pi::wp_get_plugin_action_button(
+                    &mut ctx,
+                    "Brand New",
+                    &new_api,
+                    true,
+                    true,
+                    &pdir,
+                    &mudir,
+                    "NONCE",
+                )?;
+                let btn_incompat = adm_pi::wp_get_plugin_action_button(
+                    &mut ctx,
+                    "Brand New",
+                    &new_api,
+                    false,
+                    true,
+                    &pdir,
+                    &mudir,
+                    "NONCE",
+                )?;
+
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"api".to_vec()), api_arr);
+                out.insert(Key::from_bytes(b"pop_tags".to_vec()), pop_tags);
+                out.insert(
+                    Key::from_bytes(b"search_form".to_vec()),
+                    Value::String(search_form.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"upload_form".to_vec()),
+                    Value::String(upload_form.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"fav_form".to_vec()),
+                    Value::String(fav_form.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"st_install".to_vec()),
+                    Value::Array(st_install),
+                );
+                out.insert(
+                    Key::from_bytes(b"btn_install".to_vec()),
+                    Value::String(btn_install.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"btn_incompat".to_vec()),
+                    Value::String(btn_incompat.into_bytes()),
+                );
                 Value::Array(out)
             }
             "set_option" => {

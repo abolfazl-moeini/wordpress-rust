@@ -2275,6 +2275,98 @@ try {
                     'php_check' => $php_check,
                 ];
                 break;
+            case 'plugin_install_all':
+                require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+                $cb_pia = static function ($args, $action) {
+                    $args->injected = 'ok';
+                    return $args;
+                };
+                $cb_pi = static function ($res, $action, $args) {
+                    if ($action === 'hot_tags') {
+                        return (object) ['seo' => ['name' => 'seo', 'slug' => 'seo', 'count' => 10]];
+                    }
+                    return (object) [
+                        'action' => $action,
+                        'per_page' => $args->per_page ?? null,
+                        'locale' => $args->locale ?? null,
+                        'wp_version' => $args->wp_version ?? null,
+                        'injected' => $args->injected ?? null,
+                    ];
+                };
+                $cb_pir = static function ($res, $action, $args) {
+                    if (is_object($res)) {
+                        $res->result_filtered = true;
+                    }
+                    return $res;
+                };
+                add_filter('plugins_api_args', $cb_pia, 10, 2);
+                add_filter('plugins_api', $cb_pi, 10, 3);
+                add_filter('plugins_api_result', $cb_pir, 10, 3);
+                try {
+                    $api_res = plugins_api('query_plugins', []);
+                    $api_arr = is_object($api_res) ? (array) $api_res : $api_res;
+                    $pop_key = 'poptags_' . md5(serialize([]));
+                    delete_site_transient($pop_key);
+                    $pop_tags_raw = install_popular_tags([]);
+                    $pop_tags = is_object($pop_tags_raw) ? (array) $pop_tags_raw : $pop_tags_raw;
+                    delete_site_transient($pop_key);
+                } finally {
+                    remove_filter('plugins_api_args', $cb_pia, 10);
+                    remove_filter('plugins_api', $cb_pi, 10);
+                    remove_filter('plugins_api_result', $cb_pir, 10);
+                }
+
+                $norm_nonce = static function ($s) {
+                    $s = preg_replace('/((?:&amp;|&#038;|&|\?)_wpnonce=)[0-9a-f]{10}/', '$1NONCE', (string) $s);
+                    $s = preg_replace('/(name="_wpnonce" value=")[0-9a-f]{10}(")/', '$1NONCE$2', $s);
+                    return $s;
+                };
+
+                $prev_req = $_REQUEST;
+                $prev_uri = $_SERVER['REQUEST_URI'] ?? null;
+                $_REQUEST['type'] = 'author';
+                $_REQUEST['s'] = 'test<q>';
+                ob_start();
+                install_search_form();
+                $search_form = ob_get_clean();
+
+                $_SERVER['REQUEST_URI'] = '/wp-admin/plugin-install.php';
+                ob_start();
+                install_plugins_upload();
+                $upload_form = $norm_nonce(ob_get_clean());
+
+                update_user_meta(1, 'wporg_favorites', 'janedoe');
+                ob_start();
+                install_plugins_favorites_form();
+                $fav_form = $norm_nonce(ob_get_clean());
+                delete_user_meta(1, 'wporg_favorites');
+
+                $_REQUEST = $prev_req;
+                if ($prev_uri === null) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $prev_uri; }
+
+                $new_api = [
+                    'slug' => 'brand-new-plugin',
+                    'version' => '1.0',
+                    'download_link' => 'https://example.org/pkg.zip',
+                ];
+                $st_install = install_plugin_install_status($new_api);
+                if (is_string($st_install['url'] ?? null)) {
+                    $st_install['url'] = $norm_nonce($st_install['url']);
+                }
+                $btn_install = $norm_nonce(wp_get_plugin_action_button('Brand New', $new_api, true, true));
+                $btn_incompat = $norm_nonce(wp_get_plugin_action_button('Brand New', $new_api, false, true));
+
+                $val = [
+                    'api' => $api_arr,
+                    'pop_tags' => $pop_tags,
+                    'search_form' => $search_form,
+                    'upload_form' => $upload_form,
+                    'fav_form' => $fav_form,
+                    'st_install' => $st_install,
+                    'btn_install' => $btn_install,
+                    'btn_incompat' => $btn_incompat,
+                ];
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

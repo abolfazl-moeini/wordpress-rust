@@ -1256,6 +1256,14 @@ def misc_admin_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def plugin_install_payload(wp_root):
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'plugin_install_all', 'args': [wp_root]},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1274,4 +1282,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:site-health-auto-updates', native, root, local, binary, config, selected, site_health_auto_updates_payload(str(local / 'wordpress') + '/')))
     out.extend(run_suite('upgrade-api:importer-update-core', native, root, local, binary, config, selected, importer_update_core_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:misc-admin', native, root, local, binary, config, selected, misc_admin_payload()))
+    out.extend(run_suite('upgrade-api:plugin-install', native, root, local, binary, config, selected, plugin_install_payload(str(local / 'wordpress'))))
     return out
