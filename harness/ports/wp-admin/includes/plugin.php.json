@@ -220,5 +220,77 @@
     "cases": [
       "golden:get_plugin_data:0000"
     ]
+  },
+  "hook:wp-admin/includes/plugin.php:activate_plugin": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:activated_plugin": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:deactivate_plugin": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:deactivated_plugin": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:delete_plugin": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:deleted_plugin": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:dynamic: \"activate_{$plugin}\", $network_wide ); } if ( $network_wide ) { $current = get_site_option( 'active_sitewide_plugins', array(": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:dynamic: \"deactivate_{$plugin}\", $network_deactivating ); /** * Fires after a plugin is deactivated. * * If a plugin is silently deactivated (such as during an update), * this hook does not fire. * * @since 2.9.0 * * @param string $plugin Path to the plugin file relative to the plugins directory. * @param bool $network_deactivating Whether the plugin is deactivated for all sites in the network * or just the current site. Multisite only. Default false. */ do_action( 'deactivated_plugin', $plugin, $network_deactivating ); } } if ( $do_blog ) { update_option( 'active_plugins', $current ); } if ( $do_network ) { update_site_option( 'active_sitewide_plugins', $network_current ); } } /** * Activates multiple plugins. * * When WP_Error is returned, it does not mean that one of the plugins had * errors. It means that one or more of the plugin file paths were invalid. * * The execution will be halted as soon as one of the plugins has an error. * * @since 2.6.0 * * @param string|string[] $plugins Single plugin or list of plugins to activate. * @param string $redirect Redirect to page after successful activation. * @param bool $network_wide Whether to enable the plugin for all sites in the network. * Default false. * @param bool $silent Prevent calling activation hooks. Default false. * @return true|WP_Error True when finished or WP_Error if there were errors during a plugin activation. */ function activate_plugins( $plugins, $redirect = '', $network_wide = false, $silent = false ) { if ( ! is_array( $plugins ) ) { $plugins = array( $plugins ); } $errors = array(); foreach ( $plugins as $plugin ) { if ( ! empty( $redirect ) ) { $redirect = add_query_arg( 'plugin', $plugin, $redirect ); } $result = activate_plugin( $plugin, $redirect, $network_wide, $silent ); if ( is_wp_error( $result ) ) { $errors[ $plugin ] = $result; } } if ( ! empty( $errors ) ) { return new WP_Error( 'plugins_invalid', __( 'One of the plugins is invalid.' ), $errors ); } return true; } /** * Removes directory and files of a plugin for a list of plugins. * * @since 2.6.0 * * @global WP_Filesystem_Base $wp_filesystem WordPress filesystem subclass. * * @param string[] $plugins List of plugin paths to delete, relative to the plugins directory. * @param string $deprecated Not used. * @return bool|null|WP_Error True on success, false if `$plugins` is empty, `WP_Error` on failure. * `null` if filesystem credentials are required to proceed. */ function delete_plugins( $plugins, $deprecated = '' ) { global $wp_filesystem; if ( empty( $plugins ) ) { return false; } $checked = array(); foreach ( $plugins as $plugin ) { $checked[] = 'checked[]=' . $plugin; } $url = wp_nonce_url( 'plugins.php?action=delete-selected&verify-delete=1&' . implode( '&', $checked ), 'bulk-plugins' ); ob_start(); $credentials = request_filesystem_credentials( $url ); $data = ob_get_clean(); if ( false === $credentials ) { if ( ! empty( $data ) ) { require_once ABSPATH . 'wp-admin/admin-header.php'; echo $data; require_once ABSPATH . 'wp-admin/admin-footer.php'; exit; } return null; } if ( ! WP_Filesystem( $credentials ) ) { ob_start(); // Failed to connect. Error and request again. request_filesystem_credentials( $url, '', true ); $data = ob_get_clean(); if ( ! empty( $data ) ) { require_once ABSPATH . 'wp-admin/admin-header.php'; echo $data; require_once ABSPATH . 'wp-admin/admin-footer.php'; exit; } return null; } if ( ! is_object( $wp_filesystem ) ) { return new WP_Error( 'fs_unavailable', __( 'Could not access filesystem.' ) ); } if ( is_wp_error( $wp_filesystem->errors ) && $wp_filesystem->errors->has_errors() ) { return new WP_Error( 'fs_error', __( 'Filesystem error.' ), $wp_filesystem->errors ); } // Get the base plugin folder. $plugins_dir = $wp_filesystem->wp_plugins_dir(); if ( empty( $plugins_dir ) ) { return new WP_Error( 'fs_no_plugins_dir', __( 'Unable to locate WordPress plugin directory.' ) ); } $plugins_dir = trailingslashit( $plugins_dir ); $plugin_translations = wp_get_installed_translations( 'plugins' ); $errors = array(); foreach ( $plugins as $plugin_file ) { // Run Uninstall hook. if ( is_uninstallable_plugin( $plugin_file ) ) { uninstall_plugin( $plugin_file ); } /** * Fires immediately before a plugin deletion attempt. * * @since 4.4.0 * * @param string $plugin_file Path to the plugin file relative to the plugins directory. */ do_action( 'delete_plugin', $plugin_file ); $this_plugin_dir = trailingslashit( dirname( $plugins_dir . $plugin_file ) ); /* * If plugin is in its own directory, recursively delete the directory. * Base check on if plugin includes directory separator AND that it's not the root plugin folder. */ if ( strpos( $plugin_file, '/' ) && $this_plugin_dir !== $plugins_dir ) { $deleted = $wp_filesystem->delete( $this_plugin_dir, true ); } else { $deleted = $wp_filesystem->delete( $plugins_dir . $plugin_file ); } /** * Fires immediately after a plugin deletion attempt. * * @since 4.4.0 * * @param string $plugin_file Path to the plugin file relative to the plugins directory. * @param bool $deleted Whether the plugin deletion was successful. */ do_action( 'deleted_plugin', $plugin_file, $deleted ); if ( ! $deleted ) { $errors[] = $plugin_file; continue; } $plugin_slug = dirname( $plugin_file ); if ( 'hello.php' === $plugin_file ) { $plugin_slug = 'hello-dolly'; } // Remove language files, silently. if ( '.' !== $plugin_slug && ! empty( $plugin_translations[ $plugin_slug ] ) ) { $translations = $plugin_translations[ $plugin_slug ]; foreach ( $translations as $translation => $data ) { $wp_filesystem->delete( WP_LANG_DIR . '/plugins/' . $plugin_slug . '-' . $translation . '.po'": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:dynamic: \"uninstall_{$file}\" ); } return null; } // // Menu. // /** * Adds a top-level menu page. * * This function takes a capability which will be used to determine whether * or not a page is included in the menu. * * The function which is hooked in to handle the output of the page must check * that the user has the required capability as well. * * @since 1.5.0 * * @global array $menu * @global array $admin_page_hooks * @global array $_registered_pages * @global array $_parent_pages * * @param string $page_title The text to be displayed in the title tags of the page when the menu is selected. * @param string $menu_title The text to be used for the menu. * @param string $capability The capability required for this menu to be displayed to the user. * @param string $menu_slug The slug name to refer to this menu by. Should be unique for this menu page and only * include lowercase alphanumeric, dashes, and underscores characters to be compatible * with sanitize_key(). * @param callable $callback Optional. The function to be called to output the content for this page. * @param string $icon_url Optional. The URL to the icon to be used for this menu. * * Pass a base64-encoded SVG using a data URI, which will be colored to match * the color scheme. This should begin with 'data:image/svg+xml;base64,'. * * Pass the name of a Dashicons helper class to use a font icon, * e.g. 'dashicons-chart-pie'. * * Pass 'none' to leave div.wp-menu-image empty so an icon can be added via CSS. * @param int|float $position Optional. The position in the menu order this item should appear. * @return string The resulting page's hook_suffix. */ function add_menu_page( $page_title, $menu_title, $capability, $menu_slug, $callback = '', $icon_url = '', $position = null ) { global $menu, $admin_page_hooks, $_registered_pages, $_parent_pages; $menu_slug = plugin_basename( $menu_slug ); $admin_page_hooks[ $menu_slug ] = sanitize_title( $menu_title ); $hookname = get_plugin_page_hookname( $menu_slug, '' ); if ( ! empty( $callback ) && ! empty( $hookname ) && current_user_can( $capability ) ) { add_action( $hookname, $callback ); } if ( empty( $icon_url ) ) { $icon_url = 'dashicons-admin-generic'; $icon_class = 'menu-icon-generic '; } else { $icon_url = set_url_scheme( $icon_url ); $icon_class = ''; } $new_menu = array( $menu_title, $capability, $menu_slug, $page_title, 'menu-top ' . $icon_class . $hookname, $hookname, $icon_url ); if ( null !== $position && ! is_numeric( $position ) ) { _doing_it_wrong( __FUNCTION__, sprintf( /* translators: %s: add_menu_page() */ __( 'The seventh parameter passed to %s should be numeric representing menu position.' )": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:plugin_files_exclusions": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:pre_uninstall_plugin": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
+  },
+  "hook:wp-admin/includes/plugin.php:validate_plugin_requirements": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks"
   }
 }

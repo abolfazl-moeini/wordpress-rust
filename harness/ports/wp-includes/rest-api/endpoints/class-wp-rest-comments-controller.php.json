@@ -12,6 +12,78 @@
       "http:rest-comments-orderby-include"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:allow_empty_comment": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:comment_text": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_after_insert_comment": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_allow_anonymous_comments": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_comment_collection_params": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_comment_query": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_comment_trashable": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_delete_comment": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_insert_comment": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_pre_insert_comment": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_prepare_comment": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:rest_preprocess_comment": {
+    "cases": [
+      "taxonomy-api:http-plugin-load-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_rest_comments_controller_remaining_hooks"
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-comments-controller.php:WP_REST_Comments_Controller::check_read_permission": {
     "rust": "wp-includes/wprs-rest/src/comments.rs::check_read_permission",
     "cases": [

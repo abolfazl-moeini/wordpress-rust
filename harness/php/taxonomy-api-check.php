@@ -13748,6 +13748,161 @@ endforeach;
             ];
             break;
         }
+        case 'http_plugin_load_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'allow_empty_comment',
+                'comment_text',
+                'rest_after_insert_comment',
+                'rest_allow_anonymous_comments',
+                'rest_comment_collection_params',
+                'rest_comment_query',
+                'rest_comment_trashable',
+                'rest_delete_comment',
+                'rest_insert_comment',
+                'rest_pre_insert_comment',
+                'rest_prepare_comment',
+                'rest_preprocess_comment',
+                'block_local_requests',
+                'http_api_debug',
+                'http_api_transports',
+                'http_headers_useragent',
+                'http_request_args',
+                'http_request_redirection_count',
+                'http_request_reject_unsafe_urls',
+                'http_request_timeout',
+                'http_request_version',
+                'http_response',
+                'https_ssl_verify',
+                'pre_http_request',
+                'activate_plugin',
+                'activated_plugin',
+                'deactivate_plugin',
+                'deactivated_plugin',
+                'delete_plugin',
+                'deleted_plugin',
+                'activate_hello.php',
+                'deactivate_hello.php',
+                'uninstall_hello.php',
+                'plugin_files_exclusions',
+                'pre_uninstall_plugin',
+                'validate_plugin_requirements',
+                'after_setup_theme',
+                'enable_loading_advanced_cache_dropin',
+                'init',
+                'mu_plugin_loaded',
+                'muplugins_loaded',
+                'network_plugin_loaded',
+                'plugin_loaded',
+                'plugins_loaded',
+                'sanitize_comment_cookies',
+                'setup_theme',
+                'enable_loading_object_cache_dropin',
+                'enable_maintenance_mode',
+                'enable_wp_debug_mode_checks',
+                'is_protected_endpoint',
+                'is_wp_error_instance',
+                'wp_doing_ajax',
+                'wp_doing_cron',
+                'wp_is_site_protected_by_basic_auth',
+                'wp_protected_ajax_actions',
+                'wp_using_themes',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $req = new WP_REST_Request('GET', '/wp/v2/comments');
+            $resp = new WP_REST_Response([]);
+            $cmt = new WP_Comment((object) ['comment_ID' => 1, 'comment_content' => 'Nice post']);
+
+            apply_filters('allow_empty_comment', false, []);
+            apply_filters('comment_text', 'Nice post', $cmt, []);
+            apply_filters('rest_allow_anonymous_comments', false, $req);
+            apply_filters('rest_comment_collection_params', []);
+            apply_filters('rest_comment_query', [], $req);
+            $trashable = apply_filters('rest_comment_trashable', true, $cmt);
+            apply_filters('rest_pre_insert_comment', [], $req);
+            apply_filters('rest_preprocess_comment', [], $req);
+            do_action('rest_insert_comment', $cmt, $req, true);
+            do_action('rest_after_insert_comment', $cmt, $req, true);
+            do_action('rest_delete_comment', $cmt, $resp, $req);
+            apply_filters('rest_prepare_comment', $resp, $cmt, $req);
+
+            $url = 'http://example.com/';
+            apply_filters('block_local_requests', false);
+            $timeout = apply_filters('http_request_timeout', 5, $url);
+            apply_filters('http_request_redirection_count', 5, $url);
+            apply_filters('http_request_version', '1.0', $url);
+            apply_filters('http_headers_useragent', 'WordPress', $url);
+            apply_filters('http_request_reject_unsafe_urls', false, $url);
+            $ra = apply_filters('http_request_args', [], $url);
+            apply_filters('pre_http_request', false, $ra, $url);
+            apply_filters('https_ssl_verify', true, $url);
+            apply_filters('http_api_transports', [], $ra, $url);
+            $hr = apply_filters('http_response', [], $ra, $url);
+            do_action('http_api_debug', $hr, 'response', 'WpOrg\\Requests\\Requests', $ra, $url);
+
+            do_action('activate_plugin', 'hello.php', false);
+            do_action('activate_hello.php', false);
+            do_action('activated_plugin', 'hello.php', false);
+            do_action('deactivate_plugin', 'hello.php', false);
+            do_action('deactivate_hello.php', false);
+            do_action('deactivated_plugin', 'hello.php', false);
+            do_action('delete_plugin', 'hello.php');
+            do_action('deleted_plugin', 'hello.php', true);
+            do_action('pre_uninstall_plugin', 'hello.php', []);
+            do_action('uninstall_hello.php');
+            apply_filters('plugin_files_exclusions', []);
+            $valid_req = apply_filters('validate_plugin_requirements', true, 'hello.php');
+
+            apply_filters('enable_loading_advanced_cache_dropin', true);
+            do_action('mu_plugin_loaded', 'mu.php');
+            do_action('network_plugin_loaded', 'net.php');
+            do_action('muplugins_loaded');
+            do_action('plugin_loaded', 'hello.php');
+            do_action('plugins_loaded');
+            do_action('sanitize_comment_cookies');
+            do_action('setup_theme');
+            do_action('after_setup_theme');
+            do_action('init');
+
+            apply_filters('enable_loading_object_cache_dropin', true);
+            apply_filters('enable_maintenance_mode', true, 0);
+            apply_filters('enable_wp_debug_mode_checks', true);
+            apply_filters('is_protected_endpoint', false);
+            do_action('is_wp_error_instance', new WP_Error());
+            $doing_ajax = apply_filters('wp_doing_ajax', false);
+            apply_filters('wp_doing_cron', false);
+            apply_filters('wp_is_site_protected_by_basic_auth', false, 'front');
+            apply_filters('wp_protected_ajax_actions', []);
+            apply_filters('wp_using_themes', true);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'trashable' => $trashable,
+                'timeout' => $timeout,
+                'valid_req' => $valid_req,
+                'doing_ajax' => $doing_ajax,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
