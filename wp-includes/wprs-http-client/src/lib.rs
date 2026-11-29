@@ -8,6 +8,7 @@
 pub mod ai_client;
 pub mod ai_client_wp;
 pub mod class_requests;
+pub mod class_snoopy;
 pub mod class_wp_http_compat;
 pub mod class_wp_http_curl;
 pub mod class_wp_http_encoding;

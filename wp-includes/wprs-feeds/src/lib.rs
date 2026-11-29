@@ -18,6 +18,7 @@ pub mod permalinks;
 pub mod robots;
 #[path = "feed_rss2.rs"]
 pub mod rss2;
+pub mod rss_magpie;
 pub mod sitemaps;
 pub mod terms;
 

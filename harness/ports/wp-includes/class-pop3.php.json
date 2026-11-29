@@ -1,0 +1,140 @@
+{
+  "class:wp-includes/class-pop3.php:POP3": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "function:wp-includes/class-pop3.php:stripos": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::pop3_stripos",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::POP3": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::new",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::__construct": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::new",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::apop": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::apop",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::connect": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::connect",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::delete": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::delete",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::get": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::get",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::is_ok": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::is_ok",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::last": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::last_count",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::login": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::login",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::parse_banner": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::parse_banner",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::pass": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::pass",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::pop_list": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::pop_list_all",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::popstat": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::popstat",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::quit": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::quit",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::reset": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::reset",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::send_cmd": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::send_cmd",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::strip_clf": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::strip_clf",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::top": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::top",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::uidl": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::uidl_all",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::update_timer": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::update_timer",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  },
+  "method:wp-includes/class-pop3.php:POP3::user": {
+    "rust": "wp-includes/wprs-mail/src/class_pop3.rs::Pop3Client::user",
+    "cases": [
+      "theme:tags-core-classes-batch9"
+    ]
+  }
+}

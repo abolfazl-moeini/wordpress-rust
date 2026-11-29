@@ -10745,6 +10745,411 @@ function wprs_core_classes_batch8($sc) {
     throw new RuntimeException('unknown core_classes_batch8 op: ' . $op);
 }
 
+/** Differential check for Slice 44: class-pop3.php, rss.php, class-snoopy.php (80 symbols). */
+function wprs_core_classes_batch9($sc) {
+    $op = $sc['op'] ?? '';
+
+    if ('pop3_client' === $op) {
+        require_once ABSPATH . WPINC . '/class-pop3.php';
+        $p0 = new POP3('mail.example.test', 15);
+        unset($p0->FP);
+        $ctor_vals = [$p0->MAILSERVER, $p0->TIMEOUT, $p0->BUFFER, (bool) $p0->update_timer()];
+
+        $pe = new POP3();
+        $pe_ok = (bool) $pe->connect('');
+        $empty_connect = [$pe_ok, $pe->ERROR];
+
+        $no_conn_user = (bool) $p0->user('alice');
+        $no_conn_err = $p0->ERROR;
+        $empty_user = (bool) $p0->user('');
+        $empty_user_err = $p0->ERROR;
+
+        $sp1 = stripos('Hello +OK World', '+ok');
+        $sp2 = stripos('Hello World', '+ok');
+        $helpers = [
+            'is_ok' => [
+                (bool) $p0->is_ok('+OK hello'),
+                (bool) $p0->is_ok('+ok lower'),
+                (bool) $p0->is_ok('-ERR nope'),
+                (bool) $p0->is_ok(''),
+            ],
+            'strip_clf' => $p0->strip_clf("hello\r\nworld\n"),
+            'banner' => [
+                $p0->parse_banner('+OK POP3 ready <123.456@host>'),
+                $p0->parse_banner('+OK ready <1020@host>'),
+            ],
+            'stripos' => [
+                false === $sp1 ? null : $sp1,
+                false === $sp2 ? null : $sp2,
+            ],
+        ];
+
+        $scripted = [
+            "+OK POP3 ready <1896.69717@dbc.mtview.ca.us>\r\n",
+            "+OK apop accepted\r\n",
+            "+OK 2 320\r\n",
+            "+OK 2 320\r\n",
+            "+OK 1 120\r\n",
+            "+OK 2 messages\r\n",
+            "1 120\r\n",
+            "2 200\r\n",
+            "+OK top follows\r\n",
+            "Subject: Hi\r\n",
+            "\r\n",
+            "Line 1\r\n",
+            ".\r\n",
+            "+OK 120 octets\r\n",
+            "From: a@b.test\r\n",
+            "..dot-stuffed\r\n",
+            ".\r\n",
+            "+OK 1 uid-one\r\n",
+            "+OK uidl follows\r\n",
+            "1 uid-one\r\n",
+            "2 uid-two\r\n",
+            ".\r\n",
+            "+OK deleted\r\n",
+            "+OK reset ok\r\n",
+            "+OK bye\r\n",
+        ];
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        fwrite($pair[1], implode('', $scripted));
+        $p = new POP3('', 30);
+        $p->ALLOWAPOP = true;
+        $p->FP = $pair[0];
+        $greeting = $p->strip_clf(fgets($p->FP, $p->BUFFER));
+        $p->BANNER = $p->parse_banner($greeting);
+        $greeting_banner = $p->BANNER;
+        $apop_count = $p->apop('alice', 'secret');
+        $stat = $p->popstat();
+        $list_1 = $p->pop_list(1);
+        $list_all = array_map('strval', $p->pop_list());
+        $top_1 = $p->top(1, 1);
+        $retr_1 = $p->get(1);
+        $uidl_1 = $p->uidl(1);
+        $uidl_all = array_map('strval', array_values($p->uidl()));
+        $del_1 = (bool) $p->delete('1');
+        $reset_ok = (bool) $p->reset();
+        $quit_after_reset = (bool) $p->quit();
+        fclose($pair[1]);
+
+        $pair2 = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        fwrite($pair2[1], "+OK user ok\r\n+OK pass ok\r\n+OK 3 500\r\n+OK custom\r\n+OK bye\r\n");
+        $p2 = new POP3();
+        $p2->FP = $pair2[0];
+        $login_count = $p2->login('bob', 'pw');
+        $custom_cmd = $p2->send_cmd('NOOP');
+        $quit_ok = (bool) $p2->quit();
+        fclose($pair2[1]);
+
+        return [
+            'ctor' => $ctor_vals,
+            'empty_connect' => $empty_connect,
+            'no_conn' => [$no_conn_user, $no_conn_err, $empty_user, $empty_user_err],
+            'helpers' => $helpers,
+            'session' => [
+                'banner' => $greeting_banner,
+                'apop_count' => $apop_count,
+                'stat' => $stat,
+                'list_1' => $list_1,
+                'list_all' => $list_all,
+                'top_1' => $top_1,
+                'retr_1' => $retr_1,
+                'uidl_1' => $uidl_1,
+                'uidl_all' => $uidl_all,
+                'del_1' => $del_1,
+                'reset_ok' => $reset_ok,
+                'quit_after_reset' => $quit_after_reset,
+            ],
+            'login' => [$login_count, $custom_cmd, $quit_ok],
+        ];
+    }
+
+    if ('magpie_rss' === $op) {
+        $cb_dep = static fn() => false;
+        $lfe_count = 0;
+        $cb_lfe = static function () use (&$lfe_count) { $lfe_count++; };
+        add_filter('deprecated_file_trigger_error', $cb_dep, 99);
+        add_action('load_feed_engine', $cb_lfe, 20);
+        try {
+            if (!class_exists('MagpieRSS', false)) {
+                require_once ABSPATH . WPINC . '/rss.php';
+            } else {
+                do_action('load_feed_engine');
+            }
+            init();
+        } finally {
+            remove_action('load_feed_engine', $cb_lfe, 20);
+            remove_filter('deprecated_file_trigger_error', $cb_dep, 99);
+        }
+        $lfe_fired = $lfe_count > 0;
+
+        $rss_xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+<channel>
+<title>Test Feed</title>
+<link>http://example.com/</link>
+<description>Feed Desc</description>
+<image><title>Logo</title><url>http://example.com/logo.png</url></image>
+<item>
+<title>Post One</title>
+<link>http://example.com/p1</link>
+<description>Body &lt;b&gt;one&lt;/b&gt;</description>
+<dc:creator>Alice</dc:creator>
+</item>
+<item>
+<title>Post Two</title>
+<link>http://example.com/p2</link>
+<description>Body two</description>
+</item>
+</channel>
+</rss>
+XML;
+        $rss = new MagpieRSS($rss_xml);
+
+        $atom_xml = <<<'XML'
+<?xml version="1.0" encoding="UTF-8"?>
+<feed version="0.3">
+<title>Atom Feed</title>
+<tagline>Atom Tagline</tagline>
+<link rel="alternate" href="http://example.com/atom"/>
+<entry>
+<title>Atom Entry</title>
+<link rel="alternate" href="http://example.com/e1"/>
+<summary>Atom summary</summary>
+<content><b>Hello</b></content>
+</entry>
+</feed>
+XML;
+        $atom = new MagpieRSS($atom_xml);
+
+        $cache = new RSSCache('/tmp/wprs_rc', 120);
+        $url = 'http://example.com/wprs-b9-feed.xml';
+        $fn_hash = $cache->file_name($url);
+        $set_key = 'rss_' . $fn_hash;
+        delete_transient($set_key);
+        try {
+            $miss = $cache->check_cache($url);
+            $miss_get_none = (0 === $cache->get($url));
+            $set_key = $cache->set($url, 'cached-rss-val');
+            $hit = $cache->check_cache($url);
+            $hit_val = $cache->get($url);
+        } finally {
+            delete_transient($set_key);
+        }
+        $ser = $cache->serialize('abc');
+        $unser = $cache->unserialize($ser);
+        $cache->ERROR = 'test err';
+
+        $status_checks = [
+            is_info(100),
+            is_info(200),
+            is_success(201),
+            is_success(404),
+            is_redirect(302),
+            is_redirect(200),
+            is_error(404),
+            is_error(500),
+            is_error(200),
+            is_client_error(403),
+            is_client_error(500),
+            is_server_error(503),
+            is_server_error(404),
+        ];
+        $dates = [
+            parse_w3cdtf('2026-11-29T12:30:45Z'),
+            parse_w3cdtf('2026-11-29T14:30:45+02:00'),
+            parse_w3cdtf('2026-11-29T07:30:45-05:00'),
+            parse_w3cdtf('not-a-date'),
+        ];
+
+        $cb_http = static function () use ($rss_xml) {
+            return [
+                'headers' => ['etag' => '"v1"', 'last-modified' => 'Sun, 29 Nov 2026 00:00:00 GMT'],
+                'body' => $rss_xml,
+                'response' => ['code' => 200, 'message' => 'OK'],
+            ];
+        };
+        add_filter('pre_http_request', $cb_http, 20, 3);
+        try {
+            $remote = _fetch_remote_file($url);
+            $parsed_remote = _response_to_rss($remote);
+            ob_start();
+            wp_rss($url, 1);
+            $wp_rss_out = ob_get_clean();
+            ob_start();
+            get_rss($url, 2);
+            $get_rss_out = ob_get_clean();
+        } finally {
+            remove_filter('pre_http_request', $cb_http, 20);
+            delete_transient('rss_' . md5($url));
+        }
+
+        $cb_fail = static fn() => new WP_Error('http_failed', 'down');
+        add_filter('pre_http_request', $cb_fail, 20, 3);
+        try {
+            ob_start();
+            wp_rss('http://example.com/wprs-b9-down.xml', -1);
+            $wp_rss_fail = ob_get_clean();
+        } finally {
+            remove_filter('pre_http_request', $cb_fail, 20);
+            delete_transient('rss_' . md5('http://example.com/wprs-b9-down.xml'));
+        }
+
+        $img_sorted = $rss->image;
+        ksort($img_sorted);
+        return [
+            'lfe_fired' => $lfe_fired,
+            'rss' => [
+                'is_rss' => $rss->is_rss(),
+                'is_atom' => (bool) $rss->is_atom(),
+                'channel_title' => $rss->channel['title'] ?? null,
+                'channel_tagline' => $rss->channel['tagline'] ?? null,
+                'image' => $img_sorted,
+                'item_count' => count($rss->items),
+                'item0_title' => $rss->items[0]['title'] ?? null,
+                'item0_summary' => $rss->items[0]['summary'] ?? null,
+                'item0_dc' => $rss->items[0]['dc'] ?? null,
+            ],
+            'atom' => [
+                'is_atom' => $atom->is_atom(),
+                'is_rss' => (bool) $atom->is_rss(),
+                'channel_desc' => $atom->channel['description'] ?? null,
+                'channel_link' => $atom->channel['link'] ?? null,
+                'item0_title' => $atom->items[0]['title'] ?? null,
+                'item0_desc' => $atom->items[0]['description'] ?? null,
+                'item0_content' => $atom->items[0]['atom_content'] ?? null,
+                'map_attrs' => $atom->map_attrs('href', 'http://a'),
+            ],
+            'cache' => [
+                'base' => $cache->BASE_CACHE,
+                'max_age' => $cache->MAX_AGE,
+                'file_name' => $fn_hash,
+                'miss' => $miss,
+                'miss_get_none' => $miss_get_none,
+                'set_key' => $set_key,
+                'hit' => $hit,
+                'hit_val' => $hit_val,
+                'ser' => $ser,
+                'unser' => $unser,
+                'err' => $cache->ERROR,
+            ],
+            'status' => $status_checks,
+            'dates' => $dates,
+            'remote' => [
+                'status' => (int) $remote->status,
+                'etag' => $parsed_remote->etag ?? null,
+                'last_modified' => $parsed_remote->last_modified ?? null,
+                'wp_rss' => $wp_rss_out,
+                'get_rss' => $get_rss_out,
+                'wp_rss_fail' => $wp_rss_fail,
+            ],
+        ];
+    }
+
+    if ('snoopy_client' === $op) {
+        $cb_dep = static fn() => false;
+        add_filter('deprecated_file_trigger_error', $cb_dep, 99);
+        try {
+            require_once ABSPATH . WPINC . '/class-snoopy.php';
+        } finally {
+            remove_filter('deprecated_file_trigger_error', $cb_dep, 99);
+        }
+
+        $s = new Snoopy();
+        $default_type = $s->_submit_type;
+        $s->set_submit_multipart();
+        $multi_type = $s->_submit_type;
+        $s->set_submit_normal();
+        $normal_type = $s->_submit_type;
+
+        $html = '<html><head><script>var x=1;</script></head><body><a href="http://example.com/a">A</a> <a href=\'/rel\'>B</a> <a href=plain.html>C</a><form action="/go"><input name="q" value="1"><select name="s"><option value="v">Opt</option></select></form><p>Hi &amp; &quot;bye&quot;</p></body></html>';
+        $links = $s->_striplinks($html);
+        $form = $s->_stripform($html);
+        $text = $s->_striptext($html);
+        $s->host = 'example.com';
+        $expanded = $s->_expandlinks(['/root', 'sub/page.html', 'mailto:a@b.com'], 'http://example.com/dir/index.html?x=1');
+
+        $s->headers = [
+            "HTTP/1.1 200 OK\r\n",
+            "Set-Cookie: sid=abc+123; path=/\r\n",
+            "Set-Cookie: mode=dark; HttpOnly\r\n",
+        ];
+        $s->setcookies();
+        $cookies = $s->cookies;
+        ksort($cookies);
+
+        $vars = ['a' => 'hello world', 'tags' => ['x', 'y']];
+        $body_normal = $s->_prepare_post_body($vars, []);
+        $s->set_submit_multipart();
+        $body_multi = $s->_prepare_post_body($vars, []);
+        $multi_has_parts = str_contains($body_multi, "name=\"a\"\r\n\r\nhello world\r\n")
+            && str_contains($body_multi, "name=\"tags\\[\\]\"\r\n\r\nx\r\n");
+        $s->set_submit_normal();
+
+        $pair = stream_socket_pair(STREAM_PF_UNIX, STREAM_SOCK_STREAM, STREAM_IPPROTO_IP);
+        $ct_disabled = (bool) $s->_check_timeout($pair[0]);
+        $s->read_timeout = 5;
+        $ct_false = (bool) $s->_check_timeout($pair[0]);
+        $s->read_timeout = 0;
+
+        fwrite($pair[1], "HTTP/1.0 200 OK\r\nContent-Type: text/html\r\nX-Test: yes\r\n\r\n<p>Hello</p>");
+        stream_socket_shutdown($pair[1], STREAM_SHUT_WR);
+        $s->host = 'example.com';
+        $s->port = 80;
+        $s->cookies = [];
+        $req_ok = (bool) $s->_httprequest('/test', $pair[0], 'http://example.com/test', 'GET');
+        $req_status = (int) $s->status;
+        $req_body = $s->results;
+        $s->_disconnect($pair[0]);
+        $sent_req = stream_get_contents($pair[1]);
+        fclose($pair[1]);
+        $req_sent_first = strtok($sent_req, "\r\n");
+
+        $s2 = new Snoopy();
+        $fetch_bad = (bool) $s2->fetch('ftp://example.com/file');
+        $fetch_bad_err = $s2->error;
+        $submit_bad = (bool) $s2->submit('ftp://example.com/form');
+        $submit_bad_err = $s2->error;
+        $fetchlinks_bad = (bool) $s2->fetchlinks('ftp://example.com/');
+        $fetchform_bad = (bool) $s2->fetchform('ftp://example.com/');
+        $fetchtext_bad = (bool) $s2->fetchtext('ftp://example.com/');
+        $submitlinks_bad = (bool) $s2->submitlinks('ftp://example.com/');
+        $submittext_bad = (bool) $s2->submittext('ftp://example.com/');
+        $s2->curl_path = false;
+        $https_nocurl = (bool) $s2->fetch('https://example.com/');
+        $https_submit_nocurl = (bool) $s2->submit('https://example.com/');
+
+        return [
+            'types' => [$default_type, $multi_type, $normal_type],
+            'links' => $links,
+            'form' => $form,
+            'text' => $text,
+            'expanded' => $expanded,
+            'cookies' => $cookies,
+            'body_normal' => $body_normal,
+            'multi_has_parts' => $multi_has_parts,
+            'timeout' => [$ct_disabled, $ct_false, true, true],
+            'httprequest' => [$req_ok, $req_status, $req_body, $req_sent_first],
+            'bad_proto' => [
+                $fetch_bad,
+                $fetch_bad_err,
+                $submit_bad,
+                $submit_bad_err,
+                $fetchlinks_bad,
+                $fetchform_bad,
+                $fetchtext_bad,
+                $submitlinks_bad,
+                $submittext_bad,
+                $https_nocurl,
+                $https_submit_nocurl,
+            ],
+        ];
+    }
+
+    throw new RuntimeException('unknown core_classes_batch9 op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
