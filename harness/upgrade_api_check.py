@@ -1371,6 +1371,29 @@ def dashboard_api_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def post_admin_payload():
+    setup = [
+        "DELETE FROM {prefix}posts WHERE ID IN (90501, 90502, 90503) OR post_parent = 90501 OR post_title LIKE 'Wprs Written%'",
+        "DELETE FROM {prefix}postmeta WHERE meta_id = 90551 OR post_id IN (90501, 90502, 90503) OR meta_key = 'wprs_rev_meta'",
+        "DELETE FROM {prefix}users WHERE ID = 90599",
+        "INSERT INTO {prefix}users (ID, user_login, user_pass, user_nicename, user_email, user_url, user_registered, user_activation_key, user_status, display_name) VALUES (90599, 'wprs_locker', 'x', 'wprs-locker', 'locker@example.test', '', '2026-01-01 00:00:00', '', 0, 'Locker User')",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90501, 1, '2026-02-01 12:00:00', '2026-02-01 12:00:00', 'Body A', 'Wprs Post A', '', 'publish', 'open', 'open', '', 'wprs-post-a', '', '', '2026-02-01 12:00:00', '2026-02-01 12:00:00', '', 0, '', 0, 'post', '', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90502, 1, '2026-02-02 12:00:00', '2026-02-02 12:00:00', 'Draft B', 'Wprs Draft B', '', 'draft', 'open', 'open', '', '', '', '', '2026-02-02 12:00:00', '2026-02-02 12:00:00', '', 0, '', 0, 'post', '', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90503, 1, '2026-02-02 12:00:00', '2026-02-02 12:00:00', '', 'Wprs Img', '', 'inherit', 'open', 'closed', '', 'wprs-img', '', '', '2026-02-02 12:00:00', '2026-02-02 12:00:00', '', 90501, '', 0, 'attachment', 'image/png', 0)",
+        "INSERT INTO {prefix}postmeta (meta_id, post_id, meta_key, meta_value) VALUES (90551, 90501, 'wprs_pm_key', 'orig_val')",
+    ]
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'post_admin_all', 'args': []},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}posts WHERE ID IN (90501, 90502, 90503) OR post_parent = 90501 OR post_title LIKE 'Wprs Written%' OR post_status = 'auto-draft'",
+        "DELETE FROM {prefix}postmeta WHERE meta_id = 90551 OR post_id >= 90501 OR meta_key IN ('wprs_pm_key', 'wprs_pm_key2', 'wprs_rev_meta')",
+        "DELETE FROM {prefix}users WHERE ID = 90599",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1397,4 +1420,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:community-credits', native, root, local, binary, config, selected, community_credits_payload()))
     out.extend(run_suite('upgrade-api:meta-boxes', native, root, local, binary, config, selected, meta_boxes_payload()))
     out.extend(run_suite('upgrade-api:dashboard-api', native, root, local, binary, config, selected, dashboard_api_payload()))
+    out.extend(run_suite('upgrade-api:post-admin', native, root, local, binary, config, selected, post_admin_payload()))
     return out

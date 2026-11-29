@@ -3993,6 +3993,290 @@ try {
                     remove_filter('list_table_primary_column', $cb_ltpc, 10);
                 }
                 break;
+            case 'post_admin_all':
+                require_once ABSPATH . 'wp-admin/includes/post.php';
+                $events = [];
+                $cb_dc = static function ($v, $p) use (&$events) { $events[] = 'default_content'; return 'Def Content'; };
+                $cb_dt = static function ($v, $p) use (&$events) { $events[] = 'default_title'; return 'Def Title'; };
+                $cb_de = static function ($v, $p) use (&$events) { $events[] = 'default_excerpt'; return 'Def Excerpt'; };
+                $cb_bep = static function ($upd, $sh) use (&$events) { $events[] = 'bulk_edit_posts:' . count($upd); };
+                $cb_epp = static function ($n, $pt) use (&$events) { $events[] = "edit_posts_per_page:{$pt}"; return 25; };
+                $cb_upp = static function ($n) use (&$events) { $events[] = 'upload_per_page'; return 30; };
+                $cb_es = static function ($s, $p) use (&$events) { $events[] = 'editable_slug'; return $s; };
+                $cb_gsp = static function ($pl, $id, $t, $n, $p) use (&$events) { $events[] = 'get_sample_permalink'; return $pl; };
+                $cb_gsph = static function ($h, $id, $t, $n, $p) use (&$events) { $events[] = 'get_sample_permalink_html'; return $h; };
+                $cb_apts = static function ($sz, $tid, $p) use (&$events) { $events[] = 'admin_post_thumbnail_size'; return $sz; };
+                $cb_apth = static function ($h, $pid, $tid) use (&$events) { $events[] = 'admin_post_thumbnail_html'; return $h; };
+                $cb_plw = static function ($w) use (&$events) { $events[] = 'wp_check_post_lock_window'; return 150; };
+                $cb_spld = static function ($show, $p, $u) use (&$events) { $events[] = 'show_post_locked_dialog'; return true; };
+                $cb_opl = static function ($ov, $p, $u) use (&$events) { $events[] = 'override_post_lock'; return true; };
+                $cb_pld = static function ($p, $u) use (&$events) { $events[] = 'post_locked_dialog'; };
+                $cb_plld = static function ($p) use (&$events) { $events[] = 'post_lock_lost_dialog'; };
+                $cb_ca = static function ($na, $is_upd) use (&$events) { $events[] = 'wp_creating_autosave:' . ($is_upd ? '1' : '0'); };
+                $cb_rpl = static function ($loc, $pid) use (&$events) { $events[] = "redirect_post_location:{$pid}"; return $loc . '&custom=1'; };
+                $cb_fbemb = static function ($mb) use (&$events) { $events[] = 'filter_block_editor_meta_boxes'; return $mb; };
+                $cb_efat = static function ($p) use (&$events) { $events[] = 'edit_form_after_title'; echo '<input type="hidden" name="wprs_efat" value="1" />'; };
+                $cb_efa = static function ($p) use (&$events) { $events[] = 'edit_form_advanced'; };
+                $cb_bembhf = static function ($p) use (&$events) { $events[] = 'block_editor_meta_box_hidden_fields'; };
+                $cb_rmk = static fn($keys, $pt) => ['wprs_rev_meta'];
+                $cb_redir_abort = static function ($loc) { throw new RuntimeException('WPRS_REDIR:' . $loc); };
+
+                add_filter('default_content', $cb_dc, 10, 2);
+                add_filter('default_title', $cb_dt, 10, 2);
+                add_filter('default_excerpt', $cb_de, 10, 2);
+                add_action('bulk_edit_posts', $cb_bep, 10, 2);
+                add_filter('edit_posts_per_page', $cb_epp, 10, 2);
+                add_filter('upload_per_page', $cb_upp, 10);
+                add_filter('editable_slug', $cb_es, 10, 2);
+                add_filter('get_sample_permalink', $cb_gsp, 10, 5);
+                add_filter('get_sample_permalink_html', $cb_gsph, 10, 5);
+                add_filter('admin_post_thumbnail_size', $cb_apts, 10, 3);
+                add_filter('admin_post_thumbnail_html', $cb_apth, 10, 3);
+                add_filter('wp_check_post_lock_window', $cb_plw, 10);
+                add_filter('show_post_locked_dialog', $cb_spld, 10, 3);
+                add_filter('override_post_lock', $cb_opl, 10, 3);
+                add_action('post_locked_dialog', $cb_pld, 10, 2);
+                add_action('post_lock_lost_dialog', $cb_plld, 10);
+                add_action('wp_creating_autosave', $cb_ca, 10, 2);
+                add_filter('redirect_post_location', $cb_rpl, 10, 2);
+                add_filter('filter_block_editor_meta_boxes', $cb_fbemb, 10);
+                add_action('edit_form_after_title', $cb_efat, 10);
+                add_action('edit_form_advanced', $cb_efa, 10);
+                add_action('block_editor_meta_box_hidden_fields', $cb_bembhf, 10);
+                add_filter('wp_post_revision_meta_keys', $cb_rmk, 10, 2);
+
+                $prev_post = $GLOBALS['post'] ?? null;
+                $prev_scr = $GLOBALS['current_screen'] ?? null;
+                $prev_mb = $GLOBALS['wp_meta_boxes'] ?? null;
+                $prev_post_super = $_POST;
+                try {
+                    // 1. post_exists
+                    $pe_found = post_exists('Wprs Post A', '', '', 'post', 'publish');
+                    $pe_miss = post_exists('Nonexistent Title XYZ');
+                    $pe_empty = post_exists('');
+
+                    // 2. get_post_meta_by_id, has_meta, update_meta, get_meta_keys, delete_meta
+                    $pm1 = get_post_meta_by_id(90551);
+                    $pm1_val = $pm1 ? $pm1->meta_value : null;
+                    $has_before = count(has_meta(90501));
+                    $upd_ok = update_meta(90551, 'wprs_pm_key2', 'new_val');
+                    $pm2 = get_post_meta_by_id(90551);
+                    $pm2_key = $pm2 ? $pm2->meta_key : null;
+                    $pm2_val = $pm2 ? $pm2->meta_value : null;
+                    $mkeys = get_meta_keys();
+                    $has_mkey2 = in_array('wprs_pm_key2', $mkeys, true);
+                    $del_ok = delete_meta(90551);
+                    $del_again = delete_meta(90551);
+
+                    // 3. get_available_post_statuses
+                    $avail_st = get_available_post_statuses('post');
+                    $has_pub_draft = in_array('publish', $avail_st, true) && in_array('draft', $avail_st, true);
+
+                    // 4. get_default_post_to_edit hooks (default_content/title/excerpt)
+                    $def_p = get_default_post_to_edit('post', false);
+                    $def_fields = [$def_p->post_content, $def_p->post_title, $def_p->post_excerpt];
+
+                    // 5. _wp_translate_postdata (error on raw ID on create, invalid date, success mapping)
+                    $tr_err_id = _wp_translate_postdata(false, ['ID' => 999, 'post_type' => 'post']);
+                    $tr_err_id_code = is_wp_error($tr_err_id) ? $tr_err_id->get_error_code() : '';
+                    $tr_err_date = _wp_translate_postdata(false, [
+                        'post_type' => 'post', 'edit_date' => '1',
+                        'aa' => '2026', 'mm' => '02', 'jj' => '31', 'hh' => '10', 'mn' => '00', 'ss' => '00',
+                    ]);
+                    $tr_err_date_code = is_wp_error($tr_err_date) ? $tr_err_date->get_error_code() : '';
+                    $tr_ok = _wp_translate_postdata(false, [
+                        'post_type' => 'post', 'content' => 'C1', 'excerpt' => 'E1',
+                        'parent_id' => '5', 'trackback_url' => 'http://tb.test', 'saveasdraft' => '1',
+                    ]);
+                    $tr_summary = [
+                        $tr_ok['post_content'] ?? '',
+                        $tr_ok['post_excerpt'] ?? '',
+                        (int) ($tr_ok['post_parent'] ?? 0),
+                        $tr_ok['to_ping'] ?? '',
+                        $tr_ok['post_status'] ?? '',
+                        $tr_ok['comment_status'] ?? '',
+                    ];
+
+                    // 6. edit_post, wp_write_post, write_post
+                    $ed_id = edit_post(['post_ID' => 90502, 'post_title' => 'Wprs Draft B Edited', 'content' => 'Edited B', 'post_status' => 'draft']);
+                    $ed_title = get_post_field('post_title', $ed_id);
+                    $_POST = ['post_type' => 'post', 'post_title' => 'Wprs Written 1', 'content' => 'Body W1', 'post_status' => 'draft'];
+                    $wr1_id = wp_write_post();
+                    $_POST = ['post_type' => 'post', 'post_title' => 'Wprs Written 2', 'content' => 'Body W2', 'post_status' => 'draft'];
+                    $wr2_id = write_post();
+                    $wr_ok = ($wr1_id > 0) && ($wr2_id > 0) && ($wr2_id !== $wr1_id);
+
+                    // 7. bulk_edit_posts
+                    $bulk_res = bulk_edit_posts([
+                        'post_type' => 'post',
+                        '_status' => 'draft',
+                        'post' => [90502, 999999],
+                    ]);
+                    $bulk_upd = $bulk_res['updated'];
+                    $bulk_skip = $bulk_res['skipped'];
+
+                    // 8. wp_edit_posts_query & wp_edit_attachments_query_vars (upload_per_page)
+                    $epq_st = wp_edit_posts_query(['post_type' => 'post', 'post_status' => 'draft']);
+                    $epq_has_draft = in_array('draft', $epq_st, true);
+                    $att_qv = wp_edit_attachments_query_vars([]);
+                    $att_pp = (int) ($att_qv['posts_per_page'] ?? 0);
+
+                    // 9. get_sample_permalink & get_sample_permalink_html hooks
+                    $sp_html = get_sample_permalink_html(90501);
+                    $sp_has_label = str_contains($sp_html, 'Permalink:');
+
+                    // 10. _wp_post_thumbnail_html hooks
+                    $thumb_html = _wp_post_thumbnail_html(90503, 90501);
+                    $thumb_ok = str_contains($thumb_html, 'id="_thumbnail_id"');
+
+                    // 11. wp_set_post_lock & _admin_notice_post_locked (unlocked + locked)
+                    $lock_ret = wp_set_post_lock(90501);
+                    $lock_user_ok = is_array($lock_ret) && ((int) $lock_ret[1] === 1);
+                    $GLOBALS['post'] = get_post(90501);
+                    ob_start();
+                    _admin_notice_post_locked();
+                    $nl_unlocked = ob_get_clean();
+                    $nl_unlocked_ok = str_contains($nl_unlocked, 'post-taken-over');
+
+                    update_post_meta(90501, '_edit_lock', time() . ':90599');
+                    ob_start();
+                    _admin_notice_post_locked();
+                    $nl_locked = ob_get_clean();
+                    $nl_locked_ok = str_contains($nl_locked, 'Locker User is currently editing this post. Do you want to take over?');
+                    delete_post_meta(90501, '_edit_lock');
+
+                    // 12. wp_create_post_autosave, wp_autosave_post_revisioned_meta_fields, wp_autosave, post_preview
+                    $as1 = wp_create_post_autosave([
+                        'post_ID' => 90501, 'post_type' => 'post',
+                        'post_title' => 'Wprs Post A AS1', 'content' => 'AS body 1',
+                    ]);
+                    $as2 = wp_create_post_autosave([
+                        'post_ID' => 90501, 'post_type' => 'post',
+                        'post_title' => 'Wprs Post A AS2', 'content' => 'AS body 2',
+                    ]);
+                    $as_same_id = ($as1 > 0) && ($as2 === $as1);
+                    $_POST = ['wprs_rev_meta' => 'rev_val_1'];
+                    wp_autosave_post_revisioned_meta_fields(['ID' => $as1, 'post_parent' => 90501]);
+                    $as_rev_meta = get_metadata('post', $as1, 'wprs_rev_meta', true);
+
+                    $as_bad_nonce = wp_autosave(['post_id' => 90502, 'post_type' => 'post', '_wpnonce' => 'bad']);
+                    $as_bad_code = is_wp_error($as_bad_nonce) ? $as_bad_nonce->get_error_code() : '';
+                    $as_good = wp_autosave([
+                        'post_id' => 90502, 'post_type' => 'post',
+                        '_wpnonce' => wp_create_nonce('update-post_90502'),
+                        'post_title' => 'Wprs Draft B AS', 'content' => 'Draft AS',
+                    ]);
+                    $as_good_ok = ((int) $as_good === 90502);
+
+                    $_POST = ['post_ID' => 90502, 'post_title' => 'Wprs Draft B Prev', 'content' => 'Prev body'];
+                    $prev_url = post_preview();
+                    $prev_url_ok = str_contains($prev_url, 'preview=true');
+
+                    // 13. redirect_post (intercept wp_redirect before exit)
+                    add_filter('wp_redirect', $cb_redir_abort, 999);
+                    $_POST = ['publish' => 'Publish'];
+                    $redir_loc = '';
+                    try {
+                        redirect_post(90501);
+                    } catch (RuntimeException $e) {
+                        $redir_loc = substr($e->getMessage(), strlen('WPRS_REDIR:'));
+                    } finally {
+                        remove_filter('wp_redirect', $cb_redir_abort, 999);
+                    }
+                    $redir_ok = str_contains($redir_loc, 'message=6') && str_contains($redir_loc, 'custom=1');
+
+                    // 14. get_block_editor_server_block_settings
+                    $be_settings = get_block_editor_server_block_settings();
+                    $be_has_para = isset($be_settings['core/paragraph']) && isset($be_settings['core/paragraph']['apiVersion']);
+
+                    // 15. the_block_editor_meta_boxes & the_block_editor_meta_box_post_form_hidden_fields
+                    set_current_screen('post');
+                    $GLOBALS['post'] = get_post(90501);
+                    $GLOBALS['wp_meta_boxes'] = [
+                        'post' => [
+                            'side' => [
+                                'core' => [
+                                    'wprs_box' => ['id' => 'wprs_box', 'title' => 'Wprs Box', 'callback' => '__return_null', 'args' => []],
+                                    'wprs_bc' => ['id' => 'wprs_bc', 'title' => 'BC Box', 'callback' => '__return_null', 'args' => ['__back_compat_meta_box' => true]],
+                                ],
+                            ],
+                        ],
+                    ];
+                    ob_start();
+                    the_block_editor_meta_boxes();
+                    $bemb_html = ob_get_clean();
+                    $bemb_ok = str_contains($bemb_html, 'class="metabox-base-form"')
+                        && str_contains($bemb_html, 'name="wprs_efat"')
+                        && str_contains($bemb_html, 'id="toggle-custom-fields-form"');
+
+                    $val = [
+                        'pe_found' => $pe_found,
+                        'pe_miss' => $pe_miss,
+                        'pe_empty' => $pe_empty,
+                        'pm1_val' => $pm1_val,
+                        'has_before' => $has_before,
+                        'upd_ok' => $upd_ok,
+                        'pm2_key' => $pm2_key,
+                        'pm2_val' => $pm2_val,
+                        'has_mkey2' => $has_mkey2,
+                        'del_ok' => $del_ok,
+                        'del_again' => $del_again,
+                        'has_pub_draft' => $has_pub_draft,
+                        'def_fields' => $def_fields,
+                        'tr_err_id_code' => $tr_err_id_code,
+                        'tr_err_date_code' => $tr_err_date_code,
+                        'tr_summary' => $tr_summary,
+                        'ed_title' => $ed_title,
+                        'wr_ok' => $wr_ok,
+                        'bulk_upd' => $bulk_upd,
+                        'bulk_skip' => $bulk_skip,
+                        'epq_has_draft' => $epq_has_draft,
+                        'att_pp' => $att_pp,
+                        'sp_has_label' => $sp_has_label,
+                        'thumb_ok' => $thumb_ok,
+                        'lock_user_ok' => $lock_user_ok,
+                        'nl_unlocked_ok' => $nl_unlocked_ok,
+                        'nl_locked_ok' => $nl_locked_ok,
+                        'as_same_id' => $as_same_id,
+                        'as_rev_meta' => $as_rev_meta,
+                        'as_bad_code' => $as_bad_code,
+                        'as_good_ok' => $as_good_ok,
+                        'prev_url_ok' => $prev_url_ok,
+                        'redir_ok' => $redir_ok,
+                        'be_has_para' => $be_has_para,
+                        'bemb_ok' => $bemb_ok,
+                        'events' => array_values(array_unique($events)),
+                    ];
+                } finally {
+                    $GLOBALS['post'] = $prev_post;
+                    $GLOBALS['current_screen'] = $prev_scr;
+                    $GLOBALS['wp_meta_boxes'] = $prev_mb;
+                    $_POST = $prev_post_super;
+                    remove_filter('default_content', $cb_dc, 10);
+                    remove_filter('default_title', $cb_dt, 10);
+                    remove_filter('default_excerpt', $cb_de, 10);
+                    remove_action('bulk_edit_posts', $cb_bep, 10);
+                    remove_filter('edit_posts_per_page', $cb_epp, 10);
+                    remove_filter('upload_per_page', $cb_upp, 10);
+                    remove_filter('editable_slug', $cb_es, 10);
+                    remove_filter('get_sample_permalink', $cb_gsp, 10);
+                    remove_filter('get_sample_permalink_html', $cb_gsph, 10);
+                    remove_filter('admin_post_thumbnail_size', $cb_apts, 10);
+                    remove_filter('admin_post_thumbnail_html', $cb_apth, 10);
+                    remove_filter('wp_check_post_lock_window', $cb_plw, 10);
+                    remove_filter('show_post_locked_dialog', $cb_spld, 10);
+                    remove_filter('override_post_lock', $cb_opl, 10);
+                    remove_action('post_locked_dialog', $cb_pld, 10);
+                    remove_action('post_lock_lost_dialog', $cb_plld, 10);
+                    remove_action('wp_creating_autosave', $cb_ca, 10);
+                    remove_filter('redirect_post_location', $cb_rpl, 10);
+                    remove_filter('filter_block_editor_meta_boxes', $cb_fbemb, 10);
+                    remove_action('edit_form_after_title', $cb_efat, 10);
+                    remove_action('edit_form_advanced', $cb_efa, 10);
+                    remove_action('block_editor_meta_box_hidden_fields', $cb_bembhf, 10);
+                    remove_filter('wp_post_revision_meta_keys', $cb_rmk, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

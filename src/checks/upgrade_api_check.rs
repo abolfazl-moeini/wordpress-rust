@@ -16,6 +16,7 @@ use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
 use wprs_admin::plugin_install as adm_pi;
+use wprs_admin::post_admin as adm_post;
 use wprs_admin::screen_health_hooks as adm_shh;
 use wprs_admin::template as adm_tpl;
 use wprs_admin::theme as adm_theme;
@@ -8084,6 +8085,624 @@ fn run(
                     Value::String(prim_col.into_bytes()),
                 );
                 out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
+                Value::Array(out)
+            }
+            "post_admin_all" => {
+                let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+                let mut reg = Registry::<Ctx>::default();
+
+                let push_action =
+                    |reg: &mut Registry<Ctx>, hook: &'static str, tag: &'static str| {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            hook,
+                            tag,
+                            10,
+                            Callback {
+                                accepted_args: 0,
+                                function: Arc::new(move |_ctx, _args| {
+                                    ev.lock().unwrap().push(hook.to_owned());
+                                    Value::Null
+                                }),
+                            },
+                        );
+                    };
+                let push_id_filter =
+                    |reg: &mut Registry<Ctx>, hook: &'static str, tag: &'static str| {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            hook,
+                            tag,
+                            10,
+                            Callback {
+                                accepted_args: 1,
+                                function: Arc::new(move |_ctx, fargs| {
+                                    ev.lock().unwrap().push(hook.to_owned());
+                                    fargs.first().cloned().unwrap_or(Value::Null)
+                                }),
+                            },
+                        );
+                    };
+                let push_const_filter =
+                    |reg: &mut Registry<Ctx>, hook: &'static str, tag: &'static str, ret: Value| {
+                        let ev = Arc::clone(&events);
+                        reg.add(
+                            hook,
+                            tag,
+                            10,
+                            Callback {
+                                accepted_args: 2,
+                                function: Arc::new(move |_ctx, _fargs| {
+                                    ev.lock().unwrap().push(hook.to_owned());
+                                    ret.clone()
+                                }),
+                            },
+                        );
+                    };
+
+                push_const_filter(
+                    &mut reg,
+                    "default_content",
+                    "pa_dc",
+                    Value::String(b"Def Content".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "default_title",
+                    "pa_dt",
+                    Value::String(b"Def Title".to_vec()),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "default_excerpt",
+                    "pa_de",
+                    Value::String(b"Def Excerpt".to_vec()),
+                );
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "bulk_edit_posts",
+                        "pa_bep",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let cnt = match fargs.first() {
+                                    Some(Value::Array(a)) => a.iter().count(),
+                                    _ => 0,
+                                };
+                                ev.lock().unwrap().push(format!("bulk_edit_posts:{cnt}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "edit_posts_per_page",
+                        "pa_epp",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let pt = fargs
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("edit_posts_per_page:{pt}"));
+                                Value::Int(25)
+                            }),
+                        },
+                    );
+                }
+                push_const_filter(&mut reg, "upload_per_page", "pa_upp", Value::Int(30));
+                push_id_filter(&mut reg, "editable_slug", "pa_es");
+                push_id_filter(&mut reg, "get_sample_permalink", "pa_gsp");
+                push_id_filter(&mut reg, "get_sample_permalink_html", "pa_gsph");
+                push_id_filter(&mut reg, "admin_post_thumbnail_size", "pa_apts");
+                push_id_filter(&mut reg, "admin_post_thumbnail_html", "pa_apth");
+                push_const_filter(
+                    &mut reg,
+                    "wp_check_post_lock_window",
+                    "pa_plw",
+                    Value::Int(150),
+                );
+                push_const_filter(
+                    &mut reg,
+                    "show_post_locked_dialog",
+                    "pa_spld",
+                    Value::Bool(true),
+                );
+                push_const_filter(&mut reg, "override_post_lock", "pa_opl", Value::Bool(true));
+                push_action(&mut reg, "post_locked_dialog", "pa_pld");
+                push_action(&mut reg, "post_lock_lost_dialog", "pa_plld");
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "wp_creating_autosave",
+                        "pa_ca",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let is_upd = fargs.get(1).is_some_and(Value::to_bool);
+                                ev.lock().unwrap().push(format!(
+                                    "wp_creating_autosave:{}",
+                                    if is_upd { "1" } else { "0" }
+                                ));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = Arc::clone(&events);
+                    reg.add(
+                        "redirect_post_location",
+                        "pa_rpl",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let loc = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let pid = fargs.get(1).map(Value::to_int).unwrap_or(0);
+                                ev.lock()
+                                    .unwrap()
+                                    .push(format!("redirect_post_location:{pid}"));
+                                Value::String(format!("{loc}&custom=1").into_bytes())
+                            }),
+                        },
+                    );
+                }
+                push_id_filter(&mut reg, "filter_block_editor_meta_boxes", "pa_fbemb");
+                push_action(&mut reg, "edit_form_after_title", "pa_efat");
+                push_action(&mut reg, "edit_form_advanced", "pa_efa");
+                push_action(&mut reg, "block_editor_meta_box_hidden_fields", "pa_bembhf");
+
+                let prev_hooks =
+                    std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                let siteurl = String::from_utf8_lossy(
+                    &wprs_options::get(&mut ctx, "siteurl", None)?.to_string_bytes(),
+                )
+                .trim_end_matches('/')
+                .to_owned();
+                let admin_base = format!("{siteurl}/wp-admin");
+                let now: i64 = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs() as i64)
+                    .unwrap_or(1_700_000_000);
+                let caps = adm_post::PostAdminCaps::default();
+                let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+
+                // 1. post_exists
+                let pe_found =
+                    adm_post::post_exists(&mut ctx, "Wprs Post A", "", "", "post", "publish")?;
+                let pe_miss =
+                    adm_post::post_exists(&mut ctx, "Nonexistent Title XYZ", "", "", "", "")?;
+                let pe_empty = adm_post::post_exists(&mut ctx, "", "", "", "", "")?;
+
+                // 2. get_post_meta_by_id, has_meta, update_meta, get_meta_keys, delete_meta
+                let pm1 = adm_post::get_post_meta_by_id(&mut ctx, 90551)?;
+                let pm1_val = pm1.map(|m| sv(&m.meta_value)).unwrap_or(Value::Null);
+                let has_before = adm_post::has_meta(&mut ctx, 90501)?.len() as i64;
+                let upd_ok = adm_post::update_meta(&mut ctx, 90551, "wprs_pm_key2", "new_val")?;
+                let pm2 = adm_post::get_post_meta_by_id(&mut ctx, 90551)?;
+                let (pm2_key, pm2_val) = match pm2 {
+                    Some(m) => (sv(&m.meta_key), sv(&m.meta_value)),
+                    None => (Value::Null, Value::Null),
+                };
+                let mkeys = adm_post::get_meta_keys(&mut ctx)?;
+                let has_mkey2 = mkeys.iter().any(|s| s == "wprs_pm_key2");
+                let del_ok = adm_post::delete_meta(&mut ctx, 90551)?;
+                let del_again = adm_post::delete_meta(&mut ctx, 90551)?;
+
+                // 3. get_available_post_statuses
+                let avail_st = adm_post::get_available_post_statuses(&mut ctx, "post")?;
+                let has_pub_draft = avail_st.iter().any(|s| s == "publish")
+                    && avail_st.iter().any(|s| s == "draft");
+
+                // 4. default_content/title/excerpt
+                let (dc, dt, de) =
+                    adm_post::apply_default_post_fields(&mut ctx, "", "", "", &Value::Null);
+                let mut def_fields = PhpArray::new();
+                def_fields.insert(Key::Int(0), sv(&dc));
+                def_fields.insert(Key::Int(1), sv(&dt));
+                def_fields.insert(Key::Int(2), sv(&de));
+
+                // 5. _wp_translate_postdata
+                let mut d_err_id = PhpArray::new();
+                d_err_id.insert(k("ID"), Value::Int(999));
+                d_err_id.insert(k("post_type"), sv("post"));
+                let tr_err_id_code =
+                    adm_post::wp_translate_postdata(&mut ctx, false, d_err_id, 1, &caps)
+                        .err()
+                        .map(|e| e.code)
+                        .unwrap_or_default();
+
+                let mut d_err_date = PhpArray::new();
+                d_err_date.insert(k("post_type"), sv("post"));
+                d_err_date.insert(k("edit_date"), sv("1"));
+                d_err_date.insert(k("aa"), sv("2026"));
+                d_err_date.insert(k("mm"), sv("02"));
+                d_err_date.insert(k("jj"), sv("31"));
+                d_err_date.insert(k("hh"), sv("10"));
+                d_err_date.insert(k("mn"), sv("00"));
+                d_err_date.insert(k("ss"), sv("00"));
+                let tr_err_date_code =
+                    adm_post::wp_translate_postdata(&mut ctx, false, d_err_date, 1, &caps)
+                        .err()
+                        .map(|e| e.code)
+                        .unwrap_or_default();
+
+                let mut d_ok = PhpArray::new();
+                d_ok.insert(k("post_type"), sv("post"));
+                d_ok.insert(k("content"), sv("C1"));
+                d_ok.insert(k("excerpt"), sv("E1"));
+                d_ok.insert(k("parent_id"), sv("5"));
+                d_ok.insert(k("trackback_url"), sv("http://tb.test"));
+                d_ok.insert(k("saveasdraft"), sv("1"));
+                let tr_ok = adm_post::wp_translate_postdata(&mut ctx, false, d_ok, 1, &caps)
+                    .unwrap_or_default();
+                let mut tr_summary = PhpArray::new();
+                tr_summary.insert(
+                    Key::Int(0),
+                    tr_ok.get(&k("post_content")).cloned().unwrap_or(sv("")),
+                );
+                tr_summary.insert(
+                    Key::Int(1),
+                    tr_ok.get(&k("post_excerpt")).cloned().unwrap_or(sv("")),
+                );
+                tr_summary.insert(
+                    Key::Int(2),
+                    Value::Int(tr_ok.get(&k("post_parent")).map(Value::to_int).unwrap_or(0)),
+                );
+                tr_summary.insert(
+                    Key::Int(3),
+                    tr_ok.get(&k("to_ping")).cloned().unwrap_or(sv("")),
+                );
+                tr_summary.insert(
+                    Key::Int(4),
+                    tr_ok.get(&k("post_status")).cloned().unwrap_or(sv("")),
+                );
+                tr_summary.insert(
+                    Key::Int(5),
+                    tr_ok.get(&k("comment_status")).cloned().unwrap_or(sv("")),
+                );
+
+                // 6. edit_post, wp_write_post, write_post
+                let mut ed_in = PhpArray::new();
+                ed_in.insert(k("post_ID"), Value::Int(90502));
+                ed_in.insert(k("post_title"), sv("Wprs Draft B Edited"));
+                ed_in.insert(k("content"), sv("Edited B"));
+                ed_in.insert(k("post_status"), sv("draft"));
+                let ed_id =
+                    adm_post::edit_post(&mut ctx, ed_in, 1, &caps, now).map_err(|e| e.message)?;
+                let ed_rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT post_title FROM `{prefix}posts` WHERE ID = {ed_id} LIMIT 1"
+                ))?;
+                let ed_title = ed_rows
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_ref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+
+                let mut wr1_in = PhpArray::new();
+                wr1_in.insert(k("post_type"), sv("post"));
+                wr1_in.insert(k("post_title"), sv("Wprs Written 1"));
+                wr1_in.insert(k("content"), sv("Body W1"));
+                wr1_in.insert(k("post_status"), sv("draft"));
+                let wr1_id = adm_post::wp_write_post(&mut ctx, wr1_in, 1, &caps, now)
+                    .map_err(|e| e.message)?;
+
+                let mut wr2_in = PhpArray::new();
+                wr2_in.insert(k("post_type"), sv("post"));
+                wr2_in.insert(k("post_title"), sv("Wprs Written 2"));
+                wr2_in.insert(k("content"), sv("Body W2"));
+                wr2_in.insert(k("post_status"), sv("draft"));
+                let wr2_id =
+                    adm_post::write_post(&mut ctx, wr2_in, 1, &caps, now).map_err(|e| e.message)?;
+                let wr_ok = wr1_id > 0 && wr2_id > 0 && wr2_id != wr1_id;
+
+                // 7. bulk_edit_posts
+                let mut b_ids = PhpArray::new();
+                b_ids.insert(Key::Int(0), Value::Int(90502));
+                b_ids.insert(Key::Int(1), Value::Int(999999));
+                let mut b_in = PhpArray::new();
+                b_in.insert(k("post_type"), sv("post"));
+                b_in.insert(k("_status"), sv("draft"));
+                b_in.insert(k("post"), Value::Array(b_ids));
+                let bulk_res = adm_post::bulk_edit_posts(&mut ctx, b_in, 1, &caps, now)
+                    .map_err(|e| e.message)?;
+                let mut bulk_upd = PhpArray::new();
+                for (i, id) in bulk_res.updated.iter().enumerate() {
+                    bulk_upd.insert(Key::Int(i as i64), Value::Int(*id));
+                }
+                let mut bulk_skip = PhpArray::new();
+                for (i, id) in bulk_res.skipped.iter().enumerate() {
+                    bulk_skip.insert(Key::Int(i as i64), Value::Int(*id));
+                }
+
+                // 8. wp_edit_posts_query & upload_per_page
+                let mut epq_in = PhpArray::new();
+                epq_in.insert(k("post_type"), sv("post"));
+                epq_in.insert(k("post_status"), sv("draft"));
+                let epq_res = adm_post::wp_edit_posts_query(&mut ctx, &epq_in, 20, false, &[])?;
+                let epq_has_draft = epq_res.avail_post_stati.iter().any(|s| s == "draft");
+                let att_pp = adm_post::filter_upload_per_page(&mut ctx, 20);
+
+                // 9. get_sample_permalink & get_sample_permalink_html hooks
+                let (_sp, sp_html) = adm_post::apply_sample_permalink_filters(
+                    &mut ctx,
+                    &format!("{siteurl}/%postname%/"),
+                    "wprs-post-a",
+                    90501,
+                    Value::Null,
+                    Value::Null,
+                    &Value::Null,
+                );
+                let sp_has_label = sp_html.contains("Permalink:");
+
+                // 10. _wp_post_thumbnail_html hooks
+                let (_tsz, thumb_html) = adm_post::apply_admin_post_thumbnail_filters(
+                    &mut ctx,
+                    sv("post-thumbnail"),
+                    "<input type=\"hidden\" id=\"_thumbnail_id\" name=\"_thumbnail_id\" value=\"90503\" />",
+                    90501,
+                    Some(90503),
+                    &Value::Null,
+                );
+                let thumb_ok = thumb_html.contains("id=\"_thumbnail_id\"");
+
+                // 11. wp_set_post_lock & _admin_notice_post_locked (unlocked + locked)
+                let lock_ret = adm_post::wp_set_post_lock(&mut ctx, 90501, 1, now)?;
+                let lock_user_ok = matches!(lock_ret, Some((_, 1)));
+                let _ = adm_post::wp_check_post_lock(&mut ctx, 90501, 1, now)?;
+                let nl_unlocked = adm_post::admin_notice_post_locked(
+                    &mut ctx,
+                    &adm_post::PostLockedNoticeInput {
+                        post_id: 90501,
+                        post_type: "post".to_owned(),
+                        all_items_label: "All Posts".to_owned(),
+                        locked_user_display_name: None,
+                        locked_user_avatar_html: String::new(),
+                        admin_base_url: admin_base.clone(),
+                        preview_link: None,
+                        take_over_url: String::new(),
+                        referer: None,
+                    },
+                    &Value::Null,
+                    &Value::Null,
+                );
+                let nl_unlocked_ok = nl_unlocked.contains("post-taken-over");
+
+                let _ = adm_post::wp_set_post_lock(&mut ctx, 90501, 90599, now)?;
+                let _locked_by = adm_post::wp_check_post_lock(&mut ctx, 90501, 1, now)?;
+                let nl_locked = adm_post::admin_notice_post_locked(
+                    &mut ctx,
+                    &adm_post::PostLockedNoticeInput {
+                        post_id: 90501,
+                        post_type: "post".to_owned(),
+                        all_items_label: "All Posts".to_owned(),
+                        locked_user_display_name: Some("Locker User".to_owned()),
+                        locked_user_avatar_html: String::new(),
+                        admin_base_url: admin_base.clone(),
+                        preview_link: Some(format!("{siteurl}/?p=90501&preview=true")),
+                        take_over_url: format!(
+                            "{admin_base}/post.php?post=90501&action=edit&get-post-lock=1"
+                        ),
+                        referer: None,
+                    },
+                    &Value::Null,
+                    &Value::Null,
+                );
+                let nl_locked_ok = nl_locked.contains(
+                    "Locker User is currently editing this post. Do you want to take over?",
+                );
+                let _ = ctx.upgrade_execute(&format!(
+                    "DELETE FROM `{prefix}postmeta` WHERE post_id = 90501 AND meta_key = '_edit_lock'"
+                ));
+
+                // 12. wp_create_post_autosave, wp_autosave_post_revisioned_meta_fields, wp_autosave, post_preview
+                let mut as1_in = PhpArray::new();
+                as1_in.insert(k("post_ID"), Value::Int(90501));
+                as1_in.insert(k("post_type"), sv("post"));
+                as1_in.insert(k("post_title"), sv("Wprs Post A AS1"));
+                as1_in.insert(k("content"), sv("AS body 1"));
+                let as1 = adm_post::wp_create_post_autosave(&mut ctx, as1_in, 1, &caps)
+                    .map_err(|e| e.message)?;
+
+                let mut as2_in = PhpArray::new();
+                as2_in.insert(k("post_ID"), Value::Int(90501));
+                as2_in.insert(k("post_type"), sv("post"));
+                as2_in.insert(k("post_title"), sv("Wprs Post A AS2"));
+                as2_in.insert(k("content"), sv("AS body 2"));
+                let as2 = adm_post::wp_create_post_autosave(&mut ctx, as2_in, 1, &caps)
+                    .map_err(|e| e.message)?;
+                let as_same_id = as1 > 0 && as2 == as1;
+
+                let mut rev_post_in = PhpArray::new();
+                rev_post_in.insert(k("wprs_rev_meta"), sv("rev_val_1"));
+                adm_post::wp_autosave_post_revisioned_meta_fields(
+                    &mut ctx,
+                    as1,
+                    &rev_post_in,
+                    &["wprs_rev_meta".to_owned()],
+                )?;
+                let rm_rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT meta_value FROM `{prefix}postmeta` WHERE post_id = {as1} AND meta_key = 'wprs_rev_meta' LIMIT 1"
+                ))?;
+                let as_rev_meta = rm_rows
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_ref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+
+                let mut as_bad_in = PhpArray::new();
+                as_bad_in.insert(k("post_id"), Value::Int(90502));
+                as_bad_in.insert(k("post_type"), sv("post"));
+                let as_bad_code = adm_post::wp_autosave(&mut ctx, as_bad_in, 1, false, &caps, now)
+                    .err()
+                    .map(|e| e.code)
+                    .unwrap_or_default();
+
+                let mut as_good_in = PhpArray::new();
+                as_good_in.insert(k("post_id"), Value::Int(90502));
+                as_good_in.insert(k("post_type"), sv("post"));
+                as_good_in.insert(k("post_title"), sv("Wprs Draft B AS"));
+                as_good_in.insert(k("content"), sv("Draft AS"));
+                let as_good = adm_post::wp_autosave(&mut ctx, as_good_in, 1, true, &caps, now)
+                    .map_err(|e| e.message)?;
+                let as_good_ok = as_good == 90502;
+
+                let mut prev_in = PhpArray::new();
+                prev_in.insert(k("post_title"), sv("Wprs Draft B Prev"));
+                prev_in.insert(k("content"), sv("Prev body"));
+                let prev_url = adm_post::post_preview(
+                    &mut ctx,
+                    90502,
+                    prev_in,
+                    1,
+                    &caps,
+                    &format!("{siteurl}/?p=90502&preview=true"),
+                    "nonce123",
+                    now,
+                )
+                .map_err(|e| e.message)?;
+                let prev_url_ok = prev_url.contains("preview=true");
+
+                // 13. redirect_post
+                let mut redir_post = PhpArray::new();
+                redir_post.insert(k("publish"), sv("Publish"));
+                let redir_loc = adm_post::redirect_post_url(
+                    &mut ctx,
+                    90501,
+                    "publish",
+                    &redir_post,
+                    &format!("{admin_base}/post.php?post=90501&action=edit"),
+                    "",
+                );
+                let redir_ok = redir_loc.contains("message=6") && redir_loc.contains("custom=1");
+
+                // 14. get_block_editor_server_block_settings
+                let mut blocks_in = PhpArray::new();
+                let mut para = PhpArray::new();
+                para.insert(k("api_version"), Value::Int(3));
+                para.insert(k("title"), sv("Paragraph"));
+                blocks_in.insert(k("core/paragraph"), Value::Array(para));
+                let be_settings = adm_post::get_block_editor_server_block_settings(&blocks_in);
+                let be_has_para = match be_settings.get(&k("core/paragraph")) {
+                    Some(Value::Array(a)) => a.get(&k("apiVersion")).is_some(),
+                    _ => false,
+                };
+
+                // 15. the_block_editor_meta_boxes & hidden fields
+                let mut wmb = PhpArray::new();
+                let mut post_scr = PhpArray::new();
+                let mut side_loc = PhpArray::new();
+                let mut core_prio = PhpArray::new();
+                let mut box1 = PhpArray::new();
+                box1.insert(k("id"), sv("wprs_box"));
+                box1.insert(k("title"), sv("Wprs Box"));
+                box1.insert(k("args"), Value::Array(PhpArray::new()));
+                core_prio.insert(k("wprs_box"), Value::Array(box1));
+                let mut box2 = PhpArray::new();
+                box2.insert(k("id"), sv("wprs_bc"));
+                box2.insert(k("title"), sv("BC Box"));
+                let mut bc_args = PhpArray::new();
+                bc_args.insert(k("__back_compat_meta_box"), Value::Bool(true));
+                box2.insert(k("args"), Value::Array(bc_args));
+                core_prio.insert(k("wprs_bc"), Value::Array(box2));
+                side_loc.insert(k("core"), Value::Array(core_prio));
+                post_scr.insert(k("side"), Value::Array(side_loc));
+                wmb.insert(k("post"), Value::Array(post_scr));
+
+                let bemb = adm_post::the_block_editor_meta_boxes(
+                    &mut ctx,
+                    "post",
+                    Value::Array(wmb),
+                    &adm_post::BlockEditorHiddenFieldsInput {
+                        post_id: 90501,
+                        post_type: "post".to_owned(),
+                        post_status: "publish".to_owned(),
+                        user_id: 1,
+                        referer: None,
+                        update_post_nonce: "n1".to_owned(),
+                        meta_box_order_nonce: "n2".to_owned(),
+                        closedpostboxes_nonce: "n3".to_owned(),
+                        samplepermalink_nonce: "n4".to_owned(),
+                        classic_action_output:
+                            "<input type=\"hidden\" name=\"wprs_efat\" value=\"1\" />".to_owned(),
+                    },
+                    &format!("{admin_base}/post.php"),
+                    "n5",
+                    &Value::Null,
+                );
+                let bemb_ok = bemb.html.contains("class=\"metabox-base-form\"")
+                    && bemb.html.contains("name=\"wprs_efat\"")
+                    && bemb.html.contains("id=\"toggle-custom-fields-form\"");
+
+                ctx.hooks = prev_hooks;
+
+                let mut uniq_events: Vec<String> = Vec::new();
+                for e in events.lock().unwrap().iter() {
+                    if !uniq_events.contains(e) {
+                        uniq_events.push(e.clone());
+                    }
+                }
+                let mut ev_arr = PhpArray::new();
+                for (i, s) in uniq_events.iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), sv(s));
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(k("pe_found"), Value::Int(pe_found));
+                out.insert(k("pe_miss"), Value::Int(pe_miss));
+                out.insert(k("pe_empty"), Value::Int(pe_empty));
+                out.insert(k("pm1_val"), pm1_val);
+                out.insert(k("has_before"), Value::Int(has_before));
+                out.insert(k("upd_ok"), Value::Bool(upd_ok));
+                out.insert(k("pm2_key"), pm2_key);
+                out.insert(k("pm2_val"), pm2_val);
+                out.insert(k("has_mkey2"), Value::Bool(has_mkey2));
+                out.insert(k("del_ok"), Value::Bool(del_ok));
+                out.insert(k("del_again"), Value::Bool(del_again));
+                out.insert(k("has_pub_draft"), Value::Bool(has_pub_draft));
+                out.insert(k("def_fields"), Value::Array(def_fields));
+                out.insert(k("tr_err_id_code"), sv(&tr_err_id_code));
+                out.insert(k("tr_err_date_code"), sv(&tr_err_date_code));
+                out.insert(k("tr_summary"), Value::Array(tr_summary));
+                out.insert(k("ed_title"), sv(&ed_title));
+                out.insert(k("wr_ok"), Value::Bool(wr_ok));
+                out.insert(k("bulk_upd"), Value::Array(bulk_upd));
+                out.insert(k("bulk_skip"), Value::Array(bulk_skip));
+                out.insert(k("epq_has_draft"), Value::Bool(epq_has_draft));
+                out.insert(k("att_pp"), Value::Int(att_pp));
+                out.insert(k("sp_has_label"), Value::Bool(sp_has_label));
+                out.insert(k("thumb_ok"), Value::Bool(thumb_ok));
+                out.insert(k("lock_user_ok"), Value::Bool(lock_user_ok));
+                out.insert(k("nl_unlocked_ok"), Value::Bool(nl_unlocked_ok));
+                out.insert(k("nl_locked_ok"), Value::Bool(nl_locked_ok));
+                out.insert(k("as_same_id"), Value::Bool(as_same_id));
+                out.insert(k("as_rev_meta"), sv(&as_rev_meta));
+                out.insert(k("as_bad_code"), sv(&as_bad_code));
+                out.insert(k("as_good_ok"), Value::Bool(as_good_ok));
+                out.insert(k("prev_url_ok"), Value::Bool(prev_url_ok));
+                out.insert(k("redir_ok"), Value::Bool(redir_ok));
+                out.insert(k("be_has_para"), Value::Bool(be_has_para));
+                out.insert(k("bemb_ok"), Value::Bool(bemb_ok));
+                out.insert(k("events"), Value::Array(ev_arr));
                 Value::Array(out)
             }
             "set_option" => {

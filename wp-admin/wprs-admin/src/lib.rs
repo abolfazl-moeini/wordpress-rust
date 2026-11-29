@@ -14,6 +14,7 @@ pub mod misc;
 pub mod noop;
 pub mod plugin;
 pub mod plugin_install;
+pub mod post_admin;
 pub mod screen_health_hooks;
 pub mod template;
 pub mod theme;
