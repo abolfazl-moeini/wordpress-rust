@@ -14998,6 +14998,182 @@ endforeach;
             ];
             break;
         }
+        case 'misc_two_one_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'options-connectors-wp-admin_boot_dependencies',
+                'options-connectors-wp-admin_init',
+                'font-library-wp-admin_boot_dependencies',
+                'font-library-wp-admin_init',
+                'widget_archives_args',
+                'widget_archives_dropdown_args',
+                'block_bindings_supported_attributes',
+                'block_bindings_supported_attributes_core/paragraph',
+                'get_the_author_display_name',
+                'the_author_display_name',
+                'wp_ai_client_default_request_timeout',
+                'wp_ai_client_prevent_prompt',
+                'wp_abilities_api_init',
+                'wp_register_ability_args',
+                'wp_get_abilities_item_include',
+                'wp_get_abilities_result',
+                'comment_post_redirect',
+                'set_comment_cookies',
+                'enqueue_block_editor_assets',
+                'site_editor_no_javascript_message',
+                'post_action_custom',
+                'replace_editor',
+                'enable_post_by_email_configuration',
+                'enable_update_services_configuration',
+                'after_menu_locations_table',
+                'wp_nav_locations_listed_per_menu',
+                'admin_email_remind_interval',
+                'welcome_panel',
+                '_core_updated_successfully',
+                'update_feedback',
+                'translations_api',
+                'translations_api_result',
+                'theme_action_links_twentytwentyfive',
+                'theme_action_links',
+                'plugin_auto_update_debug_string',
+                'theme_auto_update_debug_string',
+                'manage_profile_custom_column',
+                'upgrader_overwrote_package',
+                'upgrader_process_complete',
+                'async_update_translation',
+                'export_args',
+                'export_filters',
+                'bulk_post_updated_messages',
+                'handle_bulk_actions-edit-post',
+                'wp_authorize_application_password_form',
+                'wp_authorize_application_password_form_approved_no_js',
+                'wp_ajax_nopriv_custom_test',
+                'wp_ajax_custom_test',
+                'activate_header',
+                'activate_wp_head',
+                'widget_title',
+                'widget_block_content',
+                'widgets_init',
+                'shortcode_atts_gallery',
+                'load_feed_engine',
+                'wp_robots',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+            require_once ABSPATH . 'wp-admin/includes/dashboard.php';
+            apply_filters('options-connectors-wp-admin_boot_dependencies', []);
+            do_action('options-connectors-wp-admin_init');
+            apply_filters('font-library-wp-admin_boot_dependencies', []);
+            do_action('font-library-wp-admin_init');
+
+            apply_filters('widget_archives_args', []);
+            apply_filters('widget_archives_dropdown_args', []);
+
+            $bba = apply_filters('block_bindings_supported_attributes', [], 'core/paragraph');
+            apply_filters('block_bindings_supported_attributes_core/paragraph', $bba);
+
+            $ga = apply_filters('get_the_author_display_name', 'admin', 1, 1);
+            apply_filters('the_author_display_name', $ga, 1);
+
+            $ai_timeout = apply_filters('wp_ai_client_default_request_timeout', 30);
+            apply_filters('wp_ai_client_prevent_prompt', false, (object) []);
+
+            do_action('wp_abilities_api_init', WP_Abilities_Registry::get_instance());
+            apply_filters('wp_register_ability_args', [], 'core/test');
+            apply_filters('wp_get_abilities_item_include', true, (object) []);
+            apply_filters('wp_get_abilities_result', []);
+
+            $cmt = new WP_Comment((object) ['comment_ID' => 1]);
+            $usr = new WP_User(0);
+            do_action('set_comment_cookies', $cmt, $usr, false);
+            apply_filters('comment_post_redirect', 'http://example.com/?p=1#comment-1', $cmt);
+
+            do_action('enqueue_block_editor_assets');
+            apply_filters('site_editor_no_javascript_message', 'Requires JS', false);
+
+            do_action('post_action_custom', 1);
+            apply_filters('replace_editor', false, (object) ['ID' => 1]);
+
+            apply_filters('enable_post_by_email_configuration', true);
+            apply_filters('enable_update_services_configuration', true);
+
+            do_action('after_menu_locations_table');
+            $nav_locs = apply_filters('wp_nav_locations_listed_per_menu', 3);
+
+            apply_filters('admin_email_remind_interval', 259200);
+            do_action('welcome_panel');
+
+            apply_filters('update_feedback', 'Done');
+            $had_redir = remove_action('_core_updated_successfully', '_redirect_to_about_wordpress');
+            do_action('_core_updated_successfully', '7.1.4');
+            if ($had_redir) {
+                add_action('_core_updated_successfully', '_redirect_to_about_wordpress');
+            }
+
+            $tra = apply_filters('translations_api', false, 'core', []);
+            apply_filters('translations_api_result', $tra, 'core', []);
+
+            $ta = apply_filters('theme_action_links', [], wp_get_theme(), 'all');
+            apply_filters('theme_action_links_twentytwentyfive', $ta, wp_get_theme(), 'all');
+
+            apply_filters('plugin_auto_update_debug_string', 'Auto-updates disabled', 'hello.php', [], false);
+            apply_filters('theme_auto_update_debug_string', 'Auto-updates disabled', wp_get_theme(), false);
+
+            do_action('manage_profile_custom_column', 'custom', []);
+
+            do_action('upgrader_overwrote_package', 'hello.php', [], 'plugin');
+            $async_tr = apply_filters('async_update_translation', true, (object) []);
+            do_action('upgrader_process_complete', (object) [], []);
+
+            apply_filters('export_args', []);
+            do_action('export_filters');
+
+            apply_filters('bulk_post_updated_messages', [], []);
+            apply_filters('handle_bulk_actions-edit-post', 'edit.php', 'trash', []);
+
+            do_action('wp_authorize_application_password_form', [], $usr);
+            do_action('wp_authorize_application_password_form_approved_no_js', 'pw', [], $usr);
+
+            do_action('wp_ajax_custom_test');
+            do_action('wp_ajax_nopriv_custom_test');
+
+            do_action('activate_header');
+            do_action('activate_wp_head');
+
+            apply_filters('widget_title', 'Search', [], 'search');
+            apply_filters('widget_block_content', '<p>Hi</p>', [], new WP_Widget_Block());
+            do_action('widgets_init');
+            apply_filters('shortcode_atts_gallery', [], [], [], 'gallery');
+            do_action('load_feed_engine');
+            apply_filters('wp_robots', []);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'ai_timeout' => $ai_timeout,
+                'nav_locs' => $nav_locs,
+                'async_tr' => $async_tr,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

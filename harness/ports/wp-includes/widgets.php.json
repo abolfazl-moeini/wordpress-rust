@@ -318,6 +318,12 @@
       "suite:the_widget"
     ]
   },
+  "hook:wp-includes/widgets.php:widgets_init": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
   "hook:wp-includes/widgets.php:wp_register_sidebar_widget": {
     "rust": "wprs_model::widgets_api",
     "cases": [

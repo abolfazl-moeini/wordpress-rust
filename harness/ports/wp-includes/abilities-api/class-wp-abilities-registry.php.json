@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/abilities-api/class-wp-abilities-registry.php:wp_abilities_api_init": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-includes/abilities-api/class-wp-abilities-registry.php:wp_register_ability_args": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  }
+}

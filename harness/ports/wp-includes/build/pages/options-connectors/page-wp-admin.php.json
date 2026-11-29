@@ -16,5 +16,17 @@
     "cases": [
       "admin:core"
     ]
+  },
+  "hook:wp-includes/build/pages/options-connectors/page-wp-admin.php:options-connectors-wp-admin_boot_dependencies": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-includes/build/pages/options-connectors/page-wp-admin.php:options-connectors-wp-admin_init": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   }
 }

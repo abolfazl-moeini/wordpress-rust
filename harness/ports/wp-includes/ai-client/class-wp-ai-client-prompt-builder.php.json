@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/ai-client/class-wp-ai-client-prompt-builder.php:wp_ai_client_default_request_timeout": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-includes/ai-client/class-wp-ai-client-prompt-builder.php:wp_ai_client_prevent_prompt": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  }
+}

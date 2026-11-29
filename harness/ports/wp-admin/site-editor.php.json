@@ -4,5 +4,17 @@
     "cases": [
       "site-editor:administrator:screen-root"
     ]
+  },
+  "hook:wp-admin/site-editor.php:enqueue_block_editor_assets": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/site-editor.php:site_editor_no_javascript_message": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   }
 }

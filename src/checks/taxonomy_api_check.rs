@@ -26311,6 +26311,124 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "misc_two_one_remaining_hooks_ops" => {
+            use crate::admin::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "options-connectors-wp-admin_boot_dependencies",
+                "options-connectors-wp-admin_init",
+                "font-library-wp-admin_boot_dependencies",
+                "font-library-wp-admin_init",
+                "widget_archives_args",
+                "widget_archives_dropdown_args",
+                "block_bindings_supported_attributes",
+                "block_bindings_supported_attributes_core/paragraph",
+                "get_the_author_display_name",
+                "the_author_display_name",
+                "wp_ai_client_default_request_timeout",
+                "wp_ai_client_prevent_prompt",
+                "wp_abilities_api_init",
+                "wp_register_ability_args",
+                "wp_get_abilities_item_include",
+                "wp_get_abilities_result",
+                "comment_post_redirect",
+                "set_comment_cookies",
+                "enqueue_block_editor_assets",
+                "site_editor_no_javascript_message",
+                "post_action_custom",
+                "replace_editor",
+                "enable_post_by_email_configuration",
+                "enable_update_services_configuration",
+                "after_menu_locations_table",
+                "wp_nav_locations_listed_per_menu",
+                "admin_email_remind_interval",
+                "welcome_panel",
+                "_core_updated_successfully",
+                "update_feedback",
+                "translations_api",
+                "translations_api_result",
+                "theme_action_links_twentytwentyfive",
+                "theme_action_links",
+                "plugin_auto_update_debug_string",
+                "theme_auto_update_debug_string",
+                "manage_profile_custom_column",
+                "upgrader_overwrote_package",
+                "upgrader_process_complete",
+                "async_update_translation",
+                "export_args",
+                "export_filters",
+                "bulk_post_updated_messages",
+                "handle_bulk_actions-edit-post",
+                "wp_authorize_application_password_form",
+                "wp_authorize_application_password_form_approved_no_js",
+                "wp_ajax_nopriv_custom_test",
+                "wp_ajax_custom_test",
+                "activate_header",
+                "activate_wp_head",
+                "widget_title",
+                "widget_block_content",
+                "widgets_init",
+                "shortcode_atts_gallery",
+                "load_feed_engine",
+                "wp_robots",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("mto_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_misc_two_one_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "ai_timeout",
+                res.get_bytes(b"ai_timeout").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "nav_locs",
+                res.get_bytes(b"nav_locs").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "async_tr",
+                res.get_bytes(b"async_tr").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

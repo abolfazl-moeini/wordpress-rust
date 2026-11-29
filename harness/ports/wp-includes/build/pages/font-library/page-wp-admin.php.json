@@ -16,5 +16,17 @@
     "cases": [
       "admin:core"
     ]
+  },
+  "hook:wp-includes/build/pages/font-library/page-wp-admin.php:font-library-wp-admin_boot_dependencies": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-includes/build/pages/font-library/page-wp-admin.php:font-library-wp-admin_init": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   }
 }

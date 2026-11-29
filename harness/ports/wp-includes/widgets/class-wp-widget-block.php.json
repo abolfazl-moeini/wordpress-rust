@@ -1,4 +1,10 @@
 {
+  "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_content": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
   "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_dynamic_classname": {
     "rust": "src/media_widget_helpers.rs::get_dynamic_classname",
     "cases": [

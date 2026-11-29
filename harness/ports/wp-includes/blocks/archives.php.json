@@ -18,5 +18,17 @@
     "cases": [
       "theme:widget-blocks"
     ]
+  },
+  "hook:wp-includes/blocks/archives.php:widget_archives_args": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-includes/blocks/archives.php:widget_archives_dropdown_args": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   }
 }

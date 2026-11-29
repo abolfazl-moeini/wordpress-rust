@@ -8,5 +8,17 @@
       "admin:nav-menus:move-items-without-javascript",
       "admin:nav-menus:bulk-delete-menus"
     ]
+  },
+  "hook:wp-admin/nav-menus.php:after_menu_locations_table": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/nav-menus.php:wp_nav_locations_listed_per_menu": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   }
 }

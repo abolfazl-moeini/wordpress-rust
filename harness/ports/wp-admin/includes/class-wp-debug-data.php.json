@@ -12,6 +12,18 @@
     ],
     "rust": "src/admin/site_health.rs (debug_info_sections)"
   },
+  "hook:wp-admin/includes/class-wp-debug-data.php:plugin_auto_update_debug_string": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-debug-data.php:theme_auto_update_debug_string": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::debug_data": {
     "cases": [
       "admin:core"
