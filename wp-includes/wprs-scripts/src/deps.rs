@@ -30,6 +30,47 @@ pub struct WpDependency {
     pub translations_path: Value,
 }
 
+impl WpDependency {
+    /// `_WP_Dependency::__construct( ...$args )`.
+    pub fn new(
+        handle: impl Into<String>,
+        src: Value,
+        deps: Option<Vec<String>>,
+        ver: Value,
+        args: Value,
+    ) -> Self {
+        Self {
+            handle: handle.into(),
+            src,
+            deps: deps.unwrap_or_default(),
+            ver,
+            args,
+            extra: PhpArray::new(),
+            textdomain: None,
+            translations_path: Value::Null,
+        }
+    }
+
+    /// `_WP_Dependency::add_data( $name, $data )`.
+    pub fn add_data(&mut self, name: &Value, data: Value) -> bool {
+        if !is_scalar(name) {
+            return false;
+        }
+        self.extra.insert(Key::from_bytes(string_of(name)), data);
+        true
+    }
+
+    /// `_WP_Dependency::set_translations( $domain, $path = '' )`.
+    pub fn set_translations(&mut self, domain: &Value, path: Value) -> bool {
+        if !matches!(domain, Value::String(_)) {
+            return false;
+        }
+        self.textdomain = Some(domain.clone());
+        self.translations_path = path;
+        true
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DepsError(pub String);
 

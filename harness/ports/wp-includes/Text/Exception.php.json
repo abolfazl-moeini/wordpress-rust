@@ -1,8 +1,8 @@
 {
   "class:wp-includes/Text/Exception.php:Text_Exception": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextException",
     "cases": [
-      "taxonomy-api:text-diff"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+      "theme:tags-core-classes-batch8"
+    ]
   }
 }

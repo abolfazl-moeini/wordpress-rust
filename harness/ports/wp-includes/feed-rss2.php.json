@@ -1,38 +1,44 @@
 {
   "hook:wp-includes/feed-rss2.php:rss2_head": {
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks",
     "cases": [
-      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks"
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
   },
   "hook:wp-includes/feed-rss2.php:rss2_item": {
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks",
     "cases": [
-      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks"
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
   },
   "hook:wp-includes/feed-rss2.php:rss2_ns": {
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks",
     "cases": [
-      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks"
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
   },
   "hook:wp-includes/feed-rss2.php:rss_tag_pre": {
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks",
     "cases": [
-      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks"
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
   },
   "hook:wp-includes/feed-rss2.php:rss_update_frequency": {
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks",
     "cases": [
-      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks"
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
   },
   "hook:wp-includes/feed-rss2.php:rss_update_period": {
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks",
     "cases": [
-      "taxonomy-api:feeds-adminbar-export-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_feeds_extra_remaining_hooks"
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
+      "theme:tags-feed-tpl-http-loader-hooks"
+    ]
   }
 }

@@ -1,5 +1,6 @@
 #![forbid(unsafe_code)]
 //! Owned option reads and autoload policy from pinned wp-includes/option.php.
+pub mod class_wp_paused_extensions_storage;
 pub mod deprecated;
 #[path = "option/settings.rs"]
 pub mod settings;

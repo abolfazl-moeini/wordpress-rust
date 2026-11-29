@@ -1,20 +1,20 @@
 {
   "class:wp-includes/Text/Diff/Engine/shell.php:Text_Diff_Engine_shell": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineShell",
     "cases": [
-      "taxonomy-api:text-diff"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+      "theme:tags-core-classes-batch8"
+    ]
   },
   "method:wp-includes/Text/Diff/Engine/shell.php:Text_Diff_Engine_shell::_getLines": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineShell::get_lines",
     "cases": [
-      "taxonomy-api:text-diff"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+      "theme:tags-core-classes-batch8"
+    ]
   },
   "method:wp-includes/Text/Diff/Engine/shell.php:Text_Diff_Engine_shell::diff": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineShell::diff",
     "cases": [
-      "taxonomy-api:text-diff"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+      "theme:tags-core-classes-batch8"
+    ]
   }
 }

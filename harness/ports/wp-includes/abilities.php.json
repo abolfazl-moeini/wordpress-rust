@@ -2,7 +2,8 @@
   "function:wp-includes/abilities.php:wp_register_core_abilities": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_register_core_abilities",
     "cases": [
-      "taxonomy-api:final-small-files-functions"
+      "taxonomy-api:final-small-files-functions",
+      "theme:tags-core-classes-batch16"
     ]
   },
   "function:wp-includes/abilities.php:wp_register_core_ability_categories": {

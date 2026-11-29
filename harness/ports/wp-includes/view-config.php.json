@@ -2,43 +2,50 @@
   "function:wp-includes/view-config.php:_wp_get_default_posttype_form": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_get_default_posttype_form",
     "cases": [
-      "taxonomy-api:blocks-view-https-speculative"
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
     ]
   },
   "function:wp-includes/view-config.php:_wp_get_entity_view_config_posttype_page": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_get_entity_view_config_posttype_page",
     "cases": [
-      "taxonomy-api:blocks-view-https-speculative"
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
     ]
   },
   "function:wp-includes/view-config.php:_wp_get_entity_view_config_posttype_wp_block": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_get_entity_view_config_posttype_wp_block",
     "cases": [
-      "taxonomy-api:blocks-view-https-speculative"
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
     ]
   },
   "function:wp-includes/view-config.php:_wp_get_entity_view_config_posttype_wp_template": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_get_entity_view_config_posttype_wp_template",
     "cases": [
-      "taxonomy-api:blocks-view-https-speculative"
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
     ]
   },
   "function:wp-includes/view-config.php:_wp_get_entity_view_config_posttype_wp_template_part": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_get_entity_view_config_posttype_wp_template_part",
     "cases": [
-      "taxonomy-api:blocks-view-https-speculative"
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
     ]
   },
   "function:wp-includes/view-config.php:wp_get_entity_view_config": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_entity_view_config",
     "cases": [
-      "taxonomy-api:blocks-view-https-speculative"
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
     ]
   },
   "function:wp-includes/view-config.php:wp_get_entity_view_config_hook_name": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_entity_view_config_hook_name",
     "cases": [
-      "taxonomy-api:blocks-view-https-speculative"
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
     ]
   }
 }

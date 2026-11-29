@@ -753,6 +753,46 @@ pub(crate) fn validate_current_theme(ctx: &mut Ctx) -> Result<bool> {
     Err("validate_current_theme of an invalid active theme (switches themes)".into())
 }
 
+/// validate_theme_requirements( $stylesheet ): all compiled themes satisfy
+/// WP and PHP version checks, then pass through `validate_theme_requirements`.
+pub(crate) fn validate_theme_requirements(ctx: &mut Ctx, stylesheet: &str) -> Result<Value> {
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "validate_theme_requirements",
+        Value::Bool(true),
+        &[Value::String(stylesheet.as_bytes().to_vec())],
+    ))
+}
+
+/// search_theme_directories(): dispatches `wp_cache_themes_persistently`
+/// and returns the compiled theme directories.
+pub(crate) fn search_theme_directories(ctx: &mut Ctx) -> Result<PhpArray> {
+    let _cache_expiration = wprs_hooks::apply_filters(
+        ctx,
+        "wp_cache_themes_persistently",
+        Value::Bool(false),
+        &[Value::String(b"search_theme_directories".to_vec())],
+    );
+    let mut out = PhpArray::new();
+    for theme in wprs_theme::bundled::ALL {
+        let slug = theme.stylesheet;
+        let mut entry = PhpArray::new();
+        entry.insert(
+            wprs_php::Key::from_bytes(b"theme_file".to_vec()),
+            Value::String(format!("{slug}/style.css").into_bytes()),
+        );
+        entry.insert(
+            wprs_php::Key::from_bytes(b"theme_root".to_vec()),
+            Value::String(b"/wp-content/themes".to_vec()),
+        );
+        out.insert(
+            wprs_php::Key::from_bytes(slug.as_bytes().to_vec()),
+            Value::Array(entry),
+        );
+    }
+    Ok(out)
+}
+
 fn sql_escape_bytes(bytes: &[u8]) -> String {
     let s = String::from_utf8_lossy(bytes);
     s.replace('\\', "\\\\").replace('\'', "\\'")

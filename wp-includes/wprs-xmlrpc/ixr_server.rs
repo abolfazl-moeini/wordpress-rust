@@ -26,20 +26,39 @@ impl IxrError {
         }
     }
 
-    /// `IXR_Error::getXml()`.
-    pub fn get_xml(&self) -> Result<Vec<u8>, String> {
-        // Construct the exact IXR_Error object with the already-escaped message
-        // (matching IXR_Error::__construct -> getXml without double-escaping).
+    /// Convert to a PHP `IXR_Error` `Value::Object`.
+    pub fn to_value(&self) -> Value {
         let mut props = PhpArray::new();
         props.insert(Key::from_bytes(b"code".to_vec()), Value::Int(self.code));
         props.insert(
             Key::from_bytes(b"message".to_vec()),
             Value::String(self.message.clone()),
         );
-        let obj = Value::Object {
+        Value::Object {
             class: "IXR_Error".into(),
             properties: props,
+        }
+    }
+
+    /// Extract from a PHP `IXR_Error` `Value::Object` (preserving already-escaped `message`).
+    pub fn from_value(value: &Value) -> Option<Self> {
+        let Value::Object { properties, .. } = value else {
+            return None;
         };
+        let code = properties
+            .get(&Key::from_bytes(b"code".to_vec()))
+            .map(Value::to_int)
+            .unwrap_or(0);
+        let message = properties
+            .get(&Key::from_bytes(b"message".to_vec()))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default();
+        Some(Self { code, message })
+    }
+
+    /// `IXR_Error::getXml()`.
+    pub fn get_xml(&self) -> Result<Vec<u8>, String> {
+        let obj = self.to_value();
         let xml = error_get_xml(&obj).map_err(|e| format!("{}: {}", e.class, e.message))?;
         Ok(xml.to_string_bytes())
     }
@@ -62,6 +81,27 @@ pub fn text(s: &str) -> Value {
 
 /// `IXR_Server::serve()` request parsing step: parse raw XML-RPC bytes into
 /// `(methodName, params)` or an XML-RPC fault (`-32700` / `-32600`).
+pub fn parse_request_with_hooks(
+    ctx: &mut Ctx,
+    data: &[u8],
+) -> Result<(Vec<u8>, PhpArray), IxrError> {
+    let mut message = Message::new(&Value::String(data.to_vec()));
+    let ok = message
+        .parse_with_hooks(ctx)
+        .map_err(|_| IxrError::new(-32700, "parse error. not well formed"))?;
+    if !ok {
+        return Err(IxrError::new(-32700, "parse error. not well formed"));
+    }
+    if message.message_type != Value::String(b"methodCall".to_vec()) {
+        return Err(IxrError::new(
+            -32600,
+            "server error. invalid xml-rpc. not conforming to spec. Request must be a methodCall",
+        ));
+    }
+    Ok((message.method_name, message.params))
+}
+
+#[cfg(test)]
 pub fn parse_request(data: &[u8]) -> Result<(Vec<u8>, PhpArray), IxrError> {
     let mut message = Message::new(&Value::String(data.to_vec()));
     let ok = message
@@ -124,9 +164,11 @@ pub fn capabilities() -> Value {
 /// `IXR_Server::listMethods()`: user-defined methods plus the three `system.*`
 /// callbacks, reversed so server callbacks come first and user methods follow
 /// in reverse registration order (exact PHP `array_reverse(array_keys($callbacks))`).
-pub fn list_methods(user_methods: &[&str]) -> Value {
+pub fn list_methods<S: AsRef<str>>(user_methods: &[S]) -> Value {
     let mut names: Vec<&str> = Vec::with_capacity(user_methods.len() + 3);
-    names.extend_from_slice(user_methods);
+    for m in user_methods {
+        names.push(m.as_ref());
+    }
     names.push("system.getCapabilities");
     names.push("system.listMethods");
     names.push("system.multicall");

@@ -7,10 +7,11 @@
     ]
   },
   "hook:wp-includes/widgets/class-wp-widget-search.php:widget_title": {
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
-      "taxonomy-api:misc-two-one-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+      "taxonomy-api:misc-two-one-remaining-hooks",
+      "theme:tags-widget-wp-hooks"
+    ]
   },
   "method:wp-includes/widgets/class-wp-widget-search.php:WP_Widget_Search::__construct": {
     "rust": "wprs_model::core_widgets::core_widget",

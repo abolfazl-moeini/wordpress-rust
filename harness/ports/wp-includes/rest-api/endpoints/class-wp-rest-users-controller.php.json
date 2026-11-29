@@ -24,46 +24,53 @@
     ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_after_insert_user": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_delete_user": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_insert_user": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_pre_insert_user": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_prepare_user": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_user_collection_params": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:rest_user_query": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks",
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
-    ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_rest_users_controller_remaining_hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "theme:tags-rest-api-hooks"
+    ]
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",

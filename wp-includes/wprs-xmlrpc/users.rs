@@ -8,7 +8,7 @@ use crate::Ctx;
 use wprs_auth::capabilities::{current_user_can, get_userdata};
 use wprs_auth::roles::get_role;
 use wprs_formatting::deep::wp_unslash;
-use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_hooks::{apply_filters, do_action};
 use wprs_model::ModelError;
 use wprs_model::user::{UserUpdate, update_user};
 use wprs_php::{Key, PhpArray, Value};
@@ -88,13 +88,6 @@ fn load_user_record(ctx: &mut Ctx, user_id: i64) -> Result<Option<UserRecord>, S
 }
 
 fn default_user_fields(ctx: &mut Ctx, method: &str) -> Result<PhpArray, String> {
-    if ctx
-        .hooks()
-        .has("xmlrpc_default_user_fields", None, None)
-        .to_bool()
-    {
-        return Err("xmlrpc_default_user_fields callbacks".into());
-    }
     let mut def = PhpArray::new();
     def.insert(Key::Int(0), text("all"));
     let filtered = apply_filters(
@@ -117,9 +110,6 @@ fn fields_has_strict(fields: &PhpArray, needle: &[u8]) -> bool {
 
 /// `wp_xmlrpc_server::_prepare_user( $user, $fields )`.
 pub fn prepare_user(ctx: &mut Ctx, user_id: i64, fields: &PhpArray) -> Result<Value, String> {
-    if ctx.hooks().has("xmlrpc_prepare_user", None, None).to_bool() {
-        return Err("xmlrpc_prepare_user callbacks".into());
-    }
     let Some(user) = load_user_record(ctx, user_id)? else {
         return Err("missing user record".into());
     };
@@ -176,7 +166,18 @@ pub fn prepare_user(ctx: &mut Ctx, user_id: i64, fields: &PhpArray) -> Result<Va
         }
     }
 
-    Ok(Value::Array(out))
+    let mut user_obj = PhpArray::new();
+    user_obj.insert(key("ID"), Value::Int(user.id));
+    let user_val = Value::Object {
+        class: "WP_User".into(),
+        properties: user_obj,
+    };
+    Ok(apply_filters(
+        ctx,
+        "xmlrpc_prepare_user",
+        Value::Array(out),
+        &[user_val, Value::Array(fields.clone())],
+    ))
 }
 
 fn fields_arg(ctx: &mut Ctx, args: &Value, index: i64, method: &str) -> Result<PhpArray, String> {

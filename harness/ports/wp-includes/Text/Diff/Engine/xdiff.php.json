@@ -1,14 +1,14 @@
 {
   "class:wp-includes/Text/Diff/Engine/xdiff.php:Text_Diff_Engine_xdiff": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineXdiff",
     "cases": [
-      "taxonomy-api:text-diff"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+      "theme:tags-core-classes-batch8"
+    ]
   },
   "method:wp-includes/Text/Diff/Engine/xdiff.php:Text_Diff_Engine_xdiff::diff": {
+    "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffEngineXdiff::diff",
     "cases": [
-      "taxonomy-api:text-diff"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs"
+      "theme:tags-core-classes-batch8"
+    ]
   }
 }

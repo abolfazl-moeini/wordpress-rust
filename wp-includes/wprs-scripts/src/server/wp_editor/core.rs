@@ -380,3 +380,221 @@ fn is_function_prefix(text: &[u8]) -> bool {
     let rest = rest.strip_prefix(b" ").unwrap_or(rest);
     rest.starts_with(b"(")
 }
+
+/// `_WP_Editors::editor()` hook sequence (`media_buttons`, `the_editor`,
+/// `the_editor_content`, `htmledit_pre` / `richedit_pre`).
+pub fn editor_render_hooks<C: HookContext>(
+    ctx: &mut C,
+    editor_id: &str,
+    content: &str,
+    default_editor: &str,
+    media_buttons: bool,
+) -> (Vec<u8>, Vec<u8>) {
+    if media_buttons {
+        wprs_hooks::do_action(ctx, "media_buttons", &[s(editor_id)]);
+    }
+    let default_tpl = format!(
+        "<div id=\"wp-{editor_id}-editor-container\" class=\"wp-editor-container\"><textarea class=\"wp-editor-area\" rows=\"20\" name=\"{editor_id}\" id=\"{editor_id}\">%s</textarea></div>"
+    );
+    let tpl = apply_filters(ctx, "the_editor", s(&default_tpl), &[]).to_string_bytes();
+    let mut filtered_content =
+        apply_filters(ctx, "the_editor_content", s(content), &[s(default_editor)]);
+    if default_editor == "html" && ctx.hooks().has("htmledit_pre", None, None).to_bool() {
+        filtered_content = apply_filters(ctx, "htmledit_pre", filtered_content, &[]);
+    } else if default_editor == "tinymce" && ctx.hooks().has("richedit_pre", None, None).to_bool() {
+        filtered_content = apply_filters(ctx, "richedit_pre", filtered_content, &[]);
+    }
+    (tpl, filtered_content.to_string_bytes())
+}
+
+/// `_WP_Editors::editor_settings()` hook sequence (Quicktags + full/teeny TinyMCE).
+pub fn editor_settings_hooks<C: HookContext>(
+    ctx: &mut C,
+    editor_id: &str,
+    teeny: bool,
+) -> PhpArray {
+    let list_of = |items: &[&str]| {
+        let mut a = PhpArray::new();
+        for (i, item) in items.iter().enumerate() {
+            a.insert(Key::Int(i as i64), s(item));
+        }
+        Value::Array(a)
+    };
+    let mut qt = PhpArray::new();
+    qt.insert(key("id"), s(editor_id));
+    qt.insert(
+        key("buttons"),
+        s("strong,em,link,block,del,ins,img,ul,ol,li,code,more,close"),
+    );
+    let qt_filtered = apply_filters(ctx, "quicktags_settings", Value::Array(qt), &[s(editor_id)]);
+
+    let mut out = PhpArray::new();
+    out.insert(key("qt"), qt_filtered);
+
+    if teeny {
+        let plugins = apply_filters(
+            ctx,
+            "teeny_mce_plugins",
+            list_of(&[
+                "colorpicker",
+                "lists",
+                "fullscreen",
+                "image",
+                "wordpress",
+                "wpeditimage",
+                "wplink",
+            ]),
+            &[s(editor_id)],
+        );
+        let buttons = apply_filters(
+            ctx,
+            "teeny_mce_buttons",
+            list_of(&[
+                "bold",
+                "italic",
+                "underline",
+                "blockquote",
+                "strikethrough",
+                "bullist",
+                "numlist",
+                "alignleft",
+                "aligncenter",
+                "alignright",
+                "undo",
+                "redo",
+                "link",
+                "fullscreen",
+            ]),
+            &[s(editor_id)],
+        );
+        let init = apply_filters(
+            ctx,
+            "teeny_mce_before_init",
+            Value::Array(PhpArray::new()),
+            &[s(editor_id)],
+        );
+        out.insert(key("teeny_plugins"), plugins);
+        out.insert(key("teeny_buttons"), buttons);
+        out.insert(key("teeny_init"), init);
+    } else {
+        let ext_plugins = apply_filters(
+            ctx,
+            "mce_external_plugins",
+            Value::Array(PhpArray::new()),
+            &[s(editor_id)],
+        );
+        let plugins = apply_filters(
+            ctx,
+            "tiny_mce_plugins",
+            list_of(&[
+                "charmap",
+                "colorpicker",
+                "hr",
+                "lists",
+                "media",
+                "paste",
+                "tabfocus",
+                "textcolor",
+                "fullscreen",
+                "wordpress",
+                "wpautoresize",
+                "wpeditimage",
+                "wpemoji",
+                "wpgallery",
+                "wplink",
+                "wpdialogs",
+                "wptextpattern",
+                "wpview",
+            ]),
+            &[s(editor_id)],
+        );
+        if let Value::Array(ref ep) = ext_plugins
+            && !ep.is_empty()
+        {
+            let ext_langs = apply_filters(
+                ctx,
+                "mce_external_languages",
+                Value::Array(PhpArray::new()),
+                &[s(editor_id)],
+            );
+            out.insert(key("ext_langs"), ext_langs);
+        }
+        let disable_cap = apply_filters(ctx, "disable_captions", s(""), &[]).to_bool();
+        let mce_css = apply_filters(ctx, "mce_css", s(""), &[]);
+        let b1 = apply_filters(
+            ctx,
+            "mce_buttons",
+            list_of(&["formatselect", "bold"]),
+            &[s(editor_id)],
+        );
+        let b2 = apply_filters(
+            ctx,
+            "mce_buttons_2",
+            list_of(&["strikethrough", "hr"]),
+            &[s(editor_id)],
+        );
+        let b3 = apply_filters(
+            ctx,
+            "mce_buttons_3",
+            Value::Array(PhpArray::new()),
+            &[s(editor_id)],
+        );
+        let b4 = apply_filters(
+            ctx,
+            "mce_buttons_4",
+            Value::Array(PhpArray::new()),
+            &[s(editor_id)],
+        );
+        let init = apply_filters(
+            ctx,
+            "tiny_mce_before_init",
+            Value::Array(PhpArray::new()),
+            &[s(editor_id)],
+        );
+        out.insert(key("ext_plugins"), ext_plugins);
+        out.insert(key("plugins"), plugins);
+        out.insert(key("disable_captions"), Value::Bool(disable_cap));
+        out.insert(key("mce_css"), mce_css);
+        out.insert(key("b1"), b1);
+        out.insert(key("b2"), b2);
+        out.insert(key("b3"), b3);
+        out.insert(key("b4"), b4);
+        out.insert(key("init"), init);
+    }
+    out
+}
+
+/// `_WP_Editors::enqueue_scripts()` `wp_enqueue_editor` action.
+pub fn enqueue_editor_action<C: HookContext>(ctx: &mut C, tinymce: bool, quicktags: bool) {
+    let mut to_load = PhpArray::new();
+    to_load.insert(key("tinymce"), Value::Bool(tinymce));
+    to_load.insert(key("quicktags"), Value::Bool(quicktags));
+    wprs_hooks::do_action(ctx, "wp_enqueue_editor", &[Value::Array(to_load)]);
+}
+
+/// `_WP_Editors::editor_js()` hook sequence (`before_wp_tiny_mce`, `wp_tiny_mce_init`, `after_wp_tiny_mce`).
+pub fn editor_js_hooks<C: HookContext>(ctx: &mut C, mce_settings: Value) {
+    wprs_hooks::do_action(
+        ctx,
+        "before_wp_tiny_mce",
+        std::slice::from_ref(&mce_settings),
+    );
+    wprs_hooks::do_action(ctx, "wp_tiny_mce_init", std::slice::from_ref(&mce_settings));
+    wprs_hooks::do_action(ctx, "after_wp_tiny_mce", &[mce_settings]);
+}
+
+/// `_WP_Editors::wp_link_query()` filter pair (`wp_link_query_args`, `wp_link_query`).
+pub fn wp_link_query_hooks<C: HookContext>(
+    ctx: &mut C,
+    query: PhpArray,
+    results: PhpArray,
+) -> (Value, Value) {
+    let q = apply_filters(ctx, "wp_link_query_args", Value::Array(query), &[]);
+    let r = apply_filters(
+        ctx,
+        "wp_link_query",
+        Value::Array(results),
+        std::slice::from_ref(&q),
+    );
+    (q, r)
+}
