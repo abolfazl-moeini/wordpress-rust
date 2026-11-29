@@ -24,5 +24,11 @@
     "cases": [
       "theme:dynamic-blocks"
     ]
+  },
+  "hook:wp-includes/blocks/latest-posts.php:excerpt_length": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
   }
 }

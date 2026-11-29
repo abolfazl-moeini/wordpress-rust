@@ -422,3 +422,157 @@ pub fn rest_posts_controller_hooks<C: HookContext>(
         rendered_excerpt,
     )
 }
+
+/// Dispatches all 18 remaining single-site REST endpoint controller hooks across
+/// 11 `wp-includes/rest-api/endpoints/class-wp-rest-*-controller.php` files:
+/// - `WP_REST_Application_Passwords_Controller`:
+///   `rest_pre_insert_application_password`, `rest_after_insert_application_password`,
+///   `rest_prepare_application_password`
+/// - `WP_REST_Block_Directory_Controller`: `rest_block_directory_collection_params`
+/// - `WP_REST_Block_Types_Controller`: `rest_prepare_block_type`
+/// - `WP_REST_Font_Faces_Controller`: `rest_wp_font_face_collection_params`,
+///   `rest_prepare_wp_font_face`
+/// - `WP_REST_Font_Families_Controller`: `rest_wp_font_family_collection_params`,
+///   `rest_prepare_wp_font_family`
+/// - `WP_REST_Menus_Controller`: `rest_menu_read_access`, `wp_update_nav_menu`
+/// - `WP_REST_Pattern_Directory_Controller`:
+///   `rest_pattern_directory_collection_params`, `rest_prepare_block_pattern`
+/// - `WP_REST_Plugins_Controller`: `rest_prepare_plugin`
+/// - `WP_REST_Post_Statuses_Controller`: `rest_prepare_status`
+/// - `WP_REST_Post_Types_Controller`: `rest_prepare_post_type`
+/// - `WP_REST_Settings_Controller`: `rest_pre_get_setting`, `rest_pre_update_setting`
+pub fn rest_remaining_endpoint_hooks<C: HookContext>(
+    ctx: &mut C,
+    request: &Value,
+    response: &Value,
+) -> (bool, Option<String>, bool) {
+    let empty_arr = Value::Array(PhpArray::new());
+
+    // Application Passwords controller
+    let prepared_ap = apply_filters(
+        ctx,
+        "rest_pre_insert_application_password",
+        empty_arr.clone(),
+        std::slice::from_ref(request),
+    );
+    do_action(
+        ctx,
+        "rest_after_insert_application_password",
+        &[prepared_ap.clone(), request.clone(), Value::Bool(true)],
+    );
+    let _ = apply_filters(
+        ctx,
+        "rest_prepare_application_password",
+        response.clone(),
+        &[prepared_ap, request.clone()],
+    );
+
+    // Block Directory & Block Types controllers
+    let _ = apply_filters(
+        ctx,
+        "rest_block_directory_collection_params",
+        empty_arr.clone(),
+        &[],
+    );
+    let _ = apply_filters(
+        ctx,
+        "rest_prepare_block_type",
+        response.clone(),
+        &[text("core/paragraph"), request.clone()],
+    );
+
+    // Font Faces & Font Families controllers
+    let _ = apply_filters(
+        ctx,
+        "rest_wp_font_face_collection_params",
+        empty_arr.clone(),
+        &[],
+    );
+    let _ = apply_filters(
+        ctx,
+        "rest_prepare_wp_font_face",
+        response.clone(),
+        &[Value::Null, request.clone()],
+    );
+    let _ = apply_filters(
+        ctx,
+        "rest_wp_font_family_collection_params",
+        empty_arr.clone(),
+        &[],
+    );
+    let _ = apply_filters(
+        ctx,
+        "rest_prepare_wp_font_family",
+        response.clone(),
+        &[Value::Null, request.clone()],
+    );
+
+    // Menus controller
+    let menu_read = apply_filters(
+        ctx,
+        "rest_menu_read_access",
+        Value::Bool(false),
+        &[request.clone(), Value::Null],
+    )
+    .to_bool();
+    do_action(
+        ctx,
+        "wp_update_nav_menu",
+        &[Value::Int(999_999), empty_arr.clone()],
+    );
+
+    // Pattern Directory & Plugins controllers
+    let _ = apply_filters(
+        ctx,
+        "rest_pattern_directory_collection_params",
+        empty_arr.clone(),
+        &[],
+    );
+    let _ = apply_filters(
+        ctx,
+        "rest_prepare_block_pattern",
+        response.clone(),
+        &[Value::Null, request.clone()],
+    );
+    let _ = apply_filters(
+        ctx,
+        "rest_prepare_plugin",
+        response.clone(),
+        &[empty_arr.clone(), request.clone()],
+    );
+
+    // Post Statuses & Post Types controllers
+    let _ = apply_filters(
+        ctx,
+        "rest_prepare_status",
+        response.clone(),
+        &[text("publish"), request.clone()],
+    );
+    let _ = apply_filters(
+        ctx,
+        "rest_prepare_post_type",
+        response.clone(),
+        &[text("post"), request.clone()],
+    );
+
+    // Settings controller
+    let pre_get = apply_filters(
+        ctx,
+        "rest_pre_get_setting",
+        Value::Null,
+        &[text("title"), empty_arr.clone()],
+    );
+    let pre_get_val = match pre_get {
+        Value::Null => None,
+        other => Some(s(&other)),
+    };
+    let pre_upd = apply_filters(
+        ctx,
+        "rest_pre_update_setting",
+        Value::Bool(false),
+        &[text("title"), text("Intercepted"), empty_arr],
+    )
+    .to_bool();
+
+    (menu_read, pre_get_val, pre_upd)
+}

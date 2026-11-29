@@ -8,5 +8,23 @@
       "http:search",
       "theme:dynamic-blocks"
     ]
+  },
+  "hook:wp-includes/blocks/template-part.php:render_block_core_template_part_file": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/blocks/template-part.php:render_block_core_template_part_none": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/blocks/template-part.php:render_block_core_template_part_post": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
   }
 }

@@ -18,5 +18,17 @@
     "cases": [
       "theme:widget-blocks"
     ]
+  },
+  "hook:wp-includes/blocks/archives.php:widget_archives_args": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/blocks/archives.php:widget_archives_dropdown_args": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
   }
 }

@@ -22,5 +22,11 @@
       "http:rest-block-types-all",
       "http:rest-block-types-dynamic"
     ]
+  },
+  "hook:wp-includes/blocks/index.php:block_type_metadata": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_core_blocks_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
   }
 }

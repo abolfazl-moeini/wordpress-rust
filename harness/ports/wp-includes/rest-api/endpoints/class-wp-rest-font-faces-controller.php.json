@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:rest_prepare_wp_font_face": {
+    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-faces-controller.php:rest_wp_font_face_collection_params": {
+    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  }
+}

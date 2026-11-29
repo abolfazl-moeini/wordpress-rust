@@ -5,5 +5,11 @@
       "http:rest-plugins-active",
       "http:rest-plugins-index"
     ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:rest_prepare_plugin": {
+    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
   }
 }

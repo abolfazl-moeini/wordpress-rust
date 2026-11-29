@@ -1,0 +1,20 @@
+{
+  "hook:wp-includes/class-wp-recovery-mode-email-service.php:recovery_email_debug_info": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_recovery_mode_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/class-wp-recovery-mode-email-service.php:recovery_email_support_info": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_recovery_mode_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/class-wp-recovery-mode-email-service.php:recovery_mode_email": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_recovery_mode_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  }
+}

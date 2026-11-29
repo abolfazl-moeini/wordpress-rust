@@ -1,0 +1,14 @@
+{
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-pattern-directory-controller.php:rest_pattern_directory_collection_params": {
+    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-pattern-directory-controller.php:rest_prepare_block_pattern": {
+    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  }
+}

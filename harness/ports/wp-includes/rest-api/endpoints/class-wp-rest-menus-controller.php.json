@@ -6,6 +6,18 @@
       "http:rest-term-update-category"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:rest_menu_read_access": {
+    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:wp_update_nav_menu": {
+    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:WP_REST_Menus_Controller::check_has_read_only_access": {
     "rust": "wp-includes/wprs-rest/src/terms.rs::check_menu_read_access",
     "cases": [

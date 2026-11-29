@@ -530,6 +530,14 @@ def cases(native, root, local, binary, config, selected):
         ]
         items = [{'path': '/', 'ops': ops, 'the_post': False}]
         out.append(_run(native, root, local, binary, config, 'theme:tags-core-misc-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-blocks-recovery-rest-hooks':
+        ops = [
+            _op('wprs_blocks_recovery_rest_hooks', {'op': 'core_blocks_hooks'}),
+            _op('wprs_blocks_recovery_rest_hooks', {'op': 'recovery_app_pw_ai_misc_hooks'}),
+            _op('wprs_blocks_recovery_rest_hooks', {'op': 'rest_endpoint_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-blocks-recovery-rest-hooks', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]

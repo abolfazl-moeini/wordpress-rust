@@ -1,0 +1,8 @@
+{
+  "hook:wp-includes/ai-client.php:wp_supports_ai": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_ai_nav_deps_diff_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  }
+}

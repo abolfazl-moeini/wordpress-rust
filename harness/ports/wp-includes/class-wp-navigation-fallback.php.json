@@ -1,0 +1,8 @@
+{
+  "hook:wp-includes/class-wp-navigation-fallback.php:wp_navigation_should_create_fallback": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_ai_nav_deps_diff_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  }
+}

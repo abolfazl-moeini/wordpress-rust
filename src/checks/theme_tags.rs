@@ -12,6 +12,8 @@ use wprs_theme::classic::{self, datetime, general};
 
 #[path = "block_hooks.rs"]
 mod block_hooks;
+#[path = "blocks_recovery_rest_hooks.rs"]
+mod blocks_recovery_rest_hooks;
 #[path = "comment_php_hooks.rs"]
 mod comment_php_hooks;
 #[path = "comment_template_hooks.rs"]
@@ -317,6 +319,8 @@ fn call(
         "wprs_core_misc_hooks" => {
             core_misc_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
+        "wprs_blocks_recovery_rest_hooks" => blocks_recovery_rest_hooks::run(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_wp_comment_magic" => crate::comment_maintenance::wp_comment_magic(ctx, args)

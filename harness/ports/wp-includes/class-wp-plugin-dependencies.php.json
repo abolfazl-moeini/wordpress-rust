@@ -6,6 +6,12 @@
       "admin:core-writes"
     ]
   },
+  "hook:wp-includes/class-wp-plugin-dependencies.php:wp_plugin_dependencies_slug": {
+    "rust": "wp-includes/wprs-hooks/src/blocks_recovery_hooks.rs::dispatch_ai_nav_deps_diff_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
   "method:wp-includes/class-wp-plugin-dependencies.php:WP_Plugin_Dependencies::initialize": {
     "rust": "src/admin/plugins.rs::dependencies_initialize",
     "cases": [

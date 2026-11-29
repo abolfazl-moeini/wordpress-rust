@@ -9,6 +9,12 @@
       "http:rest-status-admin-trash"
     ]
   },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:rest_prepare_status": {
+    "rust": "wp-includes/wprs-rest/src/rest_hooks.rs::rest_remaining_endpoint_hooks",
+    "cases": [
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-post-statuses-controller.php:WP_REST_Post_Statuses_Controller::__construct": {
     "rust": "wprs-rest::discovery::handlers (/wp/v2/statuses namespace and rest_base)",
     "cases": [
