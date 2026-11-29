@@ -10551,6 +10551,144 @@ endforeach;
             ];
             break;
         }
+        case 'rest_menus_and_converter_ops': {
+            register_nav_menus(['primary' => 'Primary Menu', 'footer' => 'Footer Menu']);
+            $ctrl = new WP_REST_Menus_Controller('nav_menu');
+
+            $schema = $ctrl->get_item_schema();
+            $schema_props = array_keys($schema['properties']);
+            sort($schema_props);
+
+            $seen = [];
+            $f_read = function ($allowed) use (&$seen) { $seen['rest_menu_read_access'] = true; return $allowed; };
+            $f_prep = function ($resp) use (&$seen) { $seen['rest_prepare_nav_menu'] = true; return $resp; };
+            $a_ins = function ($t, $r, $creating) use (&$seen) {
+                $seen[$creating ? 'rest_insert_nav_menu_create' : 'rest_insert_nav_menu_update'] = true;
+            };
+            $a_after = function ($t, $r, $creating) use (&$seen) {
+                $seen[$creating ? 'rest_after_insert_nav_menu_create' : 'rest_after_insert_nav_menu_update'] = true;
+            };
+            $a_del = function () use (&$seen) { $seen['rest_delete_nav_menu'] = true; };
+            $a_upd = function () use (&$seen) { $seen['wp_update_nav_menu'] = true; };
+
+            add_filter('rest_menu_read_access', $f_read, 10, 3);
+            add_filter('rest_prepare_nav_menu', $f_prep, 10, 3);
+            add_action('rest_insert_nav_menu', $a_ins, 10, 3);
+            add_action('rest_after_insert_nav_menu', $a_after, 10, 3);
+            add_action('rest_delete_nav_menu', $a_del, 10, 3);
+            add_action('wp_update_nav_menu', $a_upd, 10, 2);
+
+            wp_set_current_user(1);
+            $req_list = new WP_REST_Request('GET', '/wp/v2/menus');
+            $perm_admin = $ctrl->get_items_permissions_check($req_list);
+
+            wp_set_current_user(0);
+            $perm_anon = $ctrl->get_items_permissions_check($req_list);
+            $perm_anon_code = is_wp_error($perm_anon) ? $perm_anon->get_error_code() : null;
+
+            $f_allow = function () { return true; };
+            add_filter('rest_menu_read_access', $f_allow, 20, 3);
+            $perm_filtered = $ctrl->get_items_permissions_check($req_list);
+            remove_filter('rest_menu_read_access', $f_allow, 20);
+
+            wp_set_current_user(1);
+            $req_create = new WP_REST_Request('POST', '/wp/v2/menus');
+            $req_create->set_param('name', 'Probe REST Menu');
+            $req_create->set_param('description', 'Menu desc');
+            $req_create->set_param('locations', ['primary']);
+            $req_create->set_param('auto_add', true);
+
+            $prep_db = $ctrl->prepare_item_for_database($req_create);
+            $prep_db_menu_name = $prep_db->{'menu-name'} ?? null;
+
+            $created = $ctrl->create_item($req_create);
+            $created_data = $created->get_data();
+            $menu_id = (int) $created_data['id'];
+            $created_status = $created->get_status();
+            $created_links = array_keys($created->get_links());
+            sort($created_links);
+
+            $req_item = new WP_REST_Request('GET', '/wp/v2/menus/' . $menu_id);
+            $req_item->set_param('id', $menu_id);
+            $item_perm_admin = $ctrl->get_item_permissions_check($req_item);
+
+            $ref_get_term = new ReflectionMethod($ctrl, 'get_term');
+            $ref_get_term->setAccessible(true);
+            $term_obj = $ref_get_term->invoke($ctrl, $menu_id);
+            $term_auto_add = $term_obj->auto_add ?? null;
+
+            $req_upd = new WP_REST_Request('POST', '/wp/v2/menus/' . $menu_id);
+            $req_upd->set_param('id', $menu_id);
+            $req_upd->set_param('description', 'Updated desc');
+            $req_upd->set_param('auto_add', false);
+            $updated = $ctrl->update_item($req_upd);
+            $updated_data = $updated->get_data();
+
+            // Test WP_Classic_To_Block_Menu_Converter::convert
+            $conv_invalid = WP_Classic_To_Block_Menu_Converter::convert(999999);
+            $conv_invalid_code = is_wp_error($conv_invalid) ? $conv_invalid->get_error_code() : null;
+            $conv_empty = WP_Classic_To_Block_Menu_Converter::convert($term_obj);
+
+            $item1 = wp_update_nav_menu_item($menu_id, 0, [
+                'menu-item-title' => 'Home Link',
+                'menu-item-url' => 'https://example.org/',
+                'menu-item-status' => 'publish',
+                'menu-item-type' => 'custom',
+                'menu-item-target' => '_blank',
+                'menu-item-xfn' => 'noopener',
+            ]);
+            wp_update_nav_menu_item($menu_id, 0, [
+                'menu-item-title' => 'Sub Link',
+                'menu-item-url' => 'https://example.org/sub',
+                'menu-item-status' => 'publish',
+                'menu-item-type' => 'custom',
+                'menu-item-parent-id' => $item1,
+            ]);
+            $conv_blocks = WP_Classic_To_Block_Menu_Converter::convert(wp_get_nav_menu_object($menu_id));
+
+            $req_del_no_force = new WP_REST_Request('DELETE', '/wp/v2/menus/' . $menu_id);
+            $req_del_no_force->set_param('id', $menu_id);
+            $del_no_force = $ctrl->delete_item($req_del_no_force);
+            $del_no_force_code = is_wp_error($del_no_force) ? $del_no_force->get_error_code() : null;
+
+            $req_del = new WP_REST_Request('DELETE', '/wp/v2/menus/' . $menu_id);
+            $req_del->set_param('id', $menu_id);
+            $req_del->set_param('force', true);
+            $deleted = $ctrl->delete_item($req_del);
+            $deleted_flag = $deleted->get_data()['deleted'] ?? false;
+
+            remove_filter('rest_menu_read_access', $f_read, 10);
+            remove_filter('rest_prepare_nav_menu', $f_prep, 10);
+            remove_action('rest_insert_nav_menu', $a_ins, 10);
+            remove_action('rest_after_insert_nav_menu', $a_after, 10);
+            remove_action('rest_delete_nav_menu', $a_del, 10);
+            remove_action('wp_update_nav_menu', $a_upd, 10);
+
+            ksort($seen);
+            $val = [
+                'schema_props' => $schema_props,
+                'perm_admin' => $perm_admin,
+                'perm_anon_code' => $perm_anon_code,
+                'perm_filtered' => $perm_filtered,
+                'prep_db_menu_name' => $prep_db_menu_name,
+                'created_status' => $created_status,
+                'created_name' => $created_data['name'],
+                'created_locations' => $created_data['locations'],
+                'created_auto_add' => $created_data['auto_add'],
+                'created_has_loc_link' => in_array('https://api.w.org/menu-location', $created_links, true),
+                'item_perm_admin' => $item_perm_admin,
+                'term_auto_add' => $term_auto_add,
+                'updated_desc' => $updated_data['description'],
+                'updated_auto_add' => $updated_data['auto_add'],
+                'conv_invalid_code' => $conv_invalid_code,
+                'conv_empty' => $conv_empty,
+                'conv_blocks' => $conv_blocks,
+                'del_no_force_code' => $del_no_force_code,
+                'deleted_flag' => $deleted_flag,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -20929,6 +20929,408 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "rest_menus_and_converter_ops" => {
+            use std::collections::BTreeMap;
+            use wprs_query::QueryContext;
+            use wprs_rest::RestContext;
+            use wprs_rest::taxonomy_controllers::WpRestMenusController;
+            use wprs_theme::classic::nav_menu::wp_classic_to_block_menu_convert;
+
+            let key = |k: &str| Key::from_bytes(k.as_bytes().to_vec());
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let ctrl =
+                WpRestMenusController::new(reg, vec!["primary".to_string(), "footer".to_string()]);
+
+            let schema = ctrl.get_item_schema(reg);
+            let mut prop_names: Vec<String> = match schema.get_bytes(b"properties") {
+                Some(Value::Array(p)) => p
+                    .iter()
+                    .map(|(k, _)| match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            prop_names.sort();
+            let mut schema_props = PhpArray::new();
+            for (i, n) in prop_names.iter().enumerate() {
+                schema_props.insert(Key::Int(i as i64), s(n));
+            }
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String, i64)> = Vec::new();
+            {
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_menu_read_access",
+                    "probe_rmc_read",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("rest_menu_read_access".to_string(), true);
+                            args.first().cloned().unwrap_or(Value::Bool(false))
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push(("rest_menu_read_access".into(), "probe_rmc_read".into(), 10));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_prepare_nav_menu",
+                    "probe_rmc_prep",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("rest_prepare_nav_menu".to_string(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push(("rest_prepare_nav_menu".into(), "probe_rmc_prep".into(), 10));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_insert_nav_menu",
+                    "probe_rmc_ins",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            let creating = args.get(2).is_some_and(|v| *v == Value::Bool(true));
+                            seen_c.lock().unwrap().insert(
+                                if creating {
+                                    "rest_insert_nav_menu_create"
+                                } else {
+                                    "rest_insert_nav_menu_update"
+                                }
+                                .to_string(),
+                                true,
+                            );
+                            Value::Null
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push(("rest_insert_nav_menu".into(), "probe_rmc_ins".into(), 10));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_after_insert_nav_menu",
+                    "probe_rmc_after",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            let creating = args.get(2).is_some_and(|v| *v == Value::Bool(true));
+                            seen_c.lock().unwrap().insert(
+                                if creating {
+                                    "rest_after_insert_nav_menu_create"
+                                } else {
+                                    "rest_after_insert_nav_menu_update"
+                                }
+                                .to_string(),
+                                true,
+                            );
+                            Value::Null
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push((
+                    "rest_after_insert_nav_menu".into(),
+                    "probe_rmc_after".into(),
+                    10,
+                ));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_delete_nav_menu",
+                    "probe_rmc_del",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("rest_delete_nav_menu".to_string(), true);
+                            Value::Null
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push(("rest_delete_nav_menu".into(), "probe_rmc_del".into(), 10));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "wp_update_nav_menu",
+                    "probe_rmc_upd",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("wp_update_nav_menu".to_string(), true);
+                            Value::Null
+                        }),
+                        accepted_args: 2,
+                    },
+                );
+                toks.push(("wp_update_nav_menu".into(), "probe_rmc_upd".into(), 10));
+            }
+
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errs)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = errs.iter().next()
+                {
+                    let ks = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return s(&ks);
+                }
+                Value::Null
+            };
+
+            ctx.set_current_user(1);
+            let req_list = PhpArray::new();
+            let perm_admin = ctrl
+                .get_items_permissions_check(ctx, reg, &req_list)
+                .map_err(|_| QueryError::Unsupported("perm_admin"))?;
+
+            ctx.set_current_user(0);
+            let perm_anon = ctrl
+                .get_items_permissions_check(ctx, reg, &req_list)
+                .map_err(|_| QueryError::Unsupported("perm_anon"))?;
+            let perm_anon_code = err_code(&perm_anon);
+
+            ctx.hooks.add(
+                "rest_menu_read_access",
+                "probe_rmc_allow",
+                20,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, _args: &[Value]| Value::Bool(true)),
+                    accepted_args: 3,
+                },
+            );
+            let perm_filtered = ctrl
+                .get_items_permissions_check(ctx, reg, &req_list)
+                .map_err(|_| QueryError::Unsupported("perm_filtered"))?;
+            ctx.hooks
+                .remove("rest_menu_read_access", "probe_rmc_allow", 20);
+
+            ctx.set_current_user(1);
+            let mut req_create = PhpArray::new();
+            put(&mut req_create, "name", s("Probe REST Menu"));
+            put(&mut req_create, "description", s("Menu desc"));
+            let mut locs = PhpArray::new();
+            locs.insert(Key::Int(0), s("primary"));
+            put(&mut req_create, "locations", Value::Array(locs));
+            put(&mut req_create, "auto_add", Value::Bool(true));
+
+            let prep_db = ctrl
+                .prepare_item_for_database(ctx, reg, &req_create)
+                .map_err(|_| QueryError::Unsupported("prep_db"))?;
+            let prep_db_menu_name = match &prep_db {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"menu-name")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let created = ctrl
+                .create_item(ctx, reg, &req_create)
+                .map_err(|_| QueryError::Unsupported("create_item"))?;
+            let (created_status, created_data, created_has_loc_link) = match &created {
+                Value::Array(r) => {
+                    let st = r.get_bytes(b"status").map_or(0, Value::to_int);
+                    let data = match r.get_bytes(b"data") {
+                        Some(Value::Array(d)) => d.clone(),
+                        _ => PhpArray::new(),
+                    };
+                    let has_loc = match r.get_bytes(b"links") {
+                        Some(Value::Array(l)) => {
+                            l.get_bytes(b"https://api.w.org/menu-location").is_some()
+                        }
+                        _ => false,
+                    };
+                    (st, data, has_loc)
+                }
+                _ => (0, PhpArray::new(), false),
+            };
+            let menu_id = created_data.get_bytes(b"id").map_or(0, Value::to_int);
+            let created_name = created_data
+                .get_bytes(b"name")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let created_locations = created_data
+                .get_bytes(b"locations")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let created_auto_add = created_data
+                .get_bytes(b"auto_add")
+                .cloned()
+                .unwrap_or(Value::Null);
+
+            let mut req_item = PhpArray::new();
+            put(&mut req_item, "id", Value::Int(menu_id));
+            let item_perm_admin = ctrl
+                .get_item_permissions_check(ctx, reg, &req_item)
+                .map_err(|_| QueryError::Unsupported("item_perm_admin"))?;
+
+            let term_obj = ctrl
+                .get_term(ctx, reg, menu_id)
+                .map_err(|_| QueryError::Unsupported("get_term"))?;
+            let term_auto_add = match &term_obj {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"auto_add")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut req_upd = PhpArray::new();
+            put(&mut req_upd, "id", Value::Int(menu_id));
+            put(&mut req_upd, "description", s("Updated desc"));
+            put(&mut req_upd, "auto_add", Value::Bool(false));
+            let updated = ctrl
+                .update_item(ctx, reg, &req_upd)
+                .map_err(|_| QueryError::Unsupported("update_item"))?;
+            let updated_data = match &updated {
+                Value::Array(r) => match r.get_bytes(b"data") {
+                    Some(Value::Array(d)) => d.clone(),
+                    _ => PhpArray::new(),
+                },
+                _ => PhpArray::new(),
+            };
+            let updated_desc = updated_data
+                .get_bytes(b"description")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let updated_auto_add = updated_data
+                .get_bytes(b"auto_add")
+                .cloned()
+                .unwrap_or(Value::Null);
+
+            let conv_invalid = wp_classic_to_block_menu_convert(ctx, &Value::Int(999999))
+                .map_err(|_| QueryError::Unsupported("conv_invalid"))?;
+            let conv_invalid_code = err_code(&conv_invalid);
+            let conv_empty = wp_classic_to_block_menu_convert(ctx, &term_obj)
+                .map_err(|_| QueryError::Unsupported("conv_empty"))?;
+
+            // Insert 2 nav_menu_item posts (parent + child) linked to the menu's term_taxonomy_id
+            let tt_id = match &term_obj {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"term_taxonomy_id")
+                    .map_or(0, Value::to_int),
+                _ => 0,
+            };
+            let p = ctx.database.prefix().to_string();
+            let item1_id = 990101i64;
+            let item2_id = 990102i64;
+            ctx.query_execute(&format!(
+                "INSERT INTO {p}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES \
+                 ({item1_id},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Home Link','','publish','closed','closed','','home-link','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',1,'nav_menu_item','',0), \
+                 ({item2_id},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Sub Link','','publish','closed','closed','','sub-link','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',2,'nav_menu_item','',0)"
+            ))?;
+            ctx.query_execute(&format!(
+                "INSERT INTO {p}term_relationships (object_id, term_taxonomy_id, term_order) VALUES ({item1_id}, {tt_id}, 0), ({item2_id}, {tt_id}, 0)"
+            ))?;
+            ctx.query_execute(&format!(
+                "UPDATE {p}term_taxonomy SET count = 2 WHERE term_taxonomy_id = {tt_id}"
+            ))?;
+            ctx.query_execute(&format!(
+                "INSERT INTO {p}postmeta (post_id, meta_key, meta_value) VALUES \
+                 ({item1_id},'_menu_item_type','custom'),\
+                 ({item1_id},'_menu_item_menu_item_parent','0'),\
+                 ({item1_id},'_menu_item_object_id','{item1_id}'),\
+                 ({item1_id},'_menu_item_object','custom'),\
+                 ({item1_id},'_menu_item_target','_blank'),\
+                 ({item1_id},'_menu_item_classes',''),\
+                 ({item1_id},'_menu_item_xfn','noopener'),\
+                 ({item1_id},'_menu_item_url','https://example.org/'),\
+                 ({item2_id},'_menu_item_type','custom'),\
+                 ({item2_id},'_menu_item_menu_item_parent','{item1_id}'),\
+                 ({item2_id},'_menu_item_object_id','{item2_id}'),\
+                 ({item2_id},'_menu_item_object','custom'),\
+                 ({item2_id},'_menu_item_target',''),\
+                 ({item2_id},'_menu_item_classes',''),\
+                 ({item2_id},'_menu_item_xfn',''),\
+                 ({item2_id},'_menu_item_url','https://example.org/sub')"
+            ))?;
+            let conv_blocks = wp_classic_to_block_menu_convert(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("conv_blocks"))?;
+
+            let mut req_del_nf = PhpArray::new();
+            put(&mut req_del_nf, "id", Value::Int(menu_id));
+            let del_nf = ctrl
+                .delete_item(ctx, reg, &req_del_nf)
+                .map_err(|_| QueryError::Unsupported("del_nf"))?;
+            let del_no_force_code = err_code(&del_nf);
+
+            let mut req_del = PhpArray::new();
+            put(&mut req_del, "id", Value::Int(menu_id));
+            put(&mut req_del, "force", Value::Bool(true));
+            let deleted = ctrl
+                .delete_item(ctx, reg, &req_del)
+                .map_err(|_| QueryError::Unsupported("delete_item"))?;
+            let deleted_flag = match &deleted {
+                Value::Array(r) => match r.get_bytes(b"data") {
+                    Some(Value::Array(d)) => d
+                        .get_bytes(b"deleted")
+                        .cloned()
+                        .unwrap_or(Value::Bool(false)),
+                    _ => Value::Bool(false),
+                },
+                _ => Value::Bool(false),
+            };
+
+            for (hn, cid, prio) in toks {
+                ctx.hooks.remove(&hn, &cid, prio);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "schema_props", Value::Array(schema_props));
+            put(&mut out, "perm_admin", perm_admin);
+            put(&mut out, "perm_anon_code", perm_anon_code);
+            put(&mut out, "perm_filtered", perm_filtered);
+            put(&mut out, "prep_db_menu_name", prep_db_menu_name);
+            put(&mut out, "created_status", Value::Int(created_status));
+            put(&mut out, "created_name", created_name);
+            put(&mut out, "created_locations", created_locations);
+            put(&mut out, "created_auto_add", created_auto_add);
+            put(
+                &mut out,
+                "created_has_loc_link",
+                Value::Bool(created_has_loc_link),
+            );
+            put(&mut out, "item_perm_admin", item_perm_admin);
+            put(&mut out, "term_auto_add", term_auto_add);
+            put(&mut out, "updated_desc", updated_desc);
+            put(&mut out, "updated_auto_add", updated_auto_add);
+            put(&mut out, "conv_invalid_code", conv_invalid_code);
+            put(&mut out, "conv_empty", conv_empty);
+            put(&mut out, "conv_blocks", conv_blocks);
+            put(&mut out, "del_no_force_code", del_no_force_code);
+            put(&mut out, "deleted_flag", deleted_flag);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
