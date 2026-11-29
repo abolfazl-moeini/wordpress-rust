@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/ai-client/adapters/class-wp-ai-client-discovery-strategy.php:WP_AI_Client_Discovery_Strategy": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
+  "method:wp-includes/ai-client/adapters/class-wp-ai-client-discovery-strategy.php:WP_AI_Client_Discovery_Strategy::createClient": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  }
+}

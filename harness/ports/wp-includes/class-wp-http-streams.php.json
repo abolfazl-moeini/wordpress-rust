@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/class-wp-http-streams.php:WP_HTTP_Fsockopen": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "class:wp-includes/class-wp-http-streams.php:WP_Http_Streams": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "hook:wp-includes/class-wp-http-streams.php:https_local_ssl_verify": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/class-wp-http-streams.php:https_ssl_verify": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/class-wp-http-streams.php:use_streams_transport": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::request": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::test": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::verify_ssl_certificate": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  }
+}

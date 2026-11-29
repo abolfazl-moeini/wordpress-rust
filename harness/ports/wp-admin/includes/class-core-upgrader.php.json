@@ -6,8 +6,9 @@
     ]
   },
   "hook:wp-admin/includes/class-core-upgrader.php:allow_dev_auto_core_updates": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::should_update_to_version_for",
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },
@@ -24,14 +25,16 @@
     ]
   },
   "hook:wp-admin/includes/class-core-upgrader.php:update_feedback": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::upgrade",
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },
   "hook:wp-admin/includes/class-core-upgrader.php:upgrader_process_complete": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::CoreUpgrader::upgrade",
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },

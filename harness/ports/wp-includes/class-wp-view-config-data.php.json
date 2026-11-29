@@ -1,0 +1,92 @@
+{
+  "class:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::__construct": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::apply": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::apply_filters": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::get_data": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::list_item_identity": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::merge": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::merge_list_by_identity": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::merge_properties": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::remove": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::remove_list_member": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::remove_properties": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::replace": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::set": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::strip_nulls": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  }
+}

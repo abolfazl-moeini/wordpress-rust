@@ -6,14 +6,16 @@
     ]
   },
   "hook:wp-admin/includes/class-plugin-upgrader.php:upgrader_overwrote_package": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::install",
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },
   "hook:wp-admin/includes/class-plugin-upgrader.php:upgrader_process_complete": {
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::PluginUpgrader::bulk_upgrade",
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },

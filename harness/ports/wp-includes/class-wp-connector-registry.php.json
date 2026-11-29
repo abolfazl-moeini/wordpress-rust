@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry": {
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::get_all_registered": {
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::get_instance": {
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::get_registered": {
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::is_registered": {
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::register": {
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::set_instance": {
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::unregister": {
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs"
+  }
+}

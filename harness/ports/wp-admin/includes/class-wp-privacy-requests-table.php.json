@@ -1,21 +1,33 @@
 {
   "class:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table": {
-    "rust": "src/admin/privacy_requests.rs (serve, render, display)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (serve, render, display)"
+  },
+  "hook:wp-admin/includes/class-wp-privacy-requests-table.php:dynamic: \"manage_{$this->screen->id}_custom_column\", $column_name, $item ); } /** * Returns the markup for the Created timestamp column. Overridden by children. * * @since 5.7.0 * * @param WP_User_Request $item Item being shown. * @return string Human readable date. */ public function column_created_timestamp( $item ) { return $this->get_timestamp_as_date( $item->created_timestamp ); } /** * Actions column. Overridden by children. * * @since 4.9.6 * * @param WP_User_Request $item Item being shown. * @return string Email column markup. */ public function column_email( $item ) { return sprintf( '<a href=\"%1$s\">%2$s</a> %3$s', esc_url( 'mailto:' . $item->email": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_cb": {
-    "rust": "src/admin/privacy_requests.rs (row_html)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (row_html)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_created_timestamp": {
-    "rust": "src/admin/privacy_requests.rs (row_html, timestamp_as_date)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (row_html, timestamp_as_date)"
+  },
+  "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_default": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_default": {
     "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_column_default",
@@ -24,28 +36,34 @@
     ]
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_email": {
-    "rust": "src/admin/privacy_requests.rs (column_email)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (column_email)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_next_steps": {
-    "rust": "src/admin/privacy_requests.rs (column_next_steps)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (column_next_steps)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_status": {
-    "rust": "src/admin/privacy_requests.rs (column_status)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (column_status)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::embed_scripts": {
-    "rust": "src/admin/privacy_requests.rs (serve)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (serve)"
+  },
+  "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_admin_url": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_admin_url": {
     "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_get_admin_url",
@@ -54,34 +72,34 @@
     ]
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_bulk_actions": {
-    "rust": "src/admin/privacy_requests.rs (tablenav)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (tablenav)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_columns": {
-    "rust": "src/admin/privacy_requests.rs (columns)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (columns)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_default_primary_column_name": {
-    "rust": "src/admin/privacy_requests.rs (columns)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (columns)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_request_counts": {
-    "rust": "src/admin/privacy_requests.rs (counts)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (counts)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_sortable_columns": {
-    "rust": "src/admin/privacy_requests.rs (columns)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (columns)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_timestamp_as_date": {
     "cases": [
@@ -90,27 +108,27 @@
     "rust": "src/admin/privacy_requests.rs (timestamp_as_date)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_views": {
-    "rust": "src/admin/privacy_requests.rs (views)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (views)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::prepare_items": {
-    "rust": "src/admin/privacy_requests.rs (requests)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (requests)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::process_bulk_action": {
-    "rust": "src/admin/privacy_requests.rs (process_bulk_action)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (process_bulk_action)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::single_row": {
-    "rust": "src/admin/privacy_requests.rs (row_html)",
     "cases": [
       "admin:privacy-requests"
-    ]
+    ],
+    "rust": "src/admin/privacy_requests.rs (row_html)"
   }
 }

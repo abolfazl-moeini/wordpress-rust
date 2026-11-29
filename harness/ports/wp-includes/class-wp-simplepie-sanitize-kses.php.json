@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/class-wp-simplepie-sanitize-kses.php:WP_SimplePie_Sanitize_KSES": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
+  "method:wp-includes/class-wp-simplepie-sanitize-kses.php:WP_SimplePie_Sanitize_KSES::sanitize": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  }
+}

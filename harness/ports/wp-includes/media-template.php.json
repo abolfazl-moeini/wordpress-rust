@@ -58,5 +58,11 @@
     "cases": [
       "taxonomy-api:media-templates"
     ]
+  },
+  "hook:wp-includes/media-template.php:upload_ui_over_quota": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

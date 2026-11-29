@@ -13,8 +13,9 @@
     ]
   },
   "function:wp-admin/includes/template.php:_get_plugin_from_callback": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::get_plugin_from_callback",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::_get_plugin_from_callback",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
@@ -86,8 +87,9 @@
     ]
   },
   "function:wp-admin/includes/template.php:compression_test": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::compression_test",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::compression_test",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
@@ -98,8 +100,9 @@
     ]
   },
   "function:wp-admin/includes/template.php:do_accordion_sections": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::do_accordion_sections",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::do_accordion_sections",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
@@ -131,14 +134,16 @@
     ]
   },
   "function:wp-admin/includes/template.php:find_posts_div": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::find_posts_div",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::find_posts_div",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
   "function:wp-admin/includes/template.php:get_inline_data": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::get_inline_data",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_inline_data",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
@@ -183,14 +188,16 @@
     ]
   },
   "function:wp-admin/includes/template.php:list_meta": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::list_meta",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::list_meta",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
   "function:wp-admin/includes/template.php:meta_form": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::meta_form",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::meta_form",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
@@ -201,8 +208,9 @@
     ]
   },
   "function:wp-admin/includes/template.php:parent_dropdown": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::parent_dropdown",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::parent_dropdown",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
@@ -231,8 +239,9 @@
     ]
   },
   "function:wp-admin/includes/template.php:touch_time": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::touch_time",
+    "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::touch_time",
     "cases": [
+      "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
     ]
   },
@@ -293,8 +302,9 @@
     ]
   },
   "hook:wp-admin/includes/template.php:add_inline_data": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::get_inline_data",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
@@ -306,44 +316,51 @@
     ]
   },
   "hook:wp-admin/includes/template.php:admin_enqueue_scripts": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::dispatch_iframe_header_hooks",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
   "hook:wp-admin/includes/template.php:admin_footer": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::dispatch_iframe_footer_hooks",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
   "hook:wp-admin/includes/template.php:admin_head": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::dispatch_iframe_header_hooks",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
   "hook:wp-admin/includes/template.php:admin_print_footer_scripts": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::dispatch_iframe_footer_hooks",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
   "hook:wp-admin/includes/template.php:admin_print_scripts": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::dispatch_iframe_header_hooks",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
   "hook:wp-admin/includes/template.php:admin_print_styles": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::dispatch_iframe_header_hooks",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
   "hook:wp-admin/includes/template.php:admin_xml_ns": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::dispatch_admin_xml_ns",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
@@ -354,14 +371,40 @@
     ]
   },
   "hook:wp-admin/includes/template.php:display_post_states": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::get_post_states_filtered",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
-  "hook:wp-admin/includes/template.php:editable_slug": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::get_inline_data",
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale() )": {
     "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_footer_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-footer.php */ do_action( 'admin_print_footer_scripts' ); ?> </div> <script>if(typeof wpOnload==='function')wpOnload();</script> </body> </html> <?php } /** * Echoes or returns the post states as HTML. * * @since 2.7.0 * @since 5.3.0 Added the `$display` parameter and a return value. * * @see get_post_states() * * @param WP_Post $post The post to retrieve states for. * @param bool $display Optional. Whether to display the post states as an HTML string. * Default true. * @return string Post states string. */ function _post_states( $post, $display = true ) { $post_states = get_post_states( $post ); $post_states_html = ''; if ( ! empty( $post_states": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_scripts' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_'": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_styles-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_styles' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_print_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_scripts' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale(": {
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+  },
+  "hook:wp-admin/includes/template.php:editable_slug": {
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
@@ -372,20 +415,23 @@
     ]
   },
   "hook:wp-admin/includes/template.php:post_states_html": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::post_states_html_filtered",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
   "hook:wp-admin/includes/template.php:postmeta_form_keys": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::meta_form",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
   "hook:wp-admin/includes/template.php:postmeta_form_limit": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::meta_form",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },
@@ -396,8 +442,9 @@
     ]
   },
   "hook:wp-admin/includes/template.php:wp_comment_reply": {
-    "rust": "wp-admin/wprs-admin/src/template.rs::wp_comment_reply_filter",
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
+      "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
     ]
   },

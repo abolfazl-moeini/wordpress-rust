@@ -5,5 +5,29 @@
       "admin:core",
       "admin:core-writes"
     ]
+  },
+  "hook:wp-admin/plugin-install.php:dynamic: \"install_plugins_pre_{$tab}\" ); /* * Call the pre upload action on every non-upload plugin installation screen * because the form is always displayed on these screens. */ if ( 'upload' !== $tab ) { /** This action is documented in wp-admin/plugin-install.php */ do_action( 'install_plugins_pre_upload'": {
+    "cases": [
+      "taxonomy-api:widgets-wp-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+  },
+  "hook:wp-admin/plugin-install.php:dynamic: \"install_plugins_{$tab}\", $paged ); ?> <span class=\"spinner\"></span> </div> <?php wp_print_request_filesystem_credentials_modal(); wp_print_admin_notice_templates(); /** * WordPress Administration Template Footer. */ require_once ABSPATH . 'wp-admin/admin-footer.php';": {
+    "cases": [
+      "taxonomy-api:widgets-wp-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+  },
+  "hook:wp-admin/plugin-install.php:install_plugins_pre_upload": {
+    "cases": [
+      "taxonomy-api:widgets-wp-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+  },
+  "hook:wp-admin/plugin-install.php:install_plugins_upload": {
+    "cases": [
+      "taxonomy-api:widgets-wp-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
   }
 }

@@ -2,20 +2,35 @@
 //! authenticated screens that are ported (wp-admin/admin.php,
 //! admin-header.php, menu.php, menu-header.php, admin-footer.php).
 mod about;
+pub(crate) mod admin_bar_block_templates_api;
+pub(crate) mod admin_deprecated_api;
+pub(crate) mod admin_screens_remaining_hooks_api;
+pub(crate) mod admin_template_post_hooks_api;
 #[path = "admin_ajax.rs"]
 mod ajax;
 pub(crate) mod ajax_tax_media_hooks;
 mod anonymous;
 mod authorize_application;
 mod block_editor_settings;
+pub(crate) mod blocks_cron_editor_hooks_api;
+pub(crate) mod blocks_rest_revision_hooks_api;
+pub(crate) mod blocks_view_https_speculative_api;
 mod boot_pages;
 mod comment;
 #[path = "includes/ajax_actions/comments.rs"]
 mod comment_ajax;
+pub(crate) mod comment_hooks_api;
 #[path = "edit_comments/bulk.rs"]
 mod comments_bulk;
 #[path = "edit_comments/list.rs"]
 mod comments_list;
+pub(crate) mod compat_cache_api;
+pub(crate) mod core_abilities_ai_editor_recovery_token_conn_http_list_api;
+pub(crate) mod core_adminbar_ability_recovery_deps_api;
+pub(crate) mod core_final_remaining_classes_hooks_api;
+pub(crate) mod core_pointers_events_importer_cache_http_nav_phpass_hook_api;
+pub(crate) mod core_snoopy_lists_viewcfg_error_health_api;
+pub(crate) mod core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api;
 pub(crate) mod cron;
 pub(crate) mod cross_origin;
 #[path = "includes/custom_background.rs"]
@@ -24,14 +39,25 @@ pub(crate) mod custom_background;
 pub(crate) mod custom_header;
 pub(crate) mod customize;
 mod customize_ajax;
+pub(crate) mod customize_controls_api;
 pub(crate) mod customize_image;
+pub(crate) mod customize_manager_api;
+pub(crate) mod customize_nav_menus;
+pub(crate) mod customize_selective_refresh;
+pub(crate) mod customize_settings_api;
+pub(crate) mod customize_widgets_api;
 pub(crate) mod dashboard;
+pub(crate) mod dashboard_hooks_api;
 pub(crate) mod dashboard_screen_api;
 mod edit;
 mod edit_form_attachment;
 pub(crate) mod edit_form_blocks;
 mod editor;
+pub(crate) mod editor_hooks_api;
 mod export;
+pub(crate) mod feed_connectors_api;
+pub(crate) mod feed_formatting_hooks_api;
+pub(crate) mod feeds_adminbar_export_hooks_api;
 #[path = "includes/file/helpers.rs"]
 pub(crate) mod file_helpers;
 #[path = "includes/file/operations.rs"]
@@ -41,19 +67,28 @@ pub(crate) mod file_upload_upgrader;
 #[path = "includes/wp_filesystem_direct.rs"]
 pub(crate) mod filesystem_direct;
 pub(crate) mod filesystem_remote;
+pub(crate) mod final_single_hooks_api;
+pub(crate) mod final_small_files_functions_api;
 #[path = "options_general.rs"]
 mod general;
+pub(crate) mod general_template_hooks_api;
+pub(crate) mod http_plugin_load_hooks_api;
 mod iframe_assets;
 #[path = "includes/image_edit.rs"]
 pub(crate) mod image_edit;
 #[path = "import.rs"]
 mod importers;
+pub(crate) mod includes_deprecated_part1_api;
+pub(crate) mod includes_deprecated_part2_api;
 pub(crate) mod links;
+pub(crate) mod list_block_upgrader_hooks_api;
 #[path = "includes/wp_list_table/base.rs"]
 mod list_table;
 #[path = "includes/wp_list_table/api.rs"]
 pub(crate) mod list_table_api;
 pub(crate) mod list_table_subclasses_api;
+pub(crate) mod list_tables_diff_atom_api;
+pub(crate) mod load_noop_api;
 #[path = "media_new.rs"]
 pub(crate) mod media;
 pub(crate) mod media_ajax;
@@ -66,25 +101,31 @@ mod media_list;
 pub(crate) mod media_list_table;
 pub(crate) mod media_ops;
 mod media_upload;
-mod menu;
+pub mod menu;
 pub(crate) mod meta_boxes_tax_media;
 mod misc;
 #[path = "includes/misc/rewrite.rs"]
 pub(crate) mod misc_rewrite;
+pub(crate) mod misc_three_two_hooks_api;
+pub(crate) mod misc_two_one_hooks_api;
 pub(crate) mod nav_menu_api;
 mod nav_menus;
+pub(crate) mod option_meta_hooks_api;
 pub(crate) mod options;
 pub(crate) mod page;
 #[path = "options_permalink/screen.rs"]
 mod permalink;
 #[path = "options_permalink/template.rs"]
 mod permalink_template;
+pub(crate) mod pluggable_schema_misc_api;
 #[path = "includes/plugin.rs"]
 pub(crate) mod plugin_api;
 mod plugin_install;
 mod plugins;
 #[path = "includes/ajax_actions/posts.rs"]
 pub(crate) mod post_ajax;
+pub(crate) mod post_functions_hooks_api;
+pub(crate) mod post_metabox_plugin_template_api;
 #[path = "includes/wp_posts_list_table.rs"]
 pub(crate) mod posts_list_table_api;
 mod pre_admin;
@@ -92,6 +133,11 @@ mod privacy;
 mod privacy_export;
 mod privacy_requests;
 pub(crate) mod profile;
+pub(crate) mod rest_ajax_plugins_hooks_api;
+pub(crate) mod rest_plugins_apppass_fonts_api;
+pub(crate) mod rest_posts_rss_pop3_json_api;
+pub(crate) mod rest_remaining_controllers_api;
+pub(crate) mod rest_templates_styles_comments_users_api;
 mod revision;
 mod routes;
 #[path = "includes/wp_screen/state.rs"]
@@ -100,12 +146,15 @@ pub(crate) mod screen;
 mod screen_ajax;
 pub(crate) mod screen_post_api;
 mod screens;
+pub(crate) mod script_pluggable_login_hooks_api;
 #[path = "options_reading.rs"]
 mod settings;
+pub(crate) mod signup_ajax_rss_install_api;
 mod site_editor;
 mod site_health;
 #[path = "includes/wp_site_icon.rs"]
 pub(crate) mod site_icon;
+pub(crate) mod speculative_widgets_blocks_hooks_api;
 pub(crate) mod taxonomy_media_helpers;
 pub(crate) mod template_misc_api;
 #[path = "edit_tags.rs"]
@@ -120,10 +169,13 @@ pub(crate) mod theme_switch;
 pub(crate) mod themes;
 pub(crate) mod upgrader_skins_api;
 pub(crate) mod upgrader_skins_extra_api;
+pub(crate) mod user_fonts_dashboard_misc_api;
+pub(crate) mod widgets_wp_plugins_hooks_api;
 pub(crate) use themes::human_time_diff;
 mod update;
 mod update_core;
 pub(crate) mod upload;
+pub(crate) mod user_ability_template_hooks_api;
 pub(crate) mod user_edit;
 mod users;
 #[path = "includes/ajax_actions/utility.rs"]

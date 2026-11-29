@@ -148,38 +148,44 @@
     ]
   },
   "hook:wp-admin/includes/export.php:the_content_export": {
-    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::export_content_filter",
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_export_remaining_hooks",
     "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:admin-extras"
     ]
   },
   "hook:wp-admin/includes/export.php:the_excerpt_export": {
-    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::export_excerpt_filter",
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_export_remaining_hooks",
     "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:admin-extras"
     ]
   },
   "hook:wp-admin/includes/export.php:the_title_export": {
-    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::export_title_filter",
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_export_remaining_hooks",
     "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:admin-extras"
     ]
   },
   "hook:wp-admin/includes/export.php:wxr_export_skip_commentmeta": {
-    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::wxr_export_skip_commentmeta_filter",
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_export_remaining_hooks",
     "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:admin-extras"
     ]
   },
   "hook:wp-admin/includes/export.php:wxr_export_skip_postmeta": {
-    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::wxr_export_skip_postmeta_filter",
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_export_remaining_hooks",
     "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:admin-extras"
     ]
   },
   "hook:wp-admin/includes/export.php:wxr_export_skip_termmeta": {
-    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::wxr_export_skip_termmeta_filter",
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_export_remaining_hooks",
     "cases": [
+      "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:admin-extras"
     ]
   }

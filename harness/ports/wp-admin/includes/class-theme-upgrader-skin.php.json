@@ -11,6 +11,12 @@
     ],
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::theme_skin_complete_actions (apply_filters)"
   },
+  "hook:wp-admin/includes/class-theme-upgrader-skin.php:update_theme_complete_actions": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
   "method:wp-admin/includes/class-theme-upgrader-skin.php:Theme_Upgrader_Skin::__construct": {
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"

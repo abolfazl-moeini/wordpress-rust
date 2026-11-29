@@ -1,74 +1,56 @@
 {
   "class:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ]
   },
   "hook:wp-includes/class-wp-fatal-error-handler.php:wp_php_error_args": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ]
   },
   "hook:wp-includes/class-wp-fatal-error-handler.php:wp_php_error_message": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ]
   },
   "hook:wp-includes/class-wp-fatal-error-handler.php:wp_should_handle_php_error": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::detect_error": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::display_default_error_template": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::display_error_template": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::handle": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ]
   },
   "method:wp-includes/class-wp-fatal-error-handler.php:WP_Fatal_Error_Handler::should_handle_error": {
-    "rust": [
-      "wp-includes/wprs-auth/src/error_protection.rs"
-    ],
-    "tests": [
-      "upgrade-api:error-protection"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ]
   }
 }

@@ -10,5 +10,17 @@
     "cases": [
       "suite:styles_for_block_core_search"
     ]
+  },
+  "function:wp-includes/theme-templates.php:wp_filter_wp_template_unique_post_slug": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_filter_wp_template_unique_post_slug",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-includes/theme-templates.php:wp_set_unique_slug_on_create_template_part": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_set_unique_slug_on_create_template_part",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
   }
 }

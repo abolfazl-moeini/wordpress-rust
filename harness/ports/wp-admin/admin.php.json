@@ -12,5 +12,95 @@
       "admin:core",
       "admin:settings"
     ]
+  },
+  "hook:wp-admin/admin.php:after_db_upgrade": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:after_mu_upgrade": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:do_mu_upgrade": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:dynamic: \"admin_action_{$action}\" ); }": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:dynamic: \"load-importer-{$importer}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores // Used in the HTML title tag. $title = __( 'Import' ); $parent_file = 'tools.php'; $submenu_file = 'import.php'; if ( ! isset( $_GET['noheader']": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:dynamic: \"load-{$page_hook}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores if ( ! isset( $_GET['noheader']": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:dynamic: \"load-{$pagenow}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /* * The following hooks are fired to ensure backward compatibility. * In all other cases, 'load-' . $pagenow should be used instead. */ if ( 'page' === $typenow ) { if ( 'post-new.php' === $pagenow": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:dynamic: \"load-{$plugin_page}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores if ( ! isset( $_GET['noheader']": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:dynamic: $page_hook": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:force_filtered_html_on_import": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:load-categories.php": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:load-edit-link-categories.php": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:load-edit-tags.php": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:load-page-new.php": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
+  },
+  "hook:wp-admin/admin.php:load-page.php": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_admin_entry_remaining_hooks"
   }
 }

@@ -18,5 +18,11 @@
     "cases": [
       "suite:wp_latest_comments_draft_or_post_title"
     ]
+  },
+  "hook:wp-includes/blocks/latest-comments.php:widget_comments_args": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
   }
 }

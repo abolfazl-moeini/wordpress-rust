@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/class-wp-feed-cache.php:WP_Feed_Cache": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
+  "method:wp-includes/class-wp-feed-cache.php:WP_Feed_Cache::create": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  }
+}

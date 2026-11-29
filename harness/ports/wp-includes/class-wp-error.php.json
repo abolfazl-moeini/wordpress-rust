@@ -1,9 +1,99 @@
 {
   "class:wp-includes/class-wp-error.php:WP_Error": {
-    "rust": "wprs-rest / wprs-auth / wprs-model error representation",
     "cases": [
       "suite:auth",
       "http:rest-unknown"
-    ]
+    ],
+    "rust": "wprs-rest / wprs-auth / wprs-model error representation"
+  },
+  "hook:wp-includes/class-wp-error.php:wp_error_added": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::__construct": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::add": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::add_data": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::copy_errors": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::export_to": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_all_error_data": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_code": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_codes": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_data": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_message": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::get_error_messages": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::has_errors": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::merge_from": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
+  },
+  "method:wp-includes/class-wp-error.php:WP_Error::remove": {
+    "cases": [
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs"
   }
 }

@@ -1261,3 +1261,130 @@ fn sprintf3(format: &[u8], a: &[u8], b: &[u8], c: &[u8]) -> Result<Vec<u8>, Them
     }
     Ok(out)
 }
+
+/// `WP_Classic_To_Block_Menu_Converter::convert( $menu )`.
+pub fn wp_classic_to_block_menu_convert<C: ThemeContext>(
+    ctx: &mut C,
+    menu: &Value,
+) -> Result<Value, ThemeError> {
+    let menu_id = match menu {
+        Value::Object { class, properties } if class == "WP_Term" => {
+            let tax = properties
+                .get_bytes(b"taxonomy")
+                .map(Value::to_string_bytes)
+                .unwrap_or_default();
+            if tax != b"nav_menu" {
+                return Ok(wp_invalid_menu_error());
+            }
+            properties.get_bytes(b"term_id").map_or(0, Value::to_int)
+        }
+        Value::Int(n) => *n,
+        Value::String(s) => Value::String(s.clone()).to_int(),
+        _ => return Ok(wp_invalid_menu_error()),
+    };
+    if menu_id <= 0 {
+        return Ok(wp_invalid_menu_error());
+    }
+    let Some(menu_row) = wp_get_nav_menu_object(ctx, menu_id)? else {
+        return Ok(wp_invalid_menu_error());
+    };
+    let items = wp_get_nav_menu_items_without_query(ctx, &menu_row)?;
+    if items.is_empty() {
+        return Ok(Value::String(Vec::new()));
+    }
+    let blocks = classic_menu_items_to_blocks(0, &items);
+    let serialized = wprs_blocks::serialize::blocks(&blocks).map_err(|_| {
+        ThemeError::Unsupported("serialize_blocks in WP_Classic_To_Block_Menu_Converter".into())
+    })?;
+    Ok(Value::String(serialized))
+}
+
+fn wp_invalid_menu_error() -> Value {
+    let mut errors = PhpArray::new();
+    let mut msgs = PhpArray::new();
+    msgs.insert(
+        Key::Int(0),
+        Value::String(b"The menu provided is not a valid menu.".to_vec()),
+    );
+    errors.insert(
+        Key::from_bytes(b"invalid_menu".to_vec()),
+        Value::Array(msgs),
+    );
+    let mut props = PhpArray::new();
+    props.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errors));
+    props.insert(
+        Key::from_bytes(b"error_data".to_vec()),
+        Value::Array(PhpArray::new()),
+    );
+    Value::Object {
+        class: "WP_Error".into(),
+        properties: props,
+    }
+}
+
+fn classic_menu_items_to_blocks(
+    parent: i64,
+    items: &[MenuItem],
+) -> Vec<wprs_blocks::parser::Block> {
+    let mut blocks = Vec::new();
+    for item in items.iter().filter(|i| i.menu_item_parent == parent) {
+        let has_children = items.iter().any(|i| i.menu_item_parent == item.id);
+        let text = |b: &[u8]| Value::String(b.to_vec());
+        let class_name = if item.classes.is_empty() {
+            Value::Null
+        } else {
+            text(&item.classes.join(&b' '))
+        };
+        let id = if item.object == b"custom" {
+            Value::Null
+        } else {
+            text(item.object_id.to_string().as_bytes())
+        };
+        let kind: Vec<u8> = item
+            .kind
+            .iter()
+            .map(|c| if *c == b'_' { b'-' } else { *c })
+            .collect();
+        let rel = if item.xfn.is_empty() {
+            Value::Null
+        } else {
+            text(&item.xfn)
+        };
+        let mut attrs = PhpArray::new();
+        for (k, v) in [
+            ("className", class_name),
+            ("description", text(&item.description)),
+            ("id", id),
+            ("kind", text(&kind)),
+            ("label", text(&item.title)),
+            ("opensInNewTab", Value::Bool(item.target == b"_blank")),
+            ("rel", rel),
+            ("title", text(&item.attr_title)),
+            ("type", text(&item.object)),
+            ("url", text(&item.url)),
+        ] {
+            attrs.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+        }
+        let inner_blocks = if has_children {
+            classic_menu_items_to_blocks(item.id, items)
+        } else {
+            Vec::new()
+        };
+        let inner_content = inner_blocks
+            .iter()
+            .map(|b| Some(wprs_blocks::serialize::block(b).unwrap_or_default()))
+            .collect();
+        blocks.push(wprs_blocks::parser::Block {
+            name: Some(if has_children {
+                b"core/navigation-submenu".to_vec()
+            } else {
+                b"core/navigation-link".to_vec()
+            }),
+            attrs: Value::Array(attrs),
+            inner_blocks,
+            inner_content,
+            inner_html: Vec::new(),
+        });
+    }
+    blocks
+}

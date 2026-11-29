@@ -1,0 +1,8 @@
+{
+  "function:xmlrpc.php:logIO": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::log_io",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  }
+}

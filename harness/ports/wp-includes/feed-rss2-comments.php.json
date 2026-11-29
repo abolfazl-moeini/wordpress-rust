@@ -1,0 +1,50 @@
+{
+  "hook:wp-includes/feed-rss2-comments.php:commentrss2_item": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_feed_rss2_comments_remaining_hooks"
+  },
+  "hook:wp-includes/feed-rss2-comments.php:commentsrss2_head": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_feed_rss2_comments_remaining_hooks"
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss2_comments_ns": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_feed_rss2_comments_remaining_hooks"
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss2_ns": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_feed_rss2_comments_remaining_hooks"
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss_tag_pre": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_feed_rss2_comments_remaining_hooks"
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss_update_frequency": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_feed_rss2_comments_remaining_hooks"
+  },
+  "hook:wp-includes/feed-rss2-comments.php:rss_update_period": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_feed_rss2_comments_remaining_hooks"
+  },
+  "hook:wp-includes/feed-rss2-comments.php:the_title_rss": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_feed_rss2_comments_remaining_hooks"
+  }
+}

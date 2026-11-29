@@ -18,8 +18,9 @@
     ]
   },
   "hook:wp-admin/includes/list-table.php:wp_list_table_class_name": {
-    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::apply_list_table_class_name",
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
       "upgrade-api:ajax-and-misc"
     ]
   }

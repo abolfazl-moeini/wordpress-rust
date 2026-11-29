@@ -42,8 +42,9 @@
     ]
   },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:automatic_updates_complete": {
-    "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::run",
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },
@@ -60,20 +61,29 @@
     ]
   },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:automatic_updates_send_debug_email": {
-    "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::run",
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },
-  "hook:wp-admin/includes/class-wp-automatic-updater.php:https_local_ssl_verify": {
-    "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::check_local_ssl_verify",
+  "hook:wp-admin/includes/class-wp-automatic-updater.php:dynamic: \"auto_update_{$type}\", $update, $item ); if ( ! $update ) { if ( 'core' === $type": {
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-automatic-updater.php:https_local_ssl_verify": {
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:pre_auto_update": {
-    "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::update",
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
     ]
   },
