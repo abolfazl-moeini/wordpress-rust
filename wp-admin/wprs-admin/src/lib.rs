@@ -5,6 +5,7 @@
 pub mod class_ftp;
 pub mod class_ftp_transports;
 pub mod install;
+pub mod plugin;
 pub mod theme;
 pub mod update;
 pub mod upgrade;

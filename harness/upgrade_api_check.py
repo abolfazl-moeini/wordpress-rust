@@ -1143,6 +1143,52 @@ def user_admin_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def plugin_admin_payload(wp_root):
+    p1_code = "<?php\n/*\nPlugin Name: Wprs Probe One\nVersion: 1.0.0\nRequires at least: 6.0\n*/\n"
+    p2_code = "<?php\n/*\nPlugin Name: Wprs Probe Two\nVersion: 2.0.0\n*/\n"
+    p_incompat = "<?php\n/*\nPlugin Name: Wprs Future Plugin\nVersion: 1.0\nRequires at least: 99.0\n*/\n"
+    mu_code = "<?php\n/*\nPlugin Name: Wprs MU Probe\nVersion: 1.0\n*/\n"
+    dropin_code = "<?php\n/*\nPlugin Name: Wprs Dropin Probe\nVersion: 1.0\n*/\n"
+    setup = [
+        "DELETE FROM {prefix}options WHERE option_name IN ('wp_force_deactivated_plugins', 'uninstall_plugins')",
+    ]
+    calls = [
+        # Create clean plugin fixtures
+        {'fn': 'plugin_write_fixture', 'args': ['plugins/wprs-probe-one/wprs-probe-one.php', p1_code, wp_root]},
+        {'fn': 'plugin_write_fixture', 'args': ['plugins/wprs-probe-one/extra.php', '<?php // extra', wp_root]},
+        {'fn': 'plugin_write_fixture', 'args': ['plugins/wprs-probe-one/skipme/ignored.php', '<?php // skip', wp_root]},
+        {'fn': 'plugin_write_fixture', 'args': ['plugins/wprs-probe-two.php', p2_code, wp_root]},
+        {'fn': 'plugin_write_fixture', 'args': ['plugins/wprs-future.php', p_incompat, wp_root]},
+        {'fn': 'plugin_write_fixture', 'args': ['mu-plugins/wprs-mu-probe.php', mu_code, wp_root]},
+        {'fn': 'plugin_write_fixture', 'args': ['maintenance.php', dropin_code, wp_root]},
+        # get_plugins, get_plugin_files (+ plugin_files_exclusions hook), get_mu_plugins, get_dropins
+        {'fn': 'plugin_get_plugins', 'args': [wp_root, '']},
+        {'fn': 'plugin_get_files', 'args': [wp_root, 'wprs-probe-one/wprs-probe-one.php', False]},
+        {'fn': 'plugin_get_files', 'args': [wp_root, 'wprs-probe-one/wprs-probe-one.php', True]},
+        {'fn': 'plugin_get_mu_and_dropins', 'args': [wp_root]},
+        # validate_plugin_requirements (+ hook)
+        {'fn': 'plugin_validate_reqs', 'args': [wp_root, 'wprs-probe-one/wprs-probe-one.php', False]},
+        {'fn': 'plugin_validate_reqs', 'args': [wp_root, 'wprs-probe-one/wprs-probe-one.php', True]},
+        {'fn': 'plugin_validate_reqs', 'args': [wp_root, 'wprs-future.php', False]},
+        # Full lifecycle: activate_plugin, activate_plugins, validate_active_plugins, deactivate_plugins,
+        # is_uninstallable_plugin, uninstall_plugin, delete_plugins, wp_clean_plugins_cache + all 7 hooks
+        {'fn': 'plugin_lifecycle', 'args': [wp_root, 'wprs-probe-one/wprs-probe-one.php', 'wprs-probe-two.php']},
+        # paused_plugins_notice, resume_plugin, deactivated_plugins_notice, wp_add_privacy_policy_content
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'set_option', 'args': ['wp_force_deactivated_plugins', {'old/old.php': {'plugin_name': 'Old Plugin', 'version_deactivated': '1.0', 'version_compatible': '2.0'}}]},
+        {'fn': 'plugin_notices_and_resume', 'args': ['index.php', {'bad-plugin': {'type': 1, 'message': 'Fatal'}}, 'ProbeOne']},
+        {'fn': 'plugin_notices_and_resume', 'args': ['plugins.php', {'bad-plugin': {'type': 1, 'message': 'Fatal'}}, 'ProbeTwo']},
+        # Cleanup remaining fixtures
+        {'fn': 'plugin_remove_fixture', 'args': ['plugins/wprs-future.php', wp_root]},
+        {'fn': 'plugin_remove_fixture', 'args': ['mu-plugins/wprs-mu-probe.php', wp_root]},
+        {'fn': 'plugin_remove_fixture', 'args': ['maintenance.php', wp_root]},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}options WHERE option_name IN ('wp_force_deactivated_plugins', 'uninstall_plugins')",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1156,4 +1202,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:update-misc', native, root, local, binary, config, selected, update_misc_payload(str(local / 'wordpress') + '/')))
     out.extend(run_suite('upgrade-api:theme-admin', native, root, local, binary, config, selected, theme_admin_payload()))
     out.extend(run_suite('upgrade-api:user-admin', native, root, local, binary, config, selected, user_admin_payload()))
+    out.extend(run_suite('upgrade-api:plugin-admin', native, root, local, binary, config, selected, plugin_admin_payload(str(local / 'wordpress'))))
     return out

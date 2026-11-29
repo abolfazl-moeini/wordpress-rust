@@ -1612,6 +1612,203 @@ try {
                     remove_action('deleted_user', $d3, 10);
                 }
                 break;
+            case 'plugin_write_fixture':
+                $rel = (string) ($cargs[0] ?? '');
+                $content = (string) ($cargs[1] ?? '');
+                $full = WP_CONTENT_DIR . '/' . $rel;
+                $dir = dirname($full);
+                if (!is_dir($dir)) {
+                    mkdir($dir, 0777, true);
+                }
+                file_put_contents($full, $content);
+                wp_clean_plugins_cache(false);
+                $val = true;
+                break;
+            case 'plugin_remove_fixture':
+                $rel = (string) ($cargs[0] ?? '');
+                $full = WP_CONTENT_DIR . '/' . $rel;
+                if (is_dir($full)) {
+                    $it = new RecursiveIteratorIterator(
+                        new RecursiveDirectoryIterator($full, RecursiveDirectoryIterator::SKIP_DOTS),
+                        RecursiveIteratorIterator::CHILD_FIRST
+                    );
+                    foreach ($it as $fi) {
+                        $fi->isDir() ? @rmdir($fi->getPathname()) : @unlink($fi->getPathname());
+                    }
+                    @rmdir($full);
+                } elseif (is_file($full)) {
+                    @unlink($full);
+                }
+                wp_clean_plugins_cache(false);
+                $val = true;
+                break;
+            case 'plugin_get_plugins':
+                $folder = (string) ($cargs[1] ?? '');
+                wp_clean_plugins_cache(false);
+                $map = get_plugins($folder);
+                $out = [];
+                foreach ($map as $k => $data) {
+                    $out[$k] = [
+                        'Name' => $data['Name'] ?? null,
+                        'Version' => $data['Version'] ?? null,
+                        'Network' => $data['Network'] ?? null,
+                        'RequiresWP' => $data['RequiresWP'] ?? null,
+                    ];
+                }
+                $val = $out;
+                break;
+            case 'plugin_get_files':
+                $plugin = (string) ($cargs[1] ?? '');
+                $with_hook = (bool) ($cargs[2] ?? false);
+                $cb = static function ($ex) {
+                    $ex[] = 'skipme';
+                    return $ex;
+                };
+                if ($with_hook) {
+                    add_filter('plugin_files_exclusions', $cb, 10, 1);
+                }
+                try {
+                    $list = get_plugin_files($plugin);
+                    sort($list);
+                    $val = array_values($list);
+                } finally {
+                    if ($with_hook) {
+                        remove_filter('plugin_files_exclusions', $cb, 10);
+                    }
+                }
+                break;
+            case 'plugin_get_mu_and_dropins':
+                $mu = get_mu_plugins();
+                $dr = get_dropins();
+                $val = ['mu' => array_keys($mu), 'dropins' => array_keys($dr)];
+                break;
+            case 'plugin_validate_reqs':
+                $plugin = (string) ($cargs[1] ?? '');
+                $with_hook = (bool) ($cargs[2] ?? false);
+                $cb = static fn() => false;
+                if ($with_hook) {
+                    add_filter('validate_plugin_requirements', $cb, 10, 2);
+                }
+                try {
+                    $res = validate_plugin_requirements($plugin);
+                    $val = is_wp_error($res) ? array_keys($res->errors) : $res;
+                } finally {
+                    if ($with_hook) {
+                        remove_filter('validate_plugin_requirements', $cb, 10);
+                    }
+                }
+                break;
+            case 'plugin_lifecycle':
+                $p1 = (string) ($cargs[1] ?? '');
+                $p2 = (string) ($cargs[2] ?? '');
+                $events = [];
+                $cbs = [];
+                foreach ([
+                    'activate_plugin' => 'act',
+                    'activated_plugin' => 'acted',
+                    'deactivate_plugin' => 'deact',
+                    'deactivated_plugin' => 'deacted',
+                    'pre_uninstall_plugin' => 'pre_uninst',
+                    'delete_plugin' => 'del',
+                    'deleted_plugin' => 'deled',
+                ] as $hook => $tag) {
+                    $cbs[$hook] = static function ($p) use (&$events, $tag) {
+                        $events[] = $tag . ':' . (string) $p;
+                    };
+                    add_action($hook, $cbs[$hook], 10, 2);
+                }
+                $fs_cb = static fn() => 'direct';
+                add_filter('filesystem_method', $fs_cb, 10, 1);
+                wp_clean_plugins_cache(false);
+                try {
+                    $a1 = activate_plugin($p1, '', false, false);
+                    $a_many = activate_plugins([$p2], '', false, false);
+                    $cur = (array) get_option('active_plugins', []);
+                    $cur[] = 'nonexistent/nonexistent.php';
+                    update_option('active_plugins', $cur);
+                    $invalid = validate_active_plugins();
+                    deactivate_plugins([$p1, $p2], false, null);
+                    $is_uninst = is_uninstallable_plugin($p1);
+                    $uninst_res = uninstall_plugin($p1);
+                    $del_empty = delete_plugins([]);
+                    $del_res = delete_plugins([$p1, $p2]);
+                    wp_clean_plugins_cache(true);
+                    $val = [
+                        'a1_null' => ($a1 === null),
+                        'a_many' => $a_many,
+                        'invalid_keys' => array_keys($invalid),
+                        'is_uninst' => (bool) $is_uninst,
+                        'uninst_null' => ($uninst_res === null),
+                        'del_empty' => $del_empty,
+                        'del_res' => $del_res,
+                        'events' => $events,
+                    ];
+                } finally {
+                    foreach ($cbs as $hook => $cb) {
+                        remove_action($hook, $cb, 10);
+                    }
+                    remove_filter('filesystem_method', $fs_cb, 10);
+                }
+                break;
+            case 'plugin_notices_and_resume':
+                $pagenow_val = (string) ($cargs[0] ?? 'index.php');
+                $paused = is_array($cargs[1] ?? null) ? $cargs[1] : [];
+                $pp_name = (string) ($cargs[2] ?? 'Probe');
+                $had_paused = array_key_exists('_paused_plugins', $GLOBALS);
+                $prev_paused = $GLOBALS['_paused_plugins'] ?? null;
+                $prev_pagenow = $GLOBALS['pagenow'] ?? null;
+                $GLOBALS['_paused_plugins'] = $paused;
+                $GLOBALS['pagenow'] = $pagenow_val;
+                ob_start();
+                paused_plugins_notice();
+                $paused_notice = ob_get_clean();
+                $res_miss = resume_plugin('bad-plugin/bad-plugin.php');
+                ob_start();
+                deactivated_plugins_notice();
+                $deact_notice = ob_get_clean();
+                require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-policy-content.php';
+                $pp_ref = new ReflectionProperty('WP_Privacy_Policy_Content', 'policy_content');
+                $pp_ref->setAccessible(true);
+                $before_pp = count($pp_ref->getValue());
+                $prev_screen = $GLOBALS['current_screen'] ?? null;
+                $GLOBALS['current_screen'] = null;
+                $diw_cb = static fn() => false;
+                add_filter('doing_it_wrong_trigger_error', $diw_cb, 10, 1);
+                wp_add_privacy_policy_content($pp_name, '<p>Policy</p>');
+                $after_blocked = count($pp_ref->getValue());
+                set_current_screen('dashboard');
+                $prev_did = $GLOBALS['wp_actions']['admin_init'] ?? null;
+                $GLOBALS['wp_actions']['admin_init'] = 1;
+                wp_add_privacy_policy_content($pp_name, '<p>Policy</p>');
+                $after_added = count($pp_ref->getValue());
+                remove_filter('doing_it_wrong_trigger_error', $diw_cb, 10);
+                $GLOBALS['current_screen'] = $prev_screen;
+                if ($prev_did === null) {
+                    unset($GLOBALS['wp_actions']['admin_init']);
+                } else {
+                    $GLOBALS['wp_actions']['admin_init'] = $prev_did;
+                }
+                $GLOBALS['pagenow'] = $prev_pagenow;
+                if ($had_paused) {
+                    $GLOBALS['_paused_plugins'] = $prev_paused;
+                } else {
+                    unset($GLOBALS['_paused_plugins']);
+                }
+                $val = [
+                    'paused_notice' => $paused_notice,
+                    'resume_err_code' => is_wp_error($res_miss) ? $res_miss->get_error_code() : $res_miss,
+                    'deact_notice' => $deact_notice,
+                    'pp_blocked' => ($after_blocked > $before_pp),
+                    'pp_added' => ($after_added > $after_blocked),
+                    'pp_count' => ($after_added - $before_pp),
+                ];
+                break;
+            case 'set_option':
+                $oname = (string) ($cargs[0] ?? '');
+                $oval = $cargs[1] ?? null;
+                update_option($oname, $oval);
+                $val = true;
+                break;
             case 'set_site_transient':
                 $tname = (string) ($cargs[0] ?? '');
                 $tval = $cargs[1] ?? null;

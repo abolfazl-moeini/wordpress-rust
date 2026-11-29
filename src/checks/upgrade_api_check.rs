@@ -7,6 +7,7 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
+use wprs_admin::plugin as adm_plugin;
 use wprs_admin::theme as adm_theme;
 use wprs_admin::update as upd;
 use wprs_admin::upgrade_helpers::{self as upg, UpgradeDbContext};
@@ -3031,6 +3032,370 @@ fn run(
                 }
                 out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
                 Value::Array(out)
+            }
+            "plugin_write_fixture" => {
+                let rel = args.first().and_then(Json::as_str).unwrap_or_default();
+                let content = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let wp_root = args.get(2).and_then(Json::as_str).unwrap_or_default();
+                let full = Path::new(wp_root).join("wp-content").join(rel);
+                if let Some(parent) = full.parent() {
+                    std::fs::create_dir_all(parent)?;
+                }
+                std::fs::write(&full, content)?;
+                Value::Bool(true)
+            }
+            "plugin_remove_fixture" => {
+                let rel = args.first().and_then(Json::as_str).unwrap_or_default();
+                let wp_root = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let full = Path::new(wp_root).join("wp-content").join(rel);
+                if full.is_dir() {
+                    let _ = std::fs::remove_dir_all(&full);
+                } else if full.is_file() {
+                    let _ = std::fs::remove_file(&full);
+                }
+                Value::Bool(true)
+            }
+            "plugin_get_plugins" => {
+                let wp_root = args.first().and_then(Json::as_str).unwrap_or_default();
+                let folder = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let pdir = format!("{}/wp-content/plugins", wp_root.trim_end_matches('/'));
+                let mudir = format!("{}/wp-content/mu-plugins", wp_root.trim_end_matches('/'));
+                let map = adm_plugin::get_plugins(&mut ctx, folder, &pdir, &mudir);
+                let mut out = PhpArray::new();
+                for (k, v) in map.iter() {
+                    if let Value::Array(data) = v {
+                        let mut item = PhpArray::new();
+                        for field in ["Name", "Version", "Network", "RequiresWP"] {
+                            let fk = Key::from_bytes(field.as_bytes().to_vec());
+                            item.insert(fk.clone(), data.get(&fk).cloned().unwrap_or(Value::Null));
+                        }
+                        out.insert(k.clone(), Value::Array(item));
+                    }
+                }
+                Value::Array(out)
+            }
+            "plugin_get_files" => {
+                let wp_root = args.first().and_then(Json::as_str).unwrap_or_default();
+                let plugin = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let with_hook = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+                let pdir = format!("{}/wp-content/plugins", wp_root.trim_end_matches('/'));
+                let mudir = format!("{}/wp-content/mu-plugins", wp_root.trim_end_matches('/'));
+                let list = if with_hook {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "plugin_files_exclusions",
+                        "test_plugin_files_exclusions",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, fargs| {
+                                let mut arr = match fargs.first() {
+                                    Some(Value::Array(a)) => a.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                arr.insert(Key::Int(99), Value::String(b"skipme".to_vec()));
+                                Value::Array(arr)
+                            }),
+                        },
+                    );
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let r = adm_plugin::get_plugin_files(&mut ctx, plugin, &pdir, &mudir);
+                    ctx.hooks = prev;
+                    r
+                } else {
+                    adm_plugin::get_plugin_files(&mut ctx, plugin, &pdir, &mudir)
+                };
+                let mut sorted: Vec<String> = list
+                    .iter()
+                    .map(|(_, v)| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .collect();
+                sorted.sort();
+                let mut out = PhpArray::new();
+                for (i, s) in sorted.into_iter().enumerate() {
+                    out.insert(Key::Int(i as i64), Value::String(s.into_bytes()));
+                }
+                Value::Array(out)
+            }
+            "plugin_get_mu_and_dropins" => {
+                let wp_root = args.first().and_then(Json::as_str).unwrap_or_default();
+                let cdir = format!("{}/wp-content", wp_root.trim_end_matches('/'));
+                let pdir = format!("{cdir}/plugins");
+                let mudir = format!("{cdir}/mu-plugins");
+                let mu = adm_plugin::get_mu_plugins(&mut ctx, &mudir, &pdir);
+                let dr = adm_plugin::get_dropins(&mut ctx, &cdir, &pdir, &mudir);
+                let mut mu_keys = PhpArray::new();
+                for (i, (k, _)) in mu.iter().enumerate() {
+                    let s = match k {
+                        Key::Int(n) => n.to_string(),
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    mu_keys.insert(Key::Int(i as i64), Value::String(s.into_bytes()));
+                }
+                let mut dr_keys = PhpArray::new();
+                for (i, (k, _)) in dr.iter().enumerate() {
+                    let s = match k {
+                        Key::Int(n) => n.to_string(),
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    dr_keys.insert(Key::Int(i as i64), Value::String(s.into_bytes()));
+                }
+                let mut out = PhpArray::new();
+                out.insert(Key::from_bytes(b"mu".to_vec()), Value::Array(mu_keys));
+                out.insert(Key::from_bytes(b"dropins".to_vec()), Value::Array(dr_keys));
+                Value::Array(out)
+            }
+            "plugin_validate_reqs" => {
+                let wp_root = args.first().and_then(Json::as_str).unwrap_or_default();
+                let plugin = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let with_hook = args.get(2).and_then(Json::as_bool).unwrap_or(false);
+                let pdir = format!("{}/wp-content/plugins", wp_root.trim_end_matches('/'));
+                let mudir = format!("{}/wp-content/mu-plugins", wp_root.trim_end_matches('/'));
+                let res = if with_hook {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "validate_plugin_requirements",
+                        "test_vpr",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _fargs| Value::Bool(false)),
+                        },
+                    );
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let r = adm_plugin::validate_plugin_requirements(
+                        &mut ctx, plugin, &pdir, &mudir, "8.3.0",
+                    );
+                    ctx.hooks = prev;
+                    r
+                } else {
+                    adm_plugin::validate_plugin_requirements(
+                        &mut ctx, plugin, &pdir, &mudir, "8.3.0",
+                    )
+                };
+                match res {
+                    Value::Object {
+                        class, properties, ..
+                    } if class == "WP_Error" => {
+                        let mut codes = PhpArray::new();
+                        if let Some(Value::Array(errs)) =
+                            properties.get(&Key::from_bytes(b"errors".to_vec()))
+                        {
+                            for (i, (k, _)) in errs.iter().enumerate() {
+                                let s = match k {
+                                    Key::Int(n) => n.to_string(),
+                                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                };
+                                codes.insert(Key::Int(i as i64), Value::String(s.into_bytes()));
+                            }
+                        }
+                        Value::Array(codes)
+                    }
+                    other => other,
+                }
+            }
+            "plugin_lifecycle" => {
+                let wp_root = args.first().and_then(Json::as_str).unwrap_or_default();
+                let p1 = args.get(1).and_then(Json::as_str).unwrap_or_default();
+                let p2 = args.get(2).and_then(Json::as_str).unwrap_or_default();
+                let pdir = format!("{}/wp-content/plugins", wp_root.trim_end_matches('/'));
+                let mudir = format!("{}/wp-content/mu-plugins", wp_root.trim_end_matches('/'));
+                let events = Arc::new(Mutex::new(Vec::<String>::new()));
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                for (hook, tag) in [
+                    ("activate_plugin", "act"),
+                    ("activated_plugin", "acted"),
+                    ("deactivate_plugin", "deact"),
+                    ("deactivated_plugin", "deacted"),
+                    ("pre_uninstall_plugin", "pre_uninst"),
+                    ("delete_plugin", "del"),
+                    ("deleted_plugin", "deled"),
+                ] {
+                    let ev = events.clone();
+                    let label = tag.to_owned();
+                    reg.add(
+                        hook,
+                        tag,
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_ctx, fargs| {
+                                let p = fargs
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("{label}:{p}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                // activate_plugin + activate_plugins
+                let a1 = adm_plugin::activate_plugin(&mut ctx, p1, &pdir, &mudir, "8.3.0", false)?;
+                let a_many = adm_plugin::activate_plugins(
+                    &mut ctx,
+                    &[p2.to_owned()],
+                    &pdir,
+                    &mudir,
+                    "8.3.0",
+                    false,
+                )?;
+                let active_after_act = wprs_options::get(
+                    &mut ctx,
+                    "active_plugins",
+                    Some(Value::Array(PhpArray::new())),
+                )?;
+                // validate_active_plugins with one bogus entry injected
+                let mut with_bogus = match active_after_act.clone() {
+                    Value::Array(a) => a,
+                    _ => PhpArray::new(),
+                };
+                with_bogus.insert(
+                    Key::Int(99),
+                    Value::String(b"nonexistent/nonexistent.php".to_vec()),
+                );
+                wprs_options::update(
+                    &mut ctx,
+                    "active_plugins",
+                    Value::Array(with_bogus),
+                    &Value::Null,
+                )?;
+                let invalid = adm_plugin::validate_active_plugins(&mut ctx, &pdir, &mudir)?;
+                let mut invalid_keys = PhpArray::new();
+                for (i, (k, _)) in invalid.iter().enumerate() {
+                    let s = match k {
+                        Key::Int(n) => n.to_string(),
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    invalid_keys.insert(Key::Int(i as i64), Value::String(s.into_bytes()));
+                }
+                // deactivate_plugins
+                adm_plugin::deactivate_plugins(
+                    &mut ctx,
+                    &[p1.to_owned(), p2.to_owned()],
+                    &pdir,
+                    &mudir,
+                    false,
+                )?;
+                // is_uninstallable_plugin + uninstall_plugin
+                let is_uninst = adm_plugin::is_uninstallable_plugin(&mut ctx, p1, &pdir, &mudir)?;
+                let uninst_res = adm_plugin::uninstall_plugin(&mut ctx, p1, &pdir, &mudir)?;
+                // delete_plugins (empty -> false, then p1 & p2 -> true)
+                let del_empty = adm_plugin::delete_plugins(&mut ctx, &[], &pdir, &mudir)?;
+                let del_res = adm_plugin::delete_plugins(
+                    &mut ctx,
+                    &[p1.to_owned(), p2.to_owned()],
+                    &pdir,
+                    &mudir,
+                )?;
+                // wp_clean_plugins_cache
+                adm_plugin::wp_clean_plugins_cache(&mut ctx, true)?;
+                ctx.hooks = prev;
+
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"a1_null".to_vec()),
+                    Value::Bool(matches!(a1, Value::Null)),
+                );
+                out.insert(Key::from_bytes(b"a_many".to_vec()), a_many);
+                out.insert(
+                    Key::from_bytes(b"invalid_keys".to_vec()),
+                    Value::Array(invalid_keys),
+                );
+                out.insert(
+                    Key::from_bytes(b"is_uninst".to_vec()),
+                    Value::Bool(is_uninst),
+                );
+                out.insert(
+                    Key::from_bytes(b"uninst_null".to_vec()),
+                    Value::Bool(matches!(uninst_res, Value::Null)),
+                );
+                out.insert(Key::from_bytes(b"del_empty".to_vec()), del_empty);
+                out.insert(Key::from_bytes(b"del_res".to_vec()), del_res);
+                let mut ev_arr = PhpArray::new();
+                for (i, e) in events.lock().unwrap().iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), Value::String(e.as_bytes().to_vec()));
+                }
+                out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
+                Value::Array(out)
+            }
+            "plugin_notices_and_resume" => {
+                let pagenow = args.first().and_then(Json::as_str).unwrap_or("index.php");
+                let mut paused = match args.get(1).map(value_from_json) {
+                    Some(Value::Array(a)) => a,
+                    _ => PhpArray::new(),
+                };
+                let pp_name = args.get(2).and_then(Json::as_str).unwrap_or("Probe");
+                let notice = adm_plugin::paused_plugins_notice(&mut ctx, pagenow, Some(&paused))?;
+                let res_miss =
+                    adm_plugin::resume_plugin("bad-plugin/bad-plugin.php", false, &mut paused);
+                let deact_notice = adm_plugin::deactivated_plugins_notice(&mut ctx, pagenow)?;
+                let mut pp_entries = Vec::new();
+                let pp_blocked = adm_plugin::wp_add_privacy_policy_content(
+                    pp_name,
+                    "<p>Policy</p>",
+                    false,
+                    false,
+                    &mut pp_entries,
+                );
+                let pp_added = adm_plugin::wp_add_privacy_policy_content(
+                    pp_name,
+                    "<p>Policy</p>",
+                    true,
+                    true,
+                    &mut pp_entries,
+                );
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"paused_notice".to_vec()),
+                    Value::String(notice.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"resume_err_code".to_vec()),
+                    match res_miss {
+                        Value::Object { properties, .. } => properties
+                            .get(&Key::from_bytes(b"errors".to_vec()))
+                            .and_then(|v| match v {
+                                Value::Array(errs) => errs.iter().next().map(|(k, _)| {
+                                    let s = match k {
+                                        Key::Int(n) => n.to_string(),
+                                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                    };
+                                    Value::String(s.into_bytes())
+                                }),
+                                _ => None,
+                            })
+                            .unwrap_or(Value::Null),
+                        other => other,
+                    },
+                );
+                out.insert(
+                    Key::from_bytes(b"deact_notice".to_vec()),
+                    Value::String(deact_notice.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"pp_blocked".to_vec()),
+                    Value::Bool(pp_blocked),
+                );
+                out.insert(Key::from_bytes(b"pp_added".to_vec()), Value::Bool(pp_added));
+                out.insert(
+                    Key::from_bytes(b"pp_count".to_vec()),
+                    Value::Int(pp_entries.len() as i64),
+                );
+                Value::Array(out)
+            }
+            "set_option" => {
+                let oname = args.first().and_then(Json::as_str).unwrap_or_default();
+                let oval = args.get(1).map(value_from_json).unwrap_or(Value::Null);
+                wprs_options::update(&mut ctx, oname, oval, &Value::Null)?;
+                Value::Bool(true)
             }
             "set_site_transient" => {
                 let tname = args.first().and_then(Json::as_str).unwrap_or_default();
