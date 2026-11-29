@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-core"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getAdditionalData": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-core"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getId": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-core"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getModelMetadata": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-core"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getProviderMetadata": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-core"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/Contracts/ResultInterface.php:WordPress\\AiClient\\Results\\Contracts\\ResultInterface::getTokenUsage": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_core_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-core"
+    ]
+  }
+}

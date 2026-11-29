@@ -1,0 +1,37 @@
+{
+  "class:wp-includes/pomo/plural-forms.php:Plural_Forms": {
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "cases": [
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
+    ]
+  },
+  "method:wp-includes/pomo/plural-forms.php:Plural_Forms::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "cases": [
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
+    ]
+  },
+  "method:wp-includes/pomo/plural-forms.php:Plural_Forms::execute": {
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "cases": [
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
+    ]
+  },
+  "method:wp-includes/pomo/plural-forms.php:Plural_Forms::get": {
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "cases": [
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
+    ]
+  },
+  "method:wp-includes/pomo/plural-forms.php:Plural_Forms::parse": {
+    "rust": "wp-admin/wprs-admin/src/screens/pomo_api.rs",
+    "cases": [
+      "suite:Plural_Forms::execute",
+      "taxonomy-api:pomo"
+    ]
+  }
+}

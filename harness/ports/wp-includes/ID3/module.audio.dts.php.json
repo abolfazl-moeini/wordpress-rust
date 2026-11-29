@@ -1,7 +1,7 @@
 {
   "class:wp-includes/ID3/module.audio.dts.php:getid3_dts": {
-    "rust": "wprs_media::getid3_audio_analyzers::GetId3Dts",
     "cases": [
+      "taxonomy-api:getid3-modules",
       "golden:getid3_dts::Analyze:0000",
       "golden:getid3_dts::Analyze:0001",
       "golden:getid3_dts::Analyze:0002",
@@ -9,11 +9,12 @@
       "golden:getid3_dts::Analyze:0004",
       "golden:getid3_dts::Analyze:0005",
       "golden:getid3_dts::Analyze:0006"
-    ]
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::Analyze": {
-    "rust": "wprs_media::getid3_audio_analyzers::GetId3Dts (Analyze)",
     "cases": [
+      "taxonomy-api:getid3-modules",
       "golden:getid3_dts::Analyze:0000",
       "golden:getid3_dts::Analyze:0001",
       "golden:getid3_dts::Analyze:0002",
@@ -21,41 +22,42 @@
       "golden:getid3_dts::Analyze:0004",
       "golden:getid3_dts::Analyze:0005",
       "golden:getid3_dts::Analyze:0006"
-    ]
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::bitPerSampleLookup": {
-    "rust": "wprs_media::getid3_modules::dts_bit_per_sample_lookup",
     "cases": [
       "suite:getid3_dts::bitPerSampleLookup"
-    ]
+    ],
+    "rust": "wprs_media::getid3_modules::dts_bit_per_sample_lookup"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::bitrateLookup": {
-    "rust": "wprs_media::getid3_modules::dts_bitrate_lookup",
     "cases": [
       "suite:getid3_dts::bitrateLookup"
-    ]
+    ],
+    "rust": "wprs_media::getid3_modules::dts_bitrate_lookup"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::channelArrangementLookup": {
-    "rust": "wprs_media::getid3_modules::dts_channel_arrangement_lookup",
     "cases": [
       "suite:getid3_dts::channelArrangementLookup"
-    ]
+    ],
+    "rust": "wprs_media::getid3_modules::dts_channel_arrangement_lookup"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::dialogNormalization": {
-    "rust": "wprs_media::getid3_modules::dts_dialog_normalization",
     "cases": [
       "suite:getid3_dts::dialogNormalization"
-    ]
+    ],
+    "rust": "wprs_media::getid3_modules::dts_dialog_normalization"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::numChannelsLookup": {
-    "rust": "wprs_media::getid3_modules::dts_num_channels_lookup",
     "cases": [
       "suite:getid3_dts::numChannelsLookup"
-    ]
+    ],
+    "rust": "wprs_media::getid3_modules::dts_num_channels_lookup"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::readBinData": {
-    "rust": "wprs_media::getid3_audio_analyzers::GetId3Dts (readBinData)",
     "cases": [
+      "taxonomy-api:getid3-modules",
       "golden:getid3_dts::Analyze:0000",
       "golden:getid3_dts::Analyze:0001",
       "golden:getid3_dts::Analyze:0002",
@@ -63,12 +65,13 @@
       "golden:getid3_dts::Analyze:0004",
       "golden:getid3_dts::Analyze:0005",
       "golden:getid3_dts::Analyze:0006"
-    ]
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::sampleRateLookup": {
-    "rust": "wprs_media::getid3_modules::dts_sample_rate_lookup",
     "cases": [
       "suite:getid3_dts::sampleRateLookup"
-    ]
+    ],
+    "rust": "wprs_media::getid3_modules::dts_sample_rate_lookup"
   }
 }
