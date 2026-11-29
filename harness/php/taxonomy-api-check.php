@@ -13025,6 +13025,210 @@ endforeach;
             ];
             break;
         }
+        case 'script_pluggable_login_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'bulk_action_observer_ids',
+                'enqueue_block_assets',
+                'heartbeat_settings',
+                'mejs_settings',
+                'print_admin_styles',
+                'print_footer_scripts',
+                'print_head_scripts',
+                'print_late_styles',
+                'script_loader_src',
+                'should_load_block_assets_on_demand',
+                'should_load_block_editor_scripts_and_styles',
+                'should_load_separate_core_block_assets',
+                'styles_inline_size_limit',
+                'wp_audio_shortcode_library',
+                'wp_enqueue_scripts',
+                'wp_inline_script_attributes',
+                'wp_print_footer_scripts',
+                'wp_print_scripts',
+                'wp_script_attributes',
+                'wp_video_shortcode_library',
+                'allowed_redirect_hosts',
+                'authenticate',
+                'check_admin_referer',
+                'check_ajax_referer',
+                'check_password',
+                'get_avatar',
+                'notify_moderator',
+                'password_needs_rehash',
+                'phpmailer_init',
+                'pre_get_avatar',
+                'set_auth_cookie',
+                'set_current_user',
+                'set_logged_in_cookie',
+                'wp_hash_password_algorithm',
+                'wp_hash_password_options',
+                'wp_login_failed',
+                'wp_logout',
+                'wp_mail_embed_args',
+                'wp_mail_failed',
+                'wp_redirect',
+                'wp_redirect_status',
+                'wp_safe_redirect_fallback',
+                'x_redirect_by',
+                'admin_email_check_interval',
+                'admin_email_confirm',
+                'admin_email_confirm_form',
+                'admin_email_remind_interval',
+                'login_form_login',
+                'enable_login_autofocus',
+                'login_body_class',
+                'login_display_language_dropdown',
+                'login_enqueue_scripts',
+                'login_errors',
+                'login_footer',
+                'login_form',
+                'login_head',
+                'login_header',
+                'login_headertext',
+                'login_headertitle',
+                'login_headerurl',
+                'login_init',
+                'login_language_dropdown_args',
+                'login_link_separator',
+                'login_message',
+                'login_messages',
+                'login_redirect',
+                'login_remember_me_help_text',
+                'login_site_html_link',
+                'login_title',
+                'logout_redirect',
+                'lost_password',
+                'lost_password_html_link',
+                'lostpassword_form',
+                'lostpassword_redirect',
+                'post_password_expires',
+                'register',
+                'register_form',
+                'registration_redirect',
+                'resetpass_form',
+                'shake_error_codes',
+                'user_request_action_confirmed',
+                'validate_password_reset',
+                'wp_login_errors',
+                'wp_signup_location',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 6);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            apply_filters('bulk_action_observer_ids', []);
+            do_action('enqueue_block_assets');
+            apply_filters('heartbeat_settings', []);
+            apply_filters('mejs_settings', []);
+            apply_filters('print_admin_styles', true);
+            apply_filters('print_footer_scripts', true);
+            apply_filters('print_head_scripts', true);
+            apply_filters('print_late_styles', true);
+            apply_filters('script_loader_src', 'http://example.com/app.js', 'app');
+            apply_filters('should_load_block_assets_on_demand', true);
+            apply_filters('should_load_block_editor_scripts_and_styles', false);
+            apply_filters('should_load_separate_core_block_assets', false);
+            $inline_limit = apply_filters('styles_inline_size_limit', 20000);
+            apply_filters('wp_audio_shortcode_library', 'mediaelement');
+            do_action('wp_enqueue_scripts');
+            apply_filters('wp_inline_script_attributes', [], '');
+            do_action('wp_print_footer_scripts');
+            do_action('wp_print_scripts');
+            apply_filters('wp_script_attributes', []);
+            apply_filters('wp_video_shortcode_library', 'mediaelement');
+
+            apply_filters('allowed_redirect_hosts', [], 'example.com');
+            apply_filters('authenticate', null, '', '');
+            do_action('check_admin_referer', 'my_action', true);
+            do_action('check_ajax_referer', 'my_action', true);
+            apply_filters('check_password', false, 'pw', 'hash', 1);
+            apply_filters('pre_get_avatar', null, 'a@example.com', []);
+            apply_filters('get_avatar', '<img />', 'a@example.com', 96, 'mystery', '', []);
+            apply_filters('notify_moderator', true, 1);
+            apply_filters('password_needs_rehash', false, 'hash', 1);
+            $pm = (object) [];
+            do_action_ref_array('phpmailer_init', [&$pm]);
+            do_action('set_auth_cookie', 'cookie', 0, 0, 1, 'auth', 'tok');
+            do_action('set_current_user');
+            do_action('set_logged_in_cookie', 'cookie', 0, 0, 1, 'logged_in', 'tok');
+            $alg = apply_filters('wp_hash_password_algorithm', '2y');
+            apply_filters('wp_hash_password_options', [], $alg);
+            do_action('wp_login_failed', 'alice', new WP_Error('err', 'err'));
+            do_action('wp_logout', 1);
+            apply_filters('wp_mail_embed_args', []);
+            do_action('wp_mail_failed', new WP_Error('wp_mail_failed', 'err', []));
+            apply_filters('wp_redirect', 'http://example.com/', 302);
+            $redir_status = apply_filters('wp_redirect_status', 302, 'http://example.com/');
+            apply_filters('wp_safe_redirect_fallback', 'http://example.com/wp-admin/', 302);
+            apply_filters('x_redirect_by', 'WordPress', 302, 'http://example.com/');
+
+            apply_filters('admin_email_check_interval', 15552000);
+            do_action('admin_email_confirm', new WP_Error());
+            do_action('admin_email_confirm_form');
+            apply_filters('admin_email_remind_interval', 259200);
+            do_action('login_form_login');
+            apply_filters('enable_login_autofocus', true);
+            apply_filters('login_body_class', [], 'login');
+            apply_filters('login_display_language_dropdown', true);
+            do_action('login_enqueue_scripts');
+            apply_filters('login_errors', '');
+            do_action('login_footer');
+            do_action('login_form');
+            do_action('login_head');
+            do_action('login_header');
+            apply_filters('login_headertext', 'Powered by WordPress');
+            apply_filters('login_headertitle', 'Powered by WordPress');
+            apply_filters('login_headerurl', 'https://wordpress.org/');
+            do_action('login_init');
+            apply_filters('login_language_dropdown_args', []);
+            $link_sep = apply_filters('login_link_separator', ' | ');
+            apply_filters('login_message', '');
+            apply_filters('login_messages', '');
+            apply_filters('login_redirect', 'http://example.com/wp-admin/', '', null);
+            apply_filters('login_remember_me_help_text', '');
+            apply_filters('login_site_html_link', '<a>Site</a>');
+            apply_filters('login_title', 'Log In', 'Log In');
+            apply_filters('logout_redirect', 'http://example.com/wp-login.php?loggedout=true', '', null);
+            do_action('lost_password', new WP_Error());
+            apply_filters('lost_password_html_link', '<a>Lost password?</a>');
+            do_action('lostpassword_form');
+            apply_filters('lostpassword_redirect', '');
+            apply_filters('post_password_expires', 864000);
+            apply_filters('register', '');
+            do_action('register_form');
+            apply_filters('registration_redirect', '', new WP_Error());
+            do_action('resetpass_form', (object) []);
+            apply_filters('shake_error_codes', []);
+            do_action('user_request_action_confirmed', 1);
+            do_action('validate_password_reset', new WP_Error(), (object) []);
+            apply_filters('wp_login_errors', new WP_Error(), '');
+            apply_filters('wp_signup_location', 'http://example.com/wp-signup.php');
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'inline_limit' => $inline_limit,
+                'redir_status' => $redir_status,
+                'link_sep' => $link_sep,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

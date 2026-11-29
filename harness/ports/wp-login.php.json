@@ -43,5 +43,251 @@
       "http:login-redirect-to",
       "http:login-unknown-action"
     ]
+  },
+  "hook:wp-login.php:admin_email_check_interval": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:admin_email_confirm": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:admin_email_confirm_form": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:admin_email_remind_interval": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:dynamic: \"login_form_{$action}\" ); $http_post = ( 'POST' === $_SERVER['REQUEST_METHOD'] ); $interim_login = isset( $_REQUEST['interim-login'] ); /** * Filters the separator used between login form navigation links. * * @since 4.9.0 * * @param string $login_link_separator The separator used between login form navigation links. */ $login_link_separator = apply_filters( 'login_link_separator', ' | ' ); switch ( $action ) { case 'confirm_admin_email': /* * Note that `is_user_logged_in()` will return false immediately after logging in * as the current user is not set, see wp-includes/pluggable.php. * However this action runs on a redirect after logging in. */ if ( ! is_user_logged_in()": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:enable_login_autofocus": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_body_class": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_display_language_dropdown": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_enqueue_scripts": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_errors": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_footer": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_form": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_head": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_header": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_headertext": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_headertitle": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_headerurl": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_init": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_language_dropdown_args": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_link_separator": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_message": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_messages": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_redirect": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_remember_me_help_text": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_site_html_link": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:login_title": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:logout_redirect": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:lost_password": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:lost_password_html_link": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:lostpassword_form": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:lostpassword_redirect": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:post_password_expires": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:register": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:register_form": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:registration_redirect": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:resetpass_form": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:shake_error_codes": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:user_request_action_confirmed": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:validate_password_reset": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:wp_login_errors": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
+  },
+  "hook:wp-login.php:wp_signup_location": {
+    "cases": [
+      "taxonomy-api:script-pluggable-login-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_login_remaining_hooks"
   }
 }

@@ -24685,6 +24685,166 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "script_pluggable_login_remaining_hooks_ops" => {
+            use crate::admin::script_pluggable_login_hooks_api::{
+                wp_login_remaining_hooks, wp_pluggable_remaining_hooks,
+                wp_script_loader_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "bulk_action_observer_ids",
+                "enqueue_block_assets",
+                "heartbeat_settings",
+                "mejs_settings",
+                "print_admin_styles",
+                "print_footer_scripts",
+                "print_head_scripts",
+                "print_late_styles",
+                "script_loader_src",
+                "should_load_block_assets_on_demand",
+                "should_load_block_editor_scripts_and_styles",
+                "should_load_separate_core_block_assets",
+                "styles_inline_size_limit",
+                "wp_audio_shortcode_library",
+                "wp_enqueue_scripts",
+                "wp_inline_script_attributes",
+                "wp_print_footer_scripts",
+                "wp_print_scripts",
+                "wp_script_attributes",
+                "wp_video_shortcode_library",
+                "allowed_redirect_hosts",
+                "authenticate",
+                "check_admin_referer",
+                "check_ajax_referer",
+                "check_password",
+                "get_avatar",
+                "notify_moderator",
+                "password_needs_rehash",
+                "phpmailer_init",
+                "pre_get_avatar",
+                "set_auth_cookie",
+                "set_current_user",
+                "set_logged_in_cookie",
+                "wp_hash_password_algorithm",
+                "wp_hash_password_options",
+                "wp_login_failed",
+                "wp_logout",
+                "wp_mail_embed_args",
+                "wp_mail_failed",
+                "wp_redirect",
+                "wp_redirect_status",
+                "wp_safe_redirect_fallback",
+                "x_redirect_by",
+                "admin_email_check_interval",
+                "admin_email_confirm",
+                "admin_email_confirm_form",
+                "admin_email_remind_interval",
+                "login_form_login",
+                "enable_login_autofocus",
+                "login_body_class",
+                "login_display_language_dropdown",
+                "login_enqueue_scripts",
+                "login_errors",
+                "login_footer",
+                "login_form",
+                "login_head",
+                "login_header",
+                "login_headertext",
+                "login_headertitle",
+                "login_headerurl",
+                "login_init",
+                "login_language_dropdown_args",
+                "login_link_separator",
+                "login_message",
+                "login_messages",
+                "login_redirect",
+                "login_remember_me_help_text",
+                "login_site_html_link",
+                "login_title",
+                "logout_redirect",
+                "lost_password",
+                "lost_password_html_link",
+                "lostpassword_form",
+                "lostpassword_redirect",
+                "post_password_expires",
+                "register",
+                "register_form",
+                "registration_redirect",
+                "resetpass_form",
+                "shake_error_codes",
+                "user_request_action_confirmed",
+                "validate_password_reset",
+                "wp_login_errors",
+                "wp_signup_location",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("spl_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 6,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let sl_res = wp_script_loader_remaining_hooks(ctx);
+            let pl_res = wp_pluggable_remaining_hooks(ctx);
+            let lg_res = wp_login_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "inline_limit",
+                sl_res
+                    .get_bytes(b"inline_limit")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "redir_status",
+                pl_res
+                    .get_bytes(b"redir_status")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "link_sep",
+                lg_res
+                    .get_bytes(b"link_sep")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));
