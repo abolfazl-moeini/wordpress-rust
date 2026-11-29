@@ -13215,6 +13215,335 @@ fn run(
                     );
                     Value::Array(out)
                 }
+                "admin_bar_all" => {
+                    use std::collections::BTreeMap;
+                    use wprs_theme::admin_bar_api::{
+                        self as ab, AdminBarNodeArgs, EditMenuTarget, WpAdminBar,
+                    };
+
+                    let hooks_log = Arc::new(Mutex::new(PhpArray::new()));
+                    let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+                    let kk = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+
+                    let mut bar = WpAdminBar::new();
+                    let mut m1 = BTreeMap::new();
+                    m1.insert("class".into(), "my-top".into());
+                    m1.insert("title".into(), "Tip One".into());
+                    m1.insert("rel".into(), "noopener".into());
+                    m1.insert("lang".into(), "en".into());
+                    m1.insert("dir".into(), "ltr".into());
+                    m1.insert("target".into(), "_blank".into());
+                    m1.insert("onclick".into(), "return false;".into());
+                    m1.insert("tabindex".into(), "0".into());
+                    m1.insert("menu_title".into(), "One Menu".into());
+                    bar.add_node(AdminBarNodeArgs {
+                        id: Some("top-one".into()),
+                        title: Some("Top One".into()),
+                        href: Some("https://example.test/one".into()),
+                        meta: m1,
+                        ..Default::default()
+                    });
+                    let mut m1_upd = BTreeMap::new();
+                    m1_upd.insert("class".into(), "my-top-v2".into());
+                    bar.add_node(AdminBarNodeArgs {
+                        id: Some("top-one".into()),
+                        meta: m1_upd,
+                        ..Default::default()
+                    });
+                    bar.add_menu(AdminBarNodeArgs {
+                        id: Some("child-one".into()),
+                        parent: Some("top-one".into()),
+                        title: Some("Child One".into()),
+                        href: Some("https://example.test/child".into()),
+                        ..Default::default()
+                    });
+                    let mut mgc = BTreeMap::new();
+                    mgc.insert("html".into(), "<span class=\"extra\">ok</span>".into());
+                    bar.add_node(AdminBarNodeArgs {
+                        id: Some("grandchild-one".into()),
+                        parent: Some("child-one".into()),
+                        title: Some("Grandchild".into()),
+                        meta: mgc,
+                        ..Default::default()
+                    });
+                    let mut mga = BTreeMap::new();
+                    mga.insert("class".into(), "grp-cls".into());
+                    bar.add_group(AdminBarNodeArgs {
+                        id: Some("grp-a".into()),
+                        parent: Some("top-one".into()),
+                        meta: mga,
+                        ..Default::default()
+                    });
+                    bar.add_group(AdminBarNodeArgs {
+                        id: Some("grp-b".into()),
+                        parent: Some("grp-a".into()),
+                        ..Default::default()
+                    });
+                    bar.add_node(AdminBarNodeArgs {
+                        id: Some("in-grp-b".into()),
+                        parent: Some("grp-b".into()),
+                        title: Some("In Grp B".into()),
+                        href: Some("https://example.test/b".into()),
+                        ..Default::default()
+                    });
+                    bar.add_node(AdminBarNodeArgs {
+                        id: Some("temp-node".into()),
+                        title: Some("Temp".into()),
+                        ..Default::default()
+                    });
+                    bar.remove_menu("temp-node");
+
+                    let node_top = bar.get_node("top-one");
+                    let node_missing = bar.get_node("temp-node");
+                    let mut node_ids_before = PhpArray::new();
+                    for (i, n) in bar.get_nodes().unwrap_or_default().iter().enumerate() {
+                        node_ids_before.insert(Key::Int(i as i64), sv(&n.id));
+                    }
+
+                    let rendered_custom = bar.render(&mut ctx, false).trim().to_string();
+                    let after_bind_get = bar.get_node("top-one");
+                    let after_bind_nodes = bar.get_nodes();
+
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "admin_bar_init",
+                        "ab_init",
+                        10,
+                        Callback {
+                            accepted_args: 0,
+                            function: Arc::new(move |_c: &mut Ctx, _a: &[Value]| {
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"admin_bar_init".to_vec()),
+                                    Value::Bool(true),
+                                );
+                                Value::Null
+                            }),
+                        },
+                    );
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "add_admin_bar_menus",
+                        "ab_addm",
+                        10,
+                        Callback {
+                            accepted_args: 0,
+                            function: Arc::new(move |_c: &mut Ctx, _a: &[Value]| {
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"add_admin_bar_menus".to_vec()),
+                                    Value::Bool(true),
+                                );
+                                Value::Null
+                            }),
+                        },
+                    );
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "wp_admin_bar_class",
+                        "ab_cls",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let v = a.first().cloned().unwrap_or(Value::Null);
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"wp_admin_bar_class".to_vec()),
+                                    v.clone(),
+                                );
+                                v
+                            }),
+                        },
+                    );
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "show_admin_bar",
+                        "ab_show",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"show_admin_bar".to_vec()),
+                                    Value::Bool(true),
+                                );
+                                a.first().cloned().unwrap_or(Value::Bool(false))
+                            }),
+                        },
+                    );
+                    let hl = hooks_log.clone();
+                    ctx.hooks.add(
+                        "wp_admin_bar_show_site_icons",
+                        "ab_icons",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c: &mut Ctx, a: &[Value]| {
+                                let v = a.first().cloned().unwrap_or(Value::Bool(true));
+                                hl.lock().unwrap().insert(
+                                    Key::from_bytes(b"wp_admin_bar_show_site_icons".to_vec()),
+                                    v.clone(),
+                                );
+                                v
+                            }),
+                        },
+                    );
+
+                    let pref_front = ab::_get_admin_bar_pref(&mut ctx, "front", 1)?;
+                    ab::show_admin_bar(&mut ctx, false);
+                    let showing_false =
+                        ab::is_admin_bar_showing(&mut ctx, false, "index.php", false, false)?;
+                    ab::show_admin_bar(&mut ctx, true);
+                    let showing_true =
+                        ab::is_admin_bar_showing(&mut ctx, false, "index.php", false, false)?;
+
+                    let mut bar2 = WpAdminBar::new();
+                    bar2.initialize(&mut ctx);
+                    bar2.add_menus(&mut ctx);
+                    let init_domain = bar2.user.domain.clone();
+
+                    ab::wp_admin_bar_add_secondary_groups(&mut bar2);
+                    ab::wp_admin_bar_wp_menu(&mut ctx, &mut bar2);
+                    ab::wp_admin_bar_site_menu(&mut ctx, &mut bar2, false);
+                    ab::wp_admin_bar_edit_site_menu(&mut ctx, &mut bar2, true, false, None);
+                    ab::wp_admin_bar_new_content_menu(&mut ctx, &mut bar2);
+                    ab::wp_admin_bar_comments_menu(&mut ctx, &mut bar2);
+                    ab::wp_admin_bar_search_menu(&mut ctx, &mut bar2, false);
+                    ab::wp_admin_bar_my_sites_menu(&mut ctx, &mut bar2, false);
+                    ab::wp_admin_bar_sidebar_toggle(&mut bar2, false);
+                    ab::wp_admin_bar_recovery_mode_menu(&mut ctx, &mut bar2, false);
+                    ab::wp_admin_bar_customize_menu(&mut ctx, &mut bar2, true, false, "");
+                    ab::wp_admin_bar_edit_menu(&mut ctx, &mut bar2, &EditMenuTarget::None);
+                    ab::wp_admin_bar_command_palette_menu(&mut bar2, false, false, "");
+                    ab::wp_admin_bar_shortlink_menu(
+                        &mut ctx,
+                        &mut bar2,
+                        "https://example.test/?p=1",
+                    );
+
+                    let mut bar2_ids = PhpArray::new();
+                    for (i, n) in bar2.get_nodes().unwrap_or_default().iter().enumerate() {
+                        bar2_ids.insert(Key::Int(i as i64), sv(&n.id));
+                    }
+                    let mut bar2_summary = PhpArray::new();
+                    for nid in [
+                        "wp-logo",
+                        "about",
+                        "contribute",
+                        "wporg",
+                        "site-name",
+                        "dashboard",
+                        "themes",
+                        "plugins",
+                        "site-editor",
+                        "new-content",
+                        "new-post",
+                        "new-media",
+                        "new-page",
+                        "new-user",
+                        "comments",
+                        "search",
+                        "get-shortlink",
+                        "top-secondary",
+                        "wp-logo-external",
+                    ] {
+                        let entry = match bar2.get_node(nid) {
+                            Some(n) => {
+                                let mut a = PhpArray::new();
+                                a.insert(
+                                    kk("parent"),
+                                    n.parent.as_deref().map(&sv).unwrap_or(Value::Bool(false)),
+                                );
+                                a.insert(
+                                    kk("title"),
+                                    n.title.as_deref().map(&sv).unwrap_or(Value::Bool(false)),
+                                );
+                                a.insert(
+                                    kk("href"),
+                                    n.href.as_deref().map(&sv).unwrap_or(Value::Bool(false)),
+                                );
+                                a.insert(kk("group"), Value::Bool(n.group));
+                                let mut m = PhpArray::new();
+                                for (mk, mv) in &n.meta {
+                                    let v = if mk == "tabindex" {
+                                        if let Ok(iv) = mv.parse::<i64>() {
+                                            Value::Int(iv)
+                                        } else {
+                                            sv(mv)
+                                        }
+                                    } else {
+                                        sv(mv)
+                                    };
+                                    m.insert(kk(mk), v);
+                                }
+                                a.insert(kk("meta"), Value::Array(m));
+                                Value::Array(a)
+                            }
+                            None => Value::Null,
+                        };
+                        bar2_summary.insert(kk(nid), entry);
+                    }
+
+                    let init_ok = ab::_wp_admin_bar_init(&mut ctx, false, "index.php")?.is_some();
+
+                    ctx.hooks.remove_all("admin_bar_init", Some(10));
+                    ctx.hooks.remove_all("add_admin_bar_menus", Some(10));
+                    ctx.hooks.remove_all("wp_admin_bar_class", Some(10));
+                    ctx.hooks.remove_all("show_admin_bar", Some(10));
+                    ctx.hooks
+                        .remove_all("wp_admin_bar_show_site_icons", Some(10));
+
+                    let mut out = PhpArray::new();
+                    out.insert(
+                        kk("node_top_class"),
+                        node_top
+                            .as_ref()
+                            .and_then(|n| n.meta.get("class"))
+                            .map(|s| sv(s))
+                            .unwrap_or(Value::Null),
+                    );
+                    out.insert(
+                        kk("node_top_rel"),
+                        node_top
+                            .as_ref()
+                            .and_then(|n| n.meta.get("rel"))
+                            .map(|s| sv(s))
+                            .unwrap_or(Value::Null),
+                    );
+                    out.insert(
+                        kk("node_missing"),
+                        if node_missing.is_some() {
+                            Value::Bool(true)
+                        } else {
+                            Value::Null
+                        },
+                    );
+                    out.insert(kk("node_ids_before"), Value::Array(node_ids_before));
+                    out.insert(kk("rendered_custom"), sv(&rendered_custom));
+                    out.insert(
+                        kk("after_bind_get"),
+                        if after_bind_get.is_some() {
+                            Value::Bool(true)
+                        } else {
+                            Value::Null
+                        },
+                    );
+                    out.insert(
+                        kk("after_bind_nodes"),
+                        if after_bind_nodes.is_some() {
+                            Value::Bool(true)
+                        } else {
+                            Value::Null
+                        },
+                    );
+                    out.insert(kk("pref_front"), Value::Bool(pref_front));
+                    out.insert(kk("showing_false"), Value::Bool(showing_false));
+                    out.insert(kk("showing_true"), Value::Bool(showing_true));
+                    out.insert(kk("init_ok"), Value::Bool(init_ok));
+                    out.insert(kk("init_domain"), sv(&init_domain));
+                    out.insert(kk("bar2_ids"), Value::Array(bar2_ids));
+                    out.insert(kk("bar2_summary"), Value::Array(bar2_summary));
+                    out.insert(kk("hooks"), Value::Array(hooks_log.lock().unwrap().clone()));
+                    Value::Array(out)
+                }
                 "set_option" => {
                     let oname = args.first().and_then(Json::as_str).unwrap_or_default();
                     let oval = args.get(1).map(value_from_json).unwrap_or(Value::Null);

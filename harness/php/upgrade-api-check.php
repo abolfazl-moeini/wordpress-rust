@@ -6769,6 +6769,174 @@ try {
                     'hooks' => $hooks,
                 ];
                 break;
+            case 'admin_bar_all':
+                require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+                $hooks = [];
+                $bar = new WP_Admin_Bar();
+                $bar->add_node([
+                    'id' => 'top-one',
+                    'title' => 'Top One',
+                    'href' => 'https://example.test/one',
+                    'meta' => [
+                        'class' => 'my-top',
+                        'title' => 'Tip One',
+                        'rel' => 'noopener',
+                        'lang' => 'en',
+                        'dir' => 'ltr',
+                        'target' => '_blank',
+                        'onclick' => 'return false;',
+                        'tabindex' => 0,
+                        'menu_title' => 'One Menu',
+                    ],
+                ]);
+                // Merge into existing node
+                $bar->add_node([
+                    'id' => 'top-one',
+                    'meta' => ['class' => 'my-top-v2'],
+                ]);
+                $bar->add_menu([
+                    'id' => 'child-one',
+                    'parent' => 'top-one',
+                    'title' => 'Child One',
+                    'href' => 'https://example.test/child',
+                ]);
+                $bar->add_node([
+                    'id' => 'grandchild-one',
+                    'parent' => 'child-one',
+                    'title' => 'Grandchild',
+                    'meta' => ['html' => '<span class="extra">ok</span>'],
+                ]);
+                $bar->add_group([
+                    'id' => 'grp-a',
+                    'parent' => 'top-one',
+                    'meta' => ['class' => 'grp-cls'],
+                ]);
+                $bar->add_group([
+                    'id' => 'grp-b',
+                    'parent' => 'grp-a',
+                ]);
+                $bar->add_node([
+                    'id' => 'in-grp-b',
+                    'parent' => 'grp-b',
+                    'title' => 'In Grp B',
+                    'href' => 'https://example.test/b',
+                ]);
+                $bar->add_node([
+                    'id' => 'temp-node',
+                    'title' => 'Temp',
+                ]);
+                $bar->remove_menu('temp-node');
+
+                $node_top = $bar->get_node('top-one');
+                $node_missing = $bar->get_node('temp-node');
+                $node_ids_before = array_keys($bar->get_nodes() ?: []);
+
+                ob_start();
+                $bar->render();
+                $rendered_custom = trim(ob_get_clean());
+                $after_bind_get = $bar->get_node('top-one');
+                $after_bind_nodes = $bar->get_nodes();
+
+                // Admin bar menus & hooks
+                $cb_init = static function () use (&$hooks) {
+                    $hooks['admin_bar_init'] = true;
+                };
+                $cb_addm = static function () use (&$hooks) {
+                    $hooks['add_admin_bar_menus'] = true;
+                };
+                $cb_cls = static function ($c) use (&$hooks) {
+                    $hooks['wp_admin_bar_class'] = $c;
+                    return $c;
+                };
+                $cb_show = static function ($s) use (&$hooks) {
+                    $hooks['show_admin_bar'] = true;
+                    return $s;
+                };
+                $cb_icons = static function ($s) use (&$hooks) {
+                    $hooks['wp_admin_bar_show_site_icons'] = $s;
+                    return $s;
+                };
+                add_action('admin_bar_init', $cb_init, 10, 0);
+                add_action('add_admin_bar_menus', $cb_addm, 10, 0);
+                add_filter('wp_admin_bar_class', $cb_cls, 10, 1);
+                add_filter('show_admin_bar', $cb_show, 10, 1);
+                add_filter('wp_admin_bar_show_site_icons', $cb_icons, 10, 1);
+
+                $pref_front = _get_admin_bar_pref('front', 1);
+                show_admin_bar(false);
+                $showing_false = is_admin_bar_showing();
+                show_admin_bar(true);
+                $showing_true = is_admin_bar_showing();
+
+                $bar2 = new WP_Admin_Bar();
+                $bar2->initialize();
+                $bar2->add_menus();
+                $init_domain = $bar2->user->domain ?? '';
+
+                wp_admin_bar_add_secondary_groups($bar2);
+                wp_admin_bar_wp_menu($bar2);
+                wp_admin_bar_site_menu($bar2);
+                wp_admin_bar_edit_site_menu($bar2);
+                wp_admin_bar_new_content_menu($bar2);
+                wp_admin_bar_comments_menu($bar2);
+                wp_admin_bar_search_menu($bar2);
+                wp_admin_bar_my_sites_menu($bar2);
+                wp_admin_bar_sidebar_toggle($bar2);
+                wp_admin_bar_recovery_mode_menu($bar2);
+                wp_admin_bar_customize_menu($bar2);
+                wp_admin_bar_edit_menu($bar2);
+                wp_admin_bar_command_palette_menu($bar2);
+
+                $cb_short = static fn() => 'https://example.test/?p=1';
+                add_filter('pre_get_shortlink', $cb_short, 10, 0);
+                wp_admin_bar_shortlink_menu($bar2);
+                remove_filter('pre_get_shortlink', $cb_short, 10);
+
+                $bar2_nodes = $bar2->get_nodes() ?: [];
+                $bar2_ids = array_keys($bar2_nodes);
+                $bar2_summary = [];
+                foreach (['wp-logo', 'about', 'contribute', 'wporg', 'site-name', 'dashboard', 'themes', 'plugins', 'site-editor', 'new-content', 'new-post', 'new-media', 'new-page', 'new-user', 'comments', 'search', 'get-shortlink', 'top-secondary', 'wp-logo-external'] as $nid) {
+                    $n = $bar2->get_node($nid);
+                    $bar2_summary[$nid] = $n ? [
+                        'parent' => $n->parent,
+                        'title' => $n->title,
+                        'href' => $n->href,
+                        'group' => $n->group,
+                        'meta' => $n->meta,
+                    ] : null;
+                }
+
+                // Trigger _wp_admin_bar_init class filter check without clobbering global
+                $prev_global_ab = $GLOBALS['wp_admin_bar'] ?? null;
+                $init_ok = _wp_admin_bar_init();
+                $GLOBALS['wp_admin_bar'] = $prev_global_ab;
+
+                remove_action('admin_bar_init', $cb_init, 10);
+                remove_action('add_admin_bar_menus', $cb_addm, 10);
+                remove_filter('wp_admin_bar_class', $cb_cls, 10);
+                remove_filter('show_admin_bar', $cb_show, 10);
+                remove_filter('wp_admin_bar_show_site_icons', $cb_icons, 10);
+                // Clean up actions registered by initialize()/add_menus()
+                remove_all_actions('admin_bar_menu');
+
+                $val = [
+                    'node_top_class' => $node_top ? ($node_top->meta['class'] ?? null) : null,
+                    'node_top_rel' => $node_top ? ($node_top->meta['rel'] ?? null) : null,
+                    'node_missing' => $node_missing,
+                    'node_ids_before' => $node_ids_before,
+                    'rendered_custom' => $rendered_custom,
+                    'after_bind_get' => $after_bind_get,
+                    'after_bind_nodes' => $after_bind_nodes,
+                    'pref_front' => $pref_front,
+                    'showing_false' => $showing_false,
+                    'showing_true' => $showing_true,
+                    'init_ok' => $init_ok,
+                    'init_domain' => $init_domain,
+                    'bar2_ids' => $bar2_ids,
+                    'bar2_summary' => $bar2_summary,
+                    'hooks' => $hooks,
+                ];
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

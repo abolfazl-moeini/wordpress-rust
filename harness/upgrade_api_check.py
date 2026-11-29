@@ -1544,6 +1544,14 @@ def error_protection_payload(abspath):
     return {'setup': setup, 'calls': calls, 'teardown': []}
 
 
+def admin_bar_payload():
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'admin_bar_all', 'args': []},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1580,4 +1588,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:ms-admin', native, root, local, binary, config, selected, ms_admin_payload()))
     out.extend(run_suite('upgrade-api:ms-list-tables', native, root, local, binary, config, selected, ms_list_tables_payload()))
     out.extend(run_suite('upgrade-api:error-protection', native, root, local, binary, config, selected, error_protection_payload(str(local / 'wordpress'))))
+    out.extend(run_suite('upgrade-api:admin-bar', native, root, local, binary, config, selected, admin_bar_payload()))
     return out
