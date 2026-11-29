@@ -14681,6 +14681,152 @@ endforeach;
             ];
             break;
         }
+        case 'speculative_widgets_blocks_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'allow_dev_auto_core_updates',
+                'allow_minor_auto_core_updates',
+                'automatic_updater_disabled',
+                'automatic_updates_is_vcs_checkout',
+                'admin_post',
+                'admin_post_nopriv',
+                'admin_post_custom',
+                'admin_post_nopriv_custom',
+                'navigation_widgets_format',
+                'rss_widget_feed_link',
+                'widget_title',
+                'widget_posts_args',
+                'widget_pages_args',
+                'widget_meta_poweredby',
+                'widget_custom_html_content',
+                'widget_text',
+                'widget_nav_menu_args',
+                'wp_load_speculation_rules',
+                'wp_speculation_rules_configuration',
+                'wp_speculation_rules_href_exclude_paths',
+                'rest_after_insert_wp_template',
+                'rest_pre_insert_wp_template',
+                'rest_after_insert_application_password',
+                'rest_pre_insert_application_password',
+                'rest_prepare_application_password',
+                'recovery_email_debug_info',
+                'recovery_email_support_info',
+                'recovery_mode_email',
+                'change_locale',
+                'restore_previous_locale',
+                'switch_locale',
+                'https_local_ssl_verify',
+                'https_ssl_verify',
+                'use_streams_transport',
+                'wp_php_error_args',
+                'wp_php_error_message',
+                'wp_should_handle_php_error',
+                'get_block_type_uses_context',
+                'get_block_type_variations',
+                'register_block_type_args',
+                'wp_create_application_password',
+                'wp_delete_application_password',
+                'wp_update_application_password',
+                'render_block_core_template_part_file',
+                'render_block_core_template_part_none',
+                'render_block_core_template_part_post',
+                'block_core_navigation_listable_blocks',
+                'block_core_navigation_render_fallback',
+                'block_core_navigation_render_inner_blocks',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 5);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            apply_filters('allow_dev_auto_core_updates', true);
+            apply_filters('allow_minor_auto_core_updates', true);
+            $upd_dis = apply_filters('automatic_updater_disabled', false);
+            apply_filters('automatic_updates_is_vcs_checkout', true, '/tmp');
+
+            do_action('admin_post');
+            do_action('admin_post_nopriv');
+            do_action('admin_post_custom');
+            do_action('admin_post_nopriv_custom');
+
+            $w = new WP_Widget_Custom_HTML();
+            apply_filters('navigation_widgets_format', 'html5');
+            apply_filters('widget_title', 'Title', [], 'rss');
+            apply_filters('rss_widget_feed_link', 'http://example.com/feed/', []);
+            apply_filters('widget_posts_args', []);
+            apply_filters('widget_pages_args', []);
+            apply_filters('widget_meta_poweredby', '<li>WP</li>');
+            $wt = apply_filters('widget_text', '<b>Hi</b>', [], $w);
+            apply_filters('widget_custom_html_content', $wt, [], $w);
+            apply_filters('widget_nav_menu_args', [], (object) [], [], []);
+
+            apply_filters('wp_speculation_rules_configuration', []);
+            apply_filters('wp_speculation_rules_href_exclude_paths', []);
+            do_action('wp_load_speculation_rules', new WP_Speculation_Rules());
+
+            $req = new WP_REST_Request('POST', '/wp/v2/templates');
+            $resp = new WP_REST_Response([]);
+            apply_filters('rest_pre_insert_wp_template', (object) [], $req);
+            do_action('rest_after_insert_wp_template', (object) [], $req, false);
+            apply_filters('rest_pre_insert_application_password', (object) [], $req);
+            do_action('rest_after_insert_application_password', [], $req, true);
+            apply_filters('rest_prepare_application_password', $resp, [], $req);
+
+            apply_filters('recovery_email_debug_info', []);
+            apply_filters('recovery_email_support_info', 'Contact host');
+            apply_filters('recovery_mode_email', [], 'http://example.com/');
+
+            do_action('switch_locale', 'en_US', 1);
+            do_action('change_locale', 'en_US');
+            do_action('restore_previous_locale', 'en_US', 'en_US');
+
+            apply_filters('https_local_ssl_verify', false, 'http://example.com/');
+            apply_filters('https_ssl_verify', true, 'https://example.com/');
+            $use_streams = apply_filters('use_streams_transport', true, []);
+
+            apply_filters('wp_should_handle_php_error', false, []);
+            $err_msg = apply_filters('wp_php_error_message', 'Error', []);
+            apply_filters('wp_php_error_args', [], []);
+
+            $bt = new WP_Block_Type('core/paragraph');
+            apply_filters('register_block_type_args', [], 'core/paragraph');
+            apply_filters('get_block_type_variations', [], $bt);
+            apply_filters('get_block_type_uses_context', [], $bt);
+
+            do_action('wp_create_application_password', 1, [], 'pw', []);
+            do_action('wp_update_application_password', 1, [], []);
+            do_action('wp_delete_application_password', 1, []);
+
+            do_action('render_block_core_template_part_post', 'theme//header', [], (object) []);
+            do_action('render_block_core_template_part_file', 'theme//header', [], '/header.html');
+            do_action('render_block_core_template_part_none', 'theme//header', [], 'header');
+            apply_filters('block_core_navigation_listable_blocks', []);
+            apply_filters('block_core_navigation_render_inner_blocks', []);
+            apply_filters('block_core_navigation_render_fallback', []);
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'upd_dis' => $upd_dis,
+                'use_streams' => $use_streams,
+                'err_msg' => $err_msg,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

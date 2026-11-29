@@ -128,6 +128,7 @@ mod site_editor;
 mod site_health;
 #[path = "includes/wp_site_icon.rs"]
 pub(crate) mod site_icon;
+pub(crate) mod speculative_widgets_blocks_hooks_api;
 pub(crate) mod taxonomy_media_helpers;
 pub(crate) mod template_misc_api;
 #[path = "edit_tags.rs"]

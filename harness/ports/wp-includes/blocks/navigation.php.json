@@ -143,6 +143,24 @@
       "site-editor:administrator:navigation-legacy-and-children"
     ]
   },
+  "hook:wp-includes/blocks/navigation.php:block_core_navigation_listable_blocks": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks/navigation.php:block_core_navigation_render_fallback": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/blocks/navigation.php:block_core_navigation_render_inner_blocks": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
   "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::disable_overlay_menu_for_nested_navigation_blocks": {
     "rust": "wprs-theme::navigation::disable_overlay_menu_for_nested_navigation_blocks",
     "cases": [

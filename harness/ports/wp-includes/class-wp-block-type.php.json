@@ -5,6 +5,24 @@
       "blocks:registry"
     ]
   },
+  "hook:wp-includes/class-wp-block-type.php:get_block_type_uses_context": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/class-wp-block-type.php:get_block_type_variations": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
+  "hook:wp-includes/class-wp-block-type.php:register_block_type_args": {
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+  },
   "method:wp-includes/class-wp-block-type.php:WP_Block_Type::__construct": {
     "rust": "wprs_blocks::registries::DynamicBlockType::__construct",
     "cases": [
