@@ -2138,6 +2138,295 @@ fn run(
                     None => Value::Null,
                 }
             }
+            "wp_clean_update_cache" => {
+                upd::wp_clean_update_cache(&mut ctx)?;
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"core".to_vec()),
+                    wprs_options::site_transients::get(&mut ctx, "update_core")?,
+                );
+                out.insert(
+                    Key::from_bytes(b"plugins".to_vec()),
+                    wprs_options::site_transients::get(&mut ctx, "update_plugins")?,
+                );
+                out.insert(
+                    Key::from_bytes(b"themes".to_vec()),
+                    wprs_options::site_transients::get(&mut ctx, "update_themes")?,
+                );
+                Value::Array(out)
+            }
+            "wp_get_update_data" => {
+                let mode = args.first().and_then(Json::as_str).unwrap_or("none");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "append_title" {
+                    reg.add(
+                        "wp_get_update_data",
+                        "flt",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, fargs| {
+                                let mut data = match fargs.first() {
+                                    Some(Value::Array(a)) => a.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                let tcount = match fargs.get(1) {
+                                    Some(Value::Array(t)) => t.iter().count(),
+                                    _ => 0,
+                                };
+                                let cur = data
+                                    .get(&Key::from_bytes(b"title".to_vec()))
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                let new_t = format!("{cur} [filtered:{tcount}]").trim().to_owned();
+                                data.insert(
+                                    Key::from_bytes(b"title".to_vec()),
+                                    Value::String(new_t.into_bytes()),
+                                );
+                                Value::Array(data)
+                            }),
+                        },
+                    );
+                }
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = upd::wp_get_update_data(&mut ctx)?;
+                ctx.hooks = prev;
+                res
+            }
+            "wp_schedule_update_checks" => {
+                upd::wp_schedule_update_checks(&mut ctx)?;
+                Value::Bool(true)
+            }
+            "maybe_update_themes_fresh" => {
+                let now = wprs_options::transients::TransientContext::unix_time(&ctx).unwrap_or(0);
+                let mut props = PhpArray::new();
+                props.insert(Key::from_bytes(b"last_checked".to_vec()), Value::Int(now));
+                wprs_options::site_transients::set(
+                    &mut ctx,
+                    "update_themes",
+                    Value::Object {
+                        class: "stdClass".into(),
+                        properties: props,
+                    },
+                    &Value::Int(3600),
+                )?;
+                let _ = upd::maybe_update_themes(&mut ctx)?;
+                Value::Bool(true)
+            }
+            "au_should_update" => {
+                let kind = args.first().and_then(Json::as_str).unwrap_or("plugin");
+                let item = match args.get(1).map(value_from_json) {
+                    Some(Value::Array(a)) => Value::Object {
+                        class: "stdClass".into(),
+                        properties: a,
+                    },
+                    Some(other) => other,
+                    None => Value::Object {
+                        class: "stdClass".into(),
+                        properties: PhpArray::new(),
+                    },
+                };
+                let mode = args.get(2).and_then(Json::as_str).unwrap_or("default");
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "automatic_updates_is_vcs_checkout",
+                    "no_vcs",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                    },
+                );
+                if mode != "disabled" {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "en",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                } else {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "dis",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                }
+                if mode == "allow_core" {
+                    reg.add(
+                        "allow_minor_auto_core_updates",
+                        "amc",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "force_true" {
+                    reg.add(
+                        &format!("auto_update_{kind}"),
+                        "ft",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else if mode == "force_false" {
+                    reg.add(
+                        &format!("auto_update_{kind}"),
+                        "ff",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                }
+                reg.add(
+                    "send_core_update_notification_email",
+                    "no_mail",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                    },
+                );
+                let abspath = input["abspath"].as_str().unwrap_or("");
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let au = WpAutomaticUpdater::new(abspath);
+                let res = au.should_update(&mut ctx, kind, &item, abspath)?;
+                ctx.hooks = prev;
+                Value::Bool(res)
+            }
+            "au_update_skipped" => {
+                let kind = args.first().and_then(Json::as_str).unwrap_or("plugin");
+                let item = match args.get(1).map(value_from_json) {
+                    Some(Value::Array(a)) => Value::Object {
+                        class: "stdClass".into(),
+                        properties: a,
+                    },
+                    Some(other) => other,
+                    None => Value::Object {
+                        class: "stdClass".into(),
+                        properties: PhpArray::new(),
+                    },
+                };
+                let abspath = input["abspath"].as_str().unwrap_or("");
+                let mut au = WpAutomaticUpdater::new(abspath);
+                au.update(&mut ctx, kind, &item)?
+            }
+            "au_run_bail" => {
+                let mode = args.first().and_then(Json::as_str).unwrap_or("disabled");
+                let mut reg = Registry::<Ctx>::default();
+                if mode == "locked" {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "en",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                }
+                let abspath = input["abspath"].as_str().unwrap_or("");
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let mut au = WpAutomaticUpdater::new(abspath);
+                let _ = au.run(&mut ctx)?;
+                ctx.hooks = prev;
+                Value::Bool(true)
+            }
+            "wp_maybe_auto_update_disabled" => {
+                let abspath = input["abspath"].as_str().unwrap_or("");
+                let _ = upd::wp_maybe_auto_update(&mut ctx, abspath)?;
+                Value::Bool(true)
+            }
+            "find_core_auto_update" => {
+                let mode = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or("enable_minor");
+                let mut reg = Registry::<Ctx>::default();
+                reg.add(
+                    "automatic_updates_is_vcs_checkout",
+                    "no_vcs",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                    },
+                );
+                if mode == "enable_minor" {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "en",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                        },
+                    );
+                    reg.add(
+                        "allow_minor_auto_core_updates",
+                        "amc",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                } else {
+                    reg.add(
+                        "automatic_updater_disabled",
+                        "dis",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_ctx, _args| Value::Bool(true)),
+                        },
+                    );
+                }
+                reg.add(
+                    "send_core_update_notification_email",
+                    "no_mail",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_ctx, _args| Value::Bool(false)),
+                    },
+                );
+                let abspath = input["abspath"].as_str().unwrap_or("");
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                let res = upd::find_core_auto_update(&mut ctx, abspath)?;
+                ctx.hooks = prev;
+                match res {
+                    Value::Object { properties, .. } => Value::Array(properties),
+                    Value::Array(a) => {
+                        if let Some(Value::Array(props)) =
+                            a.get(&Key::from_bytes(b"__php_properties".to_vec()))
+                        {
+                            Value::Array(props.clone())
+                        } else {
+                            Value::Array(a)
+                        }
+                    }
+                    other => other,
+                }
+            }
+            "upg_init" => {
+                let mut u = WpUpgrader::new();
+                u.init();
+                Value::Array(u.strings)
+            }
             "set_site_transient" => {
                 let tname = args.first().and_then(Json::as_str).unwrap_or_default();
                 let tval = args.get(1).cloned().unwrap_or(Json::Null);
@@ -2145,10 +2434,27 @@ fn run(
                     let _ = wprs_options::site_transients::delete(&mut ctx, tname)?;
                 } else {
                     let val = match value_from_json(&tval) {
-                        Value::Array(a) => Value::Object {
-                            class: "stdClass".into(),
-                            properties: a,
-                        },
+                        Value::Array(mut a) => {
+                            let uk = Key::from_bytes(b"updates".to_vec());
+                            if let Some(Value::Array(list)) = a.get(&uk).cloned() {
+                                let mut obj_list = PhpArray::new();
+                                for (k, item) in list.iter() {
+                                    let wrapped = match item {
+                                        Value::Array(props) => Value::Object {
+                                            class: "stdClass".into(),
+                                            properties: props.clone(),
+                                        },
+                                        other => other.clone(),
+                                    };
+                                    obj_list.insert(k.clone(), wrapped);
+                                }
+                                a.insert(uk, Value::Array(obj_list));
+                            }
+                            Value::Object {
+                                class: "stdClass".into(),
+                                properties: a,
+                            }
+                        }
                         other => other,
                     };
                     wprs_options::site_transients::set(&mut ctx, tname, val, &Value::Int(3600))?;

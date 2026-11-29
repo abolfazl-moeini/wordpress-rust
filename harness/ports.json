@@ -75275,5 +75275,71 @@
     "cases": [
       "upgrade-api:historical"
     ]
+  },
+  "function:wp-includes/update.php:wp_clean_update_cache": {
+    "rust": "wp-admin/wprs-admin/src/update.rs::wp_clean_update_cache",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "function:wp-includes/update.php:wp_get_update_data": {
+    "rust": "wp-admin/wprs-admin/src/update.rs::wp_get_update_data",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "hook:wp-includes/update.php:wp_get_update_data": {
+    "rust": "wp-admin/wprs-admin/src/update.rs::wp_get_update_data (apply_filters)",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "function:wp-includes/update.php:wp_schedule_update_checks": {
+    "rust": "wp-admin/wprs-admin/src/update.rs::wp_schedule_update_checks",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "function:wp-includes/update.php:wp_maybe_auto_update": {
+    "rust": "wp-admin/wprs-admin/src/update.rs::wp_maybe_auto_update",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "function:wp-includes/update.php:_maybe_update_themes": {
+    "rust": "wp-admin/wprs-admin/src/update.rs::maybe_update_themes",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "function:wp-admin/includes/update.php:find_core_auto_update": {
+    "rust": "wp-admin/wprs-admin/src/update.rs::find_core_auto_update",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::should_update": {
+    "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::should_update",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::update": {
+    "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::update",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::run": {
+    "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::run",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-upgrader.php:WP_Upgrader::init": {
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::WpUpgrader::init",
+    "cases": [
+      "upgrade-api:update-misc"
+    ]
   }
 }

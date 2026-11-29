@@ -1202,12 +1202,140 @@ try {
                 $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
                 $val = $wpdb->get_var($sql);
                 break;
+            case 'wp_clean_update_cache':
+                wp_clean_update_cache();
+                $val = [
+                    'core' => get_site_transient('update_core'),
+                    'plugins' => get_site_transient('update_plugins'),
+                    'themes' => get_site_transient('update_themes'),
+                ];
+                break;
+            case 'wp_get_update_data':
+                $mode = (string) ($cargs[0] ?? 'none');
+                $cb = null;
+                if ($mode === 'append_title') {
+                    $cb = static function ($data, $titles) {
+                        $data['title'] = trim($data['title'] . ' [filtered:' . count($titles) . ']');
+                        return $data;
+                    };
+                    add_filter('wp_get_update_data', $cb, 10, 2);
+                }
+                $val = wp_get_update_data();
+                if ($cb !== null) {
+                    remove_filter('wp_get_update_data', $cb, 10);
+                }
+                break;
+            case 'wp_schedule_update_checks':
+                wp_schedule_update_checks();
+                $val = true;
+                break;
+            case 'maybe_update_themes_fresh':
+                $t = new stdClass();
+                $t->last_checked = time();
+                set_site_transient('update_themes', $t, 3600);
+                _maybe_update_themes();
+                $val = true;
+                break;
+            case 'au_should_update':
+                $kind = (string) ($cargs[0] ?? 'plugin');
+                $item = (object) (is_array($cargs[1] ?? null) ? $cargs[1] : []);
+                $mode = (string) ($cargs[2] ?? 'default');
+                $cbs = [];
+                if ($mode !== 'disabled') {
+                    $cb = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb];
+                } else {
+                    $cb = static fn() => true;
+                    add_filter('automatic_updater_disabled', $cb, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb];
+                }
+                if ($mode === 'allow_core') {
+                    $cb = static fn() => true;
+                    add_filter('allow_minor_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_minor_auto_core_updates', $cb];
+                } elseif ($mode === 'force_true') {
+                    $cb = static fn() => true;
+                    add_filter("auto_update_{$kind}", $cb, 10, 2);
+                    $cbs[] = ["auto_update_{$kind}", $cb];
+                } elseif ($mode === 'force_false') {
+                    $cb = static fn() => false;
+                    add_filter("auto_update_{$kind}", $cb, 10, 2);
+                    $cbs[] = ["auto_update_{$kind}", $cb];
+                }
+                // Suppress core notification mail side-effects
+                $cb_mail = static fn() => false;
+                add_filter('send_core_update_notification_email', $cb_mail, 10, 2);
+                $cbs[] = ['send_core_update_notification_email', $cb_mail];
+                $au = new WP_Automatic_Updater();
+                $val = (bool) $au->should_update($kind, $item, ABSPATH);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                break;
+            case 'au_update_skipped':
+                $kind = (string) ($cargs[0] ?? 'plugin');
+                $item = (object) (is_array($cargs[1] ?? null) ? $cargs[1] : []);
+                $au = new WP_Automatic_Updater();
+                $val = $au->update($kind, $item);
+                break;
+            case 'au_run_bail':
+                $mode = (string) ($cargs[0] ?? 'disabled');
+                $cbs = [];
+                if ($mode === 'locked') {
+                    $cb = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb];
+                }
+                $au = new WP_Automatic_Updater();
+                $au->run();
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = true;
+                break;
+            case 'wp_maybe_auto_update_disabled':
+                wp_maybe_auto_update();
+                $val = true;
+                break;
+            case 'find_core_auto_update':
+                $mode = (string) ($cargs[0] ?? 'enable_minor');
+                $cbs = [];
+                if ($mode === 'enable_minor') {
+                    $cb1 = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb1, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb1];
+                    $cb2 = static fn() => true;
+                    add_filter('allow_minor_auto_core_updates', $cb2, 10, 1);
+                    $cbs[] = ['allow_minor_auto_core_updates', $cb2];
+                } else {
+                    $cb1 = static fn() => true;
+                    add_filter('automatic_updater_disabled', $cb1, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb1];
+                }
+                $cb_mail = static fn() => false;
+                add_filter('send_core_update_notification_email', $cb_mail, 10, 2);
+                $cbs[] = ['send_core_update_notification_email', $cb_mail];
+                $res = find_core_auto_update();
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = is_object($res) ? (array) $res : $res;
+                break;
+            case 'upg_init':
+                $u = new Wprs_Test_Upgrader();
+                $u->init();
+                $val = $u->strings;
+                break;
             case 'set_site_transient':
                 $tname = (string) ($cargs[0] ?? '');
                 $tval = $cargs[1] ?? null;
                 if ($tval === null) {
                     delete_site_transient($tname);
                 } else {
+                    if (is_array($tval) && isset($tval['updates']) && is_array($tval['updates'])) {
+                        $tval['updates'] = array_map(static fn($u) => is_array($u) ? (object) $u : $u, $tval['updates']);
+                    }
                     set_site_transient($tname, is_array($tval) ? (object) $tval : $tval, 3600);
                 }
                 $val = true;

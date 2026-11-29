@@ -85,6 +85,11 @@ impl WpUpgrader {
         }
     }
 
+    /// `WP_Upgrader::init()`.
+    pub fn init(&mut self) -> &PhpArray {
+        self.generic_strings()
+    }
+
     /// `WP_Upgrader::generic_strings()`.
     pub fn generic_strings(&mut self) -> &PhpArray {
         let pairs: &[(&str, &str)] = &[

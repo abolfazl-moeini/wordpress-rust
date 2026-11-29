@@ -949,6 +949,80 @@ def historical_payload():
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def update_misc_payload(abspath):
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}um_options LIKE {prefix}options',
+        'INSERT INTO {prefix}um_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}um_options RENAME TO {prefix}options',
+    ]
+    calls = [
+        # WP_Upgrader::init
+        {'fn': 'upg_init', 'args': []},
+        # wp_get_update_data: logged out (0 counts) vs admin (plugins/themes/core/translations) + filter
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'set_site_transient', 'args': ['update_plugins', {'response': {'a/a.php': {}, 'b/b.php': {}}}]},
+        {'fn': 'set_site_transient', 'args': ['update_themes', {'response': {'twentytwentyfive': {}}}]},
+        {'fn': 'set_site_transient', 'args': ['update_core', {'updates': [{'response': 'upgrade', 'current': '7.2.0', 'locale': 'en_US'}], 'translations': [{'type': 'core', 'language': 'es_ES'}]}]},
+        {'fn': 'wp_get_update_data', 'args': ['none']},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'wp_get_update_data', 'args': ['none']},
+        {'fn': 'wp_get_update_data', 'args': ['append_title']},
+        # singular plugin count + plural themes count + latest core
+        {'fn': 'set_site_transient', 'args': ['update_plugins', {'response': {'a/a.php': {}}}]},
+        {'fn': 'set_site_transient', 'args': ['update_themes', {'response': {'t1': {}, 't2': {}}}]},
+        {'fn': 'set_site_transient', 'args': ['update_core', {'updates': [{'response': 'latest', 'current': '7.1.4', 'locale': 'en_US'}], 'translations': []}]},
+        {'fn': 'wp_get_update_data', 'args': ['none']},
+        # wp_clean_update_cache
+        {'fn': 'wp_clean_update_cache', 'args': []},
+        # wp_schedule_update_checks
+        {'fn': 'update_option', 'args': ['cron', {'version': 2}]},
+        {'fn': 'wp_schedule_update_checks', 'args': []},
+        {'fn': 'cron_has_hook', 'args': ['wp_version_check']},
+        {'fn': 'cron_has_hook', 'args': ['wp_update_plugins']},
+        {'fn': 'cron_has_hook', 'args': ['wp_update_themes']},
+        # _maybe_update_themes fresh cache
+        {'fn': 'maybe_update_themes_fresh', 'args': []},
+        # WP_Automatic_Updater::should_update across disabled/plugin/theme/translation/core/filters/compat
+        {'fn': 'au_should_update', 'args': ['plugin', {'plugin': 'a/a.php', 'autoupdate': True}, 'disabled']},
+        {'fn': 'au_should_update', 'args': ['plugin', {'plugin': 'a/a.php', 'autoupdate': True}, 'default']},
+        {'fn': 'au_should_update', 'args': ['plugin', {'plugin': 'a/a.php', 'autoupdate': True, 'disable_autoupdate': True}, 'default']},
+        {'fn': 'au_should_update', 'args': ['plugin', {'plugin': 'a/a.php', 'autoupdate': True, 'requires_php': '99.0'}, 'default']},
+        {'fn': 'au_should_update', 'args': ['plugin', {'plugin': 'a/a.php', 'autoupdate': False}, 'default']},
+        {'fn': 'update_option', 'args': ['auto_update_plugins', ['a/a.php']]},
+        {'fn': 'au_should_update', 'args': ['plugin', {'plugin': 'a/a.php', 'autoupdate': False}, 'default']},
+        {'fn': 'au_should_update', 'args': ['plugin', {'plugin': 'a/a.php', 'autoupdate': False}, 'force_false']},
+        {'fn': 'au_should_update', 'args': ['theme', {'theme': 'twentytwentyfive', 'autoupdate': False}, 'force_true']},
+        {'fn': 'au_should_update', 'args': ['translation', {'language': 'es_ES', 'autoupdate': True}, 'default']},
+        {'fn': 'au_should_update', 'args': ['core', {'current': '7.1.5', 'php_version': '7.2.24', 'mysql_version': '5.5.5'}, 'allow_core']},
+        {'fn': 'au_should_update', 'args': ['core', {'current': '7.1.5', 'php_version': '99.0', 'mysql_version': '5.5.5'}, 'allow_core']},
+        {'fn': 'au_should_update', 'args': ['core', {'current': '7.1.5', 'php_version': '7.2.24', 'mysql_version': '99.0'}, 'allow_core']},
+        # WP_Automatic_Updater::update (skipped because disabled by default)
+        {'fn': 'au_update_skipped', 'args': ['plugin', {'plugin': 'a/a.php', 'autoupdate': True}]},
+        # WP_Automatic_Updater::run (disabled + locked bailouts) & wp_maybe_auto_update
+        {'fn': 'au_run_bail', 'args': ['disabled']},
+        {'fn': 'upg_create_lock', 'args': ['auto_updater', 3600]},
+        {'fn': 'au_run_bail', 'args': ['locked']},
+        {'fn': 'upg_release_lock', 'args': ['auto_updater']},
+        {'fn': 'wp_maybe_auto_update_disabled', 'args': []},
+        # find_core_auto_update: empty, non-autoupdate, picks highest autoupdate version, disabled
+        {'fn': 'set_site_transient', 'args': ['update_core', None]},
+        {'fn': 'find_core_auto_update', 'args': ['enable_minor']},
+        {
+            'fn': 'set_update_core_transient',
+            'args': [
+                [
+                    {'response': 'upgrade', 'current': '7.1.9', 'locale': 'en_US', 'php_version': '7.2.24', 'mysql_version': '5.5.5'},
+                    {'response': 'autoupdate', 'current': '7.1.5', 'locale': 'en_US', 'php_version': '7.2.24', 'mysql_version': '5.5.5'},
+                    {'response': 'autoupdate', 'current': '7.1.6', 'locale': 'en_US', 'php_version': '7.2.24', 'mysql_version': '5.5.5'},
+                ]
+            ],
+        },
+        {'fn': 'find_core_auto_update', 'args': ['enable_minor']},
+        {'fn': 'find_core_auto_update', 'args': ['disabled']},
+    ]
+    return {'abspath': abspath, 'setup': setup, 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -959,4 +1033,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:upgrader', native, root, local, binary, config, selected, upgrader_payload(str(root / 'harness/php/upgrade-api-check.php'))))
     out.extend(run_suite('upgrade-api:upgrader-subclasses', native, root, local, binary, config, selected, upgrader_subclasses_payload(local / 'upg_pkg_probe', str(local / 'wordpress') + '/')))
     out.extend(run_suite('upgrade-api:historical', native, root, local, binary, config, selected, historical_payload()))
+    out.extend(run_suite('upgrade-api:update-misc', native, root, local, binary, config, selected, update_misc_payload(str(local / 'wordpress') + '/')))
     return out
