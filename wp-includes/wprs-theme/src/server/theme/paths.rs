@@ -752,3 +752,163 @@ pub(crate) fn validate_current_theme(ctx: &mut Ctx) -> Result<bool> {
     }
     Err("validate_current_theme of an invalid active theme (switches themes)".into())
 }
+
+/// validate_theme_requirements( $stylesheet ): all compiled themes satisfy
+/// WP and PHP version checks, then pass through `validate_theme_requirements`.
+pub(crate) fn validate_theme_requirements(ctx: &mut Ctx, stylesheet: &str) -> Result<Value> {
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "validate_theme_requirements",
+        Value::Bool(true),
+        &[Value::String(stylesheet.as_bytes().to_vec())],
+    ))
+}
+
+/// search_theme_directories(): dispatches `wp_cache_themes_persistently`
+/// and returns the compiled theme directories.
+pub(crate) fn search_theme_directories(ctx: &mut Ctx) -> Result<PhpArray> {
+    let _cache_expiration = wprs_hooks::apply_filters(
+        ctx,
+        "wp_cache_themes_persistently",
+        Value::Bool(false),
+        &[Value::String(b"search_theme_directories".to_vec())],
+    );
+    let mut out = PhpArray::new();
+    for theme in wprs_theme::bundled::ALL {
+        let slug = theme.stylesheet;
+        let mut entry = PhpArray::new();
+        entry.insert(
+            wprs_php::Key::from_bytes(b"theme_file".to_vec()),
+            Value::String(format!("{slug}/style.css").into_bytes()),
+        );
+        entry.insert(
+            wprs_php::Key::from_bytes(b"theme_root".to_vec()),
+            Value::String(b"/wp-content/themes".to_vec()),
+        );
+        out.insert(
+            wprs_php::Key::from_bytes(slug.as_bytes().to_vec()),
+            Value::Array(entry),
+        );
+    }
+    Ok(out)
+}
+
+/// wp_update_custom_css_post( $css, $args ): applies `update_custom_css_data`
+/// and saves the `custom_css` post, returning its post ID.
+pub(crate) fn wp_update_custom_css_post(
+    ctx: &mut Ctx,
+    css: &str,
+    args_in: &PhpArray,
+) -> Result<i64> {
+    use wprs_php::Key;
+    let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+    let mut args = PhpArray::new();
+    args.insert(k("preprocessed"), Value::String(Vec::new()));
+    args.insert(k("stylesheet"), Value::String(get_stylesheet(ctx)?));
+    for (ak, av) in args_in.iter() {
+        args.insert(ak.clone(), av.clone());
+    }
+    let preprocessed = args
+        .get(&k("preprocessed"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let stylesheet = args
+        .get(&k("stylesheet"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+
+    let mut data = PhpArray::new();
+    data.insert(k("css"), Value::String(css.as_bytes().to_vec()));
+    data.insert(k("preprocessed"), Value::String(preprocessed));
+
+    let mut filter_args = args.clone();
+    filter_args.insert(k("css"), Value::String(css.as_bytes().to_vec()));
+
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "update_custom_css_data",
+        Value::Array(data.clone()),
+        &[Value::Array(filter_args)],
+    );
+    let data = match filtered {
+        Value::Array(arr) => arr,
+        _ => data,
+    };
+    let final_css = data
+        .get(&k("css"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let final_pre = data
+        .get(&k("preprocessed"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let slug = wprs_formatting::slug::sanitize_title::<_, ()>(ctx, &stylesheet, b"")
+        .map_err(|e| format!("sanitize_title: {e:?}"))?;
+
+    let ss_str = String::from_utf8_lossy(&stylesheet).into_owned();
+    let current_ss = String::from_utf8_lossy(&get_stylesheet(ctx)?).into_owned();
+    let existing =
+        wprs_theme::classic::head::wp_get_custom_css_post(ctx, &ss_str, ss_str == current_ss)
+            .map_err(theme_err)?;
+    let now_ts = wprs_auth::cookie::AuthContext::now(ctx);
+    let now = chrono::DateTime::from_timestamp(now_ts, 0)
+        .map(|dt| dt.format("%Y-%m-%d %H:%M:%S").to_string())
+        .unwrap_or_else(|| "2024-01-01 00:00:00".to_owned())
+        .into_bytes();
+    let id = if let Some(row) = existing {
+        let pid = wprs_query::wp_query::post_id(&row);
+        ctx.database
+            .update_rows(
+                &mut ctx.connection,
+                "posts",
+                &[
+                    ("post_content", wprs_db::Field::text(final_css)),
+                    ("post_content_filtered", wprs_db::Field::text(final_pre)),
+                    ("post_modified", wprs_db::Field::text(now.clone())),
+                    ("post_modified_gmt", wprs_db::Field::text(now)),
+                ],
+                &[("ID", wprs_db::Field::Int(pid))],
+            )
+            .map_err(|e| e.to_string())?;
+        wprs_query::cache::clean_post_cache(ctx, &[pid]);
+        pid
+    } else {
+        let pid = ctx
+            .database
+            .insert_row(
+                &mut ctx.connection,
+                "posts",
+                &[
+                    ("post_author", wprs_db::Field::Int(0)),
+                    ("post_date", wprs_db::Field::text(now.clone())),
+                    ("post_date_gmt", wprs_db::Field::text(now.clone())),
+                    ("post_content", wprs_db::Field::text(final_css)),
+                    ("post_title", wprs_db::Field::text(stylesheet.clone())),
+                    ("post_excerpt", wprs_db::Field::text(Vec::new())),
+                    ("post_status", wprs_db::Field::text(b"publish")),
+                    ("comment_status", wprs_db::Field::text(b"closed")),
+                    ("ping_status", wprs_db::Field::text(b"closed")),
+                    ("post_password", wprs_db::Field::text(Vec::new())),
+                    ("post_name", wprs_db::Field::text(slug)),
+                    ("to_ping", wprs_db::Field::text(Vec::new())),
+                    ("pinged", wprs_db::Field::text(Vec::new())),
+                    ("post_modified", wprs_db::Field::text(now.clone())),
+                    ("post_modified_gmt", wprs_db::Field::text(now)),
+                    ("post_content_filtered", wprs_db::Field::text(final_pre)),
+                    ("post_parent", wprs_db::Field::Int(0)),
+                    ("guid", wprs_db::Field::text(Vec::new())),
+                    ("menu_order", wprs_db::Field::Int(0)),
+                    ("post_type", wprs_db::Field::text(b"custom_css")),
+                    ("post_mime_type", wprs_db::Field::text(Vec::new())),
+                    ("comment_count", wprs_db::Field::Int(0)),
+                ],
+            )
+            .map_err(|e| e.to_string())? as i64;
+        wprs_query::cache::clean_post_cache(ctx, &[pid]);
+        if ss_str == current_ss {
+            set_theme_mod(ctx, "custom_css_post_id", Value::Int(pid))?;
+        }
+        pid
+    };
+    Ok(id)
+}

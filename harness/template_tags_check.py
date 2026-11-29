@@ -394,6 +394,11 @@ def cases(native, root, local, binary, config, selected):
             {'path': '/?p=1', 'ops': COMMENT_TEMPLATE_HOOK_OPS, 'the_post': True, 'comment': 1},
         ]
         out.append(_run(native, root, local, binary, config, 'theme:tags-comment-template-hooks', COMMENT_TEMPLATE_HOOK_OPS, True, items))
+    if selected is None or selected == 'theme:tags-theme-hooks':
+        items = [
+            {'path': '/', 'ops': THEME_HOOK_OPS, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-theme-hooks', THEME_HOOK_OPS, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -873,6 +878,12 @@ COMMENT_TEMPLATE_HOOK_OPS = [
     _op('wprs_comment_template_hooks', {'op': 'ct_form_guest_and_closed'}),
     _op('wprs_comment_template_hooks', {'op': 'ct_form_logged_in'}),
     _op('wprs_comment_template_hooks', {'op': 'ct_list_and_template'}),
+]
+
+THEME_HOOK_OPS = [
+    _op('wprs_theme_hooks', {'op': 'th_paths_and_uris'}),
+    _op('wprs_theme_hooks', {'op': 'th_validation_editor_starter_cache'}),
+    _op('wprs_theme_hooks', {'op': 'th_switch_and_css'}),
 ]
 
 

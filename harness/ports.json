@@ -77506,5 +77506,138 @@
     "cases": [
       "theme:tags-comment-template-hooks"
     ]
+  },
+  "hook:wp-includes/theme.php:stylesheet": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_stylesheet",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:template": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_template",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:theme_root": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_theme_root",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:theme_root_uri": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_theme_root_uri",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:stylesheet_directory": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_stylesheet_directory",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:template_directory": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_template_directory",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:stylesheet_directory_uri": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_stylesheet_directory_uri",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:template_directory_uri": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_template_directory_uri",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:stylesheet_uri": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_stylesheet_uri",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:locale_stylesheet_uri": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_locale_stylesheet_uri",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:editor_stylesheets": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::get_editor_stylesheets",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:get_theme_starter_content": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::starter_content::get_theme_starter_content",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:validate_current_theme": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::validate_current_theme",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:validate_theme_requirements": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::validate_theme_requirements",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:wp_cache_themes_persistently": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::search_theme_directories",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:wp_get_custom_css": {
+    "status": "verified",
+    "rust": "wprs-theme::classic::head::wp_get_custom_css",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:update_custom_css_data": {
+    "status": "verified",
+    "rust": "wprs-theme::server::theme::paths::wp_update_custom_css_post",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:switch_theme": {
+    "status": "verified",
+    "rust": "wprs-admin::screens::theme_switch::switch_theme",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
+  },
+  "hook:wp-includes/theme.php:after_switch_theme": {
+    "status": "verified",
+    "rust": "wprs-admin::screens::theme_switch::check_theme_switched",
+    "cases": [
+      "theme:tags-theme-hooks"
+    ]
   }
 }

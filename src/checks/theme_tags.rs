@@ -26,6 +26,8 @@ mod general_template_hooks;
 mod link_template_hooks;
 #[path = "post_template_hooks.rs"]
 mod post_template_hooks;
+#[path = "theme_hooks.rs"]
+mod theme_hooks;
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -249,6 +251,9 @@ fn call(
         }
         "wprs_comment_template_hooks" => {
             comment_template_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_theme_hooks" => {
+            theme_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
         }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,

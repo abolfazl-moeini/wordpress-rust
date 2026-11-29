@@ -3903,6 +3903,263 @@ function wprs_comment_template_hooks($sc) {
     throw new RuntimeException('unknown comment_template_hooks op: ' . $op);
 }
 
+function wprs_theme_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ('th_paths_and_uris' === $op) {
+        $cb_ss = static fn($v) => $v . '-ss';
+        add_filter('stylesheet', $cb_ss, 20, 1);
+        try {
+            $ss = (string) get_stylesheet();
+        } finally {
+            remove_filter('stylesheet', $cb_ss, 20);
+        }
+
+        $cb_tpl = static fn($v) => $v . '-tpl';
+        add_filter('template', $cb_tpl, 20, 1);
+        try {
+            $tpl = (string) get_template();
+        } finally {
+            remove_filter('template', $cb_tpl, 20);
+        }
+
+        $tr_suffix_ok = false;
+        $cb_tr = static function ($v) use (&$tr_suffix_ok) {
+            $tr_suffix_ok = str_ends_with((string) $v, '/wp-content/themes');
+            return '/filtered-theme-root';
+        };
+        add_filter('theme_root', $cb_tr, 20, 1);
+        try {
+            $tr = (string) get_theme_root();
+        } finally {
+            remove_filter('theme_root', $cb_tr, 20);
+        }
+
+        $cb_tru = static fn($v) => $v . '/tru';
+        add_filter('theme_root_uri', $cb_tru, 20, 3);
+        try {
+            $tru = (string) get_theme_root_uri();
+        } finally {
+            remove_filter('theme_root_uri', $cb_tru, 20);
+        }
+
+        $sd_suffix_ok = false;
+        $cb_sd = static function ($v) use (&$sd_suffix_ok) {
+            $sd_suffix_ok = str_ends_with((string) $v, '/wp-content/themes/twentytwentyfive');
+            return '/filtered-style-dir';
+        };
+        add_filter('stylesheet_directory', $cb_sd, 20, 3);
+        try {
+            $sd = (string) get_stylesheet_directory();
+        } finally {
+            remove_filter('stylesheet_directory', $cb_sd, 20);
+        }
+
+        $td_suffix_ok = false;
+        $cb_td = static function ($v) use (&$td_suffix_ok) {
+            $td_suffix_ok = str_ends_with((string) $v, '/wp-content/themes/twentytwentyfive');
+            return '/filtered-tpl-dir';
+        };
+        add_filter('template_directory', $cb_td, 20, 3);
+        try {
+            $td = (string) get_template_directory();
+        } finally {
+            remove_filter('template_directory', $cb_td, 20);
+        }
+
+        $cb_sdu = static fn($v) => $v . '/sdu';
+        add_filter('stylesheet_directory_uri', $cb_sdu, 20, 3);
+        try {
+            $sdu = (string) get_stylesheet_directory_uri();
+        } finally {
+            remove_filter('stylesheet_directory_uri', $cb_sdu, 20);
+        }
+
+        $cb_tdu = static fn($v) => $v . '/tdu';
+        add_filter('template_directory_uri', $cb_tdu, 20, 3);
+        try {
+            $tdu = (string) get_template_directory_uri();
+        } finally {
+            remove_filter('template_directory_uri', $cb_tdu, 20);
+        }
+
+        $cb_su = static fn($v) => $v . '?su=1';
+        add_filter('stylesheet_uri', $cb_su, 20, 2);
+        try {
+            $su = (string) get_stylesheet_uri();
+        } finally {
+            remove_filter('stylesheet_uri', $cb_su, 20);
+        }
+
+        $cb_lsu = static fn() => 'http://example.test/locale.css';
+        add_filter('locale_stylesheet_uri', $cb_lsu, 20, 2);
+        try {
+            $lsu = (string) get_locale_stylesheet_uri();
+        } finally {
+            remove_filter('locale_stylesheet_uri', $cb_lsu, 20);
+        }
+
+        return [
+            'stylesheet' => $ss,
+            'template' => $tpl,
+            'theme_root' => $tr,
+            'theme_root_suffix_ok' => $tr_suffix_ok,
+            'theme_root_uri' => $tru,
+            'stylesheet_directory' => $sd,
+            'stylesheet_dir_suffix_ok' => $sd_suffix_ok,
+            'template_directory' => $td,
+            'template_dir_suffix_ok' => $td_suffix_ok,
+            'stylesheet_directory_uri' => $sdu,
+            'template_directory_uri' => $tdu,
+            'stylesheet_uri' => $su,
+            'locale_stylesheet_uri' => $lsu,
+        ];
+    }
+    if ('th_validation_editor_starter_cache' === $op) {
+        $cb_es = static function ($sheets) {
+            $sheets[] = 'http://example.test/ed.css';
+            return $sheets;
+        };
+        add_filter('editor_stylesheets', $cb_es, 20, 1);
+        try {
+            $es = get_editor_stylesheets();
+            $es_has_ed = is_array($es) && in_array('http://example.test/ed.css', $es, true);
+        } finally {
+            remove_filter('editor_stylesheets', $cb_es, 20);
+        }
+
+        $cb_sc = static function ($content) {
+            $content['options'] = ['blogname' => 'StarterSite'];
+            return $content;
+        };
+        add_filter('get_theme_starter_content', $cb_sc, 20, 2);
+        try {
+            $sc_val = get_theme_starter_content();
+            $sc_blogname = (string) ($sc_val['options']['blogname'] ?? '');
+        } finally {
+            remove_filter('get_theme_starter_content', $cb_sc, 20);
+        }
+
+        $vct_seen = false;
+        $cb_vct = static function () use (&$vct_seen) {
+            $vct_seen = true;
+            return false;
+        };
+        add_filter('validate_current_theme', $cb_vct, 20, 1);
+        try {
+            $vct_res = (bool) validate_current_theme();
+        } finally {
+            remove_filter('validate_current_theme', $cb_vct, 20);
+        }
+
+        $vtr_seen = '';
+        $cb_vtr = static function ($ok, $ss) use (&$vtr_seen) {
+            $vtr_seen = (string) $ss;
+            return true;
+        };
+        add_filter('validate_theme_requirements', $cb_vtr, 20, 2);
+        try {
+            $vtr_res = true === validate_theme_requirements('twentytwentyfive');
+        } finally {
+            remove_filter('validate_theme_requirements', $cb_vtr, 20);
+        }
+
+        $ctp_context = '';
+        $cb_ctp = static function ($exp, $ctx) use (&$ctp_context) {
+            $ctp_context = (string) $ctx;
+            return false;
+        };
+        add_filter('wp_cache_themes_persistently', $cb_ctp, 20, 2);
+        try {
+            $dirs = search_theme_directories(true);
+            $has_tt5 = is_array($dirs) && isset($dirs['twentytwentyfive']);
+        } finally {
+            remove_filter('wp_cache_themes_persistently', $cb_ctp, 20);
+        }
+
+        return [
+            'es_has_ed' => $es_has_ed,
+            'sc_blogname' => $sc_blogname,
+            'vct_seen' => $vct_seen,
+            'vct_res' => $vct_res,
+            'vtr_seen' => $vtr_seen,
+            'vtr_res' => $vtr_res,
+            'ctp_context' => $ctp_context,
+            'has_tt5' => $has_tt5,
+        ];
+    }
+    if ('th_switch_and_css' === $op) {
+        $cb_gcc = static fn($v, $ss) => $v . '/*GCC:' . $ss . '*/';
+        add_filter('wp_get_custom_css', $cb_gcc, 20, 2);
+        try {
+            $custom_css = (string) wp_get_custom_css('twentytwentyfive');
+        } finally {
+            remove_filter('wp_get_custom_css', $cb_gcc, 20);
+        }
+
+        $cb_uccd = static function ($data) {
+            $data['css'] = ($data['css'] ?? '') . '/*UCCD*/';
+            return $data;
+        };
+        add_filter('update_custom_css_data', $cb_uccd, 20, 2);
+        try {
+            $css_post = wp_update_custom_css_post('body{}', [
+                'stylesheet' => 'wprs-css-test',
+                'preprocessed' => 'pre',
+            ]);
+        } finally {
+            remove_filter('update_custom_css_data', $cb_uccd, 20);
+        }
+        $css_saved = ($css_post instanceof WP_Post) ? (string) $css_post->post_content : '';
+        if ($css_post instanceof WP_Post) {
+            wp_delete_post($css_post->ID, true);
+        }
+
+        $opt_names = [
+            'theme_mods_twentytwentyfive',
+            'theme_switch_menu_locations',
+            'current_theme',
+            'theme_switched',
+            'rewrite_rules',
+        ];
+        $saved_opts = [];
+        foreach ($opt_names as $name) {
+            $saved_opts[$name] = get_option($name, '__WPRS_MISSING__');
+        }
+        $sw_name = '';
+        $asw_name = '';
+        $cb_sw = static function ($name) use (&$sw_name) {
+            $sw_name = (string) $name;
+        };
+        $cb_asw = static function ($name) use (&$asw_name) {
+            $asw_name = (string) $name;
+        };
+        add_action('switch_theme', $cb_sw, 20, 3);
+        add_action('after_switch_theme', $cb_asw, 20, 2);
+        try {
+            switch_theme('twentytwentyfive');
+            check_theme_switched();
+        } finally {
+            remove_action('switch_theme', $cb_sw, 20);
+            remove_action('after_switch_theme', $cb_asw, 20);
+            foreach ($saved_opts as $name => $val) {
+                if ('__WPRS_MISSING__' === $val) {
+                    delete_option($name);
+                } else {
+                    update_option($name, $val);
+                }
+            }
+        }
+
+        return [
+            'custom_css' => $custom_css,
+            'css_saved' => $css_saved,
+            'switch_theme_name' => $sw_name,
+            'after_switch_theme_name' => $asw_name,
+        ];
+    }
+    throw new RuntimeException('unknown theme_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
