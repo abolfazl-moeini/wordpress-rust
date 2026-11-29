@@ -2501,14 +2501,17 @@ fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str, selected: i64) -> Resu
             "SELECT ID, user_login, display_name FROM {p}users ORDER BY display_name ASC"
         ))
         .map_err(|e| e.to_string())?;
+    // Prime the request-local user and metadata caches before per-user
+    // capability checks. user_can still applies the capability hooks.
+    let user_ids: Vec<_> = users.iter().map(|user| int(&field(user, "ID"))).collect();
+    wprs_query::cache::cache_users(ctx, &user_ids).map_err(|e| e.to_string())?;
     let mut out = String::from(
         "<label class=\"inline-edit-author\"><span class=\"title\">Author</span><select name='post_author' class='authors'>\n",
     );
     if bulk {
         out.push_str("\t<option value='-1'>&mdash; No Change &mdash;</option>\n");
     }
-    for user in users {
-        let id = int(&field(&user, "ID"));
+    for (user, id) in users.into_iter().zip(user_ids) {
         if !wprs_auth::capabilities::user_can(ctx, id, cap.as_bytes(), &[])
             .map_err(|e| e.to_string())?
         {
