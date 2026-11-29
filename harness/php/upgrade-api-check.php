@@ -2978,6 +2978,290 @@ try {
                     remove_filter('pre_http_request', $cb_http, 10);
                 }
                 break;
+            case 'admin_extras_all':
+                require_once ABSPATH . 'wp-admin/includes/widgets.php';
+                require_once ABSPATH . 'wp-admin/includes/comment.php';
+                require_once ABSPATH . 'wp-admin/includes/import.php';
+                require_once ABSPATH . 'wp-admin/includes/export.php';
+                require_once ABSPATH . 'wp-admin/includes/revision.php';
+
+                $events = [];
+
+                // 1. widgets.php (7 functions)
+                $cmp_w = _sort_name_callback(['name' => 'Widget 2'], ['name' => 'widget 10']);
+                $cmp_w_sign = $cmp_w < 0 ? -1 : ($cmp_w > 0 ? 1 : 0);
+                $body_cls = wp_widgets_access_body_class('wp-admin');
+
+                global $wp_registered_widgets, $wp_registered_widget_controls, $wp_registered_sidebars, $sidebars_widgets;
+                $prev_rw = $wp_registered_widgets;
+                $prev_rwc = $wp_registered_widget_controls;
+                $prev_rs = $wp_registered_sidebars;
+                $prev_sw = $sidebars_widgets;
+                $prev_req_uri = $_SERVER['REQUEST_URI'] ?? null;
+                $_SERVER['REQUEST_URI'] = '/wp-admin/widgets.php';
+
+                $cb_noop_w = static function () {};
+                $cb_multi_w = static function () {};
+                $wp_registered_widgets = [
+                    'wprs_w-2' => [
+                        'id' => 'wprs_w-2',
+                        'name' => 'Alpha <b>Widget</b>',
+                        'callback' => $cb_multi_w,
+                        'params' => [['number' => 2]],
+                        'description' => 'Alpha desc',
+                    ],
+                    'wprs_w-5' => [
+                        'id' => 'wprs_w-5',
+                        'name' => 'Alpha <b>Widget</b>',
+                        'callback' => $cb_multi_w,
+                        'params' => [['number' => 5]],
+                        'description' => 'Alpha desc',
+                    ],
+                    'wprs_single' => [
+                        'id' => 'wprs_single',
+                        'name' => 'Beta Widget',
+                        'callback' => $cb_noop_w,
+                        'params' => [[]],
+                    ],
+                ];
+                $wp_registered_widget_controls = [
+                    'wprs_w-2' => [
+                        'id' => 'wprs_w-2',
+                        'id_base' => 'wprs_w',
+                        'width' => 250,
+                        'height' => 200,
+                        'params' => [['number' => 2]],
+                    ],
+                    'wprs_w-5' => [
+                        'id' => 'wprs_w-5',
+                        'id_base' => 'wprs_w',
+                        'width' => 250,
+                        'height' => 200,
+                        'params' => [['number' => 5]],
+                    ],
+                ];
+                $wp_registered_sidebars = [
+                    'sb_probe' => [
+                        'id' => 'sb_probe',
+                        'name' => 'Probe Sidebar',
+                        'description' => 'Probe sidebar desc',
+                        'before_widget' => '',
+                        'after_widget' => '',
+                        'before_title' => '',
+                        'after_title' => '',
+                    ],
+                ];
+                $sidebars_widgets = ['sb_probe' => []];
+
+                $next_num = next_widget_id_number('wprs_w');
+                $ds_params = wp_list_widget_controls_dynamic_sidebar([[
+                    'widget_id' => 'wprs_single',
+                    'widget_name' => 'Beta Widget',
+                    '_add' => 'single',
+                ], []]);
+                ob_start();
+                wp_widget_control($ds_params[0]);
+                $wc_html = ob_get_clean();
+
+                ob_start();
+                wp_list_widget_controls('sb_probe', 'Probe Sidebar');
+                $lwc_html = ob_get_clean();
+
+                ob_start();
+                wp_list_widgets();
+                $lw_html = ob_get_clean();
+                $lw_has_multi = str_contains($lw_html, 'wprs_w-__i__') && str_contains($lw_html, 'value="6"');
+                $lw_has_single = str_contains($lw_html, 'value="wprs_single"');
+
+                $wp_registered_widgets = $prev_rw;
+                $wp_registered_widget_controls = $prev_rwc;
+                $wp_registered_sidebars = $prev_rs;
+                $sidebars_widgets = $prev_sw;
+                if ($prev_req_uri === null) {
+                    unset($_SERVER['REQUEST_URI']);
+                } else {
+                    $_SERVER['REQUEST_URI'] = $prev_req_uri;
+                }
+
+                // 2. comment.php (3 functions + 1 hook)
+                $c1 = get_comment(1);
+                $ce_found = comment_exists($c1->comment_author, $c1->comment_date, 'blog');
+                $ce_gmt = comment_exists($c1->comment_author, $c1->comment_date_gmt, 'gmt');
+                $ce_miss = comment_exists('No Such Author', '2000-01-01 00:00:00', 'blog');
+
+                $prev_comm = $GLOBALS['comment'] ?? null;
+                $GLOBALS['comment'] = $c1;
+                $cb_avatar = static fn() => '<img src="av.png" />';
+                add_filter('pre_get_avatar', $cb_avatar, 10, 3);
+                $floated = floated_admin_avatar('Alice');
+                remove_filter('pre_get_avatar', $cb_avatar, 10);
+                $GLOBALS['comment'] = $prev_comm;
+
+                wp_dequeue_script('jquery-table-hotkeys');
+                enqueue_comment_hotkeys_js();
+                $hotkeys_enq = wp_script_is('jquery-table-hotkeys', 'enqueued');
+                wp_dequeue_script('jquery-table-hotkeys');
+
+                $cb_cep = static fn($c) => $c . ' [edit-pre]';
+                add_filter('comment_edit_pre', $cb_cep, 10, 1);
+                $c_edit = get_comment_to_edit(1);
+                $c_edit_has_hook = str_ends_with($c_edit->comment_content, ' [edit-pre]');
+                remove_filter('comment_edit_pre', $cb_cep, 10);
+
+                // 3. import.php (6 functions)
+                $imp_cmp = _usort_by_first_member(['Item 10'], ['item 2']);
+                $imp_cmp_sign = $imp_cmp < 0 ? -1 : ($imp_cmp > 0 ? 1 : 0);
+
+                global $wp_importers;
+                $prev_imp = $wp_importers ?? null;
+                $wp_importers = [];
+                $reg_err = register_importer('bad', 'Bad', 'Desc', new WP_Error('bad_cb', 'Bad'));
+                $reg_err_is_err = is_wp_error($reg_err);
+                register_importer('z_imp', 'Zeta 10', 'Z desc', 'cb_z');
+                register_importer('a_imp', 'alpha 2', 'A desc', 'cb_a');
+                $sorted_imps = get_importers();
+                $imp_keys = array_keys($sorted_imps);
+                $wp_importers = $prev_imp;
+
+                wp_import_cleanup(90301);
+                $cleanup_gone = $wpdb->get_var("SELECT COUNT(*) FROM {$wpdb->posts} WHERE ID = 90301") == 0;
+
+                $prev_files = $_FILES;
+                unset($_FILES['import']);
+                $upload_empty = wp_import_handle_upload();
+                $_FILES = $prev_files;
+
+                $cb_http_off = static fn() => new WP_Error('offline', 'offline');
+                add_filter('pre_http_request', $cb_http_off, 10, 3);
+                $pop_imps = wp_get_popular_importers();
+                remove_filter('pre_http_request', $cb_http_off, 10);
+
+                // 4. export.php (6 hooks via real export_wp)
+                $cb_et = static fn($s) => $s . ' [T]';
+                $cb_ec = static fn($s) => $s . ' [C]';
+                $cb_ee = static fn($s) => $s . ' [E]';
+                $cb_spm = static function ($skip, $mk) use (&$events) {
+                    if ($mk === 'wprs_exp_pm') {
+                        $events[] = 'skip_pm:' . $mk;
+                        return true;
+                    }
+                    return $skip;
+                };
+                $cb_scm = static function ($skip, $mk) use (&$events) {
+                    if ($mk === 'wprs_exp_cm') {
+                        $events[] = 'skip_cm:' . $mk;
+                        return true;
+                    }
+                    return $skip;
+                };
+                $cb_stm = static function ($skip, $mk) use (&$events) {
+                    if ($mk === 'wprs_exp_tm') {
+                        if (!in_array('skip_tm:' . $mk, $events, true)) {
+                            $events[] = 'skip_tm:' . $mk;
+                        }
+                        return true;
+                    }
+                    return $skip;
+                };
+                add_filter('the_title_export', $cb_et, 10, 1);
+                add_filter('the_content_export', $cb_ec, 10, 1);
+                add_filter('the_excerpt_export', $cb_ee, 10, 1);
+                add_filter('wxr_export_skip_postmeta', $cb_spm, 10, 3);
+                add_filter('wxr_export_skip_commentmeta', $cb_scm, 10, 3);
+                add_filter('wxr_export_skip_termmeta', $cb_stm, 10, 3);
+                ob_start();
+                @export_wp(['content' => 'all']);
+                $wxr_xml = ob_get_clean();
+                remove_filter('the_title_export', $cb_et, 10);
+                remove_filter('the_content_export', $cb_ec, 10);
+                remove_filter('the_excerpt_export', $cb_ee, 10);
+                remove_filter('wxr_export_skip_postmeta', $cb_spm, 10);
+                remove_filter('wxr_export_skip_commentmeta', $cb_scm, 10);
+                remove_filter('wxr_export_skip_termmeta', $cb_stm, 10);
+
+                $wxr_has_t = str_contains($wxr_xml, ' [T]]]></title>');
+                $wxr_has_c = str_contains($wxr_xml, ' [C]]]></content:encoded>');
+                $wxr_has_e = str_contains($wxr_xml, ' [E]]]></excerpt:encoded>');
+                $wxr_skipped_meta = !str_contains($wxr_xml, 'wprs_exp_pm')
+                    && !str_contains($wxr_xml, 'wprs_exp_cm')
+                    && !str_contains($wxr_xml, 'wprs_exp_tm');
+
+                // 5. revision.php (1 function + 3 hooks)
+                $prev_post = $GLOBALS['post'] ?? null;
+                $GLOBALS['post'] = get_post(1);
+                delete_post_meta(1, '_edit_lock');
+                ob_start();
+                wp_print_revision_templates();
+                $rev_tpl_unlocked = ob_get_clean();
+                $GLOBALS['post'] = $prev_post;
+
+                $cb_rtdo = static function ($args, $field) use (&$events) {
+                    if ($field === 'post_content') {
+                        $events[] = 'rtdo:' . $field . ':' . ($args['show_split_view'] ? '1' : '0');
+                    }
+                    return $args;
+                };
+                $cb_grud = static function ($ret) use (&$events) {
+                    $events[] = 'grud:' . count($ret);
+                    return $ret;
+                };
+                $cb_prfj = static function ($data, $rev) use (&$events) {
+                    if ((int) $rev->ID === 90302) {
+                        $events[] = 'prfj:' . $rev->ID;
+                        $data['custom_flag'] = true;
+                    }
+                    return $data;
+                };
+                add_filter('revision_text_diff_options', $cb_rtdo, 10, 4);
+                add_filter('wp_get_revision_ui_diff', $cb_grud, 10, 3);
+                add_filter('wp_prepare_revision_for_js', $cb_prfj, 10, 3);
+                $ui_diff = wp_get_revision_ui_diff(1, 90302, 90303);
+                $js_revs = wp_prepare_revisions_for_js(1, 90303, 90302);
+                remove_filter('revision_text_diff_options', $cb_rtdo, 10);
+                remove_filter('wp_get_revision_ui_diff', $cb_grud, 10);
+                remove_filter('wp_prepare_revision_for_js', $cb_prfj, 10);
+
+                $has_custom_flag = false;
+                foreach ($js_revs['revisionData'] ?? [] as $rd) {
+                    if (($rd['id'] ?? 0) === 90302 && !empty($rd['custom_flag'])) {
+                        $has_custom_flag = true;
+                    }
+                }
+
+                $val = [
+                    'cmp_w_sign' => $cmp_w_sign,
+                    'body_cls' => $body_cls,
+                    'next_num' => $next_num,
+                    'ds_before' => $ds_params[0]['before_widget'] ?? '',
+                    'ds_after' => $ds_params[0]['after_widget'] ?? '',
+                    'ds_bt' => $ds_params[0]['before_title'] ?? '',
+                    'ds_at' => $ds_params[0]['after_title'] ?? '',
+                    'wc_html' => $wc_html,
+                    'lwc_html' => $lwc_html,
+                    'lw_has_multi' => $lw_has_multi,
+                    'lw_has_single' => $lw_has_single,
+                    'ce_found' => $ce_found,
+                    'ce_gmt' => $ce_gmt,
+                    'ce_miss' => $ce_miss,
+                    'floated' => $floated,
+                    'hotkeys_enq' => (bool) $hotkeys_enq,
+                    'c_edit_has_hook' => $c_edit_has_hook,
+                    'imp_cmp_sign' => $imp_cmp_sign,
+                    'reg_err_is_err' => $reg_err_is_err,
+                    'imp_keys' => $imp_keys,
+                    'cleanup_gone' => $cleanup_gone,
+                    'upload_empty' => $upload_empty,
+                    'pop_imps' => $pop_imps,
+                    'wxr_has_t' => $wxr_has_t,
+                    'wxr_has_c' => $wxr_has_c,
+                    'wxr_has_e' => $wxr_has_e,
+                    'wxr_skipped_meta' => $wxr_skipped_meta,
+                    'rev_tpl_unlocked' => $rev_tpl_unlocked,
+                    'ui_diff_nonempty' => is_array($ui_diff) && count($ui_diff) > 0,
+                    'has_custom_flag' => $has_custom_flag,
+                    'events' => $events,
+                ];
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

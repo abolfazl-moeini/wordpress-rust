@@ -12,5 +12,29 @@
       "admin:core",
       "admin:core-writes"
     ]
+  },
+  "function:wp-admin/includes/revision.php:wp_print_revision_templates": {
+    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::wp_print_revision_templates",
+    "cases": [
+      "upgrade-api:admin-extras"
+    ]
+  },
+  "hook:wp-admin/includes/revision.php:revision_text_diff_options": {
+    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::revision_text_diff_options_filter",
+    "cases": [
+      "upgrade-api:admin-extras"
+    ]
+  },
+  "hook:wp-admin/includes/revision.php:wp_get_revision_ui_diff": {
+    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::wp_get_revision_ui_diff_filter",
+    "cases": [
+      "upgrade-api:admin-extras"
+    ]
+  },
+  "hook:wp-admin/includes/revision.php:wp_prepare_revision_for_js": {
+    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::wp_prepare_revision_for_js_filter",
+    "cases": [
+      "upgrade-api:admin-extras"
+    ]
   }
 }

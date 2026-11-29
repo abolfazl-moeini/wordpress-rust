@@ -1,4 +1,10 @@
 {
+  "function:wp-admin/includes/comment.php:comment_exists": {
+    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::comment_exists",
+    "cases": [
+      "upgrade-api:admin-extras"
+    ]
+  },
   "function:wp-admin/includes/comment.php:comment_footer_die": {
     "rust": "admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments)",
     "cases": [
@@ -12,6 +18,18 @@
       "admin:core-writes"
     ]
   },
+  "function:wp-admin/includes/comment.php:enqueue_comment_hotkeys_js": {
+    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::enqueue_comment_hotkeys_js",
+    "cases": [
+      "upgrade-api:admin-extras"
+    ]
+  },
+  "function:wp-admin/includes/comment.php:floated_admin_avatar": {
+    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::floated_admin_avatar",
+    "cases": [
+      "upgrade-api:admin-extras"
+    ]
+  },
   "function:wp-admin/includes/comment.php:get_comment_to_edit": {
     "rust": "admin::comment::form::edit (comment fields escaped with esc_textarea for the form)",
     "cases": [
@@ -23,6 +41,12 @@
     "cases": [
       "admin:edit-comments",
       "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-admin/includes/comment.php:comment_edit_pre": {
+    "rust": "wp-admin/wprs-admin/src/admin_extras.rs::comment_edit_pre_filter",
+    "cases": [
+      "upgrade-api:admin-extras"
     ]
   }
 }

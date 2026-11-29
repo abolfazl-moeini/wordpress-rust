@@ -1298,6 +1298,35 @@ def screen_health_hooks_payload():
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def admin_extras_payload():
+    setup = [
+        "DELETE FROM {prefix}posts WHERE ID IN (90301, 90302, 90303)",
+        "DELETE FROM {prefix}postmeta WHERE post_id IN (90301, 90302, 90303) OR meta_key = 'wprs_exp_pm'",
+        "DELETE FROM {prefix}commentmeta WHERE meta_key = 'wprs_exp_cm'",
+        "DELETE FROM {prefix}termmeta WHERE meta_key = 'wprs_exp_tm'",
+        "DELETE FROM {prefix}usermeta WHERE user_id = 1 AND meta_key IN ('comment_shortcuts', '{prefix}comment_shortcuts')",
+        "INSERT INTO {prefix}postmeta (post_id, meta_key, meta_value) VALUES (1, 'wprs_exp_pm', 'pmv')",
+        "INSERT INTO {prefix}commentmeta (comment_id, meta_key, meta_value) VALUES (1, 'wprs_exp_cm', 'cmv')",
+        "INSERT INTO {prefix}termmeta (term_id, meta_key, meta_value) VALUES (1, 'wprs_exp_tm', 'tmv')",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90301, 1, '2026-01-02 03:04:05', '2026-01-02 03:04:05', '', 'Import Att', '', 'private', 'closed', 'closed', '', 'import-att', '', '', '2026-01-02 03:04:05', '2026-01-02 03:04:05', '', 0, '', 0, 'attachment', 'text/plain', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90302, 1, '2026-01-02 03:04:05', '2026-01-02 03:04:05', 'Old body', 'Rev Title', '', 'inherit', 'closed', 'closed', '', '1-revision-v1', '', '', '2026-01-02 03:04:05', '2026-01-02 03:04:05', '', 1, '', 0, 'revision', '', 0)",
+        "INSERT INTO {prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count) VALUES (90303, 1, '2026-01-03 03:04:05', '2026-01-03 03:04:05', 'New body', 'Rev Title', '', 'inherit', 'closed', 'closed', '', '1-revision-v2', '', '', '2026-01-03 03:04:05', '2026-01-03 03:04:05', '', 1, '', 0, 'revision', '', 0)",
+        "INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (1, 'comment_shortcuts', 'true')",
+    ]
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'admin_extras_all', 'args': []},
+    ]
+    teardown = [
+        "DELETE FROM {prefix}posts WHERE ID IN (90301, 90302, 90303)",
+        "DELETE FROM {prefix}postmeta WHERE post_id IN (90301, 90302, 90303) OR meta_key = 'wprs_exp_pm'",
+        "DELETE FROM {prefix}commentmeta WHERE meta_key = 'wprs_exp_cm'",
+        "DELETE FROM {prefix}termmeta WHERE meta_key = 'wprs_exp_tm'",
+        "DELETE FROM {prefix}usermeta WHERE user_id = 1 AND meta_key IN ('comment_shortcuts', '{prefix}comment_shortcuts')",
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1320,4 +1349,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:menu-debug-data', native, root, local, binary, config, selected, menu_debug_data_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:template-admin', native, root, local, binary, config, selected, template_admin_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:screen-health-hooks', native, root, local, binary, config, selected, screen_health_hooks_payload()))
+    out.extend(run_suite('upgrade-api:admin-extras', native, root, local, binary, config, selected, admin_extras_payload()))
     return out

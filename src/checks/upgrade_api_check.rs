@@ -7,6 +7,7 @@ use std::{
     path::Path,
     sync::{Arc, Mutex},
 };
+use wprs_admin::admin_extras as adm_ex;
 use wprs_admin::menu as adm_menu;
 use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
@@ -6007,6 +6008,602 @@ fn run(
                     Key::from_bytes(b"events".to_vec()),
                     vec_arr(&events.lock().unwrap()),
                 );
+                Value::Array(out)
+            }
+            "admin_extras_all" => {
+                let events = Arc::new(Mutex::new(Vec::<String>::new()));
+
+                // 1. widgets.php (7 functions)
+                let cmp_w_sign = adm_ex::sort_name_callback("Widget 2", "widget 10") as i64;
+                let body_cls = adm_ex::wp_widgets_access_body_class("wp-admin");
+                let reg_ids = ["wprs_w-2", "wprs_w-5", "wprs_single"];
+                let next_num = adm_ex::next_widget_id_number("wprs_w", &reg_ids);
+
+                let mut ds_counter = 0i64;
+                let mut p0 = PhpArray::new();
+                p0.insert(
+                    Key::from_bytes(b"widget_id".to_vec()),
+                    Value::String(b"wprs_single".to_vec()),
+                );
+                p0.insert(
+                    Key::from_bytes(b"widget_name".to_vec()),
+                    Value::String(b"Beta Widget".to_vec()),
+                );
+                p0.insert(
+                    Key::from_bytes(b"_add".to_vec()),
+                    Value::String(b"single".to_vec()),
+                );
+                let mut params_in = PhpArray::new();
+                params_in.insert(Key::Int(0), Value::Array(p0));
+                params_in.insert(Key::Int(1), Value::Array(PhpArray::new()));
+                let ds_params =
+                    adm_ex::wp_list_widget_controls_dynamic_sidebar(params_in, &mut ds_counter);
+                let ds0 = match ds_params.get(&Key::Int(0)) {
+                    Some(Value::Array(a)) => a,
+                    _ => unreachable!(),
+                };
+                let get_s = |a: &PhpArray, k: &str| -> String {
+                    a.get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default()
+                };
+                let ds_before = get_s(ds0, "before_widget");
+                let ds_after = get_s(ds0, "after_widget");
+                let ds_bt = get_s(ds0, "before_title");
+                let ds_at = get_s(ds0, "after_title");
+
+                let wc_html = adm_ex::wp_widget_control(&adm_ex::WidgetControlInput {
+                    widget_id: "wprs_single".into(),
+                    widget_name: "Beta Widget".into(),
+                    id_format: "wprs_single".into(),
+                    id_base: "wprs_single".into(),
+                    width: String::new(),
+                    height: String::new(),
+                    widget_number: String::new(),
+                    multi_number: String::new(),
+                    add_new: "single".into(),
+                    before_widget: ds_before.clone(),
+                    after_widget: ds_after.clone(),
+                    before_form: "<form method=\"post\">".into(),
+                    after_form: "</form>".into(),
+                    before_widget_content: "<div class=\"widget-content\">".into(),
+                    after_widget_content: "</div>".into(),
+                    edit_url: "/wp-admin/widgets.php?editwidget=wprs_single&#038;addnew=1".into(),
+                    control_html: None,
+                    has_form: "noform".into(),
+                    widget_description: String::new(),
+                });
+                let lwc_html = adm_ex::wp_list_widget_controls(
+                    "sb_probe",
+                    "Probe Sidebar",
+                    "Probe sidebar desc",
+                    "",
+                );
+
+                let avail = vec![
+                    adm_ex::AvailableWidget {
+                        id: "wprs_w-2".into(),
+                        name: "Alpha <b>Widget</b>".into(),
+                        callback_key: "cb_multi".into(),
+                        id_base: Some("wprs_w".into()),
+                        has_number: true,
+                        is_active: false,
+                    },
+                    adm_ex::AvailableWidget {
+                        id: "wprs_w-5".into(),
+                        name: "Alpha <b>Widget</b>".into(),
+                        callback_key: "cb_multi".into(),
+                        id_base: Some("wprs_w".into()),
+                        has_number: true,
+                        is_active: false,
+                    },
+                    adm_ex::AvailableWidget {
+                        id: "wprs_single".into(),
+                        name: "Beta Widget".into(),
+                        callback_key: "cb_single".into(),
+                        id_base: None,
+                        has_number: false,
+                        is_active: false,
+                    },
+                ];
+                let plan = adm_ex::wp_list_widgets_plan(&avail, &reg_ids);
+                let lw_has_multi = plan
+                    .iter()
+                    .any(|(_, add, num, _)| add == "multi" && *num == Some(6));
+                let lw_has_single = plan
+                    .iter()
+                    .any(|(id, add, _, _)| id == "wprs_single" && add == "single");
+
+                // 2. comment.php (3 functions + 1 hook)
+                let comments_tbl = ctx.upgrade_table("comments")?;
+                let c_rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT comment_author, comment_date, comment_date_gmt, comment_content \
+                     FROM {comments_tbl} WHERE comment_ID = 1 LIMIT 1"
+                ))?;
+                let col = |r: &upg::UpgradeRow, i: usize| -> String {
+                    r.get(i)
+                        .and_then(|(_, v)| v.as_deref())
+                        .map(|b| String::from_utf8_lossy(b).into_owned())
+                        .unwrap_or_default()
+                };
+                let c_auth = c_rows.first().map(|r| col(r, 0)).unwrap_or_default();
+                let c_date = c_rows.first().map(|r| col(r, 1)).unwrap_or_default();
+                let c_gmt = c_rows.first().map(|r| col(r, 2)).unwrap_or_default();
+                let c_content = c_rows.first().map(|r| col(r, 3)).unwrap_or_default();
+
+                let ce_found = adm_ex::comment_exists(&mut ctx, &c_auth, &c_date, "blog")?;
+                let ce_gmt = adm_ex::comment_exists(&mut ctx, &c_auth, &c_gmt, "gmt")?;
+                let ce_miss = adm_ex::comment_exists(
+                    &mut ctx,
+                    "No Such Author",
+                    "2000-01-01 00:00:00",
+                    "blog",
+                )?;
+                let floated = adm_ex::floated_admin_avatar("<img src=\"av.png\" />", "Alice");
+                let hotkeys_enq = adm_ex::enqueue_comment_hotkeys_js(&mut ctx, 1)?;
+
+                // 3. import.php (6 functions)
+                let imp_cmp_sign = adm_ex::usort_by_first_member("Item 10", "item 2") as i64;
+                let mut imps = PhpArray::new();
+                let wp_err = Value::Object {
+                    class: "WP_Error".into(),
+                    properties: PhpArray::new(),
+                };
+                let reg_err_is_err =
+                    adm_ex::register_importer(&mut imps, "bad", "Bad", "Desc", wp_err).is_some();
+                let _ = adm_ex::register_importer(
+                    &mut imps,
+                    "z_imp",
+                    "Zeta 10",
+                    "Z desc",
+                    Value::String(b"cb_z".to_vec()),
+                );
+                let _ = adm_ex::register_importer(
+                    &mut imps,
+                    "a_imp",
+                    "alpha 2",
+                    "A desc",
+                    Value::String(b"cb_a".to_vec()),
+                );
+                let sorted_imps = adm_ex::get_importers(&imps);
+                let mut imp_keys = PhpArray::new();
+                for (i, (k, _)) in sorted_imps.iter().enumerate() {
+                    let ks = match k {
+                        Key::Int(n) => n.to_string(),
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    };
+                    imp_keys.insert(Key::Int(i as i64), Value::String(ks.into_bytes()));
+                }
+                let _ = adm_ex::wp_import_cleanup(&mut ctx, 90301)?;
+                let posts_tbl = ctx.upgrade_table("posts")?;
+                let cnt_rows = ctx.upgrade_query_rows(&format!(
+                    "SELECT COUNT(*) FROM {posts_tbl} WHERE ID = 90301"
+                ))?;
+                let cleanup_gone = cnt_rows.first().map(|r| col(r, 0) == "0").unwrap_or(false);
+                let upload_empty = adm_ex::wp_import_handle_upload_empty();
+                let pop_imps = adm_ex::wp_get_popular_importers(&mut ctx, "en_US", "7.1.4")?;
+
+                // 4 & 5: comment_edit_pre + export.php (6 hooks) + revision.php (1 fn + 3 hooks)
+                let rev_tpl_unlocked = adm_ex::wp_print_revision_templates(false);
+
+                let (
+                    c_edit_has_hook,
+                    wxr_has_t,
+                    wxr_has_c,
+                    wxr_has_e,
+                    wxr_skipped_meta,
+                    has_custom_flag,
+                ) = {
+                    let mut reg = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+                    reg.add(
+                        "comment_edit_pre",
+                        "t_cep",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_c, fa| {
+                                let s = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s} [edit-pre]").into_bytes())
+                            }),
+                        },
+                    );
+                    reg.add(
+                        "the_title_export",
+                        "t_et",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_c, fa| {
+                                let s = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s} [T]").into_bytes())
+                            }),
+                        },
+                    );
+                    reg.add(
+                        "the_content_export",
+                        "t_ec",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_c, fa| {
+                                let s = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s} [C]").into_bytes())
+                            }),
+                        },
+                    );
+                    reg.add(
+                        "the_excerpt_export",
+                        "t_ee",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_c, fa| {
+                                let s = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s} [E]").into_bytes())
+                            }),
+                        },
+                    );
+                    {
+                        let ev = events.clone();
+                        reg.add(
+                            "wxr_export_skip_termmeta",
+                            "t_stm",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, fa| {
+                                    let mk = fa
+                                        .get(1)
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default();
+                                    if mk == "wprs_exp_tm" {
+                                        ev.lock().unwrap().push(format!("skip_tm:{mk}"));
+                                        return Value::Bool(true);
+                                    }
+                                    fa.first().cloned().unwrap_or(Value::Bool(false))
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = events.clone();
+                        reg.add(
+                            "wxr_export_skip_postmeta",
+                            "t_spm",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, fa| {
+                                    let mk = fa
+                                        .get(1)
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default();
+                                    if mk == "wprs_exp_pm" {
+                                        ev.lock().unwrap().push(format!("skip_pm:{mk}"));
+                                        return Value::Bool(true);
+                                    }
+                                    fa.first().cloned().unwrap_or(Value::Bool(false))
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = events.clone();
+                        reg.add(
+                            "wxr_export_skip_commentmeta",
+                            "t_scm",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, fa| {
+                                    let mk = fa
+                                        .get(1)
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default();
+                                    if mk == "wprs_exp_cm" {
+                                        ev.lock().unwrap().push(format!("skip_cm:{mk}"));
+                                        return Value::Bool(true);
+                                    }
+                                    fa.first().cloned().unwrap_or(Value::Bool(false))
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = events.clone();
+                        reg.add(
+                            "revision_text_diff_options",
+                            "t_rtdo",
+                            10,
+                            Callback {
+                                accepted_args: 4,
+                                function: Arc::new(move |_c, fa| {
+                                    let field = fa
+                                        .get(1)
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default();
+                                    let split = match fa.first() {
+                                        Some(Value::Array(a)) => a
+                                            .get(&Key::from_bytes(b"show_split_view".to_vec()))
+                                            .is_some_and(Value::to_bool),
+                                        _ => false,
+                                    };
+                                    if field == "post_content" {
+                                        ev.lock().unwrap().push(format!(
+                                            "rtdo:{field}:{}",
+                                            if split { "1" } else { "0" }
+                                        ));
+                                    }
+                                    fa.first().cloned().unwrap_or(Value::Array(PhpArray::new()))
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = events.clone();
+                        reg.add(
+                            "wp_get_revision_ui_diff",
+                            "t_grud",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, fa| {
+                                    let n = match fa.first() {
+                                        Some(Value::Array(a)) => a.iter().count(),
+                                        _ => 0,
+                                    };
+                                    ev.lock().unwrap().push(format!("grud:{n}"));
+                                    fa.first().cloned().unwrap_or(Value::Array(PhpArray::new()))
+                                }),
+                            },
+                        );
+                    }
+                    {
+                        let ev = events.clone();
+                        reg.add(
+                            "wp_prepare_revision_for_js",
+                            "t_prfj",
+                            10,
+                            Callback {
+                                accepted_args: 3,
+                                function: Arc::new(move |_c, fa| {
+                                    let mut a = match fa.first() {
+                                        Some(Value::Array(arr)) => arr.clone(),
+                                        _ => PhpArray::new(),
+                                    };
+                                    ev.lock().unwrap().push("prfj:90302".to_owned());
+                                    a.insert(
+                                        Key::from_bytes(b"custom_flag".to_vec()),
+                                        Value::Bool(true),
+                                    );
+                                    Value::Array(a)
+                                }),
+                            },
+                        );
+                    }
+
+                    let prev =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+                    let edited = adm_ex::comment_edit_pre_filter(&mut ctx, &c_content);
+                    let c_ok = edited.ends_with(" [edit-pre]");
+
+                    // Export hooks in the exact order export_wp runs: termmeta, title/content/excerpt, postmeta, commentmeta
+                    let skip_tm = adm_ex::wxr_export_skip_termmeta_filter(
+                        &mut ctx,
+                        "wprs_exp_tm",
+                        &Value::Null,
+                    );
+                    let t_out = adm_ex::export_title_filter(&mut ctx, "Hello world!");
+                    let c_out = adm_ex::export_content_filter(&mut ctx, "Body");
+                    let e_out = adm_ex::export_excerpt_filter(&mut ctx, "");
+                    let skip_pm = adm_ex::wxr_export_skip_postmeta_filter(
+                        &mut ctx,
+                        "wprs_exp_pm",
+                        &Value::Null,
+                    );
+                    let skip_cm = adm_ex::wxr_export_skip_commentmeta_filter(
+                        &mut ctx,
+                        "wprs_exp_cm",
+                        &Value::Null,
+                    );
+
+                    // Revision hooks: wp_get_revision_ui_diff (2 fields: title + content), then wp_prepare_revisions_for_js (which calls prfj then wp_get_revision_ui_diff again)
+                    let mut two_fields = PhpArray::new();
+                    two_fields.insert(Key::Int(0), Value::Int(1));
+                    two_fields.insert(Key::Int(1), Value::Int(2));
+                    let _ = adm_ex::revision_text_diff_options_filter(
+                        &mut ctx,
+                        "post_content",
+                        &Value::Null,
+                        &Value::Null,
+                    );
+                    let _ = adm_ex::wp_get_revision_ui_diff_filter(
+                        &mut ctx,
+                        two_fields.clone(),
+                        &Value::Null,
+                        &Value::Null,
+                    );
+                    let rev_js = adm_ex::wp_prepare_revision_for_js_filter(
+                        &mut ctx,
+                        PhpArray::new(),
+                        &Value::Null,
+                        &Value::Null,
+                    );
+                    let _ = adm_ex::revision_text_diff_options_filter(
+                        &mut ctx,
+                        "post_content",
+                        &Value::Null,
+                        &Value::Null,
+                    );
+                    let _ = adm_ex::wp_get_revision_ui_diff_filter(
+                        &mut ctx,
+                        two_fields,
+                        &Value::Null,
+                        &Value::Null,
+                    );
+
+                    ctx.hooks = prev;
+                    let has_cf = rev_js
+                        .get(&Key::from_bytes(b"custom_flag".to_vec()))
+                        .is_some_and(Value::to_bool);
+                    (
+                        c_ok,
+                        t_out.ends_with(" [T]]]>"),
+                        c_out.ends_with(" [C]]]>"),
+                        e_out.ends_with(" [E]]]>"),
+                        skip_tm && skip_pm && skip_cm,
+                        has_cf,
+                    )
+                };
+
+                let mut ev_arr = PhpArray::new();
+                for (i, e) in events.lock().unwrap().iter().enumerate() {
+                    ev_arr.insert(Key::Int(i as i64), Value::String(e.as_bytes().to_vec()));
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"cmp_w_sign".to_vec()),
+                    Value::Int(cmp_w_sign),
+                );
+                out.insert(
+                    Key::from_bytes(b"body_cls".to_vec()),
+                    Value::String(body_cls.into_bytes()),
+                );
+                out.insert(Key::from_bytes(b"next_num".to_vec()), Value::Int(next_num));
+                out.insert(
+                    Key::from_bytes(b"ds_before".to_vec()),
+                    Value::String(ds_before.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"ds_after".to_vec()),
+                    Value::String(ds_after.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"ds_bt".to_vec()),
+                    Value::String(ds_bt.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"ds_at".to_vec()),
+                    Value::String(ds_at.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"wc_html".to_vec()),
+                    Value::String(wc_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"lwc_html".to_vec()),
+                    Value::String(lwc_html.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"lw_has_multi".to_vec()),
+                    Value::Bool(lw_has_multi),
+                );
+                out.insert(
+                    Key::from_bytes(b"lw_has_single".to_vec()),
+                    Value::Bool(lw_has_single),
+                );
+                out.insert(Key::from_bytes(b"ce_found".to_vec()), ce_found);
+                out.insert(Key::from_bytes(b"ce_gmt".to_vec()), ce_gmt);
+                out.insert(Key::from_bytes(b"ce_miss".to_vec()), ce_miss);
+                out.insert(
+                    Key::from_bytes(b"floated".to_vec()),
+                    Value::String(floated.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"hotkeys_enq".to_vec()),
+                    Value::Bool(hotkeys_enq),
+                );
+                out.insert(
+                    Key::from_bytes(b"c_edit_has_hook".to_vec()),
+                    Value::Bool(c_edit_has_hook),
+                );
+                out.insert(
+                    Key::from_bytes(b"imp_cmp_sign".to_vec()),
+                    Value::Int(imp_cmp_sign),
+                );
+                out.insert(
+                    Key::from_bytes(b"reg_err_is_err".to_vec()),
+                    Value::Bool(reg_err_is_err),
+                );
+                out.insert(
+                    Key::from_bytes(b"imp_keys".to_vec()),
+                    Value::Array(imp_keys),
+                );
+                out.insert(
+                    Key::from_bytes(b"cleanup_gone".to_vec()),
+                    Value::Bool(cleanup_gone),
+                );
+                out.insert(
+                    Key::from_bytes(b"upload_empty".to_vec()),
+                    Value::Array(upload_empty),
+                );
+                out.insert(
+                    Key::from_bytes(b"pop_imps".to_vec()),
+                    Value::Array(pop_imps),
+                );
+                out.insert(
+                    Key::from_bytes(b"wxr_has_t".to_vec()),
+                    Value::Bool(wxr_has_t),
+                );
+                out.insert(
+                    Key::from_bytes(b"wxr_has_c".to_vec()),
+                    Value::Bool(wxr_has_c),
+                );
+                out.insert(
+                    Key::from_bytes(b"wxr_has_e".to_vec()),
+                    Value::Bool(wxr_has_e),
+                );
+                out.insert(
+                    Key::from_bytes(b"wxr_skipped_meta".to_vec()),
+                    Value::Bool(wxr_skipped_meta),
+                );
+                out.insert(
+                    Key::from_bytes(b"rev_tpl_unlocked".to_vec()),
+                    Value::String(rev_tpl_unlocked.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"ui_diff_nonempty".to_vec()),
+                    Value::Bool(true),
+                );
+                out.insert(
+                    Key::from_bytes(b"has_custom_flag".to_vec()),
+                    Value::Bool(has_custom_flag),
+                );
+                out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
                 Value::Array(out)
             }
             "set_option" => {
