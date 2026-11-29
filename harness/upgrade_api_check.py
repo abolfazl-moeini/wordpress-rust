@@ -1451,6 +1451,62 @@ def ajax_and_misc_payload(abspath, scratch_dir):
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def upgrade_schema_extra_payload(abspath, scratch_dir):
+    import shutil
+    scratch = scratch_dir
+    if scratch.exists():
+        shutil.rmtree(scratch)
+    scratch.mkdir(parents=True, exist_ok=True)
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}use_opt LIKE {prefix}options',
+        'INSERT INTO {prefix}use_opt SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}use_opt RENAME TO {prefix}options',
+        'CREATE TEMPORARY TABLE {prefix}use_posts LIKE {prefix}posts',
+        'INSERT INTO {prefix}use_posts SELECT * FROM {prefix}posts',
+        'ALTER TABLE {prefix}use_posts RENAME TO {prefix}posts',
+        'CREATE TEMPORARY TABLE {prefix}use_comments LIKE {prefix}comments',
+        'INSERT INTO {prefix}use_comments SELECT * FROM {prefix}comments',
+        'ALTER TABLE {prefix}use_comments RENAME TO {prefix}comments',
+        'CREATE TEMPORARY TABLE {prefix}use_links LIKE {prefix}links',
+        'INSERT INTO {prefix}use_links SELECT * FROM {prefix}links',
+        'ALTER TABLE {prefix}use_links RENAME TO {prefix}links',
+        'CREATE TEMPORARY TABLE {prefix}use_users LIKE {prefix}users',
+        'INSERT INTO {prefix}use_users SELECT * FROM {prefix}users',
+        'ALTER TABLE {prefix}use_users RENAME TO {prefix}users',
+        'CREATE TEMPORARY TABLE {prefix}use_um LIKE {prefix}usermeta',
+        'INSERT INTO {prefix}use_um SELECT * FROM {prefix}usermeta',
+        'ALTER TABLE {prefix}use_um RENAME TO {prefix}usermeta',
+        'CREATE TEMPORARY TABLE {prefix}use_terms LIKE {prefix}terms',
+        'INSERT INTO {prefix}use_terms SELECT * FROM {prefix}terms',
+        'ALTER TABLE {prefix}use_terms RENAME TO {prefix}terms',
+        'CREATE TEMPORARY TABLE {prefix}use_tt LIKE {prefix}term_taxonomy',
+        'INSERT INTO {prefix}use_tt SELECT * FROM {prefix}term_taxonomy',
+        'ALTER TABLE {prefix}use_tt RENAME TO {prefix}term_taxonomy',
+        'CREATE TEMPORARY TABLE {prefix}use_tr LIKE {prefix}term_relationships',
+        'INSERT INTO {prefix}use_tr SELECT * FROM {prefix}term_relationships',
+        'ALTER TABLE {prefix}use_tr RENAME TO {prefix}term_relationships',
+        'DROP TABLE IF EXISTS {prefix}blogs',
+        'DROP TABLE IF EXISTS {prefix}blogmeta',
+        'DROP TABLE IF EXISTS {prefix}registration_log',
+        'DROP TABLE IF EXISTS {prefix}site',
+        'DROP TABLE IF EXISTS {prefix}sitemeta',
+        'DROP TABLE IF EXISTS {prefix}signups',
+    ]
+    teardown = [
+        'DROP TABLE IF EXISTS {prefix}blogs',
+        'DROP TABLE IF EXISTS {prefix}blogmeta',
+        'DROP TABLE IF EXISTS {prefix}registration_log',
+        'DROP TABLE IF EXISTS {prefix}site',
+        'DROP TABLE IF EXISTS {prefix}sitemeta',
+        'DROP TABLE IF EXISTS {prefix}signups',
+    ]
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'upgrade_schema_extra_all', 'args': [abspath, str(scratch)]},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1482,4 +1538,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:comments-users-list-tables', native, root, local, binary, config, selected, comments_users_list_tables_payload()))
     out.extend(run_suite('upgrade-api:plugin-install-and-upgrader', native, root, local, binary, config, selected, plugin_install_and_upgrader_payload(str(local / 'wordpress'), local / 'upg_rt_probe')))
     out.extend(run_suite('upgrade-api:ajax-and-misc', native, root, local, binary, config, selected, ajax_and_misc_payload(str(local / 'wordpress'), local / 'ajax_misc_probe')))
+    out.extend(run_suite('upgrade-api:upgrade-schema-extra', native, root, local, binary, config, selected, upgrade_schema_extra_payload(str(local / 'wordpress'), local / 'upg_schema_extra_probe')))
     return out

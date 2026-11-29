@@ -27,6 +27,7 @@ pub mod update_core;
 pub mod upgrade;
 pub mod upgrade_helpers;
 pub mod upgrade_historical;
+pub mod upgrade_schema_extra;
 pub mod user;
 pub mod wp_automatic_updater;
 pub mod wp_debug_data;

@@ -5458,6 +5458,296 @@ try {
                     remove_filter('wp_list_table_class_name', $cb_ltc, 10);
                 }
                 break;
+            case 'upgrade_schema_extra_all':
+                $abspath_arg = (string) ($cargs[0] ?? ABSPATH);
+                $scratch = (string) ($cargs[1] ?? sys_get_temp_dir());
+                require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+                require_once ABSPATH . 'wp-admin/includes/schema.php';
+                require_once ABSPATH . 'wp-admin/includes/file.php';
+                global $wp_current_db_version;
+
+                $events = [];
+                $cb_pop_opt = static function () use (&$events) { $events[] = 'populate_options'; };
+                $cb_bpn = static function () use (&$events) { $events[] = 'before_populate_network'; };
+                $cb_autm = static function () use (&$events) { $events[] = 'after_upgrade_to_multisite'; };
+                $cb_apn = static function () use (&$events) { $events[] = 'after_populate_network'; };
+                $cb_pnm = static function ($m) use (&$events) { $events[] = 'populate_network_meta'; $m['wprs_net_tag'] = 'ok'; return $m; };
+                $cb_psm = static function ($m) use (&$events) { $events[] = 'populate_site_meta'; $m['wprs_site_tag'] = 'ok'; return $m; };
+                $cb_no_global = static fn() => false;
+
+                add_action('populate_options', $cb_pop_opt, 10);
+                add_action('before_populate_network', $cb_bpn, 10);
+                add_action('after_upgrade_to_multisite', $cb_autm, 10);
+                add_action('after_populate_network', $cb_apn, 10);
+                add_filter('populate_network_meta', $cb_pnm, 10);
+                add_filter('populate_site_meta', $cb_psm, 10);
+                add_filter('wp_should_upgrade_global_tables', $cb_no_global, 10);
+
+                $prev_script_file = $_SERVER['SCRIPT_FILENAME'] ?? null;
+                $prev_db_ver = $wp_current_db_version ?? null;
+                $http_mode = 'pingback_ok';
+                $cb_http = static function ($pre, $args, $url) use (&$http_mode) {
+                    if ($http_mode === 'pingback_ok') {
+                        return [
+                            'headers' => ['X-Pingback' => get_bloginfo('pingback_url')],
+                            'body' => '',
+                            'response' => ['code' => 200, 'message' => 'OK'],
+                        ];
+                    }
+                    if ($http_mode === 'dns_ok') {
+                        return [
+                            'headers' => [],
+                            'body' => 'ok',
+                            'response' => ['code' => 200, 'message' => 'OK'],
+                        ];
+                    }
+                    return [
+                        'headers' => [],
+                        'body' => '',
+                        'response' => ['code' => 404, 'message' => 'Not Found'],
+                    ];
+                };
+                add_filter('pre_http_request', $cb_http, 10, 3);
+
+                $rm_rf = static function ($dir) use (&$rm_rf) {
+                    if (!is_dir($dir)) { return; }
+                    foreach (scandir($dir) as $item) {
+                        if ($item === '.' || $item === '..') { continue; }
+                        $p = $dir . '/' . $item;
+                        if (is_dir($p)) { $rm_rf($p); } else { @unlink($p); }
+                    }
+                    @rmdir($dir);
+                };
+
+                try {
+                    // 1. wp_install_maybe_enable_pretty_permalinks
+                    update_option('permalink_structure', '/%postname%/');
+                    $pp_already = wp_install_maybe_enable_pretty_permalinks();
+
+                    update_option('permalink_structure', '');
+                    $http_mode = 'pingback_ok';
+                    $pp_enabled = wp_install_maybe_enable_pretty_permalinks();
+                    $pp_struct = (string) get_option('permalink_structure');
+
+                    update_option('permalink_structure', '');
+                    $http_mode = 'fail';
+                    $pp_fail = wp_install_maybe_enable_pretty_permalinks();
+                    $pp_fail_struct = (string) get_option('permalink_structure');
+
+                    // 2. make_site_theme*
+                    $empty_home = $scratch . '/empty_home_php';
+                    @mkdir($empty_home, 0777, true);
+                    $_SERVER['SCRIPT_FILENAME'] = $empty_home . '/wp-admin/upgrade.php';
+                    $old_home_opt = get_option('home');
+                    $old_site_opt = get_option('siteurl');
+                    update_option('home', 'http://example.test');
+                    update_option('siteurl', 'http://example.test');
+                    $mst_old_false = @make_site_theme_from_oldschool('Old T', 'wprs-old-tmp');
+                    update_option('home', $old_home_opt);
+                    update_option('siteurl', $old_site_opt);
+
+                    $dft_dir = WP_CONTENT_DIR . '/themes/wprs-tmp-dft-php';
+                    $rm_rf($dft_dir);
+                    mkdir($dft_dir, 0777, true);
+                    make_site_theme_from_default('Wprs Demo Theme', 'wprs-tmp-dft-php');
+                    $dft_css = @file_get_contents($dft_dir . '/style.css');
+                    $mst_dft_ok = is_string($dft_css)
+                        && str_contains($dft_css, 'Theme Name: Wprs Demo Theme')
+                        && is_dir($dft_dir . '/images');
+                    $rm_rf($dft_dir);
+
+                    $auto_dir = WP_CONTENT_DIR . '/themes/wprs-auto-theme-php';
+                    $rm_rf($auto_dir);
+                    update_option('blogname', 'Wprs Auto Theme Php');
+                    $mst_ret = make_site_theme();
+                    $auto_css = @file_get_contents($auto_dir . '/style.css');
+                    $mst_dir_ok = is_string($auto_css) && str_contains($auto_css, 'Theme Name: Wprs Auto Theme Php');
+                    $rm_rf($auto_dir);
+
+                    // 3. Historical upgrade_100 .. upgrade_230 on temporary tables
+                    $wpdb->query("CREATE TEMPORARY TABLE {$prefix}categories (
+                        cat_ID bigint(20) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        cat_name varchar(55) NOT NULL DEFAULT '',
+                        category_nicename varchar(200) NOT NULL DEFAULT '',
+                        category_description longtext NOT NULL,
+                        category_parent bigint(20) NOT NULL DEFAULT 0,
+                        category_count bigint(20) NOT NULL DEFAULT 0,
+                        link_count bigint(20) NOT NULL DEFAULT 0,
+                        tag_count bigint(20) NOT NULL DEFAULT 0
+                    )");
+                    $wpdb->query("CREATE TEMPORARY TABLE {$prefix}post2cat (
+                        rel_id bigint(20) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        post_id bigint(20) NOT NULL DEFAULT 0,
+                        category_id bigint(20) NOT NULL DEFAULT 0
+                    )");
+                    $wpdb->query("CREATE TEMPORARY TABLE {$prefix}link2cat (
+                        rel_id bigint(20) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        link_id bigint(20) NOT NULL DEFAULT 0,
+                        category_id bigint(20) NOT NULL DEFAULT 0
+                    )");
+                    $wpdb->query("CREATE TEMPORARY TABLE {$prefix}linkcategories (
+                        cat_id bigint(20) NOT NULL AUTO_INCREMENT PRIMARY KEY,
+                        cat_name tinytext NOT NULL
+                    )");
+                    $wpdb->query("CREATE TEMPORARY TABLE {$prefix}optionvalues (id int)");
+
+                    $wpdb->query("INSERT INTO {$prefix}categories (cat_ID, cat_name, category_nicename, category_description, category_parent, category_count)
+                        VALUES (55, 'Old Cat', '', 'Old desc', 0, 1)");
+                    $wpdb->query("INSERT INTO {$prefix}posts (ID, post_author, post_date, post_date_gmt, post_content, post_title, post_excerpt, post_status, comment_status, ping_status, post_password, post_name, to_ping, pinged, post_modified, post_modified_gmt, post_content_filtered, post_parent, guid, menu_order, post_type, post_mime_type, comment_count)
+                        VALUES (90001, 1, '2020-01-01 10:00:00', '0000-00-00 00:00:00', 'Body', 'My Old Post', '', 'static', 'open', 'open', '', '', '', '', '2020-01-01 10:00:00', '0000-00-00 00:00:00', '', 0, 'http://example.test/?p=90001', 0, 'post', '', 0)");
+                    $wpdb->query("ALTER TABLE {$prefix}posts ADD COLUMN post_category int(4) NOT NULL DEFAULT 0");
+                    $wpdb->query("ALTER TABLE {$prefix}links ADD COLUMN link_category bigint(20) NOT NULL DEFAULT 0");
+                    $wpdb->query("UPDATE {$prefix}posts SET post_category = 55 WHERE ID = 90001");
+                    $wpdb->query("INSERT INTO {$prefix}options (option_name, option_value, autoload) VALUES ('links_rating_image0', 'wp-links/links-images/star.gif', 'no')");
+
+                    upgrade_100();
+                    $u100_pname = (string) $wpdb->get_var("SELECT post_name FROM {$prefix}posts WHERE ID = 90001");
+                    $u100_cname = (string) $wpdb->get_var("SELECT category_nicename FROM {$prefix}categories WHERE cat_ID = 55");
+                    $u100_limg = (string) $wpdb->get_var("SELECT option_value FROM {$prefix}options WHERE option_name = 'links_rating_image0'");
+                    $u100_p2c = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$prefix}post2cat WHERE post_id = 90001 AND category_id = 55");
+
+                    $prev_sup = $wpdb->suppress_errors(true);
+                    upgrade_101();
+                    $wpdb->suppress_errors($prev_sup);
+                    $u101_idx = (int) count($wpdb->get_results("SHOW INDEX FROM {$prefix}categories WHERE Key_name = 'category_nicename'"));
+
+                    $wpdb->query("ALTER TABLE {$prefix}users ADD COLUMN user_nickname varchar(50) NOT NULL DEFAULT ''");
+                    $wpdb->query("UPDATE {$prefix}users SET user_nickname = 'Admin Nick', user_nicename = '' WHERE ID = 1");
+                    $wpdb->query("DELETE FROM {$prefix}options WHERE option_name = 'gmt_offset'");
+                    $wpdb->query("INSERT INTO {$prefix}options (option_name, option_value, autoload) VALUES ('time_difference', '2', 'no')");
+                    $wpdb->query("UPDATE {$prefix}posts SET post_date_gmt = '0000-00-00 00:00:00'");
+                    wp_cache_flush();
+                    upgrade_110();
+                    $u110_unice = (string) $wpdb->get_var("SELECT user_nicename FROM {$prefix}users WHERE ID = 1");
+                    $u110_gmt = (string) $wpdb->get_var("SELECT post_date_gmt FROM {$prefix}posts WHERE ID = 90001");
+
+                    $wpdb->query("INSERT INTO {$prefix}comments (comment_ID, comment_post_ID, comment_author, comment_author_email, comment_author_url, comment_author_IP, comment_date, comment_date_gmt, comment_content, comment_karma, comment_approved, comment_agent, comment_type, comment_parent, user_id)
+                        VALUES (90002, 90001, 'Bob', 'b@e.test', '', '', '2020-01-01 10:00:00', '2020-01-01 10:00:00', '<pingback />Hi there', 0, '1', '', 'comment', 0, 0)");
+                    update_option('blogname', 'Wprs U130 Php');
+                    $u130_dir = WP_CONTENT_DIR . '/themes/wprs-u130-php';
+                    $rm_rf($u130_dir);
+                    upgrade_130();
+                    $rm_rf($u130_dir);
+                    $u130_ctype = (string) $wpdb->get_var("SELECT comment_type FROM {$prefix}comments WHERE comment_ID = 90002");
+                    $u130_ccont = (string) $wpdb->get_var("SELECT comment_content FROM {$prefix}comments WHERE comment_ID = 90002");
+
+                    $wpdb->query("ALTER TABLE {$prefix}users
+                        ADD COLUMN user_firstname varchar(50) NOT NULL DEFAULT '',
+                        ADD COLUMN user_lastname varchar(50) NOT NULL DEFAULT '',
+                        ADD COLUMN user_icq varchar(20) NOT NULL DEFAULT '',
+                        ADD COLUMN user_aim varchar(50) NOT NULL DEFAULT '',
+                        ADD COLUMN user_msn varchar(50) NOT NULL DEFAULT '',
+                        ADD COLUMN user_yim varchar(50) NOT NULL DEFAULT '',
+                        ADD COLUMN user_idmode varchar(20) NOT NULL DEFAULT '',
+                        ADD COLUMN user_ip varchar(20) NOT NULL DEFAULT '',
+                        ADD COLUMN user_domain varchar(50) NOT NULL DEFAULT '',
+                        ADD COLUMN user_browser varchar(50) NOT NULL DEFAULT '',
+                        ADD COLUMN user_description text,
+                        ADD COLUMN user_level int(2) NOT NULL DEFAULT 0");
+                    $wpdb->query("UPDATE {$prefix}users SET user_firstname = 'Ada', user_lastname = 'Lovelace', user_idmode = 'namefl', user_icq = '12345', user_yim = 'oldyim' WHERE ID = 1");
+                    $wp_current_db_version = 2000;
+                    upgrade_160();
+                    $u160_disp = (string) $wpdb->get_var("SELECT display_name FROM {$prefix}users WHERE ID = 1");
+                    $u160_yim = (string) $wpdb->get_var("SELECT meta_value FROM {$prefix}usermeta WHERE user_id = 1 AND meta_key = 'yim' LIMIT 1");
+                    $u160_cc = (int) $wpdb->get_var("SELECT comment_count FROM {$prefix}posts WHERE ID = 90001");
+
+                    $wp_current_db_version = 3500;
+                    upgrade_210();
+                    $u210_status = (string) $wpdb->get_var("SELECT post_status FROM {$prefix}posts WHERE ID = 90001");
+                    $u210_type = (string) $wpdb->get_var("SELECT post_type FROM {$prefix}posts WHERE ID = 90001");
+
+                    $wpdb->query("INSERT INTO {$prefix}linkcategories (cat_id, cat_name) VALUES (1, 'Blogroll')");
+                    $wp_current_db_version = 3500;
+                    upgrade_230();
+                    $u230_tslug = (string) $wpdb->get_var("SELECT slug FROM {$prefix}terms WHERE term_id = 55");
+                    $u230_rel = (int) $wpdb->get_var("SELECT COUNT(*) FROM {$prefix}term_relationships WHERE object_id = 90001");
+
+                    // 4. schema.php + upgrade_network
+                    foreach (['blogs', 'blogmeta', 'registration_log', 'site', 'sitemeta', 'signups'] as $mst) {
+                        $wpdb->$mst = $prefix . $mst;
+                    }
+                    $prev_sup = $wpdb->suppress_errors(true);
+                    populate_options();
+                    $wpdb->suppress_errors($prev_sup);
+                    install_network();
+                    $net_tables_ok = (bool) $wpdb->get_var("SHOW TABLES LIKE '{$prefix}site'")
+                        && (bool) $wpdb->get_var("SHOW TABLES LIKE '{$prefix}sitemeta'")
+                        && (bool) $wpdb->get_var("SHOW TABLES LIKE '{$prefix}blogs'")
+                        && (bool) $wpdb->get_var("SHOW TABLES LIKE '{$prefix}blogmeta'")
+                        && (bool) $wpdb->get_var("SHOW TABLES LIKE '{$prefix}signups'");
+
+                    $pn_err = populate_network(1, '', 'bad', '', '/', false);
+                    $pn_err_codes = is_wp_error($pn_err) ? $pn_err->get_error_codes() : [];
+
+                    $http_mode = 'dns_ok';
+                    $pn_ok = populate_network(1, 'example.test', 'admin@example.test', 'Test Net', '/', true) === true;
+                    $pn_tag = (string) $wpdb->get_var("SELECT meta_value FROM {$prefix}sitemeta WHERE site_id = 1 AND meta_key = 'wprs_net_tag' LIMIT 1");
+
+                    delete_site_option('site_meta_supported');
+                    populate_site_meta(1, ['custom_k' => 'custom_v']);
+                    $psm_val = (string) $wpdb->get_var("SELECT meta_value FROM {$prefix}blogmeta WHERE blog_id = 1 AND meta_key = 'custom_k' LIMIT 1");
+                    $psm_filt = apply_filters('populate_site_meta', ['custom_k' => 'custom_v'], 1);
+                    $psm_tag = (string) ($psm_filt['wprs_site_tag'] ?? '');
+
+                    update_site_option('illegal_names', ['foo bar']);
+                    $wp_current_db_version = 20000;
+                    $prev_sup = $wpdb->suppress_errors(true);
+                    upgrade_network();
+                    $wpdb->suppress_errors($prev_sup);
+                    $un_ms_rw = (string) get_site_option('ms_files_rewriting');
+                    $un_illegal = get_site_option('illegal_names');
+                    $un_sms = (string) get_site_option('site_meta_supported');
+
+                    $val = [
+                        'pp_already' => $pp_already,
+                        'pp_enabled' => $pp_enabled,
+                        'pp_struct' => $pp_struct,
+                        'pp_fail' => $pp_fail,
+                        'pp_fail_struct' => $pp_fail_struct,
+                        'mst_old_false' => $mst_old_false,
+                        'mst_dft_ok' => $mst_dft_ok,
+                        'mst_ret' => $mst_ret,
+                        'mst_dir_ok' => $mst_dir_ok,
+                        'u100_pname' => $u100_pname,
+                        'u100_cname' => $u100_cname,
+                        'u100_limg' => $u100_limg,
+                        'u100_p2c' => $u100_p2c,
+                        'u101_idx' => $u101_idx,
+                        'u110_unice' => $u110_unice,
+                        'u110_gmt' => $u110_gmt,
+                        'u130_ctype' => $u130_ctype,
+                        'u130_ccont' => $u130_ccont,
+                        'u160_disp' => $u160_disp,
+                        'u160_yim' => $u160_yim,
+                        'u160_cc' => $u160_cc,
+                        'u210_status' => $u210_status,
+                        'u210_type' => $u210_type,
+                        'u230_tslug' => $u230_tslug,
+                        'u230_rel' => $u230_rel,
+                        'net_tables_ok' => $net_tables_ok,
+                        'pn_err_codes' => $pn_err_codes,
+                        'pn_ok' => $pn_ok,
+                        'pn_tag' => $pn_tag,
+                        'psm_val' => $psm_val,
+                        'psm_tag' => $psm_tag,
+                        'un_ms_rw' => $un_ms_rw,
+                        'un_illegal' => $un_illegal,
+                        'un_sms' => $un_sms,
+                        'events' => array_values(array_unique($events)),
+                    ];
+                } finally {
+                    if ($prev_script_file === null) { unset($_SERVER['SCRIPT_FILENAME']); } else { $_SERVER['SCRIPT_FILENAME'] = $prev_script_file; }
+                    $wp_current_db_version = $prev_db_ver;
+                    remove_filter('pre_http_request', $cb_http, 10);
+                    remove_action('populate_options', $cb_pop_opt, 10);
+                    remove_action('before_populate_network', $cb_bpn, 10);
+                    remove_action('after_upgrade_to_multisite', $cb_autm, 10);
+                    remove_action('after_populate_network', $cb_apn, 10);
+                    remove_filter('populate_network_meta', $cb_pnm, 10);
+                    remove_filter('populate_site_meta', $cb_psm, 10);
+                    remove_filter('wp_should_upgrade_global_tables', $cb_no_global, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;
