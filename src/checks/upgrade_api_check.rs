@@ -10232,6 +10232,463 @@ fn run(
                 out.insert(k("events"), str_arr(&uniq_events));
                 Value::Array(out)
             }
+            "ajax_and_misc_all" => {
+                use wprs_admin::ajax_misc_api as am;
+                use wprs_admin::plugin_install_list_table::WpPluginInstallListTable;
+                use wprs_hooks::{Callback, Registry};
+
+                let k = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+                let sv = |s: &str| Value::String(s.as_bytes().to_vec());
+                let str_arr = |items: &[String]| {
+                    let mut a = PhpArray::new();
+                    for (i, s) in items.iter().enumerate() {
+                        a.insert(Key::Int(i as i64), sv(s));
+                    }
+                    Value::Array(a)
+                };
+                let data_field = |v: &Value, field: &str| -> String {
+                    match v {
+                        Value::Array(a) => match a.get(&k("data")) {
+                            Some(Value::Array(d)) => d
+                                .get(&k(field))
+                                .map(|x| String::from_utf8_lossy(&x.to_string_bytes()).into_owned())
+                                .unwrap_or_default(),
+                            _ => String::new(),
+                        },
+                        _ => String::new(),
+                    }
+                };
+                let is_ok = |v: &Value| -> bool {
+                    matches!(v, Value::Array(a) if a.get(&k("success")) == Some(&Value::Bool(true)))
+                };
+
+                let abspath = args
+                    .first()
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .trim_end_matches('/')
+                    .to_owned();
+                let scratch = args
+                    .get(1)
+                    .and_then(Json::as_str)
+                    .unwrap_or_default()
+                    .trim_end_matches('/')
+                    .to_owned();
+                let wp_content_dir = format!("{abspath}/wp-content");
+                let wp_plugin_dir = format!("{wp_content_dir}/plugins");
+
+                let events = Arc::new(std::sync::Mutex::new(Vec::<String>::new()));
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+
+                for hk in [
+                    "all_plugins",
+                    "heartbeat_nopriv_received",
+                    "heartbeat_nopriv_send",
+                    "heartbeat_nopriv_tick",
+                    "heartbeat_received",
+                    "heartbeat_send",
+                    "heartbeat_tick",
+                    "wp_refresh_nonces",
+                    "wp_edit_nav_menu_walker",
+                    "nav_menu_meta_box_object",
+                    "load-widgets.php",
+                    "widgets.php",
+                    "sidebar_admin_setup",
+                    "delete_widget",
+                    "wp_check_post_lock_window",
+                    "wp_nav_menu_item_custom_fields",
+                    "wp_list_table_class_name",
+                ] {
+                    let ev = events.clone();
+                    let label = hk.to_owned();
+                    reg.add(
+                        hk,
+                        &format!("am_{hk}"),
+                        10,
+                        Callback {
+                            accepted_args: 5,
+                            function: Arc::new(move |_c, fa| {
+                                ev.lock().unwrap().push(label.clone());
+                                fa.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "autocomplete_users_for_site_admins",
+                        "am_ac",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c, _| {
+                                ev.lock()
+                                    .unwrap()
+                                    .push("autocomplete_users_for_site_admins".into());
+                                Value::Bool(true)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "manage_export-personal-data_custom_column",
+                        "am_prcol",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, fa| {
+                                let col = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                ev.lock().unwrap().push(format!("privacy_col:{col}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "theme_action_links",
+                        "am_tal",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_c, fa| {
+                                ev.lock().unwrap().push("theme_action_links".into());
+                                let mut a = match fa.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                a.insert(
+                                    Key::from_bytes(b"custom".to_vec()),
+                                    Value::String(b"X".to_vec()),
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "plugins_api",
+                    "am_papi",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_c, fa| {
+                            let act = fa
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            if act == "plugin_information" {
+                                let mut secs = PhpArray::new();
+                                secs.insert(
+                                    Key::from_bytes(b"description".to_vec()),
+                                    Value::String(b"<p>Hello info</p>".to_vec()),
+                                );
+                                let mut p = PhpArray::new();
+                                p.insert(
+                                    Key::from_bytes(b"name".to_vec()),
+                                    Value::String(b"Info Plug".to_vec()),
+                                );
+                                p.insert(
+                                    Key::from_bytes(b"slug".to_vec()),
+                                    Value::String(b"info-plug".to_vec()),
+                                );
+                                p.insert(
+                                    Key::from_bytes(b"version".to_vec()),
+                                    Value::String(b"1.2".to_vec()),
+                                );
+                                p.insert(Key::from_bytes(b"sections".to_vec()), Value::Array(secs));
+                                return Value::Object {
+                                    class: "stdClass".into(),
+                                    properties: p,
+                                };
+                            }
+                            if act == "hot_tags" {
+                                let mut tag = PhpArray::new();
+                                tag.insert(
+                                    Key::from_bytes(b"name".to_vec()),
+                                    Value::String(b"SEO".to_vec()),
+                                );
+                                tag.insert(
+                                    Key::from_bytes(b"slug".to_vec()),
+                                    Value::String(b"seo".to_vec()),
+                                );
+                                tag.insert(Key::from_bytes(b"count".to_vec()), Value::Int(10));
+                                let mut all = PhpArray::new();
+                                all.insert(Key::from_bytes(b"seo".to_vec()), Value::Array(tag));
+                                return Value::Array(all);
+                            }
+                            if act == "query_plugins" {
+                                let mut info = PhpArray::new();
+                                info.insert(Key::from_bytes(b"results".to_vec()), Value::Int(0));
+                                let mut o = PhpArray::new();
+                                o.insert(Key::from_bytes(b"info".to_vec()), Value::Array(info));
+                                o.insert(
+                                    Key::from_bytes(b"plugins".to_vec()),
+                                    Value::Array(PhpArray::new()),
+                                );
+                                return Value::Object {
+                                    class: "stdClass".into(),
+                                    properties: o,
+                                };
+                            }
+                            fa.first().cloned().unwrap_or(Value::Bool(false))
+                        }),
+                    },
+                );
+
+                let prev_hooks =
+                    std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                // 1. ajax-actions.php 12 functions
+                let pw1 = am::wp_ajax_generate_password()?;
+                let pw2 = am::wp_ajax_nopriv_generate_password()?;
+                let pw1_len = match &pw1 {
+                    Value::Array(a) => a
+                        .get(&k("data"))
+                        .map(|v| v.to_string_bytes().len())
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                let pw2_len = match &pw2 {
+                    Value::Array(a) => a
+                        .get(&k("data"))
+                        .map(|v| v.to_string_bytes().len())
+                        .unwrap_or(0),
+                    _ => 0,
+                };
+                let aj_pw_ok = is_ok(&pw1) && pw1_len == 24 && is_ok(&pw2) && pw2_len == 24;
+
+                let aj_it_empty = am::wp_ajax_install_theme(&mut ctx, "")?;
+                let aj_ut_empty = am::wp_ajax_update_theme(&mut ctx, "")?;
+                let aj_dt_empty = am::wp_ajax_delete_theme(&mut ctx, "")?;
+                let aj_ip_empty = am::wp_ajax_install_plugin(
+                    &mut ctx,
+                    "",
+                    &abspath,
+                    &wp_content_dir,
+                    &wp_plugin_dir,
+                )?;
+                let aj_ap_empty =
+                    am::wp_ajax_activate_plugin(&mut ctx, "", "", "", &wp_plugin_dir)?;
+                let aj_up_empty = am::wp_ajax_update_plugin(
+                    &mut ctx,
+                    "",
+                    "",
+                    &abspath,
+                    &wp_content_dir,
+                    &wp_plugin_dir,
+                )?;
+                let aj_dp_empty = am::wp_ajax_delete_plugin(&mut ctx, "", "", &wp_plugin_dir)?;
+                let aj_dt_missing = am::wp_ajax_delete_theme(&mut ctx, "nonexistent-theme-xyz")?;
+                let aj_sp = am::wp_ajax_search_plugins(&mut ctx, "", &wp_plugin_dir)?;
+                let aj_sip = am::wp_ajax_search_install_plugins(&mut ctx, "", &wp_plugin_dir)?;
+                let aj_edit_err = am::wp_ajax_edit_theme_plugin_file(&mut ctx, "", false);
+
+                // 2. ajax-actions.php hooks
+                let hk_res = am::dispatch_ajax_hooks(&mut ctx, "dashboard");
+                let hk_ac = hk_res.get(&k("ac_allowed")).is_some_and(Value::to_bool);
+                let hk_walker = hk_res
+                    .get(&k("walker"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default();
+                let hk_lock = hk_res
+                    .get(&k("lock_window"))
+                    .map(Value::to_int)
+                    .unwrap_or(0);
+
+                // 3. plugin-install.php 3 functions
+                let tbl = WpPluginInstallListTable {
+                    active_tab: "featured".into(),
+                    ..Default::default()
+                };
+                let pi_dpt_ok = am::display_plugins_table(&mut ctx, "", &tbl, "")?
+                    .contains("id=\"plugin-filter\"");
+                let pi_dash_html = am::install_dashboard(&mut ctx, &tbl)?;
+                let pi_dash_ok = pi_dash_html.contains("plugins-popular-tags-wrapper")
+                    && pi_dash_html.contains("Popular tags");
+                let pi_info_html =
+                    am::install_plugin_information(&mut ctx, "info-plug", "description")?;
+                let pi_info_ok = pi_info_html.contains("plugin-information-title")
+                    && pi_info_html.contains("Info Plug")
+                    && pi_info_html.contains("Hello info");
+
+                // 4. update-core.php 3 functions
+                let _ = am::preload_old_requests_classes_and_interfaces("7.1.4", &abspath, &[]);
+                let uc_redir_empty = am::redirect_to_about_wordpress(
+                    "7.1.4",
+                    "update-core.php",
+                    "do-core-upgrade",
+                    "7.1.4",
+                )
+                .is_none();
+                let bad_from = format!("{scratch}/insane_rs");
+                let _ = std::fs::create_dir_all(&bad_from);
+                let uc_res = am::update_core(&mut ctx, &bad_from, &abspath)?;
+                let uc_insane_code = match &uc_res {
+                    Value::Array(a) => a
+                        .get(&k("error_code"))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+
+                // 5. update.php 3 functions
+                let cs = am::get_core_checksums(200, r#"{"checksums":{"readme.html":"abc123"}}"#);
+                let upd_cs_val = match &cs {
+                    Value::Array(a) => a
+                        .get(&k("readme.html"))
+                        .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                        .unwrap_or_default(),
+                    _ => String::new(),
+                };
+
+                let mut pr_item = PhpArray::new();
+                pr_item.insert(k("slug"), sv("demo"));
+                pr_item.insert(k("plugin"), sv("demo/demo.php"));
+                pr_item.insert(k("new_version"), sv("2.5.0"));
+                pr_item.insert(k("package"), sv(""));
+                let mut pr_map = PhpArray::new();
+                pr_map.insert(k("demo/demo.php"), Value::Array(pr_item));
+                let mut pr_tr = PhpArray::new();
+                pr_tr.insert(k("response"), Value::Array(pr_map));
+                wprs_options::site_transients::set(
+                    &mut ctx,
+                    "update_plugins",
+                    Value::Object {
+                        class: "stdClass".into(),
+                        properties: pr_tr,
+                    },
+                    &Value::Int(3600),
+                )?;
+                let pr_html = am::wp_plugin_update_row(
+                    &mut ctx,
+                    "demo/demo.php",
+                    "Demo Plugin",
+                    "",
+                    4,
+                    false,
+                )?;
+                let pr_s = String::from_utf8_lossy(&pr_html.to_string_bytes()).into_owned();
+                let upd_prow_ok = pr_s.contains("id=\"demo-update\"")
+                    && pr_s.contains("View version 2.5.0 details")
+                    && pr_s.contains("Automatic update is unavailable");
+
+                let mut tr_item = PhpArray::new();
+                tr_item.insert(k("theme"), sv("demo-theme"));
+                tr_item.insert(k("new_version"), sv("3.1.0"));
+                tr_item.insert(k("url"), sv("http://example.test/demo-theme"));
+                tr_item.insert(k("package"), sv(""));
+                let mut tr_map = PhpArray::new();
+                tr_map.insert(k("demo-theme"), Value::Array(tr_item));
+                let mut tr_tr = PhpArray::new();
+                tr_tr.insert(k("response"), Value::Array(tr_map));
+                wprs_options::site_transients::set(
+                    &mut ctx,
+                    "update_themes",
+                    Value::Object {
+                        class: "stdClass".into(),
+                        properties: tr_tr,
+                    },
+                    &Value::Int(3600),
+                )?;
+                let tr_html =
+                    am::wp_theme_update_row(&mut ctx, "demo-theme", "Demo Theme", 3, false)?;
+                let tr_s = String::from_utf8_lossy(&tr_html.to_string_bytes()).into_owned();
+                let upd_trow_ok = tr_s.contains("id=\"demo-theme-update\"")
+                    && tr_s.contains("View version 3.1.0 details")
+                    && tr_s.contains("Automatic update is unavailable");
+
+                let _ = wprs_options::site_transients::delete(&mut ctx, "update_plugins")?;
+                let _ = wprs_options::site_transients::delete(&mut ctx, "update_themes")?;
+
+                // 6. Privacy Requests Table (2) + 4 singletons
+                let pr_url_end =
+                    am::privacy_requests_get_admin_url(&mut ctx, "remove_personal_data")?
+                        .ends_with("/wp-admin/erase-personal-data.php");
+                am::privacy_requests_column_default(
+                    &mut ctx,
+                    "export-personal-data",
+                    Value::Int(1),
+                    "extra_col",
+                );
+
+                let sb_file = format!("{wp_plugin_dir}/wprs-sb-probe-rs.php");
+                let _ = std::fs::write(&sb_file, "<?php\n");
+                let sb_ok = am::plugin_sandbox_scrape(&wp_plugin_dir, "wprs-sb-probe-rs.php");
+                let _ = std::fs::remove_file(&sb_file);
+
+                am::dispatch_nav_menu_item_custom_fields(
+                    &mut ctx,
+                    1,
+                    Value::Null,
+                    0,
+                    Value::Null,
+                    0,
+                );
+                let mut act_in = PhpArray::new();
+                act_in.insert(k("activate"), sv("A"));
+                let tal = am::apply_theme_action_links(&mut ctx, act_in, Value::Null, "all");
+                let tal_has_custom =
+                    matches!(&tal, Value::Array(a) if a.get(&k("custom")).is_some());
+                let ltc = am::apply_list_table_class_name(
+                    &mut ctx,
+                    "WP_Posts_List_Table",
+                    PhpArray::new(),
+                );
+
+                ctx.hooks = prev_hooks;
+
+                let mut uniq_events: Vec<String> = Vec::new();
+                for e in events.lock().unwrap().iter() {
+                    if !uniq_events.contains(e) {
+                        uniq_events.push(e.clone());
+                    }
+                }
+
+                let mut out = PhpArray::new();
+                out.insert(k("aj_pw_ok"), Value::Bool(aj_pw_ok));
+                out.insert(k("aj_it_code"), sv(&data_field(&aj_it_empty, "errorCode")));
+                out.insert(k("aj_ut_code"), sv(&data_field(&aj_ut_empty, "errorCode")));
+                out.insert(k("aj_dt_code"), sv(&data_field(&aj_dt_empty, "errorCode")));
+                out.insert(k("aj_ip_code"), sv(&data_field(&aj_ip_empty, "errorCode")));
+                out.insert(k("aj_ap_code"), sv(&data_field(&aj_ap_empty, "errorCode")));
+                out.insert(k("aj_up_code"), sv(&data_field(&aj_up_empty, "errorCode")));
+                out.insert(k("aj_dp_code"), sv(&data_field(&aj_dp_empty, "errorCode")));
+                out.insert(
+                    k("aj_dt_missing_msg"),
+                    sv(&data_field(&aj_dt_missing, "errorMessage")),
+                );
+                out.insert(k("aj_sp_ok"), Value::Bool(is_ok(&aj_sp)));
+                out.insert(k("aj_sip_ok"), Value::Bool(is_ok(&aj_sip)));
+                out.insert(k("aj_edit_code"), sv(&data_field(&aj_edit_err, "code")));
+                out.insert(k("hk_ac"), Value::Bool(hk_ac));
+                out.insert(k("hk_walker"), sv(&hk_walker));
+                out.insert(k("hk_lock"), Value::Int(hk_lock));
+                out.insert(k("pi_dpt_ok"), Value::Bool(pi_dpt_ok));
+                out.insert(k("pi_dash_ok"), Value::Bool(pi_dash_ok));
+                out.insert(k("pi_info_ok"), Value::Bool(pi_info_ok));
+                out.insert(k("uc_redir_empty"), Value::Bool(uc_redir_empty));
+                out.insert(k("uc_insane_code"), sv(&uc_insane_code));
+                out.insert(k("upd_cs_val"), sv(&upd_cs_val));
+                out.insert(k("upd_prow_ok"), Value::Bool(upd_prow_ok));
+                out.insert(k("upd_trow_ok"), Value::Bool(upd_trow_ok));
+                out.insert(k("pr_url_end"), Value::Bool(pr_url_end));
+                out.insert(k("sb_ok"), Value::Bool(sb_ok));
+                out.insert(k("tal_has_custom"), Value::Bool(tal_has_custom));
+                out.insert(k("ltc"), sv(&ltc));
+                out.insert(k("events"), str_arr(&uniq_events));
+                Value::Array(out)
+            }
             "set_option" => {
                 let oname = args.first().and_then(Json::as_str).unwrap_or_default();
                 let oval = args.get(1).map(value_from_json).unwrap_or(Value::Null);

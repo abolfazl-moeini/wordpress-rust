@@ -6,6 +6,12 @@
       "admin:nav-menus:save-existing-menu"
     ]
   },
+  "hook:wp-admin/includes/class-walker-nav-menu-edit.php:wp_nav_menu_item_custom_fields": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::dispatch_nav_menu_item_custom_fields",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
   "method:wp-admin/includes/class-walker-nav-menu-edit.php:Walker_Nav_Menu_Edit::end_lvl": {
     "rust": "src/checklist_walkers.rs::walker_nav_menu_edit_end_lvl",
     "cases": [

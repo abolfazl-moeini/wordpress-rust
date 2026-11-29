@@ -1,4 +1,22 @@
 {
+  "function:wp-admin/includes/plugin-install.php:display_plugins_table": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::display_plugins_table",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
+  "function:wp-admin/includes/plugin-install.php:install_dashboard": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::install_dashboard",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
+  "function:wp-admin/includes/plugin-install.php:install_plugin_information": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::install_plugin_information",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
   "function:wp-admin/includes/plugin-install.php:install_plugin_install_status": {
     "cases": [
       "upgrade-api:plugin-install"

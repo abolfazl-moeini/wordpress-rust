@@ -1,4 +1,16 @@
 {
+  "function:wp-admin/includes/update-core.php:_preload_old_requests_classes_and_interfaces": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::preload_old_requests_classes_and_interfaces",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
+  "function:wp-admin/includes/update-core.php:_redirect_to_about_wordpress": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::redirect_to_about_wordpress",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
   "function:wp-admin/includes/update-core.php:_upgrade_422_find_genericons_files_in_folder": {
     "cases": [
       "upgrade-api:importer-update-core"
@@ -22,6 +34,12 @@
       "upgrade-api:importer-update-core"
     ],
     "rust": "wp-admin/wprs-admin/src/update_core.rs::upgrade_core_deactivate_incompatible_plugins"
+  },
+  "function:wp-admin/includes/update-core.php:update_core": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::update_core",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
   },
   "hook:wp-admin/includes/update-core.php:_core_updated_successfully": {
     "cases": [

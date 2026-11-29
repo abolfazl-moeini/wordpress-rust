@@ -3,6 +3,7 @@
 //! available; the admin HTTP entry points remain unfinished.
 // The server binary compiles the screens/ modules through its #[path] declaration.
 pub mod admin_extras;
+pub mod ajax_misc_api;
 pub mod class_ftp;
 pub mod class_ftp_transports;
 pub mod comments_users_list_tables;

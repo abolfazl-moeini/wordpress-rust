@@ -1438,6 +1438,19 @@ def plugin_install_and_upgrader_payload(abspath, scratch_dir):
     return {'setup': [], 'calls': calls, 'teardown': []}
 
 
+def ajax_and_misc_payload(abspath, scratch_dir):
+    import shutil
+    scratch = scratch_dir
+    if scratch.exists():
+        shutil.rmtree(scratch)
+    scratch.mkdir(parents=True, exist_ok=True)
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'ajax_and_misc_all', 'args': [abspath, str(scratch)]},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1468,4 +1481,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:plugins-list-table', native, root, local, binary, config, selected, plugins_list_table_payload()))
     out.extend(run_suite('upgrade-api:comments-users-list-tables', native, root, local, binary, config, selected, comments_users_list_tables_payload()))
     out.extend(run_suite('upgrade-api:plugin-install-and-upgrader', native, root, local, binary, config, selected, plugin_install_and_upgrader_payload(str(local / 'wordpress'), local / 'upg_rt_probe')))
+    out.extend(run_suite('upgrade-api:ajax-and-misc', native, root, local, binary, config, selected, ajax_and_misc_payload(str(local / 'wordpress'), local / 'ajax_misc_probe')))
     return out

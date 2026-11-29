@@ -243,6 +243,12 @@
       "upgrade-api:plugin-admin"
     ]
   },
+  "function:wp-admin/includes/plugin.php:plugin_sandbox_scrape": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::plugin_sandbox_scrape",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
   "function:wp-admin/includes/plugin.php:remove_allowed_options": {
     "rust": "src/admin/plugin_api.rs::remove_allowed_options",
     "cases": [

@@ -5097,6 +5097,367 @@ try {
                     remove_action('pre_auto_update', $cb_au_pre, 10);
                 }
                 break;
+            case 'ajax_and_misc_all':
+                require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
+                require_once ABSPATH . 'wp-admin/includes/plugin-install.php';
+                require_once ABSPATH . 'wp-admin/includes/update-core.php';
+                require_once ABSPATH . 'wp-admin/includes/update.php';
+                require_once ABSPATH . 'wp-admin/includes/plugin.php';
+                require_once ABSPATH . 'wp-admin/includes/file.php';
+                require_once ABSPATH . 'wp-admin/includes/list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-plugin-install-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-plugins-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-privacy-requests-table.php';
+                require_once ABSPATH . 'wp-admin/includes/class-wp-themes-list-table.php';
+                require_once ABSPATH . 'wp-admin/includes/nav-menu.php';
+                require_once ABSPATH . 'wp-admin/includes/class-walker-nav-menu-edit.php';
+
+                $scratch = rtrim((string) ($cargs[1] ?? ''), '/');
+                $events = [];
+                $prev_req = $_REQUEST;
+                $prev_post = $_POST;
+                $prev_get = $_GET;
+                $prev_scr = $GLOBALS['current_screen'] ?? null;
+                $prev_list_tbl = $GLOBALS['wp_list_table'] ?? null;
+                $prev_tab = $GLOBALS['tab'] ?? null;
+                $prev_s = $GLOBALS['s'] ?? null;
+                $prev_upd_p = get_site_transient('update_plugins');
+                $prev_upd_t = get_site_transient('update_themes');
+                $prev_req_uri = $_SERVER['REQUEST_URI'] ?? null;
+                $prev_http_host = $_SERVER['HTTP_HOST'] ?? null;
+                if (empty($_SERVER['HTTP_HOST'])) { $_SERVER['HTTP_HOST'] = 'example.test'; }
+
+                $die_throw = static function () {
+                    throw new RuntimeException('WPRS_AJAX_DIE');
+                };
+                $die_handler = static function () use ($die_throw) { return $die_throw; };
+                $call_ajax = static function (callable $fn) {
+                    ob_start();
+                    try {
+                        $fn();
+                    } catch (RuntimeException $e) {
+                        if ($e->getMessage() !== 'WPRS_AJAX_DIE') {
+                            ob_end_clean();
+                            throw $e;
+                        }
+                    }
+                    $raw = ob_get_clean();
+                    return json_decode($raw, true);
+                };
+
+                $cb_http = static function ($pre, $parsed, $url) {
+                    if (str_contains($url, 'checksums')) {
+                        return [
+                            'headers' => [],
+                            'body' => json_encode(['checksums' => ['readme.html' => 'abc123']]),
+                            'response' => ['code' => 200, 'message' => 'OK'],
+                            'cookies' => [],
+                            'filename' => null,
+                        ];
+                    }
+                    return new WP_Error('wprs_offline', 'offline');
+                };
+                $cb_pi_api = static function ($res, $action, $args) {
+                    if ($action === 'plugin_information') {
+                        return (object) [
+                            'name' => 'Info Plug',
+                            'slug' => 'info-plug',
+                            'version' => '1.2',
+                            'author' => 'Alice',
+                            'requires' => '6.0',
+                            'tested' => '9.9',
+                            'sections' => ['description' => '<p>Hello info</p>'],
+                            'download_link' => '',
+                        ];
+                    }
+                    if ($action === 'hot_tags') {
+                        return new WP_Error('wprs_tags', 'No tags');
+                    }
+                    if ($action === 'query_plugins') {
+                        return (object) [
+                            'info' => ['results' => 0],
+                            'plugins' => [],
+                        ];
+                    }
+                    return $res;
+                };
+                $cb_all_plugins = static function ($p) use (&$events) { $events[] = 'all_plugins'; return $p; };
+                $cb_hb_npr = static function ($r) use (&$events) { $events[] = 'heartbeat_nopriv_received'; return $r; };
+                $cb_hb_nps = static function ($r) use (&$events) { $events[] = 'heartbeat_nopriv_send'; return $r; };
+                $cb_hb_npt = static function () use (&$events) { $events[] = 'heartbeat_nopriv_tick'; };
+                $cb_hb_r = static function ($r) use (&$events) { $events[] = 'heartbeat_received'; return $r; };
+                $cb_hb_s = static function ($r) use (&$events) { $events[] = 'heartbeat_send'; return $r; };
+                $cb_hb_t = static function () use (&$events) { $events[] = 'heartbeat_tick'; };
+                $cb_rn = static function ($r) use (&$events) { $events[] = 'wp_refresh_nonces'; return $r; };
+                $cb_ac = static function () use (&$events) { $events[] = 'autocomplete_users_for_site_admins'; return true; };
+                $cb_walk = static function ($w) use (&$events) { $events[] = 'wp_edit_nav_menu_walker'; return $w; };
+                $cb_nmb = static function ($o) use (&$events) { $events[] = 'nav_menu_meta_box_object'; return $o; };
+                $cb_lw = static function () use (&$events) { $events[] = 'load-widgets.php'; };
+                $cb_wp = static function () use (&$events) { $events[] = 'widgets.php'; };
+                $cb_sas = static function () use (&$events) { $events[] = 'sidebar_admin_setup'; };
+                $cb_dw = static function () use (&$events) { $events[] = 'delete_widget'; };
+                $cb_plw = static function ($w) use (&$events) { $events[] = 'wp_check_post_lock_window'; return $w; };
+                $cb_pr_col = static function ($col) use (&$events) { $events[] = 'privacy_col:' . $col; };
+                $cb_nm_cf = static function () use (&$events) { $events[] = 'wp_nav_menu_item_custom_fields'; };
+                $cb_tal = static function ($a) use (&$events) { $events[] = 'theme_action_links'; $a['custom'] = 'X'; return $a; };
+                $cb_ltc = static function ($c) use (&$events) { $events[] = 'wp_list_table_class_name'; return $c; };
+
+                add_filter('wp_doing_ajax', '__return_true', 999);
+                add_filter('wp_die_ajax_handler', $die_handler, 999);
+                add_filter('wp_die_handler', $die_handler, 999);
+                add_filter('pre_http_request', $cb_http, 10, 3);
+                add_filter('plugins_api', $cb_pi_api, 10, 3);
+                add_filter('all_plugins', $cb_all_plugins, 10, 1);
+                add_filter('heartbeat_nopriv_received', $cb_hb_npr, 10, 3);
+                add_filter('heartbeat_nopriv_send', $cb_hb_nps, 10, 2);
+                add_action('heartbeat_nopriv_tick', $cb_hb_npt, 10, 2);
+                add_filter('heartbeat_received', $cb_hb_r, 10, 3);
+                add_filter('heartbeat_send', $cb_hb_s, 10, 2);
+                add_action('heartbeat_tick', $cb_hb_t, 10, 2);
+                add_filter('wp_refresh_nonces', $cb_rn, 10, 3);
+                add_filter('autocomplete_users_for_site_admins', $cb_ac, 10, 1);
+                add_filter('wp_edit_nav_menu_walker', $cb_walk, 10, 2);
+                add_filter('nav_menu_meta_box_object', $cb_nmb, 10, 1);
+                add_action('load-widgets.php', $cb_lw, 10, 0);
+                add_action('widgets.php', $cb_wp, 10, 0);
+                add_action('sidebar_admin_setup', $cb_sas, 10, 0);
+                add_action('delete_widget', $cb_dw, 10, 3);
+                add_filter('wp_check_post_lock_window', $cb_plw, 10, 1);
+                add_action('manage_export-personal-data_custom_column', $cb_pr_col, 10, 2);
+                add_action('wp_nav_menu_item_custom_fields', $cb_nm_cf, 10, 5);
+                add_filter('theme_action_links', $cb_tal, 10, 3);
+                add_filter('wp_list_table_class_name', $cb_ltc, 10, 2);
+
+                try {
+                    // 1. ajax-actions.php 12 functions
+                    $pw1 = $call_ajax('wp_ajax_generate_password');
+                    $pw2 = $call_ajax('wp_ajax_nopriv_generate_password');
+                    $aj_pw_ok = ($pw1['success'] ?? false) === true && strlen((string) ($pw1['data'] ?? '')) === 24
+                        && ($pw2['success'] ?? false) === true && strlen((string) ($pw2['data'] ?? '')) === 24;
+
+                    $upd_nonce = wp_create_nonce('updates');
+                    $_REQUEST = ['_ajax_nonce' => $upd_nonce];
+                    $_POST = [];
+                    $aj_it_empty = $call_ajax('wp_ajax_install_theme');
+                    $aj_ut_empty = $call_ajax('wp_ajax_update_theme');
+                    $aj_dt_empty = $call_ajax('wp_ajax_delete_theme');
+                    $aj_ip_empty = $call_ajax('wp_ajax_install_plugin');
+                    $aj_ap_empty = $call_ajax('wp_ajax_activate_plugin');
+                    $aj_up_empty = $call_ajax('wp_ajax_update_plugin');
+                    $aj_dp_empty = $call_ajax('wp_ajax_delete_plugin');
+
+                    $_POST = ['slug' => 'nonexistent-theme-xyz'];
+                    $aj_dt_missing = $call_ajax('wp_ajax_delete_theme');
+
+                    $_POST = ['s' => '', 'pagenow' => 'plugins'];
+                    $aj_sp = $call_ajax('wp_ajax_search_plugins');
+                    $_POST = ['s' => '', 'pagenow' => 'plugin-install'];
+                    $_REQUEST['tab'] = 'search';
+                    $aj_sip = $call_ajax('wp_ajax_search_install_plugins');
+                    $_POST = [];
+                    $aj_edit_err = $call_ajax('wp_ajax_edit_theme_plugin_file');
+
+                    // 2. ajax-actions.php hooks
+                    $r_np = apply_filters('heartbeat_nopriv_received', [], [], 'front');
+                    $r_np = apply_filters('heartbeat_nopriv_send', $r_np, 'front');
+                    do_action('heartbeat_nopriv_tick', $r_np, 'front');
+                    $r_hb = apply_filters('heartbeat_received', [], [], 'dashboard');
+                    $r_hb = apply_filters('heartbeat_send', $r_hb, 'dashboard');
+                    do_action('heartbeat_tick', $r_hb, 'dashboard');
+                    apply_filters('wp_refresh_nonces', $r_hb, [], 'dashboard');
+                    $hk_ac = (bool) apply_filters('autocomplete_users_for_site_admins', false);
+                    $hk_walker = (string) apply_filters('wp_edit_nav_menu_walker', 'Walker_Nav_Menu_Edit', 1);
+                    apply_filters('nav_menu_meta_box_object', (object) ['name' => 'post']);
+                    do_action('load-widgets.php');
+                    do_action('widgets.php');
+                    do_action('sidebar_admin_setup');
+                    do_action('delete_widget', 'text-2', 'sidebar-1', 'text');
+                    $hk_lock = (int) apply_filters('wp_check_post_lock_window', 150);
+
+                    // 3. plugin-install.php 3 functions
+                    set_current_screen('plugin-install');
+                    $GLOBALS['tab'] = 'featured';
+                    $GLOBALS['wp_list_table'] = new WP_Plugin_Install_List_Table(['screen' => get_current_screen()]);
+                    ob_start();
+                    display_plugins_table();
+                    $pi_dpt_ok = str_contains(ob_get_clean(), 'id="plugin-filter"');
+                    ob_start();
+                    install_dashboard();
+                    $pi_dash_html = ob_get_clean();
+                    $pi_dash_ok = str_contains($pi_dash_html, 'plugins-popular-tags-wrapper')
+                        && str_contains($pi_dash_html, 'Popular tags');
+                    $GLOBALS['tab'] = 'plugin-information';
+                    $_REQUEST['plugin'] = 'info-plug';
+                    $_REQUEST['section'] = 'description';
+                    $cb_iframe_stop = static function () {
+                        throw new RuntimeException('WPRS_IFRAME_DONE');
+                    };
+                    add_action('admin_footer', $cb_iframe_stop, 1);
+                    ob_start();
+                    try {
+                        install_plugin_information();
+                    } catch (RuntimeException $e) {
+                        if ($e->getMessage() !== 'WPRS_IFRAME_DONE') {
+                            ob_end_clean();
+                            throw $e;
+                        }
+                    } finally {
+                        remove_action('admin_footer', $cb_iframe_stop, 1);
+                    }
+                    $pi_info_html = ob_get_clean();
+                    $pi_info_ok = str_contains($pi_info_html, 'plugin-information-title')
+                        && str_contains($pi_info_html, 'Info Plug')
+                        && str_contains($pi_info_html, 'Hello info');
+
+                    // 4. update-core.php 3 functions
+                    WP_Filesystem();
+                    _preload_old_requests_classes_and_interfaces(ABSPATH);
+                    ob_start();
+                    _redirect_to_about_wordpress('7.1.4');
+                    $uc_redir_empty = (ob_get_clean() === '');
+                    $bad_from = $scratch . '/insane';
+                    mkdir($bad_from, 0777, true);
+                    $uc_res = update_core($bad_from, ABSPATH);
+                    $uc_insane_code = is_wp_error($uc_res) ? $uc_res->get_error_code() : '';
+
+                    // 5. update.php 3 functions
+                    $cs = get_core_checksums('7.1.4', 'en_US');
+                    $upd_cs_val = is_array($cs) ? ($cs['readme.html'] ?? '') : '';
+
+                    set_current_screen('plugins');
+                    set_site_transient('update_plugins', (object) [
+                        'response' => [
+                            'demo/demo.php' => (object) [
+                                'slug' => 'demo',
+                                'plugin' => 'demo/demo.php',
+                                'new_version' => '2.5.0',
+                                'package' => '',
+                            ],
+                        ],
+                    ], 3600);
+                    ob_start();
+                    wp_plugin_update_row('demo/demo.php', ['Name' => 'Demo Plugin', 'PluginURI' => '']);
+                    $pr_html = ob_get_clean();
+                    $upd_prow_ok = str_contains($pr_html, 'id="demo-update"')
+                        && str_contains($pr_html, 'View version 2.5.0 details')
+                        && str_contains($pr_html, 'Automatic update is unavailable');
+
+                    set_site_transient('update_themes', (object) [
+                        'response' => [
+                            'demo-theme' => [
+                                'theme' => 'demo-theme',
+                                'new_version' => '3.1.0',
+                                'url' => 'http://example.test/demo-theme',
+                                'package' => '',
+                            ],
+                        ],
+                    ], 3600);
+                    $fake_theme_arr = new class implements ArrayAccess {
+                        public function is_allowed($check = 'both', $blog_id = null) { return false; }
+                        public function get_stylesheet() { return 'demo-theme'; }
+                        public function offsetExists($o): bool { return $o === 'Name'; }
+                        #[\ReturnTypeWillChange]
+                        public function offsetGet($o) { return $o === 'Name' ? 'Demo Theme' : ''; }
+                        public function offsetSet($o, $v): void {}
+                        public function offsetUnset($o): void {}
+                    };
+                    ob_start();
+                    wp_theme_update_row('demo-theme', $fake_theme_arr);
+                    $tr_html = ob_get_clean();
+                    $upd_trow_ok = str_contains($tr_html, 'id="demo-theme-update"')
+                        && str_contains($tr_html, 'View version 3.1.0 details')
+                        && str_contains($tr_html, 'Automatic update is unavailable');
+
+                    // 6. Privacy Requests Table (2) + 4 singletons
+                    set_current_screen('export-personal-data');
+                    $prtbl = new class(['screen' => get_current_screen()]) extends WP_Privacy_Requests_Table {
+                        protected $request_type = 'remove_personal_data';
+                        public function pub_admin_url() { return $this->get_admin_url(); }
+                    };
+                    $pr_url_end = str_ends_with($prtbl->pub_admin_url(), '/wp-admin/erase-personal-data.php');
+                    $prtbl->column_default((object) ['ID' => 1], 'extra_col');
+
+                    $sb_file = WP_PLUGIN_DIR . '/wprs-sb-probe.php';
+                    file_put_contents($sb_file, "<?php\n// sandbox probe\n");
+                    plugin_sandbox_scrape('wprs-sb-probe.php');
+                    @unlink($sb_file);
+                    $sb_ok = defined('WP_SANDBOX_SCRAPING') && WP_SANDBOX_SCRAPING === true;
+
+                    do_action('wp_nav_menu_item_custom_fields', 1, (object) [], 0, null, 0);
+                    $tal = apply_filters('theme_action_links', ['activate' => 'A'], null, 'all');
+                    $tal_has_custom = isset($tal['custom']);
+                    $ltc = apply_filters('wp_list_table_class_name', 'WP_Posts_List_Table', []);
+
+                    $val = [
+                        'aj_pw_ok' => $aj_pw_ok,
+                        'aj_it_code' => $aj_it_empty['data']['errorCode'] ?? '',
+                        'aj_ut_code' => $aj_ut_empty['data']['errorCode'] ?? '',
+                        'aj_dt_code' => $aj_dt_empty['data']['errorCode'] ?? '',
+                        'aj_ip_code' => $aj_ip_empty['data']['errorCode'] ?? '',
+                        'aj_ap_code' => $aj_ap_empty['data']['errorCode'] ?? '',
+                        'aj_up_code' => $aj_up_empty['data']['errorCode'] ?? '',
+                        'aj_dp_code' => $aj_dp_empty['data']['errorCode'] ?? '',
+                        'aj_dt_missing_msg' => $aj_dt_missing['data']['errorMessage'] ?? '',
+                        'aj_sp_ok' => ($aj_sp['success'] ?? false) === true,
+                        'aj_sip_ok' => ($aj_sip['success'] ?? false) === true,
+                        'aj_edit_code' => $aj_edit_err['data']['code'] ?? '',
+                        'hk_ac' => $hk_ac,
+                        'hk_walker' => $hk_walker,
+                        'hk_lock' => $hk_lock,
+                        'pi_dpt_ok' => $pi_dpt_ok,
+                        'pi_dash_ok' => $pi_dash_ok,
+                        'pi_info_ok' => $pi_info_ok,
+                        'uc_redir_empty' => $uc_redir_empty,
+                        'uc_insane_code' => $uc_insane_code,
+                        'upd_cs_val' => $upd_cs_val,
+                        'upd_prow_ok' => $upd_prow_ok,
+                        'upd_trow_ok' => $upd_trow_ok,
+                        'pr_url_end' => $pr_url_end,
+                        'sb_ok' => $sb_ok,
+                        'tal_has_custom' => $tal_has_custom,
+                        'ltc' => $ltc,
+                        'events' => array_values(array_unique($events)),
+                    ];
+                } finally {
+                    $_REQUEST = $prev_req;
+                    $_POST = $prev_post;
+                    $_GET = $prev_get;
+                    $GLOBALS['current_screen'] = $prev_scr;
+                    $GLOBALS['wp_list_table'] = $prev_list_tbl;
+                    $GLOBALS['tab'] = $prev_tab;
+                    $GLOBALS['s'] = $prev_s;
+                    if ($prev_req_uri === null) { unset($_SERVER['REQUEST_URI']); } else { $_SERVER['REQUEST_URI'] = $prev_req_uri; }
+                    if ($prev_http_host === null) { unset($_SERVER['HTTP_HOST']); } else { $_SERVER['HTTP_HOST'] = $prev_http_host; }
+                    if ($prev_upd_p === false) { delete_site_transient('update_plugins'); } else { set_site_transient('update_plugins', $prev_upd_p, 3600); }
+                    if ($prev_upd_t === false) { delete_site_transient('update_themes'); } else { set_site_transient('update_themes', $prev_upd_t, 3600); }
+                    remove_filter('wp_doing_ajax', '__return_true', 999);
+                    remove_filter('wp_die_ajax_handler', $die_handler, 999);
+                    remove_filter('wp_die_handler', $die_handler, 999);
+                    remove_filter('pre_http_request', $cb_http, 10);
+                    remove_filter('plugins_api', $cb_pi_api, 10);
+                    remove_filter('all_plugins', $cb_all_plugins, 10);
+                    remove_filter('heartbeat_nopriv_received', $cb_hb_npr, 10);
+                    remove_filter('heartbeat_nopriv_send', $cb_hb_nps, 10);
+                    remove_action('heartbeat_nopriv_tick', $cb_hb_npt, 10);
+                    remove_filter('heartbeat_received', $cb_hb_r, 10);
+                    remove_filter('heartbeat_send', $cb_hb_s, 10);
+                    remove_action('heartbeat_tick', $cb_hb_t, 10);
+                    remove_filter('wp_refresh_nonces', $cb_rn, 10);
+                    remove_filter('autocomplete_users_for_site_admins', $cb_ac, 10);
+                    remove_filter('wp_edit_nav_menu_walker', $cb_walk, 10);
+                    remove_filter('nav_menu_meta_box_object', $cb_nmb, 10);
+                    remove_action('load-widgets.php', $cb_lw, 10);
+                    remove_action('widgets.php', $cb_wp, 10);
+                    remove_action('sidebar_admin_setup', $cb_sas, 10);
+                    remove_action('delete_widget', $cb_dw, 10);
+                    remove_filter('wp_check_post_lock_window', $cb_plw, 10);
+                    remove_action('manage_export-personal-data_custom_column', $cb_pr_col, 10);
+                    remove_action('wp_nav_menu_item_custom_fields', $cb_nm_cf, 10);
+                    remove_filter('theme_action_links', $cb_tal, 10);
+                    remove_filter('wp_list_table_class_name', $cb_ltc, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

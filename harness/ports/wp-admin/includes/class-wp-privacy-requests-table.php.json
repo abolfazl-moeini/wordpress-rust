@@ -17,6 +17,12 @@
       "admin:privacy-requests"
     ]
   },
+  "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_default": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_column_default",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_email": {
     "rust": "src/admin/privacy_requests.rs (column_email)",
     "cases": [
@@ -39,6 +45,12 @@
     "rust": "src/admin/privacy_requests.rs (serve)",
     "cases": [
       "admin:privacy-requests"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_admin_url": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_get_admin_url",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
     ]
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_bulk_actions": {

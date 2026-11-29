@@ -16,5 +16,11 @@
     "cases": [
       "golden:get_column_headers:0000"
     ]
+  },
+  "hook:wp-admin/includes/list-table.php:wp_list_table_class_name": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::apply_list_table_class_name",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
   }
 }

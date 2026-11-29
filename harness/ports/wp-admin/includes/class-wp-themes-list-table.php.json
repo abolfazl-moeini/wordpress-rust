@@ -5,6 +5,12 @@
       "golden:WP_Themes_List_Table::__construct:0000"
     ]
   },
+  "hook:wp-admin/includes/class-wp-themes-list-table.php:theme_action_links": {
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::apply_theme_action_links",
+    "cases": [
+      "upgrade-api:ajax-and-misc"
+    ]
+  },
   "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::__construct": {
     "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::construct",
     "cases": [
