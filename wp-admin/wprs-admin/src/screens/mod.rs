@@ -52,6 +52,7 @@ pub(crate) mod filesystem_direct;
 pub(crate) mod filesystem_remote;
 #[path = "options_general.rs"]
 mod general;
+pub(crate) mod general_template_hooks_api;
 mod iframe_assets;
 #[path = "includes/image_edit.rs"]
 pub(crate) mod image_edit;

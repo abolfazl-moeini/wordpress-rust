@@ -24024,6 +24024,134 @@ fn dispatch(
             put(&mut out, "seen", Value::Array(seen_arr));
             Value::Array(out)
         }
+        "general_template_remaining_hooks_ops" => {
+            use crate::admin::general_template_hooks_api::wp_general_template_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "bloginfo",
+                "bloginfo_url",
+                "document_title",
+                "document_title_parts",
+                "document_title_separator",
+                "get_template_part_content",
+                "get_the_generator_xhtml",
+                "get_archives_link",
+                "get_calendar",
+                "get_calendar_args",
+                "get_post_modified_time",
+                "get_post_time",
+                "get_search_form",
+                "get_search_query",
+                "get_template_part",
+                "get_the_date",
+                "get_the_modified_date",
+                "get_the_modified_time",
+                "get_the_post_type_description",
+                "get_the_time",
+                "getarchives_join",
+                "getarchives_where",
+                "language_attributes",
+                "login_form_bottom",
+                "login_form_defaults",
+                "login_form_middle",
+                "login_form_top",
+                "loginout",
+                "logout_url",
+                "lostpassword_url",
+                "post_type_archive_title",
+                "pre_get_document_title",
+                "pre_get_search_form",
+                "register",
+                "register_url",
+                "search_form_args",
+                "search_form_format",
+                "single_post_title",
+                "the_date",
+                "the_generator",
+                "the_modified_date",
+                "the_modified_time",
+                "the_search_query",
+                "the_time",
+                "the_weekday",
+                "the_weekday_date",
+                "user_can_richedit",
+                "wp_admin_css",
+                "wp_admin_css_uri",
+                "wp_body_open",
+                "wp_code_editor_settings",
+                "wp_default_editor",
+                "wp_enqueue_code_editor",
+                "wp_footer",
+                "wp_generator_type",
+                "wp_get_archives_args",
+                "wp_head",
+                "wp_meta",
+                "wp_preload_resources",
+                "wp_required_field_indicator",
+                "wp_required_field_message",
+                "wp_resource_hints",
+                "wp_title",
+                "wp_title_parts",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("gt_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 7,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_general_template_hooks(ctx, "content", "xhtml");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "doc_sep",
+                res.get_bytes(b"doc_sep").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "default_editor",
+                res.get_bytes(b"default_editor")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "gen_type",
+                res.get_bytes(b"gen_type").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

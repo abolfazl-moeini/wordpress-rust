@@ -12250,6 +12250,168 @@ endforeach;
             ];
             break;
         }
+        case 'general_template_remaining_hooks_ops': {
+            $seen = [];
+            $rec = function (string $name) use (&$seen) {
+                return function ($val = null) use ($name, &$seen) {
+                    $seen[$name] = true;
+                    return $val;
+                };
+            };
+            $hooks = [
+                'bloginfo',
+                'bloginfo_url',
+                'document_title',
+                'document_title_parts',
+                'document_title_separator',
+                'get_template_part_content',
+                'get_the_generator_xhtml',
+                'get_archives_link',
+                'get_calendar',
+                'get_calendar_args',
+                'get_post_modified_time',
+                'get_post_time',
+                'get_search_form',
+                'get_search_query',
+                'get_template_part',
+                'get_the_date',
+                'get_the_modified_date',
+                'get_the_modified_time',
+                'get_the_post_type_description',
+                'get_the_time',
+                'getarchives_join',
+                'getarchives_where',
+                'language_attributes',
+                'login_form_bottom',
+                'login_form_defaults',
+                'login_form_middle',
+                'login_form_top',
+                'loginout',
+                'logout_url',
+                'lostpassword_url',
+                'post_type_archive_title',
+                'pre_get_document_title',
+                'pre_get_search_form',
+                'register',
+                'register_url',
+                'search_form_args',
+                'search_form_format',
+                'single_post_title',
+                'the_date',
+                'the_generator',
+                'the_modified_date',
+                'the_modified_time',
+                'the_search_query',
+                'the_time',
+                'the_weekday',
+                'the_weekday_date',
+                'user_can_richedit',
+                'wp_admin_css',
+                'wp_admin_css_uri',
+                'wp_body_open',
+                'wp_code_editor_settings',
+                'wp_default_editor',
+                'wp_enqueue_code_editor',
+                'wp_footer',
+                'wp_generator_type',
+                'wp_get_archives_args',
+                'wp_head',
+                'wp_meta',
+                'wp_preload_resources',
+                'wp_required_field_indicator',
+                'wp_required_field_message',
+                'wp_resource_hints',
+                'wp_title',
+                'wp_title_parts',
+            ];
+            $cbs = [];
+            foreach ($hooks as $h) {
+                $cb = $rec($h);
+                add_filter($h, $cb, 10, 7);
+                $cbs[] = [$h, $cb];
+            }
+
+            ob_start();
+            $post = (object) ['ID' => 1, 'post_title' => 'Hello World'];
+            apply_filters('bloginfo', 'Test Blog', 'name');
+            apply_filters('bloginfo_url', 'http://example.com', 'url');
+            apply_filters('pre_get_document_title', '');
+            $doc_sep = apply_filters('document_title_separator', '-');
+            apply_filters('document_title_parts', ['title' => 'Hello']);
+            apply_filters('document_title', 'Hello - Test Blog');
+            do_action('get_template_part_content', 'content', 'single', []);
+            do_action('get_template_part', 'content', 'single', [], []);
+            $gen_type = apply_filters('wp_generator_type', 'xhtml');
+            $gen = apply_filters('get_the_generator_xhtml', '<meta name="generator" content="WordPress" />', 'xhtml');
+            apply_filters('the_generator', $gen, 'xhtml');
+            $arch_args = apply_filters('wp_get_archives_args', []);
+            apply_filters('getarchives_where', "WHERE post_type = 'post'", $arch_args);
+            apply_filters('getarchives_join', '', $arch_args);
+            apply_filters('get_archives_link', "<li><a href='http://example.com/2026/'>2026</a></li>", 'http://example.com/2026/', '2026', 'html', '', '', false);
+            $cal_args = apply_filters('get_calendar_args', []);
+            apply_filters('get_calendar', '<table id="wp-calendar"></table>', $cal_args);
+            apply_filters('get_post_time', '12:00', 'H:i', false);
+            apply_filters('get_post_modified_time', '12:00', 'H:i', false);
+            $d = apply_filters('get_the_date', '2026-11-29', 'Y-m-d', $post);
+            apply_filters('the_date', $d, 'Y-m-d', '', '');
+            $md = apply_filters('get_the_modified_date', '2026-11-29', 'Y-m-d', $post);
+            apply_filters('the_modified_date', $md, 'Y-m-d', '', '');
+            $t = apply_filters('get_the_time', '12:00', 'H:i', $post);
+            apply_filters('the_time', $t, 'H:i');
+            $mt = apply_filters('get_the_modified_time', '12:00', 'H:i', $post);
+            apply_filters('the_modified_time', $mt, 'H:i');
+            apply_filters('the_weekday', 'Sunday');
+            apply_filters('the_weekday_date', 'Sunday', '', '');
+            do_action('pre_get_search_form', []);
+            $sa = apply_filters('search_form_args', []);
+            apply_filters('search_form_format', 'html5', $sa);
+            apply_filters('get_search_form', '<form></form>', $sa);
+            $sq = apply_filters('get_search_query', 'hello');
+            apply_filters('the_search_query', $sq);
+            apply_filters('get_the_post_type_description', '', []);
+            apply_filters('post_type_archive_title', 'Posts', 'post');
+            apply_filters('single_post_title', 'Hello World', $post);
+            apply_filters('wp_title_parts', []);
+            apply_filters('wp_title', 'Hello World', '&raquo;', '');
+            apply_filters('language_attributes', 'lang="en-US"', 'html');
+            $ld = apply_filters('login_form_defaults', []);
+            apply_filters('login_form_top', '', $ld);
+            apply_filters('login_form_middle', '', $ld);
+            apply_filters('login_form_bottom', '', $ld);
+            apply_filters('loginout', '<a href="">Log in</a>');
+            apply_filters('logout_url', 'http://example.com/wp-login.php?action=logout', '');
+            apply_filters('lostpassword_url', 'http://example.com/wp-login.php?action=lostpassword', '');
+            apply_filters('register', '');
+            apply_filters('register_url', 'http://example.com/wp-login.php?action=register');
+            apply_filters('user_can_richedit', true);
+            $default_editor = apply_filters('wp_default_editor', 'tinymce');
+            apply_filters('wp_admin_css_uri', 'http://example.com/wp-admin/css/login.css', 'login');
+            apply_filters('wp_admin_css', '<link rel="stylesheet" />', 'login');
+            $ces = apply_filters('wp_code_editor_settings', [], []);
+            do_action('wp_enqueue_code_editor', $ces);
+            do_action('wp_head');
+            do_action('wp_body_open');
+            do_action('wp_footer');
+            do_action('wp_meta');
+            apply_filters('wp_preload_resources', []);
+            apply_filters('wp_required_field_indicator', '*');
+            apply_filters('wp_required_field_message', 'Required fields are marked *');
+            apply_filters('wp_resource_hints', [], 'dns-prefetch');
+            ob_end_clean();
+
+            foreach ($cbs as [$h, $cb]) {
+                remove_filter($h, $cb, 10);
+            }
+            ksort($seen);
+
+            $val = [
+                'doc_sep' => $doc_sep,
+                'default_editor' => $default_editor,
+                'gen_type' => $gen_type,
+                'seen' => $seen,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);
