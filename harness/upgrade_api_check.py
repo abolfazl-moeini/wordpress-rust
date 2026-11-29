@@ -1290,6 +1290,14 @@ def template_admin_payload(wp_root):
     return {'setup': setup, 'calls': calls, 'teardown': teardown}
 
 
+def screen_health_hooks_payload():
+    calls = [
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'screen_health_hooks_all', 'args': []},
+    ]
+    return {'setup': [], 'calls': calls, 'teardown': []}
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     out = []
     out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
@@ -1311,4 +1319,5 @@ def cases(native, root, local, binary, config, selected, fetch):
     out.extend(run_suite('upgrade-api:plugin-install', native, root, local, binary, config, selected, plugin_install_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:menu-debug-data', native, root, local, binary, config, selected, menu_debug_data_payload(str(local / 'wordpress'))))
     out.extend(run_suite('upgrade-api:template-admin', native, root, local, binary, config, selected, template_admin_payload(str(local / 'wordpress'))))
+    out.extend(run_suite('upgrade-api:screen-health-hooks', native, root, local, binary, config, selected, screen_health_hooks_payload()))
     return out

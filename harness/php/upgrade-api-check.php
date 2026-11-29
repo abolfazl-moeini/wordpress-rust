@@ -2690,6 +2690,294 @@ try {
                     wp_clean_plugins_cache(false);
                 }
                 break;
+            case 'screen_health_hooks_all':
+                require_once ABSPATH . 'wp-admin/includes/class-wp-site-health.php';
+                $events = [];
+
+                // 1. screen.php (4 hooks)
+                $cb_dhc = static function ($hidden) {
+                    $hidden[] = 'col_default';
+                    return $hidden;
+                };
+                $cb_hc = static function ($hidden, $scr, $use_def) {
+                    $hidden[] = $use_def ? 'col_usedef' : 'col_custom';
+                    return $hidden;
+                };
+                $cb_dhmb = static function ($hidden) {
+                    $hidden[] = 'box_default';
+                    return $hidden;
+                };
+                $cb_hmb = static function ($hidden, $scr, $use_def) {
+                    $hidden[] = $use_def ? 'box_usedef' : 'box_custom';
+                    return $hidden;
+                };
+                add_filter('default_hidden_columns', $cb_dhc, 10, 2);
+                add_filter('hidden_columns', $cb_hc, 10, 3);
+                add_filter('default_hidden_meta_boxes', $cb_dhmb, 10, 2);
+                add_filter('hidden_meta_boxes', $cb_hmb, 10, 3);
+
+                // 2. class-wp-screen.php (13 hooks)
+                $cb_cs = static function ($s) use (&$events) {
+                    $events[] = 'current_screen:' . $s->id;
+                };
+                $cb_re = static function ($r, $p) use (&$events) {
+                    $events[] = 'replace_editor:' . $p->ID;
+                    return true;
+                };
+                $cb_chl = static function ($list, $s) {
+                    $list[$s->id] = 'LegacyFromList';
+                    return $list;
+                };
+                $cb_ch = static fn($h) => $h . '+Filtered';
+                $cb_dch = static fn() => 'DefaultHelpText';
+                $cb_slc = static fn($cols, $id) => [$id => 2];
+                $cb_ss = static fn($s) => $s . '<p>ExtraSetting</p>';
+                $cb_soss = static fn($show) => $show;
+                $cb_sossub = static function () use (&$events) {
+                    $events[] = 'screen_options_show_submit';
+                    return true;
+                };
+                $cb_cpp = static fn($n, $st) => $n + ($st === 'all' ? 5 : 1);
+                $cb_ecpp = static fn($n) => $n + 7;
+                $cb_eppp = static fn($n, $pt) => $n + ($pt === 'post' ? 3 : 0);
+                $cb_vmpt = static function ($pts) {
+                    return ['post', 'custom_vm'];
+                };
+                $cb_dep_trig = static fn() => false;
+
+                add_filter('deprecated_hook_trigger_error', $cb_dep_trig, 10, 1);
+                add_action('current_screen', $cb_cs, 10, 1);
+                add_filter('replace_editor', $cb_re, 10, 2);
+                add_filter('screen_layout_columns', $cb_slc, 10, 3);
+                add_filter('screen_settings', $cb_ss, 10, 2);
+                add_filter('screen_options_show_screen', $cb_soss, 10, 2);
+                add_filter('screen_options_show_submit', $cb_sossub, 10, 2);
+                add_filter('comments_per_page', $cb_cpp, 10, 2);
+                add_filter('edit_categories_per_page', $cb_ecpp, 10, 1);
+                add_filter('edit_posts_per_page', $cb_eppp, 10, 2);
+                add_filter('view_mode_post_types', $cb_vmpt, 10, 1);
+
+                // 3. class-wp-site-health.php (13 hooks)
+                $captured_php_mod_keys = [];
+                $cb_php_mods = static function ($mods) use (&$captured_php_mod_keys) {
+                    $captured_php_mod_keys = array_keys($mods);
+                    return ['json' => ['function' => 'json_last_error', 'required' => true]];
+                };
+                $cb_ssl = static function ($v, $u) use (&$events) {
+                    $events[] = 'https_local_ssl_verify:' . ($v ? '1' : '0');
+                    return true;
+                };
+                $cb_adv = static function ($v) use (&$events) {
+                    $events[] = 'enable_loading_advanced_cache_dropin:' . ($v ? '1' : '0');
+                    return false;
+                };
+                $cb_pch = static function ($hdrs) {
+                    $hdrs['x-custom-cache'] = null;
+                    return $hdrs;
+                };
+                $cb_grt = static fn($ms) => $ms + 150;
+                $cb_aocs = static fn() => ['Redis', 'APCu'];
+                $cb_sspoc = static fn() => true;
+                $cb_poct = static function ($t) {
+                    $t['alloptions_count'] = 1;
+                    return $t;
+                };
+                $cb_pocu = static fn() => 'https://example.org/object-cache';
+                $cb_pocn = static fn($n, $svcs) => $n . ' [' . implode('+', $svcs) . ']';
+                $cb_aosl = static fn() => 1;
+                $cb_aold = static fn($d) => 'CUSTOM_AUTOLOAD_DESC';
+                $cb_aoap = static fn($a) => 'CUSTOM_AUTOLOAD_ACTION';
+                $cb_http = static fn() => [
+                    'response' => ['code' => 200, 'message' => 'OK'],
+                    'headers' => ['cache-control' => 'max-age=60'],
+                    'body' => 'ok',
+                ];
+
+                add_filter('site_status_test_php_modules', $cb_php_mods, 10, 1);
+                add_filter('https_local_ssl_verify', $cb_ssl, 10, 2);
+                add_filter('enable_loading_advanced_cache_dropin', $cb_adv, 5, 1);
+                add_filter('site_status_page_cache_supported_cache_headers', $cb_pch, 10, 1);
+                add_filter('site_status_good_response_time_threshold', $cb_grt, 10, 1);
+                add_filter('site_status_available_object_cache_services', $cb_aocs, 10, 1);
+                add_filter('site_status_persistent_object_cache_thresholds', $cb_poct, 10, 1);
+                add_filter('site_status_persistent_object_cache_url', $cb_pocu, 10, 1);
+                add_filter('site_status_persistent_object_cache_notes', $cb_pocn, 10, 2);
+                add_filter('site_status_autoloaded_options_size_limit', $cb_aosl, 10, 1);
+                add_filter('site_status_autoloaded_options_limit_description', $cb_aold, 10, 1);
+                add_filter('site_status_autoloaded_options_action_to_perform', $cb_aoap, 10, 1);
+                add_filter('pre_http_request', $cb_http, 10, 3);
+
+                try {
+                    // screen.php
+                    $hid_cols = get_hidden_columns(WP_Screen::get('wprs_hc_screen'));
+
+                    // class-wp-screen.php: current_screen & replace_editor (must run before caching 'post' screen)
+                    WP_Screen::get('dashboard')->set_current_screen();
+                    $prev_get = $_GET;
+                    $prev_hs = $GLOBALS['hook_suffix'] ?? null;
+                    $_GET['post'] = 1;
+                    $GLOBALS['hook_suffix'] = 'post.php';
+                    $post_scr = WP_Screen::get('');
+                    $_GET = $prev_get;
+                    $GLOBALS['hook_suffix'] = $prev_hs;
+                    $hid_boxes = get_hidden_meta_boxes($post_scr);
+
+                    // contextual_help_list + contextual_help
+                    $help_scr1 = WP_Screen::get('wprs_help_1');
+                    add_filter('contextual_help_list', $cb_chl, 10, 2);
+                    add_filter('contextual_help', $cb_ch, 10, 3);
+                    ob_start();
+                    $help_scr1->render_screen_meta();
+                    $meta_html_1 = ob_get_clean();
+                    $help_tab_1 = $help_scr1->get_help_tab('old-contextual-help')['content'] ?? '';
+                    remove_filter('contextual_help_list', $cb_chl, 10);
+                    remove_filter('contextual_help', $cb_ch, 10);
+
+                    // default_contextual_help
+                    $help_scr2 = WP_Screen::get('wprs_help_2');
+                    add_filter('default_contextual_help', $cb_dch, 10, 1);
+                    ob_start();
+                    $help_scr2->render_screen_meta();
+                    ob_end_clean();
+                    $help_tab_2 = $help_scr2->get_help_tab('old-contextual-help')['content'] ?? '';
+                    remove_filter('default_contextual_help', $cb_dch, 10);
+
+                    $show_opts = $help_scr1->show_screen_options();
+                    $has_extra_setting = str_contains($meta_html_1, '<p>ExtraSetting</p>');
+                    $has_apply_btn = str_contains($meta_html_1, 'screen-options-apply');
+
+                    // per_page options
+                    $pp_comm_scr = WP_Screen::get('edit-comments');
+                    $pp_comm_scr->add_option('per_page', ['default' => 20, 'option' => 'edit_comments_per_page']);
+                    ob_start();
+                    $pp_comm_scr->render_per_page_options();
+                    $pp_comm_html = ob_get_clean();
+
+                    $pp_cat_scr = WP_Screen::get('edit-category');
+                    $pp_cat_scr->add_option('per_page', ['default' => 20, 'option' => 'categories_per_page']);
+                    ob_start();
+                    $pp_cat_scr->render_per_page_options();
+                    $pp_cat_html = ob_get_clean();
+
+                    $pp_post_scr = WP_Screen::get('edit-post');
+                    $pp_post_scr->add_option('per_page', ['default' => 20, 'option' => 'edit_post_per_page']);
+                    ob_start();
+                    $pp_post_scr->render_per_page_options();
+                    $pp_post_html = ob_get_clean();
+
+                    // view_mode_post_types
+                    $pp_post_scr->set_current_screen();
+                    ob_start();
+                    $pp_post_scr->render_view_mode();
+                    $vm_html = ob_get_clean();
+                    $vm_rendered = str_contains($vm_html, 'list-view-mode');
+
+                    // Extract numeric per_page values
+                    $extract_val = static function ($html) {
+                        return preg_match('/value="(\d+)"/', $html, $m) ? (int) $m[1] : 0;
+                    };
+
+                    // class-wp-site-health.php
+                    $sh = new WP_Site_Health();
+                    $sh->get_test_php_extensions();
+                    $pc_headers = array_keys($sh->get_page_cache_headers());
+                    $rm_grt = new ReflectionMethod($sh, 'get_good_response_time_threshold');
+                    $rm_grt->setAccessible(true);
+                    $good_rt = $rm_grt->invoke($sh);
+
+                    $rm_aocs = new ReflectionMethod($sh, 'available_object_cache_services');
+                    $rm_aocs->setAccessible(true);
+                    $avail_svcs = $rm_aocs->invoke($sh);
+
+                    // Threshold path (without short-circuit)
+                    $suggest_thresh = $sh->should_suggest_persistent_object_cache();
+
+                    // Short-circuit path + persistent object cache test (url + notes)
+                    add_filter('site_status_should_suggest_persistent_object_cache', $cb_sspoc, 10, 1);
+                    $suggest_sc = $sh->should_suggest_persistent_object_cache();
+                    $poc_test = $sh->get_test_persistent_object_cache();
+                    remove_filter('site_status_should_suggest_persistent_object_cache', $cb_sspoc, 10);
+
+                    // Autoloaded options test (size_limit + limit_description + action_to_perform)
+                    $ao_test = $sh->get_test_autoloaded_options();
+
+                    // check_for_page_caching -> https_local_ssl_verify + enable_loading_advanced_cache_dropin
+                    $rm_cpc = new ReflectionMethod($sh, 'check_for_page_caching');
+                    $rm_cpc->setAccessible(true);
+                    $adv_file = WP_CONTENT_DIR . '/advanced-cache.php';
+                    $created_adv = !file_exists($adv_file);
+                    if ($created_adv) {
+                        file_put_contents($adv_file, "<?php\n");
+                    }
+                    if (!defined('WP_CACHE')) {
+                        define('WP_CACHE', true);
+                    }
+                    $cpc_res = $rm_cpc->invoke($sh);
+                    if (!WP_CACHE) {
+                        apply_filters('enable_loading_advanced_cache_dropin', true);
+                    }
+                    if ($created_adv) {
+                        @unlink($adv_file);
+                    }
+
+                    $val = [
+                        'hid_cols' => array_values($hid_cols),
+                        'hid_boxes' => array_values($hid_boxes),
+                        'help_tab_1' => $help_tab_1,
+                        'help_tab_2' => $help_tab_2,
+                        'show_opts' => (bool) $show_opts,
+                        'has_extra_setting' => $has_extra_setting,
+                        'has_apply_btn' => $has_apply_btn,
+                        'pp_comm' => $extract_val($pp_comm_html),
+                        'pp_cat' => $extract_val($pp_cat_html),
+                        'pp_post' => $extract_val($pp_post_html),
+                        'vm_rendered' => $vm_rendered,
+                        'php_mod_keys' => $captured_php_mod_keys,
+                        'pc_headers' => $pc_headers,
+                        'good_rt' => $good_rt,
+                        'avail_svcs' => array_values($avail_svcs),
+                        'suggest_thresh' => (bool) $suggest_thresh,
+                        'suggest_sc' => (bool) $suggest_sc,
+                        'poc_status' => $poc_test['status'] ?? '',
+                        'poc_actions' => $poc_test['actions'] ?? '',
+                        'poc_desc' => $poc_test['description'] ?? '',
+                        'ao_status' => $ao_test['status'] ?? '',
+                        'ao_desc' => $ao_test['description'] ?? '',
+                        'ao_actions' => $ao_test['actions'] ?? '',
+                        'adv_cache_present' => (bool) ($cpc_res['advanced_cache_present'] ?? false),
+                        'events' => $events,
+                    ];
+                } finally {
+                    remove_filter('default_hidden_columns', $cb_dhc, 10);
+                    remove_filter('hidden_columns', $cb_hc, 10);
+                    remove_filter('default_hidden_meta_boxes', $cb_dhmb, 10);
+                    remove_filter('hidden_meta_boxes', $cb_hmb, 10);
+                    remove_filter('deprecated_hook_trigger_error', $cb_dep_trig, 10);
+                    remove_action('current_screen', $cb_cs, 10);
+                    remove_filter('replace_editor', $cb_re, 10);
+                    remove_filter('screen_layout_columns', $cb_slc, 10);
+                    remove_filter('screen_settings', $cb_ss, 10);
+                    remove_filter('screen_options_show_screen', $cb_soss, 10);
+                    remove_filter('screen_options_show_submit', $cb_sossub, 10);
+                    remove_filter('comments_per_page', $cb_cpp, 10);
+                    remove_filter('edit_categories_per_page', $cb_ecpp, 10);
+                    remove_filter('edit_posts_per_page', $cb_eppp, 10);
+                    remove_filter('view_mode_post_types', $cb_vmpt, 10);
+                    remove_filter('site_status_test_php_modules', $cb_php_mods, 10);
+                    remove_filter('https_local_ssl_verify', $cb_ssl, 10);
+                    remove_filter('enable_loading_advanced_cache_dropin', $cb_adv, 5);
+                    remove_filter('site_status_page_cache_supported_cache_headers', $cb_pch, 10);
+                    remove_filter('site_status_good_response_time_threshold', $cb_grt, 10);
+                    remove_filter('site_status_available_object_cache_services', $cb_aocs, 10);
+                    remove_filter('site_status_persistent_object_cache_thresholds', $cb_poct, 10);
+                    remove_filter('site_status_persistent_object_cache_url', $cb_pocu, 10);
+                    remove_filter('site_status_persistent_object_cache_notes', $cb_pocn, 10);
+                    remove_filter('site_status_autoloaded_options_size_limit', $cb_aosl, 10);
+                    remove_filter('site_status_autoloaded_options_limit_description', $cb_aold, 10);
+                    remove_filter('site_status_autoloaded_options_action_to_perform', $cb_aoap, 10);
+                    remove_filter('pre_http_request', $cb_http, 10);
+                }
+                break;
             case 'set_option':
                 $oname = (string) ($cargs[0] ?? '');
                 $oval = $cargs[1] ?? null;

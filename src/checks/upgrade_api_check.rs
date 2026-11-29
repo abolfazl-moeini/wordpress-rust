@@ -12,6 +12,7 @@ use wprs_admin::misc as adm_misc;
 use wprs_admin::noop as adm_noop;
 use wprs_admin::plugin as adm_plugin;
 use wprs_admin::plugin_install as adm_pi;
+use wprs_admin::screen_health_hooks as adm_shh;
 use wprs_admin::template as adm_tpl;
 use wprs_admin::theme as adm_theme;
 use wprs_admin::update as upd;
@@ -5252,6 +5253,760 @@ fn run(
                     Value::String(cr_html.into_bytes()),
                 );
                 out.insert(Key::from_bytes(b"events".to_vec()), Value::Array(ev_arr));
+                Value::Array(out)
+            }
+            "screen_health_hooks_all" => {
+                let events = Arc::new(Mutex::new(Vec::<String>::new()));
+                let captured_php_mod_keys = Arc::new(Mutex::new(Vec::<String>::new()));
+                let mut reg = Registry::<Ctx>::default();
+                wprs_auth::capabilities::register_defaults(&mut reg, database.prefix());
+
+                let push_str = |v: &Value, s: &str| -> Value {
+                    let mut a = match v {
+                        Value::Array(arr) => arr.clone(),
+                        _ => PhpArray::new(),
+                    };
+                    let idx = a.iter().count() as i64;
+                    a.insert(Key::Int(idx), Value::String(s.as_bytes().to_vec()));
+                    Value::Array(a)
+                };
+
+                reg.add(
+                    "default_hidden_columns",
+                    "t_dhc",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_c, fa| {
+                            push_str(fa.first().unwrap_or(&Value::Null), "col_default")
+                        }),
+                    },
+                );
+                reg.add(
+                    "hidden_columns",
+                    "t_hc",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_c, fa| {
+                            let ud = fa.get(2).is_some_and(Value::to_bool);
+                            push_str(
+                                fa.first().unwrap_or(&Value::Null),
+                                if ud { "col_usedef" } else { "col_custom" },
+                            )
+                        }),
+                    },
+                );
+                reg.add(
+                    "default_hidden_meta_boxes",
+                    "t_dhmb",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_c, fa| {
+                            push_str(fa.first().unwrap_or(&Value::Null), "box_default")
+                        }),
+                    },
+                );
+                reg.add(
+                    "hidden_meta_boxes",
+                    "t_hmb",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_c, fa| {
+                            let ud = fa.get(2).is_some_and(Value::to_bool);
+                            push_str(
+                                fa.first().unwrap_or(&Value::Null),
+                                if ud { "box_usedef" } else { "box_custom" },
+                            )
+                        }),
+                    },
+                );
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "current_screen",
+                        "t_cs",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c, fa| {
+                                let id = match fa.first() {
+                                    Some(Value::Object { properties, .. }) => properties
+                                        .get(&Key::from_bytes(b"id".to_vec()))
+                                        .map(|v| {
+                                            String::from_utf8_lossy(&v.to_string_bytes())
+                                                .into_owned()
+                                        })
+                                        .unwrap_or_default(),
+                                    _ => String::new(),
+                                };
+                                ev.lock().unwrap().push(format!("current_screen:{id}"));
+                                Value::Null
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "replace_editor",
+                        "t_re",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, fa| {
+                                let id = match fa.get(1) {
+                                    Some(Value::Object { properties, .. }) => properties
+                                        .get(&Key::from_bytes(b"ID".to_vec()))
+                                        .map(Value::to_int)
+                                        .unwrap_or(0),
+                                    _ => 0,
+                                };
+                                ev.lock().unwrap().push(format!("replace_editor:{id}"));
+                                Value::Bool(true)
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "screen_layout_columns",
+                    "t_slc",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(|_c, fa| {
+                            let id = fa
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let mut a = PhpArray::new();
+                            a.insert(Key::from_bytes(id.into_bytes()), Value::Int(2));
+                            Value::Array(a)
+                        }),
+                    },
+                );
+                reg.add(
+                    "screen_settings",
+                    "t_ss",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, fa| {
+                            let s = fa
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            Value::String(format!("{s}<p>ExtraSetting</p>").into_bytes())
+                        }),
+                    },
+                );
+                reg.add(
+                    "screen_options_show_screen",
+                    "t_soss",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, fa| {
+                            fa.first().cloned().unwrap_or(Value::Bool(false))
+                        }),
+                    },
+                );
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "screen_options_show_submit",
+                        "t_sossub",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, _| {
+                                ev.lock()
+                                    .unwrap()
+                                    .push("screen_options_show_submit".to_owned());
+                                Value::Bool(true)
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "comments_per_page",
+                    "t_cpp",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, fa| {
+                            let n = fa.first().map(Value::to_int).unwrap_or(20);
+                            let st = fa
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            Value::Int(n + if st == "all" { 5 } else { 1 })
+                        }),
+                    },
+                );
+                reg.add(
+                    "edit_categories_per_page",
+                    "t_ecpp",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, fa| {
+                            Value::Int(fa.first().map(Value::to_int).unwrap_or(20) + 7)
+                        }),
+                    },
+                );
+                reg.add(
+                    "edit_posts_per_page",
+                    "t_eppp",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, fa| {
+                            let n = fa.first().map(Value::to_int).unwrap_or(20);
+                            let pt = fa
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            Value::Int(n + if pt == "post" { 3 } else { 0 })
+                        }),
+                    },
+                );
+                reg.add(
+                    "view_mode_post_types",
+                    "t_vmpt",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, _| {
+                            let mut a = PhpArray::new();
+                            a.insert(Key::Int(0), Value::String(b"post".to_vec()));
+                            a.insert(Key::Int(1), Value::String(b"custom_vm".to_vec()));
+                            Value::Array(a)
+                        }),
+                    },
+                );
+                {
+                    let cap = captured_php_mod_keys.clone();
+                    reg.add(
+                        "site_status_test_php_modules",
+                        "t_php_mods",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c, fa| {
+                                if let Some(Value::Array(a)) = fa.first() {
+                                    let mut guard = cap.lock().unwrap();
+                                    for (k, _) in a.iter() {
+                                        let ks = match k {
+                                            Key::Int(i) => i.to_string(),
+                                            Key::String(b) => {
+                                                String::from_utf8_lossy(b).into_owned()
+                                            }
+                                        };
+                                        guard.push(ks);
+                                    }
+                                }
+                                Value::Array(PhpArray::new())
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "https_local_ssl_verify",
+                        "t_ssl",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_c, fa| {
+                                let v = fa.first().is_some_and(Value::to_bool);
+                                ev.lock().unwrap().push(format!(
+                                    "https_local_ssl_verify:{}",
+                                    if v { "1" } else { "0" }
+                                ));
+                                Value::Bool(true)
+                            }),
+                        },
+                    );
+                }
+                {
+                    let ev = events.clone();
+                    reg.add(
+                        "enable_loading_advanced_cache_dropin",
+                        "t_adv",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(move |_c, fa| {
+                                let v = fa.first().is_some_and(Value::to_bool);
+                                ev.lock().unwrap().push(format!(
+                                    "enable_loading_advanced_cache_dropin:{}",
+                                    if v { "1" } else { "0" }
+                                ));
+                                Value::Bool(false)
+                            }),
+                        },
+                    );
+                }
+                reg.add(
+                    "site_status_page_cache_supported_cache_headers",
+                    "t_pch",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, fa| {
+                            let mut a = match fa.first() {
+                                Some(Value::Array(arr)) => arr.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            a.insert(Key::from_bytes(b"x-custom-cache".to_vec()), Value::Null);
+                            Value::Array(a)
+                        }),
+                    },
+                );
+                reg.add(
+                    "site_status_good_response_time_threshold",
+                    "t_grt",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, fa| {
+                            Value::Int(fa.first().map(Value::to_int).unwrap_or(600) + 150)
+                        }),
+                    },
+                );
+                reg.add(
+                    "site_status_available_object_cache_services",
+                    "t_aocs",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, _| {
+                            let mut a = PhpArray::new();
+                            a.insert(Key::Int(0), Value::String(b"Redis".to_vec()));
+                            a.insert(Key::Int(1), Value::String(b"APCu".to_vec()));
+                            Value::Array(a)
+                        }),
+                    },
+                );
+                reg.add(
+                    "site_status_persistent_object_cache_thresholds",
+                    "t_poct",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, fa| {
+                            let mut a = match fa.first() {
+                                Some(Value::Array(arr)) => arr.clone(),
+                                _ => PhpArray::new(),
+                            };
+                            a.insert(Key::from_bytes(b"alloptions_count".to_vec()), Value::Int(1));
+                            Value::Array(a)
+                        }),
+                    },
+                );
+                reg.add(
+                    "site_status_persistent_object_cache_url",
+                    "t_pocu",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, _| {
+                            Value::String(b"https://example.org/object-cache".to_vec())
+                        }),
+                    },
+                );
+                reg.add(
+                    "site_status_persistent_object_cache_notes",
+                    "t_pocn",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(|_c, fa| {
+                            let n = fa
+                                .first()
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            let svcs: Vec<String> = match fa.get(1) {
+                                Some(Value::Array(a)) => a
+                                    .iter()
+                                    .map(|(_, v)| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .collect(),
+                                _ => Vec::new(),
+                            };
+                            Value::String(format!("{n} [{}]", svcs.join("+")).into_bytes())
+                        }),
+                    },
+                );
+                reg.add(
+                    "site_status_autoloaded_options_size_limit",
+                    "t_aosl",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, _| Value::Int(1)),
+                    },
+                );
+                reg.add(
+                    "site_status_autoloaded_options_limit_description",
+                    "t_aold",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, _| Value::String(b"CUSTOM_AUTOLOAD_DESC".to_vec())),
+                    },
+                );
+                reg.add(
+                    "site_status_autoloaded_options_action_to_perform",
+                    "t_aoap",
+                    10,
+                    Callback {
+                        accepted_args: 1,
+                        function: Arc::new(|_c, _| {
+                            Value::String(b"CUSTOM_AUTOLOAD_ACTION".to_vec())
+                        }),
+                    },
+                );
+
+                let mk_screen = |id: &str| -> Value {
+                    let mut props = PhpArray::new();
+                    props.insert(
+                        Key::from_bytes(b"id".to_vec()),
+                        Value::String(id.as_bytes().to_vec()),
+                    );
+                    Value::Object {
+                        class: "WP_Screen".into(),
+                        properties: props,
+                    }
+                };
+                let mut post_props = PhpArray::new();
+                post_props.insert(Key::from_bytes(b"ID".to_vec()), Value::Int(1));
+                let post_val = Value::Object {
+                    class: "WP_Post".into(),
+                    properties: post_props,
+                };
+
+                let prev = std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg)));
+
+                // screen.php
+                let hid_cols = adm_shh::get_hidden_columns_filtered(
+                    &mut ctx,
+                    None,
+                    &mk_screen("wprs_hc_screen"),
+                );
+                let hid_boxes = adm_shh::get_hidden_meta_boxes_filtered(
+                    &mut ctx,
+                    "post",
+                    "post",
+                    None,
+                    &mk_screen("post"),
+                );
+
+                // class-wp-screen.php
+                adm_shh::dispatch_current_screen(&mut ctx, &mk_screen("dashboard"));
+                let _ = adm_shh::check_replace_editor(&mut ctx, &post_val);
+
+                // contextual_help_list + contextual_help
+                let help_tab_1 = {
+                    let mut reg2 = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg2, database.prefix());
+                    reg2.add(
+                        "contextual_help_list",
+                        "t_chl",
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(|_c, fa| {
+                                let mut a = match fa.first() {
+                                    Some(Value::Array(arr)) => arr.clone(),
+                                    _ => PhpArray::new(),
+                                };
+                                a.insert(
+                                    Key::from_bytes(b"wprs_help_1".to_vec()),
+                                    Value::String(b"LegacyFromList".to_vec()),
+                                );
+                                Value::Array(a)
+                            }),
+                        },
+                    );
+                    reg2.add(
+                        "contextual_help",
+                        "t_ch",
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(|_c, fa| {
+                                let s = fa
+                                    .first()
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                Value::String(format!("{s}+Filtered").into_bytes())
+                            }),
+                        },
+                    );
+                    let p2 =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg2)));
+                    let h = adm_shh::resolve_legacy_contextual_help(
+                        &mut ctx,
+                        "wprs_help_1",
+                        PhpArray::new(),
+                        false,
+                        &mk_screen("wprs_help_1"),
+                    );
+                    ctx.hooks = p2;
+                    h
+                };
+
+                let _cols1 = adm_shh::screen_layout_columns_filter(
+                    &mut ctx,
+                    "wprs_help_1",
+                    &mk_screen("wprs_help_1"),
+                );
+                let (show_opts, settings1) = adm_shh::show_screen_options_filters(
+                    &mut ctx,
+                    false,
+                    "",
+                    true,
+                    &mk_screen("wprs_help_1"),
+                );
+                let has_apply_btn =
+                    adm_shh::screen_options_show_submit_filter(&mut ctx, &mk_screen("wprs_help_1"));
+                let has_extra_setting = settings1.contains("<p>ExtraSetting</p>");
+
+                // default_contextual_help
+                let help_tab_2 = {
+                    let mut reg3 = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg3, database.prefix());
+                    reg3.add(
+                        "default_contextual_help",
+                        "t_dch",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_c, _| Value::String(b"DefaultHelpText".to_vec())),
+                        },
+                    );
+                    let p3 =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg3)));
+                    let h = adm_shh::resolve_legacy_contextual_help(
+                        &mut ctx,
+                        "wprs_help_2",
+                        PhpArray::new(),
+                        false,
+                        &mk_screen("wprs_help_2"),
+                    );
+                    ctx.hooks = p3;
+                    h
+                };
+
+                let _cols2 = adm_shh::screen_layout_columns_filter(
+                    &mut ctx,
+                    "wprs_help_2",
+                    &mk_screen("wprs_help_2"),
+                );
+                let _ = adm_shh::show_screen_options_filters(
+                    &mut ctx,
+                    false,
+                    "",
+                    true,
+                    &mk_screen("wprs_help_2"),
+                );
+                let _ =
+                    adm_shh::screen_options_show_submit_filter(&mut ctx, &mk_screen("wprs_help_2"));
+
+                // per_page options
+                let pp_comm = adm_shh::resolve_per_page_option(
+                    &mut ctx,
+                    "edit_comments_per_page",
+                    20,
+                    Some(""),
+                    "all",
+                );
+                let pp_cat = adm_shh::resolve_per_page_option(
+                    &mut ctx,
+                    "categories_per_page",
+                    20,
+                    Some("post"),
+                    "all",
+                );
+                let pp_post = adm_shh::resolve_per_page_option(
+                    &mut ctx,
+                    "edit_post_per_page",
+                    20,
+                    Some("post"),
+                    "all",
+                );
+
+                // view_mode_post_types
+                adm_shh::dispatch_current_screen(&mut ctx, &mk_screen("edit-post"));
+                let vm_pts = adm_shh::view_mode_post_types_filter(&mut ctx, PhpArray::new());
+                let vm_rendered = vm_pts
+                    .iter()
+                    .any(|(_, v)| v.to_string_bytes().as_slice() == b"post");
+
+                // class-wp-site-health.php
+                let _ = adm_shh::site_status_test_php_modules_filter(&mut ctx);
+                let pc_headers = adm_shh::site_status_page_cache_headers_filter(&mut ctx);
+                let good_rt = adm_shh::site_status_good_response_time_threshold(&mut ctx);
+                let avail_svcs = adm_shh::available_object_cache_services_filter(&mut ctx, &[]);
+
+                let empty_tables = std::collections::HashMap::new();
+                let suggest_thresh = adm_shh::should_suggest_persistent_object_cache(
+                    &mut ctx,
+                    false,
+                    50,
+                    5000,
+                    &empty_tables,
+                );
+
+                let suggest_sc = {
+                    let mut reg_sc = Registry::<Ctx>::default();
+                    wprs_auth::capabilities::register_defaults(&mut reg_sc, database.prefix());
+                    reg_sc.add(
+                        "site_status_should_suggest_persistent_object_cache",
+                        "t_sspoc",
+                        10,
+                        Callback {
+                            accepted_args: 1,
+                            function: Arc::new(|_c, _| Value::Bool(true)),
+                        },
+                    );
+                    let psc =
+                        std::mem::replace(&mut ctx.hooks, wprs_hooks::Hooks::new(Arc::new(reg_sc)));
+                    let b = adm_shh::should_suggest_persistent_object_cache(
+                        &mut ctx,
+                        false,
+                        0,
+                        0,
+                        &empty_tables,
+                    );
+                    ctx.hooks = psc;
+                    b
+                };
+
+                let poc_test = adm_shh::persistent_object_cache_test_hooks(
+                    &mut ctx,
+                    false,
+                    suggest_sc,
+                    &avail_svcs,
+                );
+                let ao_test = adm_shh::autoloaded_options_test_hooks(&mut ctx, 1000, 10, "1 KB");
+
+                let _ssl = adm_shh::https_local_ssl_verify_filter(&mut ctx, "http://localhost/");
+                let adv_cache_present =
+                    adm_shh::enable_loading_advanced_cache_dropin_filter(&mut ctx);
+
+                ctx.hooks = prev;
+
+                let vec_arr = |items: &[String]| -> Value {
+                    let mut a = PhpArray::new();
+                    for (i, s) in items.iter().enumerate() {
+                        a.insert(Key::Int(i as i64), Value::String(s.as_bytes().to_vec()));
+                    }
+                    Value::Array(a)
+                };
+                let get_field = |a: &PhpArray, k: &str| -> Value {
+                    a.get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .cloned()
+                        .unwrap_or_else(|| Value::String(Vec::new()))
+                };
+
+                let mut out = PhpArray::new();
+                out.insert(
+                    Key::from_bytes(b"hid_cols".to_vec()),
+                    Value::Array(hid_cols),
+                );
+                out.insert(
+                    Key::from_bytes(b"hid_boxes".to_vec()),
+                    Value::Array(hid_boxes),
+                );
+                out.insert(
+                    Key::from_bytes(b"help_tab_1".to_vec()),
+                    Value::String(help_tab_1.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"help_tab_2".to_vec()),
+                    Value::String(help_tab_2.into_bytes()),
+                );
+                out.insert(
+                    Key::from_bytes(b"show_opts".to_vec()),
+                    Value::Bool(show_opts),
+                );
+                out.insert(
+                    Key::from_bytes(b"has_extra_setting".to_vec()),
+                    Value::Bool(has_extra_setting),
+                );
+                out.insert(
+                    Key::from_bytes(b"has_apply_btn".to_vec()),
+                    Value::Bool(has_apply_btn),
+                );
+                out.insert(Key::from_bytes(b"pp_comm".to_vec()), Value::Int(pp_comm));
+                out.insert(Key::from_bytes(b"pp_cat".to_vec()), Value::Int(pp_cat));
+                out.insert(Key::from_bytes(b"pp_post".to_vec()), Value::Int(pp_post));
+                out.insert(
+                    Key::from_bytes(b"vm_rendered".to_vec()),
+                    Value::Bool(vm_rendered),
+                );
+                out.insert(
+                    Key::from_bytes(b"php_mod_keys".to_vec()),
+                    vec_arr(&captured_php_mod_keys.lock().unwrap()),
+                );
+                out.insert(
+                    Key::from_bytes(b"pc_headers".to_vec()),
+                    vec_arr(&pc_headers),
+                );
+                out.insert(Key::from_bytes(b"good_rt".to_vec()), Value::Int(good_rt));
+                out.insert(
+                    Key::from_bytes(b"avail_svcs".to_vec()),
+                    vec_arr(&avail_svcs),
+                );
+                out.insert(
+                    Key::from_bytes(b"suggest_thresh".to_vec()),
+                    Value::Bool(suggest_thresh),
+                );
+                out.insert(
+                    Key::from_bytes(b"suggest_sc".to_vec()),
+                    Value::Bool(suggest_sc),
+                );
+                out.insert(
+                    Key::from_bytes(b"poc_status".to_vec()),
+                    get_field(&poc_test, "status"),
+                );
+                out.insert(
+                    Key::from_bytes(b"poc_actions".to_vec()),
+                    get_field(&poc_test, "actions"),
+                );
+                out.insert(
+                    Key::from_bytes(b"poc_desc".to_vec()),
+                    get_field(&poc_test, "description"),
+                );
+                out.insert(
+                    Key::from_bytes(b"ao_status".to_vec()),
+                    get_field(&ao_test, "status"),
+                );
+                out.insert(
+                    Key::from_bytes(b"ao_desc".to_vec()),
+                    get_field(&ao_test, "description"),
+                );
+                out.insert(
+                    Key::from_bytes(b"ao_actions".to_vec()),
+                    get_field(&ao_test, "actions"),
+                );
+                out.insert(
+                    Key::from_bytes(b"adv_cache_present".to_vec()),
+                    Value::Bool(adv_cache_present),
+                );
+                out.insert(
+                    Key::from_bytes(b"events".to_vec()),
+                    vec_arr(&events.lock().unwrap()),
+                );
                 Value::Array(out)
             }
             "set_option" => {
