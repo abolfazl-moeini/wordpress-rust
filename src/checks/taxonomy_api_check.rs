@@ -28819,6 +28819,171 @@ fn dispatch(
             );
             Value::Array(out)
         }
+        "core_adminbar_ability_recovery_deps_api" => {
+            use crate::admin::core_adminbar_ability_recovery_deps_api as ca;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Admin_Bar (21)
+            let mut bar = ca::WpAdminBar::default();
+            bar.initialize(ctx);
+            bar.add_menus(ctx);
+            bar.add_menu(ca::WpAdminBarNode {
+                id: "my-item".to_string(),
+                title: "My Item".to_string(),
+                href: "/my".to_string(),
+                ..Default::default()
+            });
+            bar.add_group(ca::WpAdminBarNode {
+                id: "my-group".to_string(),
+                parent: "my-item".to_string(),
+                ..Default::default()
+            });
+            let got_n = bar.get_node("my-item").is_some();
+            let cnt_before = bar.get_nodes().map(|m| m.len()).unwrap_or(0);
+            bar.remove_menu("my-group");
+            let cnt_after = bar.get_nodes().map(|m| m.len()).unwrap_or(0);
+            let cont = bar._render_container(&ca::WpAdminBarNode {
+                id: "c1".to_string(),
+                ..Default::default()
+            });
+            let rec_r = bar.recursive_render(
+                "r1",
+                &ca::WpAdminBarNode {
+                    id: "r1".to_string(),
+                    title: "R1".to_string(),
+                    ..Default::default()
+                },
+            );
+            let bar_html = bar.render(ctx);
+            let nodes_after_bind = bar.get_nodes().is_none();
+
+            // 2. WP_Ability (20)
+            let mut in_sch = BTreeMap::new();
+            in_sch.insert("type".to_string(), "string".to_string());
+            let mut out_sch = BTreeMap::new();
+            out_sch.insert("type".to_string(), "string".to_string());
+            let ab = ca::WpAbility::new(
+                "core/echo",
+                "Echo",
+                "Echoes input",
+                "site",
+                in_sch,
+                out_sch,
+                BTreeMap::new(),
+                true,
+            )
+            .expect("valid ability");
+            let ab_exec = ab.execute(ctx, Some(text("hi"))).is_ok();
+            let ab_bad_in = ab.execute(ctx, Some(Value::Int(1))).is_err();
+            let ab_sleep_err = ab.__sleep().is_err();
+            let ab_wake_err = ab.__wakeup().is_err();
+            let ab_meta_show = ab
+                .get_meta_item("show_in_rest", Value::Bool(true))
+                .to_bool();
+
+            // 3. WP_Recovery_Mode (17)
+            let mut rm = ca::WpRecoveryMode::new();
+            let rm_init0 = rm.is_initialized();
+            rm.initialize(None);
+            let rm_init1 = rm.is_initialized();
+            let rm_act0 = rm.is_active();
+            let rm_sid0 = rm.get_session_id().to_string();
+            let rm_ttl = rm.clean_expired_keys(ctx);
+            let rm_cookie = rm.handle_cookie(Some("sess1"));
+            let rm_err_ok = rm
+                .handle_error("/plugins/bad/bad.php", "/plugins", "/themes", true)
+                .is_ok();
+            let rm_exit = rm.handle_exit_recovery_mode(true).unwrap_or(false);
+
+            // 4. WP_Plugin_Dependencies (24)
+            let mut pd = ca::WpPluginDependencies::default();
+            pd.insert_plugin("hello.php", "Hello Dolly", "", true);
+            pd.insert_plugin("dep-a/dep-a.php", "Dep A", "hello-dolly, missing-p", true);
+            pd.read_dependencies_from_plugin_headers();
+            let _ = pd.get_dependency_api_data();
+            let slug_hd = ca::WpPluginDependencies::convert_to_slug("hello.php");
+            let san_s = ca::WpPluginDependencies::sanitize_dependency_slugs("B-Plug, a-plug, BAD!");
+            let has_deps = pd.has_dependencies("dep-a/dep-a.php");
+            let has_dependents = pd.has_dependents("hello.php");
+            let has_act_dep = pd.has_active_dependents("hello.php");
+            let has_unmet = pd.has_unmet_dependencies("dep-a/dep-a.php");
+            let dep_names = pd.get_dependency_names("dep-a/dep-a.php");
+            let dept_names = pd.get_dependent_names("hello.php");
+            let dep_data = pd.get_dependency_data("hello-dolly").is_some();
+            let circ = pd.has_circular_dependency("dep-a/dep-a.php");
+            let n_unmet = pd.display_admin_notice_for_unmet_dependencies();
+            let n_circ = pd.display_admin_notice_for_circular_dependencies();
+            let ajax_ok = pd.check_plugin_dependencies_during_ajax("dep-a").is_ok();
+            let plugins_cnt = pd.get_plugins().len();
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "bar_ok",
+                Value::Bool(
+                    got_n
+                        && cnt_before == 2
+                        && cnt_after == 1
+                        && cont.contains("ab-sub-wrapper")
+                        && rec_r.contains("wp-admin-bar-r1")
+                        && bar_html.contains("wpadminbar")
+                        && nodes_after_bind,
+                ),
+            );
+            put(
+                &mut out,
+                "ab_ok",
+                Value::Bool(
+                    ab.get_name() == "core/echo"
+                        && ab.get_label() == "Echo"
+                        && ab.get_description() == "Echoes input"
+                        && ab.get_category() == "site"
+                        && ab.get_input_schema().len() == 1
+                        && ab.get_output_schema().len() == 1
+                        && !ab.get_meta().is_empty()
+                        && !ab_meta_show
+                        && ab_exec
+                        && ab_bad_in
+                        && ab_sleep_err
+                        && ab_wake_err,
+                ),
+            );
+            put(
+                &mut out,
+                "rm_ok",
+                Value::Bool(
+                    !rm_init0
+                        && rm_init1
+                        && !rm_act0
+                        && rm_sid0.is_empty()
+                        && rm_ttl == 86400
+                        && rm_cookie
+                        && rm_err_ok
+                        && rm_exit,
+                ),
+            );
+            put(&mut out, "slug_hd", text(&slug_hd));
+            put(&mut out, "san_cnt", Value::Int(san_s.len() as i64));
+            put(
+                &mut out,
+                "pd_ok",
+                Value::Bool(
+                    has_deps
+                        && has_dependents
+                        && has_act_dep
+                        && has_unmet
+                        && dep_names.len() == 2
+                        && dept_names == vec!["Dep A".to_string()]
+                        && dep_data
+                        && !circ
+                        && n_unmet.contains("notice-warning")
+                        && n_circ.is_empty()
+                        && ajax_ok
+                        && plugins_cnt == 2,
+                ),
+            );
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

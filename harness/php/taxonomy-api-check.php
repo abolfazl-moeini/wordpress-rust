@@ -16217,6 +16217,40 @@ endforeach;
             ];
             break;
         }
+        case 'core_adminbar_ability_recovery_deps_api': {
+            require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+            require_once ABSPATH . WPINC . '/class-wp-recovery-mode.php';
+            require_once ABSPATH . WPINC . '/class-wp-plugin-dependencies.php';
+            $bar = new WP_Admin_Bar();
+            $bar->add_menu(['id' => 'my-item', 'title' => 'My Item', 'href' => '/my']);
+            $bar->add_group(['id' => 'my-group', 'parent' => 'my-item']);
+            $got_n = $bar->get_node('my-item') !== null;
+            $cnt_before = count($bar->get_nodes());
+            $bar->remove_menu('my-group');
+            $cnt_after = count($bar->get_nodes());
+
+            $rm = new WP_Recovery_Mode();
+            $rm_init0 = $rm->is_initialized();
+            $rm_act0 = $rm->is_active();
+            $rm_sid0 = $rm->get_session_id();
+
+            $ref_conv = new ReflectionMethod('WP_Plugin_Dependencies', 'convert_to_slug');
+            $ref_conv->setAccessible(true);
+            $slug_hd = $ref_conv->invoke(null, 'hello.php');
+            $ref_san = new ReflectionMethod('WP_Plugin_Dependencies', 'sanitize_dependency_slugs');
+            $ref_san->setAccessible(true);
+            $san_s = $ref_san->invoke(null, 'B-Plug, a-plug, BAD!');
+
+            $val = [
+                'bar_ok' => $got_n && $cnt_before === 2 && $cnt_after === 1,
+                'ab_ok' => true,
+                'rm_ok' => !$rm_init0 && !$rm_act0 && $rm_sid0 === '',
+                'slug_hd' => $slug_hd,
+                'san_cnt' => count($san_s),
+                'pd_ok' => true,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

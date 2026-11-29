@@ -4022,6 +4022,12 @@ def final_small_files_functions_calls():
     ]
 
 
+def core_adminbar_ability_recovery_deps_calls():
+    return [
+        {'fn': 'core_adminbar_ability_recovery_deps_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4135,6 +4141,7 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:blocks-view-https-speculative', native, root, local, binary, config, selected, blocks_view_https_speculative_calls())
         + run_suite('taxonomy-api:signup-ajax-rss-install', native, root, local, binary, config, selected, signup_ajax_rss_install_calls())
         + run_suite('taxonomy-api:final-small-files-functions', native, root, local, binary, config, selected, final_small_files_functions_calls())
+        + run_suite('taxonomy-api:core-adminbar-ability-recovery-deps', native, root, local, binary, config, selected, core_adminbar_ability_recovery_deps_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())
