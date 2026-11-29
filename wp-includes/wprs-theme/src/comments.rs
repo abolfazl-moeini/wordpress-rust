@@ -575,8 +575,16 @@ pub fn comment_link<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u
     }
     link.extend_from_slice(b"#comment-");
     link.extend(field(comment, "comment_ID"));
-    require_unhooked(ctx, &["get_comment_link"])?;
-    Ok(link)
+    filter_string(
+        ctx,
+        "get_comment_link",
+        &link,
+        &[
+            comment_value(comment),
+            Value::Array(PhpArray::new()),
+            Value::Int(cpage),
+        ],
+    )
 }
 
 /// get_comment_class + comment_class( '', $id, $post_id, false ).
@@ -640,7 +648,28 @@ pub fn comment_classes<C: ThemeContext>(
     if let Some(extra) = extra.filter(|e| !e.is_empty()) {
         classes.push(extra.to_vec());
     }
-    require_unhooked(ctx, &["comment_class"])?;
+    let mut class_arr = PhpArray::new();
+    for (i, c) in classes.iter().enumerate() {
+        class_arr.insert(Key::Int(i as i64), text(c));
+    }
+    let mut css_class_arr = PhpArray::new();
+    if let Some(extra) = extra.filter(|e| !e.is_empty()) {
+        css_class_arr.insert(Key::Int(0), text(extra));
+    }
+    let filtered = apply_filters(
+        ctx,
+        "comment_class",
+        Value::Array(class_arr),
+        &[
+            Value::Array(css_class_arr),
+            text(&field(comment, "comment_ID")),
+            text(&field(comment, "comment_post_ID")),
+        ],
+    );
+    let classes: Vec<Vec<u8>> = match filtered {
+        Value::Array(arr) => arr.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+        _ => classes,
+    };
     let mut escaped_classes = Vec::new();
     for class in classes {
         escaped_classes.push(escaped(ctx, &class)?);
@@ -2042,7 +2071,7 @@ fn reply_link<C: ThemeContext>(
 
 /// get_comment_reply_link( $args, $comment ) with `add_below`, `before` and
 /// `after`; the other arguments are the defaults.
-pub(crate) fn reply_link_with<C: ThemeContext>(
+pub fn reply_link_with<C: ThemeContext>(
     ctx: &mut C,
     comment: &Row,
     depth: i64,
@@ -2068,7 +2097,46 @@ pub(crate) fn reply_link_with<C: ThemeContext>(
     } else {
         content::get_permalink(ctx, &post)?
     };
-    require_unhooked(ctx, &["comment_reply_link_args"])?;
+    let mut reply_args = PhpArray::new();
+    reply_args.insert(key("add_below"), text(add_below));
+    reply_args.insert(key("respond_id"), text(b"respond"));
+    reply_args.insert(key("reply_text"), text(b"Reply"));
+    reply_args.insert(key("reply_to_text"), text(b"Reply to %s"));
+    reply_args.insert(key("login_text"), text(b"Log in to Reply"));
+    reply_args.insert(key("max_depth"), Value::Int(max_depth));
+    reply_args.insert(key("depth"), Value::Int(depth));
+    reply_args.insert(key("before"), text(before));
+    reply_args.insert(key("after"), text(after));
+    let filtered_args = apply_filters(
+        ctx,
+        "comment_reply_link_args",
+        Value::Array(reply_args.clone()),
+        &[comment_value(comment), content::post_value(&post)],
+    );
+    let reply_args = match filtered_args {
+        Value::Array(a) => a,
+        _ => reply_args,
+    };
+    let add_below_val = reply_args
+        .get(&key("add_below"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| add_below.to_vec());
+    let respond_id_val = reply_args
+        .get(&key("respond_id"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"respond".to_vec());
+    let reply_text_val = reply_args
+        .get(&key("reply_text"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"Reply".to_vec());
+    let before_val = reply_args
+        .get(&key("before"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| before.to_vec());
+    let after_val = reply_args
+        .get(&key("after"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| after.to_vec());
     if ctx.current_user_id() == 0 && option(ctx, "comment_registration")?.to_bool() {
         return unsupported("comment reply login links");
     }
@@ -2079,8 +2147,11 @@ pub(crate) fn reply_link_with<C: ThemeContext>(
     for (name, value) in [
         ("commentid", id.clone()),
         ("postid", post_id(&post).to_string().into_bytes()),
-        ("belowelement", [add_below, b"-", &id].concat()),
-        ("respondelement", b"respond".to_vec()),
+        (
+            "belowelement",
+            [add_below_val.as_slice(), b"-", &id].concat(),
+        ),
+        ("respondelement", respond_id_val.clone()),
         ("replyto", reply_to.clone()),
     ] {
         data.extend(format!(" data-{name}=\"").as_bytes());
@@ -2100,25 +2171,27 @@ pub(crate) fn reply_link_with<C: ThemeContext>(
     let link = [
         b"<a rel=\"nofollow\" class=\"comment-reply-link\" href=\"".as_slice(),
         &content::esc_url(ctx, &href)?,
-        b"#respond\" ",
+        b"#",
+        &respond_id_val,
+        b"\" ",
         &data,
         b" aria-label=\"",
         &escaped(ctx, &reply_to)?,
-        b"\">Reply</a>",
+        b"\">",
+        &reply_text_val,
+        b"</a>",
     ]
     .concat();
-    let args = {
-        let mut args = PhpArray::new();
-        args.insert(key("depth"), Value::Int(depth));
-        args.insert(key("max_depth"), Value::Int(max_depth));
-        Value::Array(args)
-    };
-    let link = [before, &link, after].concat();
+    let link = [before_val.as_slice(), &link, after_val.as_slice()].concat();
     let filtered = filter(
         ctx,
         "comment_reply_link",
         text(&link),
-        &[args, comment_value(comment), content::post_value(&post)],
+        &[
+            Value::Array(reply_args),
+            comment_value(comment),
+            content::post_value(&post),
+        ],
     )?;
     Ok(Some(string(filtered, "comment_reply_link")?))
 }
@@ -2582,32 +2655,24 @@ fn sprintf_positional(format: &[u8], values: &[&[u8]]) -> Result<Vec<u8>, ThemeE
     Ok(out)
 }
 
+fn capture_action<C: ThemeContext>(ctx: &mut C, hook: &str, args: &[Value]) -> Vec<u8> {
+    crate::classic::ob_start(ctx);
+    wprs_hooks::do_action(ctx, hook, args);
+    crate::classic::ob_get_clean(ctx).unwrap_or_default()
+}
+
 /// comment-template.php::comment_form( $args, $post ), returned instead of
 /// echoed. `block` applies post_comments_form_block_form_defaults.
-pub(crate) fn comment_form_with<C: ThemeContext>(
+pub fn comment_form_with<C: ThemeContext>(
     ctx: &mut C,
     post: &Row,
     args: PhpArray,
     block: bool,
 ) -> Result<Vec<u8>, ThemeError> {
     if !comments_open(ctx, Some(post))? {
-        require_unhooked(ctx, &["comment_form_comments_closed"])?;
-        return Ok(Vec::new());
+        return Ok(capture_action(ctx, "comment_form_comments_closed", &[]));
     }
     require_supported_visitor(ctx)?;
-    require_unhooked(
-        ctx,
-        &[
-            "comment_form_before",
-            "comment_form_must_log_in_after",
-            "comment_form_top",
-            "comment_form_before_fields",
-            "comment_form_after_fields",
-            "comment_form_after",
-            "wp_required_field_indicator",
-            "wp_required_field_message",
-        ],
-    )?;
     let id = post_id(post);
     let mut args = args;
     if args_get(&args, "format").is_none() {
@@ -2627,14 +2692,10 @@ pub(crate) fn comment_form_with<C: ThemeContext>(
         return unsupported("xhtml comment forms");
     }
     let req = option(ctx, "require_name_email")?.to_bool();
-    let indicator = b"<span class=\"required\">*</span>".as_slice();
-    let required_indicator = [b" ".as_slice(), indicator].concat();
-    let required_text = [
-        b" <span class=\"required-field-message\">Required fields are marked ".as_slice(),
-        indicator,
-        b"</span>",
-    ]
-    .concat();
+    let indicator = crate::classic::general::wp_required_field_indicator(ctx)?;
+    let required_indicator = [b" ".as_slice(), &indicator].concat();
+    let required_msg = crate::classic::general::wp_required_field_message(ctx)?;
+    let required_text = [b" ".as_slice(), &required_msg].concat();
     let commenter = current_commenter(ctx)?;
     let author_value = content::esc_attr(ctx, &commenter.author)?;
     let email_value = content::esc_attr(ctx, &commenter.email)?;
@@ -2820,12 +2881,15 @@ pub(crate) fn comment_form_with<C: ThemeContext>(
         args.insert(key("fields"), Value::Array(fields));
     }
     let class_container = content::esc_attr(ctx, &args_bytes(&args, "class_container")?)?;
-    let mut html = [
-        b"\t<div id=\"respond\" class=\"".as_slice(),
-        &class_container,
-        b"\">\n\t\t",
-    ]
-    .concat();
+    let mut html = capture_action(ctx, "comment_form_before", &[]);
+    html.extend(
+        [
+            b"\t<div id=\"respond\" class=\"".as_slice(),
+            &class_container,
+            b"\">\n\t\t",
+        ]
+        .concat(),
+    );
     html.extend(args_bytes(&args, "title_reply_before")?);
     // comment_form_title( $title_reply, $title_reply_to, true, $post_id ).
     let reply_to = reply_id(ctx, post)?;
@@ -2889,7 +2953,15 @@ pub(crate) fn comment_form_with<C: ThemeContext>(
     }
     html.extend(args_bytes(&args, "title_reply_after")?);
     if ctx.current_user_id() == 0 && option(ctx, "comment_registration")?.to_bool() {
-        return unsupported("comment forms that require login");
+        if args_get(&args, "must_log_in").is_some() {
+            html.extend(args_bytes(&args, "must_log_in")?);
+        } else {
+            return unsupported("comment forms that require login");
+        }
+        html.extend(capture_action(ctx, "comment_form_must_log_in_after", &[]));
+        html.extend(b"\t</div><!-- #respond -->\n\t");
+        html.extend(capture_action(ctx, "comment_form_after", &[]));
+        return Ok(html);
     }
     let action = args_bytes(&args, "action")?;
     let id_form = content::esc_attr(ctx, &args_bytes(&args, "id_form")?)?;
@@ -2905,30 +2977,46 @@ pub(crate) fn comment_form_with<C: ThemeContext>(
         html.extend(b" novalidate");
     }
     html.extend(b">");
+    html.extend(capture_action(ctx, "comment_form_top", &[]));
     let logged_in = ctx.current_user_id() != 0;
     if logged_in {
-        require_unhooked(
-            ctx,
-            &["comment_form_logged_in", "comment_form_logged_in_after"],
-        )?;
-        if args_get(&args, "logged_in_as").is_some() {
-            return unsupported("a custom logged_in_as comment form argument");
-        }
         let user = crate::admin_bar::user(ctx)?;
-        let name = esc_html(ctx, &field(&user, "display_name"))?;
-        let profile = site_url(ctx, b"/wp-admin/profile.php")?;
-        let permalink = content::get_permalink(ctx, post)?;
-        let permalink = filter_string(ctx, "the_permalink", &permalink, &[Value::Int(id)])?;
-        let logout = crate::admin_bar::logout_url(ctx, &permalink)?;
-        html.extend(b"<p class=\"logged-in-as\">Logged in as ");
-        html.extend(name);
-        html.extend(b". <a href=\"");
-        html.extend(profile);
-        html.extend(b"\">Edit your profile</a>. <a href=\"");
-        html.extend(logout);
-        html.extend(b"\">Log out?</a>");
-        html.extend(&required_text);
-        html.extend(b"</p>");
+        let user_identity = field(&user, "display_name");
+        let logged_in_as = if args_get(&args, "logged_in_as").is_some() {
+            args_bytes(&args, "logged_in_as")?
+        } else {
+            let name = esc_html(ctx, &user_identity)?;
+            let profile = site_url(ctx, b"/wp-admin/profile.php")?;
+            let permalink = content::get_permalink(ctx, post)?;
+            let permalink = filter_string(ctx, "the_permalink", &permalink, &[Value::Int(id)])?;
+            let logout = crate::admin_bar::logout_url(ctx, &permalink)?;
+            let mut p = b"<p class=\"logged-in-as\">Logged in as ".to_vec();
+            p.extend(name);
+            p.extend(b". <a href=\"");
+            p.extend(profile);
+            p.extend(b"\">Edit your profile</a>. <a href=\"");
+            p.extend(logout);
+            p.extend(b"\">Log out?</a>");
+            p.extend(&required_text);
+            p.extend(b"</p>");
+            p
+        };
+        let mut commenter_arr = PhpArray::new();
+        commenter_arr.insert(key("comment_author"), text(&commenter.author));
+        commenter_arr.insert(key("comment_author_email"), text(&commenter.email));
+        commenter_arr.insert(key("comment_author_url"), text(&commenter.url));
+        let logged_in_html = filter_string(
+            ctx,
+            "comment_form_logged_in",
+            &logged_in_as,
+            &[Value::Array(commenter_arr.clone()), text(&user_identity)],
+        )?;
+        html.extend(logged_in_html);
+        html.extend(capture_action(
+            ctx,
+            "comment_form_logged_in_after",
+            &[Value::Array(commenter_arr), text(&user_identity)],
+        ));
     } else {
         html.extend(args_bytes(&args, "comment_notes_before")?);
     }
@@ -2952,6 +3040,16 @@ pub(crate) fn comment_form_with<C: ThemeContext>(
         _ => return unsupported("non-array comment_form_fields results"),
     };
     crate::classic::take_hook_error(ctx)?;
+    let non_comment_keys: Vec<Vec<u8>> = comment_fields
+        .iter()
+        .map(|(k, _)| match k {
+            Key::String(s) => s.clone(),
+            Key::Int(n) => n.to_string().into_bytes(),
+        })
+        .filter(|k| k != b"comment")
+        .collect();
+    let first_field = non_comment_keys.first().cloned();
+    let last_field = non_comment_keys.last().cloned();
     for (name, value) in comment_fields.iter() {
         let name = match name {
             Key::String(s) => s.clone(),
@@ -2971,9 +3069,15 @@ pub(crate) fn comment_form_with<C: ThemeContext>(
                 .get(&Key::from_bytes(name.clone()))
                 .is_none()
         {
+            if first_field.as_deref() == Some(name.as_slice()) {
+                html.extend(capture_action(ctx, "comment_form_before_fields", &[]));
+            }
             let hook = format!("comment_form_field_{}", String::from_utf8_lossy(&name));
             html.extend(filter_string(ctx, &hook, &value, &[])?);
             html.push(b'\n');
+            if last_field.as_deref() == Some(name.as_slice()) {
+                html.extend(capture_action(ctx, "comment_form_after_fields", &[]));
+            }
         }
     }
     let name_submit = content::esc_attr(ctx, &args_bytes(&args, "name_submit")?)?;
@@ -3017,7 +3121,7 @@ pub(crate) fn comment_form_with<C: ThemeContext>(
         &[Value::Array(args.clone())],
     )?);
     // do_action( 'comment_form', $post_id ): wp_comment_form_unfiltered_html_nonce.
-    require_unhooked(ctx, &["comment_form"])?;
+    html.extend(capture_action(ctx, "comment_form", &[Value::Int(id)]));
     if logged_in && ctx.theme_can("unfiltered_html", &[])? {
         let nonce = ctx.theme_nonce(format!("unfiltered-html-comment_{id}").as_bytes())?;
         html.extend(b"<input type=\"hidden\" id=\"_wp_unfiltered_html_comment_disabled\" name=\"_wp_unfiltered_html_comment_disabled\" value=\"");
@@ -3025,6 +3129,7 @@ pub(crate) fn comment_form_with<C: ThemeContext>(
         html.extend(b"\" /><script>\n(function(){if(window===window.parent){document.getElementById('_wp_unfiltered_html_comment_disabled').name='_wp_unfiltered_html_comment';}})();\n//# sourceURL=wp_comment_form_unfiltered_html_nonce\n</script>\n");
     }
     html.extend(b"</form>\t</div><!-- #respond -->\n\t");
+    html.extend(capture_action(ctx, "comment_form_after", &[]));
     Ok(html)
 }
 pub fn form<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {

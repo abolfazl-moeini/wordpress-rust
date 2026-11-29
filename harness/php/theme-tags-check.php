@@ -3681,6 +3681,228 @@ function wprs_link_template_hooks($sc) {
     throw new RuntimeException('unknown link_template_hooks op: ' . $op);
 }
 
+function wprs_comment_template_hooks($sc) {
+    $op = $sc['op'] ?? '';
+    if ('ct_author_class_excerpt_link_reply' === $op) {
+        $cb_rel = static function ($rel) {
+            $rel[] = 'sponsored';
+            return $rel;
+        };
+        add_filter('comment_author_link_rel', $cb_rel, 20, 2);
+        try {
+            $author_link = (string) get_comment_author_link(1);
+        } finally {
+            remove_filter('comment_author_link_rel', $cb_rel, 20);
+        }
+
+        $GLOBALS['comment_alt'] = 0;
+        $GLOBALS['comment_depth'] = 1;
+        $GLOBALS['comment_thread_alt'] = 0;
+        $cb_cls = static function ($classes) {
+            $classes[] = 'wprs-c-class';
+            return $classes;
+        };
+        add_filter('comment_class', $cb_cls, 20, 5);
+        try {
+            $classes = array_values(get_comment_class('extra', 1, 1));
+        } finally {
+            remove_filter('comment_class', $cb_cls, 20);
+        }
+
+        $cb_cel = static fn() => 3;
+        $cb_gce = static fn($v) => $v . ' [GCE]';
+        $cb_ce = static fn($v) => $v . ' [CE]';
+        add_filter('comment_excerpt_length', $cb_cel, 20, 1);
+        add_filter('get_comment_excerpt', $cb_gce, 20, 3);
+        add_filter('comment_excerpt', $cb_ce, 20, 2);
+        ob_start();
+        try {
+            comment_excerpt(1);
+        } finally {
+            $excerpt = (string) ob_get_clean();
+            remove_filter('comment_excerpt_length', $cb_cel, 20);
+            remove_filter('get_comment_excerpt', $cb_gce, 20);
+            remove_filter('comment_excerpt', $cb_ce, 20);
+        }
+
+        $cb_gcl = static fn($v) => $v . '?gcl=1';
+        add_filter('get_comment_link', $cb_gcl, 20, 4);
+        try {
+            $link = (string) get_comment_link(1);
+        } finally {
+            remove_filter('get_comment_link', $cb_gcl, 20);
+        }
+
+        $cb_crla = static function ($a) {
+            $a['reply_text'] = 'ReplyNow';
+            return $a;
+        };
+        add_filter('comment_reply_link_args', $cb_crla, 20, 3);
+        try {
+            $reply_link = (string) get_comment_reply_link(['depth' => 1, 'max_depth' => 3], 1, 1);
+        } finally {
+            remove_filter('comment_reply_link_args', $cb_crla, 20);
+        }
+
+        return [
+            'author_link' => $author_link,
+            'classes' => $classes,
+            'excerpt' => $excerpt,
+            'link' => $link,
+            'reply_link' => $reply_link,
+        ];
+    }
+    if ('ct_form_guest_and_closed' === $op) {
+        $markers = [
+            'comment_form_before' => '<!--CFB-->',
+            'comment_form_top' => '<!--CFT-->',
+            'comment_form_before_fields' => '<!--CFBF-->',
+            'comment_form_after_fields' => '<!--CFAF-->',
+            'comment_form' => '<!--CF-->',
+            'comment_form_after' => '<!--CFA-->',
+        ];
+        $cbs = [];
+        foreach ($markers as $hk => $m) {
+            $cbs[$hk] = static function () use ($m) {
+                echo $m;
+            };
+            add_action($hk, $cbs[$hk], 20, 1);
+        }
+        ob_start();
+        try {
+            comment_form([
+                'submit_button' => '<input name="%1$s" type="submit" id="%2$s" class="%3$s" value="%4$s" />',
+                'submit_field' => '<p class="form-submit">%1$s %2$s</p>',
+            ], 1);
+        } finally {
+            $guest_form = (string) ob_get_clean();
+            foreach ($cbs as $hk => $cb) {
+                remove_action($hk, $cb, 20);
+            }
+        }
+
+        $cb_close = static fn() => false;
+        $cb_cfcc = static function () {
+            echo '<!--CLOSED-->';
+        };
+        add_filter('comments_open', $cb_close, 20, 2);
+        add_action('comment_form_comments_closed', $cb_cfcc, 20, 0);
+        ob_start();
+        try {
+            comment_form([
+                'submit_button' => '<input name="%1$s" type="submit" id="%2$s" class="%3$s" value="%4$s" />',
+                'submit_field' => '<p class="form-submit">%1$s %2$s</p>',
+            ], 1);
+        } finally {
+            $closed_form = (string) ob_get_clean();
+            remove_filter('comments_open', $cb_close, 20);
+            remove_action('comment_form_comments_closed', $cb_cfcc, 20);
+        }
+
+        $cb_cr = static fn() => '1';
+        $cb_mlia = static function () {
+            echo '<!--MLIA-->';
+        };
+        add_filter('pre_option_comment_registration', $cb_cr, 20, 1);
+        add_action('comment_form_must_log_in_after', $cb_mlia, 20, 0);
+        ob_start();
+        try {
+            comment_form(['must_log_in' => '<p class="must-log-in">Login</p>'], 1);
+        } finally {
+            $must_login_form = (string) ob_get_clean();
+            remove_filter('pre_option_comment_registration', $cb_cr, 20);
+            remove_action('comment_form_must_log_in_after', $cb_mlia, 20);
+        }
+
+        return [
+            'guest_form' => $guest_form,
+            'closed_form' => $closed_form,
+            'must_login_form' => $must_login_form,
+        ];
+    }
+    if ('ct_form_logged_in' === $op) {
+        $prev_user = get_current_user_id();
+        wp_set_current_user(1);
+        try {
+            $after_identity = '';
+            $cb_cfli = static fn($v) => $v . '<!--LI-->';
+            $cb_cflia = static function ($commenter, $ident) use (&$after_identity) {
+                $after_identity = (string) $ident;
+                echo '<!--LIA-->';
+            };
+            add_filter('comment_form_logged_in', $cb_cfli, 20, 3);
+            add_action('comment_form_logged_in_after', $cb_cflia, 20, 2);
+            ob_start();
+            try {
+                comment_form(['logged_in_as' => '<p class="logged-in-as">Hi</p>'], 1);
+            } finally {
+                $form = (string) ob_get_clean();
+                remove_filter('comment_form_logged_in', $cb_cfli, 20);
+                remove_action('comment_form_logged_in_after', $cb_cflia, 20);
+            }
+            return [
+                'has_li' => str_contains($form, '<p class="logged-in-as">Hi</p><!--LI-->'),
+                'has_lia' => str_contains($form, '<!--LIA-->'),
+                'after_identity' => $after_identity,
+            ];
+        } finally {
+            wp_set_current_user($prev_user);
+        }
+    }
+    if ('ct_list_and_template' === $op) {
+        $cb_wlca = static function ($a) {
+            $a['style'] = 'div';
+            return $a;
+        };
+        add_filter('wp_list_comments_args', $cb_wlca, 20, 1);
+        try {
+            $list_html = (string) wp_list_comments(['echo' => false, 'avatar_size' => 0], get_approved_comments(1));
+        } finally {
+            remove_filter('wp_list_comments_args', $cb_wlca, 20);
+        }
+
+        $seen = [];
+        $cb_pc = static fn() => '1';
+        $cb_cpp = static fn() => '1';
+        $cb_dcp = static fn() => 'newest';
+        add_filter('pre_option_page_comments', $cb_pc, 20, 1);
+        add_filter('pre_option_comments_per_page', $cb_cpp, 20, 1);
+        add_filter('pre_option_default_comments_page', $cb_dcp, 20, 1);
+        $cbs = [];
+        foreach (['comments_template_top_level_query_args', 'comments_template_query_args', 'comments_array'] as $hk) {
+            $cbs[$hk] = static function ($v) use (&$seen, $hk) {
+                $seen[] = $hk;
+                return $v;
+            };
+            add_filter($hk, $cbs[$hk], 20, 2);
+        }
+        $cb_tpl = static function () use (&$seen) {
+            $seen[] = 'comments_template';
+            return ABSPATH . 'wp-includes/index.php';
+        };
+        add_filter('comments_template', $cb_tpl, 20, 1);
+        ob_start();
+        try {
+            comments_template();
+        } finally {
+            ob_end_clean();
+            remove_filter('pre_option_page_comments', $cb_pc, 20);
+            remove_filter('pre_option_comments_per_page', $cb_cpp, 20);
+            remove_filter('pre_option_default_comments_page', $cb_dcp, 20);
+            foreach ($cbs as $hk => $cb) {
+                remove_filter($hk, $cb, 20);
+            }
+            remove_filter('comments_template', $cb_tpl, 20);
+        }
+
+        return [
+            'list_html' => $list_html,
+            'seen_hooks' => $seen,
+        ];
+    }
+    throw new RuntimeException('unknown comment_template_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));

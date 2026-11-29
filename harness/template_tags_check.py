@@ -389,6 +389,11 @@ def cases(native, root, local, binary, config, selected):
             {'path': '/?paged=2', 'ops': LINK_TEMPLATE_HOOK_OPS[3:4], 'the_post': False},
         ]
         out.append(_run(native, root, local, binary, config, 'theme:tags-link-template-hooks', LINK_TEMPLATE_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-comment-template-hooks':
+        items = [
+            {'path': '/?p=1', 'ops': COMMENT_TEMPLATE_HOOK_OPS, 'the_post': True, 'comment': 1},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comment-template-hooks', COMMENT_TEMPLATE_HOOK_OPS, True, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -861,6 +866,13 @@ LINK_TEMPLATE_HOOK_OPS = [
     _op('wprs_link_template_hooks', {'op': 'lt_avatar_hooks'}),
     _op('wprs_link_template_hooks', {'op': 'lt_posts_pagination'}),
     _op('wprs_link_template_hooks', {'op': 'lt_comments_pagination'}),
+]
+
+COMMENT_TEMPLATE_HOOK_OPS = [
+    _op('wprs_comment_template_hooks', {'op': 'ct_author_class_excerpt_link_reply'}),
+    _op('wprs_comment_template_hooks', {'op': 'ct_form_guest_and_closed'}),
+    _op('wprs_comment_template_hooks', {'op': 'ct_form_logged_in'}),
+    _op('wprs_comment_template_hooks', {'op': 'ct_list_and_template'}),
 ]
 
 
