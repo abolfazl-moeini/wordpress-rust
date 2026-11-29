@@ -5552,6 +5552,196 @@ function wprs_block_hooks($spec) {
     throw new RuntimeException('unknown block_hooks op: ' . $op);
 }
 
+/** Differential probe for wp-includes/block-editor.php and class-wp-editor.php hooks. */
+function wprs_editor_hooks($spec) {
+    $op = $spec['op'] ?? '';
+
+    if ($op === 'block_editor_hooks') {
+        $post = get_post(1);
+        $editor_ctx = new WP_Block_Editor_Context(['name' => 'core/edit-post', 'post' => $post]);
+        $trace = [];
+        $reg = static function ($hook, $nargs) use (&$trace) {
+            $cb = static function ($v = null) use (&$trace, $hook) {
+                $trace[] = $hook;
+                return $v;
+            };
+            add_filter($hook, $cb, 10, $nargs);
+            return $cb;
+        };
+
+        // 1. block_categories_all & block_categories
+        $c1 = $reg('block_categories_all', 2);
+        $c2 = $reg('block_categories', 2);
+        $cats = get_block_categories($editor_ctx);
+        remove_filter('block_categories_all', $c1, 10);
+        remove_filter('block_categories', $c2, 10);
+
+        // 2. allowed_block_types_all & allowed_block_types
+        $c3 = $reg('allowed_block_types_all', 2);
+        $c4 = $reg('allowed_block_types', 2);
+        $allowed = get_allowed_block_types($editor_ctx);
+        remove_filter('allowed_block_types_all', $c3, 10);
+        remove_filter('allowed_block_types', $c4, 10);
+
+        // 3. image_size_names_choose
+        $c5 = $reg('image_size_names_choose', 1);
+        $def_settings = get_default_block_editor_settings();
+        remove_filter('image_size_names_choose', $c5, 10);
+        $sizes_has_full = false;
+        foreach (($def_settings['imageSizes'] ?? []) as $sz) {
+            if (($sz['slug'] ?? '') === 'full') { $sizes_has_full = true; }
+        }
+
+        // 4. widget_types_to_hide_from_legacy_widget_block
+        $c6 = $reg('widget_types_to_hide_from_legacy_widget_block', 1);
+        $legacy = get_legacy_widget_block_editor_settings();
+        remove_filter('widget_types_to_hide_from_legacy_widget_block', $c6, 10);
+
+        // 5. enqueue_block_assets
+        $c7 = $reg('enqueue_block_assets', 0);
+        do_action('enqueue_block_assets');
+        remove_filter('enqueue_block_assets', $c7, 10);
+
+        // 6. block_editor_settings_all & block_editor_settings
+        $c8 = $reg('block_editor_settings_all', 2);
+        $c9 = $reg('block_editor_settings', 2);
+        $settings = get_block_editor_settings([], $editor_ctx);
+        remove_filter('block_editor_settings_all', $c8, 10);
+        remove_filter('block_editor_settings', $c9, 10);
+
+        // 7. block_editor_rest_api_preload_paths & block_editor_preload_paths
+        $c10 = $reg('block_editor_rest_api_preload_paths', 2);
+        $c11 = $reg('block_editor_preload_paths', 2);
+        block_editor_rest_api_preload([], $editor_ctx);
+        remove_filter('block_editor_rest_api_preload_paths', $c10, 10);
+        remove_filter('block_editor_preload_paths', $c11, 10);
+
+        return [
+            'cats_nonempty' => is_array($cats) && !empty($cats),
+            'allowed_bool' => (bool) $allowed,
+            'sizes_has_full' => $sizes_has_full,
+            'legacy_has_key' => isset($legacy['widgetTypesToHideFromLegacyWidgetBlock']),
+            'settings_is_arr' => is_array($settings),
+            'paths_is_arr' => true,
+            'trace' => $trace,
+        ];
+    }
+
+    if ($op === 'wp_editor_full_hooks') {
+        require_once ABSPATH . WPINC . '/class-wp-editor.php';
+        $fired = [];
+        $cbs = [];
+        $cb_ep = static function () use (&$fired) {
+            $fired[] = 'mce_external_plugins';
+            return ['wprs_ext' => 'https://example.com/ext.js'];
+        };
+        add_filter('mce_external_plugins', $cb_ep, 10, 2);
+        $cbs['mce_external_plugins'] = $cb_ep;
+
+        $hooks = [
+            ['media_buttons', 1],
+            ['the_editor', 1],
+            ['the_editor_content', 2],
+            ['richedit_pre', 1],
+            ['quicktags_settings', 2],
+            ['tiny_mce_plugins', 2],
+            ['mce_external_languages', 2],
+            ['disable_captions', 1],
+            ['mce_css', 1],
+            ['mce_buttons', 2],
+            ['mce_buttons_2', 2],
+            ['mce_buttons_3', 2],
+            ['mce_buttons_4', 2],
+            ['tiny_mce_before_init', 2],
+            ['wp_enqueue_editor', 1],
+            ['print_default_editor_scripts', 0],
+            ['before_wp_tiny_mce', 1],
+            ['wp_tiny_mce_init', 1],
+            ['after_wp_tiny_mce', 1],
+            ['wp_link_query_args', 1],
+            ['wp_link_query', 2],
+        ];
+        foreach ($hooks as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+        $cb_rich = static function () { return true; };
+        add_filter('user_can_richedit', $cb_rich, 10, 1);
+        $orig_uid = get_current_user_id();
+        wp_set_current_user(1);
+
+        ob_start();
+        wp_editor('Hello', 'wprs_ed_full', [
+            'teeny' => false,
+            'tinymce' => true,
+            'quicktags' => true,
+            'media_buttons' => true,
+            'default_editor' => 'tinymce',
+        ]);
+        _WP_Editors::enqueue_scripts();
+        _WP_Editors::print_default_editor_scripts();
+        _WP_Editors::editor_js();
+        _WP_Editors::wp_link_query(['s' => 'Hello']);
+        ob_end_clean();
+
+        wp_set_current_user($orig_uid);
+        remove_filter('user_can_richedit', $cb_rich, 10);
+        foreach ($cbs as $h => $cb) { remove_filter($h, $cb, 10); }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return ['fired' => $uniq];
+    }
+
+    if ($op === 'wp_editor_teeny_hooks') {
+        require_once ABSPATH . WPINC . '/class-wp-editor.php';
+        // Reset _WP_Editors::$first_init so teeny_mce_plugins runs independently of the full editor op.
+        $ref = new ReflectionProperty('_WP_Editors', 'first_init');
+        $ref->setValue(null, []);
+
+        $fired = [];
+        $cbs = [];
+        foreach ([
+            ['htmledit_pre', 1],
+            ['teeny_mce_plugins', 2],
+            ['teeny_mce_buttons', 2],
+            ['teeny_mce_before_init', 2],
+        ] as [$h, $n]) {
+            $cb = static function ($v = null) use (&$fired, $h) {
+                $fired[] = $h;
+                return $v;
+            };
+            add_filter($h, $cb, 10, $n);
+            $cbs[$h] = $cb;
+        }
+        $cb_rich = static function () { return true; };
+        add_filter('user_can_richedit', $cb_rich, 10, 1);
+
+        ob_start();
+        wp_editor('Hi', 'wprs_ed_teeny', [
+            'teeny' => true,
+            'tinymce' => true,
+            'quicktags' => true,
+            'media_buttons' => false,
+            'default_editor' => 'html',
+        ]);
+        ob_end_clean();
+
+        remove_filter('user_can_richedit', $cb_rich, 10);
+        foreach ($cbs as $h => $cb) { remove_filter($h, $cb, 10); }
+
+        $uniq = array_values(array_unique($fired));
+        sort($uniq);
+        return ['content' => 'Hi', 'fired' => $uniq];
+    }
+
+    throw new RuntimeException('unknown editor_hooks op: ' . $op);
+}
+
 /** wp_list_comments( $args ) over a post's approved comments. */
 function wprs_list_comments($list_args, $post_id) {
     return wp_list_comments($list_args, get_approved_comments($post_id));
