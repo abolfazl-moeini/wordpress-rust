@@ -115,11 +115,13 @@ fn str_replace(from: &[u8], to: &[u8], subject: &[u8]) -> Vec<u8> {
     out
 }
 
-/// WP_CLI\SearchReplacer without regex or logging.
+/// WP_CLI\SearchReplacer with optional PCRE `--regex` support.
 struct Replacer<'a> {
     from: &'a [u8],
     to: &'a [u8],
     recurse_objects: bool,
+    regex_pattern: Option<&'a [u8]>,
+    regex_limit: Option<usize>,
 }
 
 impl Replacer<'_> {
@@ -192,7 +194,17 @@ impl Replacer<'_> {
                     }
                     self.run_values(properties, true)?;
                 }
-                Value::String(bytes) => *bytes = str_replace(self.from, self.to, bytes),
+                Value::String(bytes) => {
+                    if let Some(pattern) = self.regex_pattern {
+                        if let Ok((replaced, _)) =
+                            wprs_php::pcre::preg_replace(pattern, self.to, bytes, self.regex_limit)
+                        {
+                            *bytes = replaced;
+                        }
+                    } else {
+                        *bytes = str_replace(self.from, self.to, bytes);
+                    }
+                }
                 _ => {}
             }
         }
@@ -228,7 +240,26 @@ struct Run<'a> {
     verbose: bool,
     format: String,
     recurse_objects: bool,
+    regex_pattern: Option<Vec<u8>>,
+    regex_limit: Option<usize>,
     started: Instant,
+}
+
+fn format_preg_error(err: &wprs_php::pcre::PcreError) -> String {
+    match err {
+        wprs_php::pcre::PcreError::Pattern(msg) => {
+            if let Some(rest) = msg.strip_prefix("PCRE2: error compiling pattern at offset ")
+                && let Some((offset, detail)) = rest.split_once(": ")
+            {
+                return format!("preg_match(): Compilation failed: {detail} at offset {offset}.");
+            }
+            if let Some(m) = msg.strip_prefix("unsupported modifier ") {
+                return format!("preg_match(): Unknown modifier '{m}'.");
+            }
+            format!("preg_match(): {msg}.")
+        }
+        wprs_php::pcre::PcreError::Match(msg) => format!("preg_match(): {msg}."),
+    }
 }
 
 /// The table's name without the site prefix, for wpdb::update.
@@ -386,15 +417,24 @@ fn php_handle_col(
         from: run.old,
         to: run.new,
         recurse_objects: run.recurse_objects,
+        regex_pattern: run.regex_pattern.as_deref(),
+        regex_limit: run.regex_limit,
     };
     let (table_sql, col_sql) = (ident(table), ident(col));
-    let mut base_key_condition = format!("{col_sql} LIKE BINARY {}", like_pattern(run.old)?);
-    if stored {
-        // JSON escapes strings, so every structured row is a candidate.
-        base_key_condition =
-            format!("( {base_key_condition} OR LEFT({col_sql}, 1) IN ('[', '{{', '\"') )");
-    }
-    let mut where_key = format!("WHERE {base_key_condition}");
+    let base_key_condition = if run.regex_pattern.is_some() {
+        None
+    } else {
+        let mut cond = format!("{col_sql} LIKE BINARY {}", like_pattern(run.old)?);
+        if stored {
+            // JSON escapes strings, so every structured row is a candidate.
+            cond = format!("( {cond} OR LEFT({col_sql}, 1) IN ('[', '{{', '\"') )");
+        }
+        Some(cond)
+    };
+    let mut where_key = match &base_key_condition {
+        Some(cond) => format!("WHERE {cond}"),
+        None => String::new(),
+    };
     let keys_sql: Vec<String> = primary_keys.iter().map(|k| ident(k)).collect();
     let primary_keys_sql = keys_sql.join(",");
     let order_by: Vec<String> = keys_sql.iter().map(|k| format!("{k} ASC")).collect();
@@ -474,10 +514,10 @@ fn php_handle_col(
             }
             next_key_conditions.push(format!("( {} )", sub.join(" AND ")));
         }
-        where_key = format!(
-            "WHERE {base_key_condition} AND ( {} )",
-            next_key_conditions.join(" OR ")
-        );
+        where_key = match &base_key_condition {
+            Some(cond) => format!("WHERE {cond} AND ( {} )", next_key_conditions.join(" OR ")),
+            None => format!("WHERE ( {} )", next_key_conditions.join(" OR ")),
+        };
     }
     if run.verbose && run.format == "table" {
         let time = seconds(run.started);
@@ -587,17 +627,61 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
     let format = assoc.get("format").map(arg_string).unwrap_or_default();
     let regex = flag(assoc, "regex", false);
 
+    let mut regex_limit: Option<usize> = None;
     if let Some(limit) = assoc.get("regex-limit") {
         let limit = arg_string(limit);
         let shape =
             limit == "-1" || (!limit.is_empty() && limit.bytes().all(|b| b.is_ascii_digit()));
-        if !shape || Value::String(limit.clone().into_bytes()).to_int() == 0 {
+        let parsed = Value::String(limit.clone().into_bytes()).to_int();
+        if !shape || parsed == 0 {
             return Err(cli.error("`--regex-limit` expects a non-zero positive integer or -1."));
         }
+        if parsed > 0 {
+            regex_limit = Some(parsed as usize);
+        }
     }
-    if regex {
-        return Err(unsupported("search-replace --regex"));
-    }
+    let regex_pattern = if regex {
+        let regex_flags = assoc
+            .get("regex-flags")
+            .map(arg_string)
+            .filter(|f| truthy(f))
+            .unwrap_or_default();
+        let raw_delim = assoc
+            .get("regex-delimiter")
+            .map(arg_string)
+            .unwrap_or_default();
+        let (delim, default_delim) = if raw_delim.is_empty() {
+            ("\x01".to_string(), true)
+        } else {
+            (raw_delim, false)
+        };
+        let mut pat = Vec::with_capacity(old.len() + delim.len() * 2 + regex_flags.len());
+        pat.extend_from_slice(delim.as_bytes());
+        pat.extend_from_slice(old);
+        pat.extend_from_slice(delim.as_bytes());
+        pat.extend_from_slice(regex_flags.as_bytes());
+        if let Err(err) = wprs_php::pcre::compile(&pat) {
+            let preg_msg = format_preg_error(&err);
+            let msg = if default_delim {
+                let flags_msg = if regex_flags.is_empty() {
+                    "no flags".to_string()
+                } else {
+                    format!("flags '{regex_flags}'")
+                };
+                format!(
+                    "The regex pattern '{}' with default delimiter 'chr(1)' and {flags_msg} fails.\n{preg_msg}",
+                    args[0]
+                )
+            } else {
+                let pat_str = String::from_utf8_lossy(&pat);
+                format!("The regex '{pat_str}' fails.\n{preg_msg}")
+            };
+            return Err(cli.error(&msg));
+        }
+        Some(pat)
+    } else {
+        None
+    };
 
     let list = |name: &str| -> Vec<String> {
         assoc
@@ -615,7 +699,7 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
         .filter(|c| truthy(c))
         .collect();
 
-    if old == new {
+    if old == new && !regex {
         cli.warning(&format!(
             "Replacement value '{}' is identical to search value '{}'. Skipping operation.",
             args[0], args[1]
@@ -648,6 +732,8 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
         verbose,
         format,
         recurse_objects,
+        regex_pattern,
+        regex_limit,
         started: Instant::now(),
     };
     let mut report: Vec<[Value; 4]> = Vec::new();
@@ -689,8 +775,12 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
                 run.started = Instant::now();
                 cli.log(format!("Checking: {table}.{col}").as_bytes());
             }
-            let serial = !php_only && has_serialized_rows(cli, table, col)?;
-            let kind = if php_only || serial { "PHP" } else { "SQL" };
+            let serial = !php_only && !regex && has_serialized_rows(cli, table, col)?;
+            let kind = if php_only || regex || serial {
+                "PHP"
+            } else {
+                "SQL"
+            };
             // wprs storage columns always take the value-aware path.
             let count = if kind == "PHP" || is_stored(cli, table, col) {
                 php_handle_col(cli, &run, &primary_keys, table, col, kind)?
@@ -756,6 +846,8 @@ mod tests {
             from: b"foo",
             to: b"barbaz",
             recurse_objects: true,
+            regex_pattern: None,
+            regex_limit: None,
         };
         match replacer.run(Value::String(data.to_vec()), false) {
             Ok(Value::String(bytes)) => bytes,

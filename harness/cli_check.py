@@ -2557,6 +2557,24 @@ CASES = [
         {'argv': ['package', 'update'],
          'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_NOT_A_DIR)}, 'no_php_deprecated': True},
     ]),
+    ('search-replace:regex', [
+        # Invalid regex errors (default delimiter, flags, custom delimiter).
+        ['search-replace', '(unclosed', 'x', '--regex', '--dry-run'],
+        ['search-replace', '(unclosed', 'x', '--regex', '--regex-flags=i', '--dry-run'],
+        ['search-replace', '(unclosed', 'x', '--regex', '--regex-delimiter=/', '--regex-flags=i', '--dry-run'],
+        # Seed a scalar option and a structured (JSON/serialized) option, then exercise --regex.
+        ['option', 'add', 'wprs_sr_rx_str', 'foo123 BAR456 foo789'],
+        ['option', 'add', 'wprs_sr_rx_arr', '{"a":"alpha-1 alpha-2","b":["beta-3","BETA-4"]}', '--format=json'],
+        ['search-replace', 'foo([0-9]+)', 'baz_\\1', 'wp_options', '--regex', '--dry-run', '--report-changed-only'],
+        ['search-replace', 'foo([0-9]+)', 'baz_\\1', 'wp_options', '--regex', '--regex-limit=1', '--report-changed-only'],
+        ['option', 'get', 'wprs_sr_rx_str'],
+        ['search-replace', 'bar([0-9]+)', 'qux_$1', 'wp_options', '--regex', '--regex-flags=i', '--report-changed-only'],
+        ['option', 'get', 'wprs_sr_rx_str'],
+        ['search-replace', '(alpha|beta)-([0-9]+)', '$1#$2', 'wp_options', '--regex', '--regex-delimiter=#', '--regex-flags=i', '--report-changed-only'],
+        ['option', 'get', 'wprs_sr_rx_arr', '--format=json'],
+        # Identical search/replace is allowed under --regex (does not skip).
+        ['search-replace', 'z+', 'z+', 'wp_options', '--regex', '--dry-run', '--report-changed-only'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2576,7 +2594,7 @@ SAME_PATH_CASES = {'theme:path', 'offline:cli-batch2', 'core:multisite'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:import',
+RESTORE_AFTER = {'site:empty', 'search-replace', 'search-replace:regex', 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
                  'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2',
