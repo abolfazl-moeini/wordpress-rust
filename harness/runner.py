@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 
 from compare import differences, normalized
+import fixed_clock
 import gate
 import oracle_guard
 from hook_corpus import programs as hook_programs
@@ -1408,7 +1409,6 @@ def state_suite(module, selected):
     # suite, so a suite that does not step it (login_post_check compares
     # cookie expirations with this process's time.time()) reads the real
     # clock, and one killed mid-step cannot freeze the next.
-    import fixed_clock
     fixed_clock.release()
     try:
         return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
@@ -1677,6 +1677,11 @@ def run(command, selected=None):
             transfer()
         if not (LOCAL / 'inventory.json').exists():
             prepare_inventory()
+    elif command == 'case' and fixed_clock.marker() and not fixed_clock.active():
+        # The queue's isolated precheck can reuse fixtures created by the
+        # previous checkout. Refresh PHP when its clock shim has changed.
+        with stage('refresh reference clock'):
+            execute([ROOT / 'harness/native', 'start'])
     if command == 'prepare':
         return 0
     target_config()

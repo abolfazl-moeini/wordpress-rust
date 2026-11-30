@@ -772,6 +772,35 @@ COMMENT = '/wp-admin/comment.php'
 COMMENT_EDIT = COMMENT + '?action=editcomment&c=1'
 
 
+def customize_auto_drafts(native, users):
+    """Give the Customizer older, dismissed and other-user drafts to filter."""
+    administrator = user_id(users, 'administrator')
+    editor = user_id(users, 'editor')
+    native.wp('eval', f"""
+        foreach ([
+            [1, {administrator}, false],
+            [2, {administrator}, false],
+            [3, {administrator}, true],
+            [4, {editor}, false],
+        ] as [$day, $author, $dismissed]) {{
+            $id = wp_insert_post([
+                'post_type' => 'customize_changeset',
+                'post_status' => 'auto-draft',
+                'post_name' => "12345678-1234-4123-8123-00000000000$day",
+                'post_date' => "2040-01-0$day 00:00:00",
+                'post_author' => $author,
+                'post_content' => '{{}}',
+            ], true);
+            if (is_wp_error($id)) {{
+                throw new RuntimeException($id->get_error_message());
+            }}
+            if ($dismissed) {{
+                add_post_meta($id, '_customize_restore_dismissed', true);
+            }}
+        }}
+    """)
+
+
 def comment_edit_fixture(native, users=None):
     native.wp('eval',
               "update_option('thread_comments', 1); update_option('thread_comments_depth', 3); "
@@ -1985,6 +2014,9 @@ PROGRAMS = [
      None,
      lambda native, users=None: native.wp(
          'eval', "wp_update_custom_css_post('body { color: #123456; }', array('stylesheet' => 'twentytwentyfive'));")),
+    ('customize-restore-auto-draft', 'administrator', 'GET',
+     '/wp-admin/customize.php?changeset_uuid=55555555-5555-4555-8555-555555555555',
+     None, customize_auto_drafts),
     ('customize-changeset-published', 'administrator', 'GET',
      '/wp-admin/customize.php?changeset_uuid=66666666-6666-4666-8666-666666666666',
      None,
