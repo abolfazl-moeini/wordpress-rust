@@ -4,6 +4,7 @@
     "cases": [
       "suite:SimplePie\\Gzdecode::__set",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

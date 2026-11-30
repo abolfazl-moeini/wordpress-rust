@@ -28,7 +28,8 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::debug_data": {
     "cases": [
@@ -90,7 +91,8 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_filesystem": {
     "cases": [
@@ -108,7 +110,8 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_parent_theme": {
     "cases": [
@@ -126,19 +129,22 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_inactive": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_raw_data": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_server": {
     "cases": [

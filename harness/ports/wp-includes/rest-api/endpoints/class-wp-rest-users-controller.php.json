@@ -76,61 +76,71 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::check_reassign": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::check_role_update": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::check_user_password": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::check_username": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::create_item": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::create_item_permissions_check": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::delete_current_item": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::delete_current_item_permissions_check": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::delete_item": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::delete_item_permissions_check": {
     "rust": "wprs-rest::users::write_permission",
@@ -143,7 +153,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_current_item": {
     "rust": "wp-includes/wprs-rest/src/users.rs::get_current_item",
@@ -157,7 +168,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_item_permissions_check": {
     "rust": "wprs-rest::users::get_item_permission (logged-out)",
@@ -170,7 +182,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::get_items": {
     "rust": "wprs-rest::users::get_items (users who cannot list_users)",
@@ -213,7 +226,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::prepare_item_for_response": {
     "rust": "wp-includes/wprs-rest/src/users.rs::prepare_item",
@@ -227,13 +241,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::register_routes": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::update_current_item": {
     "rust": "wp-includes/wprs-rest/src/users.rs::update_current_item",
@@ -247,13 +263,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::update_item": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_templates_styles_comments_users_api.rs",
     "cases": [
       "taxonomy-api:rest-templates-styles-comments-users"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-users-controller.php:WP_REST_Users_Controller::update_item_permissions_check": {
     "rust": "wprs-rest::users::write_permission (no roles argument)",

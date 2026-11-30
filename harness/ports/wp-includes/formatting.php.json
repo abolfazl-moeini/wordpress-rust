@@ -384,7 +384,6 @@
   },
   "function:wp-includes/formatting.php:sanitize_key": {
     "cases": [
-      "site-editor:check",
       "suite:sanitize_key"
     ],
     "rust": "wprs-formatting::strings::sanitize_key"

@@ -646,30 +646,35 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-includes/script-loader.php:anonymous@3862::insert_after": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-includes/script-loader.php:anonymous@3862::insert_before": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-includes/script-loader.php:anonymous@3862::remove": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-includes/script-loader.php:anonymous@3862::replace": {
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
+    "unverified": "The cited PHP probe checks existence or other symbols."
   }
 }

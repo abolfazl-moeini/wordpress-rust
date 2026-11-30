@@ -3,42 +3,49 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Memcache.php:SimplePie\\Cache\\Memcache::__construct": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Memcache.php:SimplePie\\Cache\\Memcache::load": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Memcache.php:SimplePie\\Cache\\Memcache::mtime": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Memcache.php:SimplePie\\Cache\\Memcache::save": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Memcache.php:SimplePie\\Cache\\Memcache::touch": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Memcache.php:SimplePie\\Cache\\Memcache::unlink": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

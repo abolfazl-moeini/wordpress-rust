@@ -15,7 +15,8 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Registry.php:SimplePie\\Registry::create": {
     "rust": "wprs_http_client::simplepie::registry::Registry",

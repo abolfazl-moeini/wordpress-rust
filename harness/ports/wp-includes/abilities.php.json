@@ -10,6 +10,7 @@
     "rust": "wprs-rest::ability_categories::wp_register_core_ability_categories",
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

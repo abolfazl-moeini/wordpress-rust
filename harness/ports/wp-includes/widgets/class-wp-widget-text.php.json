@@ -4,7 +4,8 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/widgets/class-wp-widget-text.php:the_editor_content": {
     "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
@@ -51,21 +52,24 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::enqueue_admin_scripts": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::enqueue_preview_scripts": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::form": {
     "rust": "wprs-theme::classic::widget_forms::text_form (markup text without a visual flag refuses: DOM inspection not ported)",
@@ -88,7 +92,8 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch4"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/widgets/class-wp-widget-text.php:WP_Widget_Text::render_control_template_scripts": {
     "rust": "src/media_widget_templates.rs::text_control_template",

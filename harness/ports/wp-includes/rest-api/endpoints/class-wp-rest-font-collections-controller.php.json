@@ -3,72 +3,84 @@
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:rest_font_collections_collection_params": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:rest_prepare_font_collection": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::__construct": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::get_collection_params": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::get_item": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::get_item_schema": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::get_items": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::get_items_permissions_check": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::prepare_item_for_response": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::prepare_links": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-font-collections-controller.php:WP_REST_Font_Collections_Controller::register_routes": {
     "rust": "wp-includes/wprs-rest/src/font_collections_controller.rs",
     "cases": [
       "suite:WP_REST_Font_Collections_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

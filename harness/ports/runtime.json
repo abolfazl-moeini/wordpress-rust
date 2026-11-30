@@ -174,7 +174,8 @@
     "cases": [
       "taxonomy-api:generate-password-ajax"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/utility.rs::generate_password_ajax"
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/utility.rs::generate_password_ajax",
+    "unverified": "PHP constructs the responses without dispatching either Ajax handler."
   },
   "ajax-callback:runtime:wp_ajax_get_attachment": {
     "cases": [
@@ -250,10 +251,10 @@
   },
   "ajax-callback:runtime:wp_ajax_heartbeat": {
     "cases": [
-      "site-editor:check",
-      "site-editor:administrator:heartbeat-post-lock"
+      "site-editor:administrator:heartbeat-post-lock",
+      "site-editor:administrator:heartbeat-site-editor"
     ],
-    "rust": "src/admin/ajax.rs::serve"
+    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::serve"
   },
   "ajax-callback:runtime:wp_ajax_hidden_columns": {
     "cases": [
@@ -342,13 +343,14 @@
     "cases": [
       "taxonomy-api:generate-password-ajax"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::serve (generate-password)"
+    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::serve (generate-password)",
+    "unverified": "PHP constructs the responses without dispatching either Ajax handler."
   },
   "ajax-callback:runtime:wp_ajax_nopriv_heartbeat": {
     "cases": [
-      "site-editor:check"
+      "site-editor:anonymous:heartbeat"
     ],
-    "rust": "src/admin/ajax.rs::nopriv_heartbeat (wp_ajax_nopriv_heartbeat)"
+    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::nopriv_heartbeat"
   },
   "ajax-callback:runtime:wp_ajax_oembed_cache": {
     "cases": [

@@ -29,10 +29,9 @@
   },
   "function:wp-includes/http.php:get_allowed_http_origins": {
     "cases": [
-      "site-editor:check",
       "admin:core-writes"
     ],
-    "rust": "admin::misc::get_allowed_http_origins"
+    "rust": "wp-admin/wprs-admin/src/screens/misc.rs::get_allowed_http_origins"
   },
   "function:wp-includes/http.php:get_http_origin": {
     "cases": [

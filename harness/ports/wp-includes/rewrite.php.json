@@ -58,7 +58,12 @@
     "cases": [
       "http:rest-oembed-embed-local-post",
       "http:rest-oembed-proxy-post",
-      "editor:check"
+      "editor:anonymous:oembed-embed-post",
+      "editor:anonymous:oembed-embed-front-page",
+      "editor:anonymous:oembed-embed-image-attachment",
+      "editor:anonymous:oembed-embed-pretty-post",
+      "editor:anonymous:oembed-embed-pretty-page",
+      "editor:anonymous:oembed-embed-pretty-missing"
     ],
     "rust": "wprs-rest::oembed::url_to_postid + wprs-query::wp::url_to_postid_rewrite (plain and pretty permalinks, static front page)"
   },

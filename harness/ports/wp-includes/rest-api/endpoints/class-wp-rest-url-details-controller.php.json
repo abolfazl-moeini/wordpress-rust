@@ -10,19 +10,22 @@
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:rest_url_details_cache_expiration": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:rest_url_details_http_request_args": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::__construct": {
     "rust": "wprs-rest::url_details (route registration)",
@@ -40,73 +43,85 @@
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_cache": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_description": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_document_head": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_icon": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_image": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_item_schema": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_meta_with_content_elements": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_metadata_from_meta_element": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_remote_url": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::get_title": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::parse_url_details": {
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::permissions_check": {
     "rust": "wprs-rest::url_details::permission (rest_cannot_view_url_details)",
@@ -124,7 +139,8 @@
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-url-details-controller.php:WP_REST_URL_Details_Controller::register_routes": {
     "rust": "wprs-rest::url_details::handlers",
@@ -142,6 +158,7 @@
     "rust": "wp-includes/wprs-rest/src/url_details_controller.rs",
     "cases": [
       "suite:WP_REST_URL_Details_Controller::parse_url_details"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }
