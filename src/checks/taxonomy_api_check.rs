@@ -23019,7 +23019,8 @@ fn dispatch(
                 Key::Int(3),
                 txt(&WpCustomizeDateTimeControl::format_gmt_offset(9.25)),
             );
-            let dt_tz = dt.get_timezone_info(ctx);
+            let dt_tz = WpCustomizeDateTimeControl::get_timezone_info(ctx)
+                .map_err(|_| QueryError::Unsupported("Customizer timezone options"))?;
             let dt_tz_has_desc = dt_tz.get_bytes(b"description").is_some_and(|v| {
                 String::from_utf8_lossy(&v.to_string_bytes()).contains("Coordinated Universal Time")
             });

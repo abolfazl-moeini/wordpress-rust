@@ -7,10 +7,11 @@
     ]
   },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::content_template": {
-    "rust": "src/admin/templates/customize_templates.html (tmpl-customize-control-date_time-content)",
+    "rust": "wp-admin/wprs-admin/src/screens/customize_controls_api.rs::render_date_time_fields, customize.rs (date/time template)",
     "cases": [
       "admin:core",
-      "admin:core-writes"
+      "admin:core-writes",
+      "suite:WP_Customize_Date_Time_Control::content_template"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::format_gmt_offset": {
@@ -28,10 +29,11 @@
     ]
   },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::get_timezone_info": {
-    "rust": "wp_admin::screens::customize_controls_api::WpCustomizeDateTimeControl::get_timezone_info",
+    "rust": "wprs-model/src/customize/controls.rs::DateTimeControl::get_timezone_info",
     "cases": [
       "taxonomy-api:customize-controls-api",
-      "theme:tags-customize"
+      "theme:tags-customize",
+      "suite:WP_Customize_Date_Time_Control::content_template"
     ]
   },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::json": {
