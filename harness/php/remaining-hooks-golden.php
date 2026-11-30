@@ -200,18 +200,71 @@ function wprs_run_dynamic_hooks_remaining(array $input): array {
     ];
 }
 
+function wprs_run_network_dynamic_hooks(array $input): array {
+    $events = [];
+    $edit_action = (string) $input['edit_action'];
+    $sites_msg_action = (string) $input['sites_msg_action'];
+
+    // wp-admin/network/edit.php: network_admin_edit_{$action}
+    $cb_edit = static function () use (&$events, $edit_action) {
+        $events[] = "network_admin_edit_{$edit_action}";
+    };
+    add_action("network_admin_edit_{$edit_action}", $cb_edit);
+    do_action("network_admin_edit_{$edit_action}");
+    remove_action("network_admin_edit_{$edit_action}", $cb_edit);
+
+    // wp-admin/network/sites.php: network_sites_updated_message_{$action}
+    $cb_msg = static function ($msg) use (&$events, $sites_msg_action) {
+        $events[] = "network_sites_updated_message_{$sites_msg_action}";
+        return $msg . ' (network)';
+    };
+    add_filter("network_sites_updated_message_{$sites_msg_action}", $cb_msg);
+    $updated_msg = apply_filters("network_sites_updated_message_{$sites_msg_action}", __('Settings saved.'));
+    remove_filter("network_sites_updated_message_{$sites_msg_action}", $cb_msg);
+
+    // wp-admin/network/{site-themes,site-users,sites,themes,users}.php:
+    // handle_network_bulk_actions-{$screen}
+    $redirects = [];
+    foreach ($input['screens'] as $row) {
+        $screen = (string) $row['screen'];
+        $act = (string) $row['action'];
+        $items = $row['items'];
+        $site_id = (int) $row['site_id'];
+        $hook = "handle_network_bulk_actions-{$screen}";
+        $cb = static function ($redirect_to, $doaction, $ids, $id) use (&$events, $hook) {
+            $events[] = "{$hook}:{$doaction}:" . count($ids) . ":{$id}";
+            return $redirect_to . '&handled=' . $doaction;
+        };
+        add_filter($hook, $cb, 10, 4);
+        $redirects[$screen] = apply_filters($hook, "network/{$screen}.php?ok=1", $act, $items, $site_id);
+        remove_filter($hook, $cb, 10);
+    }
+
+    return [
+        'updated_msg' => $updated_msg,
+        'redirects' => $redirects,
+        'events' => $events,
+    ];
+}
+
+$runners = [
+    'translate_with_gettext_context' => ['wp-includes/l10n.php', 'wprs_run_dynamic_hooks_remaining'],
+    'get_blog_option' => ['wp-includes/ms-blogs.php', 'wprs_run_network_dynamic_hooks'],
+];
+[$source, $runner] = $runners[$function];
+
 $cases = [];
 foreach ($entries as $entry) {
     $cases[] = [
         'id' => $entry['id'],
         'input' => $entry['input'],
-        'expected' => wprs_run_dynamic_hooks_remaining($entry['input']),
+        'expected' => $runner($entry['input']),
     ];
 }
 
 wprs_write_golden($output_path, [
     'reference_version' => get_bloginfo('version'),
-    'reference' => 'wp-includes/l10n.php::translate_with_gettext_context',
+    'reference' => $source . '::' . $function,
     'function' => $function,
     'cases' => $cases,
 ]);

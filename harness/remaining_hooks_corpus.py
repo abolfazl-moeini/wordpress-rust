@@ -23,6 +23,19 @@ PROGRAMS = {
             'name': 'Page',
         },
     ],
+    'get_blog_option': [
+        {
+            'edit_action': 'wprs_net_edit',
+            'sites_msg_action': 'custom_updated',
+            'screens': [
+                {'screen': 'site-themes-network', 'action': 'enable-selected', 'items': ['twentytwentyfive'], 'site_id': 1},
+                {'screen': 'site-users-network', 'action': 'remove', 'items': ['2', '3'], 'site_id': 1},
+                {'screen': 'sites-network', 'action': 'archive', 'items': ['2'], 'site_id': 0},
+                {'screen': 'themes-network', 'action': 'enable-selected', 'items': ['twentytwentyfour'], 'site_id': 0},
+                {'screen': 'users-network', 'action': 'spam', 'items': ['4'], 'site_id': 0},
+            ],
+        },
+    ],
 }
 
 GOLDEN_SCRIPT = 'harness/php/remaining-hooks-golden.php'
@@ -31,6 +44,10 @@ GOLDENS = {
     'translate_with_gettext_context': (
         'wp-includes/l10n.php',
         len(PROGRAMS['translate_with_gettext_context']),
+    ),
+    'get_blog_option': (
+        'wp-includes/ms-blogs.php',
+        len(PROGRAMS['get_blog_option']),
     ),
 }
 

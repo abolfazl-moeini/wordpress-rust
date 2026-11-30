@@ -17,6 +17,18 @@
     ],
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
   },
+  "hook:wp-admin/network/sites.php:dynamic: \"network_sites_updated_message_{$action}\", __( 'Settings saved.'": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::{wp_handle_network_bulk_actions, wp_network_sites_updated_message}",
+    "cases": [
+      "suite:get_blog_option"
+    ]
+  },
+  "hook:wp-admin/network/sites.php:dynamic: 'handle_network_bulk_actions-' . get_current_screen()->id": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::{wp_handle_network_bulk_actions, wp_network_sites_updated_message}",
+    "cases": [
+      "suite:get_blog_option"
+    ]
+  },
   "hook:wp-admin/network/sites.php:wpmuadminedit": {
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks"

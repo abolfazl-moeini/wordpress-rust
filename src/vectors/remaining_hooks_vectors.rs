@@ -16,12 +16,13 @@ use crate::admin::blocks_view_https_speculative_api::{
 };
 use crate::admin::core_final_remaining_classes_hooks_api::{
     wp_apply_plugin_update_hostname_filter, wp_apply_theme_update_hostname_filter,
+    wp_handle_network_bulk_actions, wp_network_admin_edit_action, wp_network_sites_updated_message,
 };
 use crate::admin::l10n_core_api::L10nState;
 use crate::admin::load_noop_api::noop;
 use crate::admin::ms_site_network_blogs_load_constants_api::MsStore;
 
-pub const NAMES: &[&str] = &["translate_with_gettext_context"];
+pub const NAMES: &[&str] = &["translate_with_gettext_context", "get_blog_option"];
 
 #[derive(Default)]
 struct DynHookCtx {
@@ -104,6 +105,9 @@ fn php_map_to_json(arr: &PhpArray) -> Json {
 }
 
 pub fn replay(function: &str, input: Json) -> Result<Json, Box<dyn std::error::Error>> {
+    if function == "get_blog_option" {
+        return Ok(replay_network_hooks(&input));
+    }
     if function != "translate_with_gettext_context" {
         return Err(format!("unknown vector function {function}").into());
     }
@@ -473,4 +477,105 @@ pub fn replay(function: &str, input: Json) -> Result<Json, Box<dyn std::error::E
         "noop_has_stubs": noop_has_stubs,
         "events": out_events,
     }))
+}
+
+fn replay_network_hooks(input: &Json) -> Json {
+    let events: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let edit_action = input["edit_action"]
+        .as_str()
+        .unwrap_or("wprs_net_edit")
+        .to_string();
+    let sites_msg_action = input["sites_msg_action"]
+        .as_str()
+        .unwrap_or("custom_updated")
+        .to_string();
+
+    // wp-admin/network/edit.php: network_admin_edit_{$action}
+    let mut ctx = DynHookCtx::default();
+    {
+        let ev = Arc::clone(&events);
+        let act = edit_action.clone();
+        register_action(
+            &mut ctx,
+            &format!("network_admin_edit_{edit_action}"),
+            "nae",
+            0,
+            move |_, _| {
+                ev.lock().unwrap().push(format!("network_admin_edit_{act}"));
+            },
+        );
+    }
+    wp_network_admin_edit_action(&mut ctx, &edit_action);
+
+    // wp-admin/network/sites.php: network_sites_updated_message_{$action}
+    let mut ctx = DynHookCtx::default();
+    {
+        let ev = Arc::clone(&events);
+        let act = sites_msg_action.clone();
+        register_filter(
+            &mut ctx,
+            &format!("network_sites_updated_message_{sites_msg_action}"),
+            "nsum",
+            1,
+            move |_, args| {
+                ev.lock()
+                    .unwrap()
+                    .push(format!("network_sites_updated_message_{act}"));
+                let msg = args.first().map(s).unwrap_or_default();
+                sv(&format!("{msg} (network)"))
+            },
+        );
+    }
+    let updated_msg =
+        wp_network_sites_updated_message(&mut ctx, &sites_msg_action, "Settings saved.");
+
+    // wp-admin/network/{site-themes,site-users,sites,themes,users}.php:
+    // handle_network_bulk_actions-{$screen}
+    let mut redirects = serde_json::Map::new();
+    for row in input["screens"].as_array().into_iter().flatten() {
+        let screen = row["screen"].as_str().unwrap_or("").to_string();
+        let act = row["action"].as_str().unwrap_or("").to_string();
+        let items: Vec<String> = row["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(ToString::to_string))
+            .collect();
+        let site_id = row["site_id"].as_i64().unwrap_or(0);
+        let hook = format!("handle_network_bulk_actions-{screen}");
+        let mut ctx = DynHookCtx::default();
+        {
+            let ev = Arc::clone(&events);
+            let h = hook.clone();
+            register_filter(&mut ctx, &hook, "hnba", 4, move |_, args| {
+                let redir = args.first().map(s).unwrap_or_default();
+                let doact = args.get(1).map(s).unwrap_or_default();
+                let count = match args.get(2) {
+                    Some(Value::Array(a)) => a.iter().count(),
+                    _ => 0,
+                };
+                let sid = args.get(3).map(Value::to_int).unwrap_or(0);
+                ev.lock()
+                    .unwrap()
+                    .push(format!("{h}:{doact}:{count}:{sid}"));
+                sv(&format!("{redir}&handled={doact}"))
+            });
+        }
+        let res = wp_handle_network_bulk_actions(
+            &mut ctx,
+            &screen,
+            &format!("network/{screen}.php?ok=1"),
+            &act,
+            &items,
+            site_id,
+        );
+        redirects.insert(screen, Json::String(res));
+    }
+
+    let out_events = events.lock().unwrap().clone();
+    json!({
+        "updated_msg": updated_msg,
+        "redirects": Json::Object(redirects),
+        "events": out_events,
+    })
 }

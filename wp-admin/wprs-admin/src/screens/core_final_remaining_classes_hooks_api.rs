@@ -565,3 +565,53 @@ pub fn wp_apply_theme_update_hostname_filter<C: HookContext>(
     }
     Some(arr)
 }
+
+/// Fires `network_admin_edit_{$action}` (`wp-admin/network/edit.php:38`).
+pub fn wp_network_admin_edit_action<C: HookContext>(ctx: &mut C, action: &str) {
+    do_action(ctx, &format!("network_admin_edit_{action}"), &[]);
+}
+
+/// Fires `handle_network_bulk_actions-{$screen_id}` across
+/// `wp-admin/network/{site-themes,site-users,sites,themes,users}.php`.
+pub fn wp_handle_network_bulk_actions<C: HookContext>(
+    ctx: &mut C,
+    screen_id: &str,
+    redirect_to: &str,
+    doaction: &str,
+    items: &[String],
+    site_id: i64,
+) -> String {
+    let mut item_arr = wprs_php::PhpArray::new();
+    for (i, item) in items.iter().enumerate() {
+        item_arr.insert(
+            wprs_php::Key::Int(i as i64),
+            Value::String(item.as_bytes().to_vec()),
+        );
+    }
+    let out = apply_filters(
+        ctx,
+        &format!("handle_network_bulk_actions-{screen_id}"),
+        Value::String(redirect_to.as_bytes().to_vec()),
+        &[
+            Value::String(doaction.as_bytes().to_vec()),
+            Value::Array(item_arr),
+            Value::Int(site_id),
+        ],
+    );
+    String::from_utf8_lossy(&out.to_string_bytes()).into_owned()
+}
+
+/// Fires `network_sites_updated_message_{$action}` (`wp-admin/network/sites.php:380`).
+pub fn wp_network_sites_updated_message<C: HookContext>(
+    ctx: &mut C,
+    action: &str,
+    default_msg: &str,
+) -> String {
+    let out = apply_filters(
+        ctx,
+        &format!("network_sites_updated_message_{action}"),
+        Value::String(default_msg.as_bytes().to_vec()),
+        &[],
+    );
+    String::from_utf8_lossy(&out.to_string_bytes()).into_owned()
+}

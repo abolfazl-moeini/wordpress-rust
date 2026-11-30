@@ -5,6 +5,12 @@
     ],
     "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/site-users.php single-site handler)"
   },
+  "hook:wp-admin/network/site-users.php:dynamic: 'handle_network_bulk_actions-' . get_current_screen()->id": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::wp_handle_network_bulk_actions",
+    "cases": [
+      "suite:get_blog_option"
+    ]
+  },
   "hook:wp-admin/network/site-users.php:network_site_users_after_list_table": {
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks"
