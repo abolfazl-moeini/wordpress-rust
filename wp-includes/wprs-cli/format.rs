@@ -342,51 +342,187 @@ pub(super) fn show_table(cli: &mut Cli, items: &[PhpArray], fields: &[String]) -
         }
         return Ok(());
     }
-    // Ascii: column widths without wrapping.
+    // Ascii: column widths with php-cli-tools wrapping and UTF-8 display width.
     let all = std::iter::once(&headers).chain(rows.iter());
-    if all.clone().flatten().any(|cell| !cell.is_ascii()) {
-        return Err(unsupported("ASCII tables with non-ASCII cells"));
-    }
     let mut widths = vec![0usize; headers.len()];
-    for row in all.clone() {
+    for row in all {
         for (i, cell) in row.iter().enumerate() {
-            let cell = cell.iter().filter(|b| !matches!(b, b'\n' | b'\r')).count();
-            widths[i] = widths[i].max(cell);
+            let text = String::from_utf8_lossy(cell)
+                .replace("\r\n", " ")
+                .replace('\n', " ");
+            widths[i] = widths[i].max(display_width(&text));
         }
     }
-    let total: usize = widths.iter().sum();
-    let columns = shell_columns();
-    let max = columns - (widths.len().max(1) - 1) as i64 - 2 - (widths.len() * 2) as i64;
-    if !widths.is_empty() && max != 0 && total as i64 > max {
-        return Err(unsupported("ASCII tables wider than the terminal"));
-    }
+    constrain_widths(&mut widths, shell_columns());
     let mut border = b"+".to_vec();
     for width in &widths {
         border.extend(std::iter::repeat_n(b'-', width + 2));
         border.push(b'+');
     }
-    let render = |row: &Vec<Vec<u8>>| {
+    cli.line(&border);
+    for line in render_ascii_row(&headers, &widths) {
+        cli.line(&line);
+    }
+    cli.line(&border);
+    for row in &rows {
+        for line in render_ascii_row(row, &widths) {
+            cli.line(&line);
+        }
+    }
+    cli.line(&border);
+    Ok(())
+}
+
+/// Terminal column width of a Unicode scalar value (combining marks = 0,
+/// East Asian Wide / Fullwidth = 2, others = 1).
+fn char_display_width(c: char) -> usize {
+    let cp = c as u32;
+    if matches!(
+        cp,
+        0x0300..=0x036F
+            | 0x1AB0..=0x1AFF
+            | 0x1DC0..=0x1DFF
+            | 0x20D0..=0x20FF
+            | 0xFE20..=0xFE2F
+    ) {
+        return 0;
+    }
+    if matches!(
+        cp,
+        0x1100..=0x115F
+            | 0x2329..=0x232A
+            | 0x2E80..=0x303E
+            | 0x3041..=0x33FF
+            | 0x3400..=0x4DBF
+            | 0x4E00..=0x9FFF
+            | 0xA000..=0xA4CF
+            | 0xAC00..=0xD7A3
+            | 0xF900..=0xFAFF
+            | 0xFE10..=0xFE19
+            | 0xFE30..=0xFE6F
+            | 0xFF01..=0xFF60
+            | 0xFFE0..=0xFFE6
+            | 0x1F300..=0x1F9FF
+            | 0x20000..=0x2FFFD
+            | 0x30000..=0x3FFFD
+    ) {
+        return 2;
+    }
+    1
+}
+
+fn display_width(s: &str) -> usize {
+    s.chars().map(char_display_width).sum()
+}
+
+/// Split `s` into a prefix whose display width fits `max_w` and the remainder.
+fn take_width(s: &str, max_w: usize) -> (&str, &str) {
+    let mut width = 0usize;
+    let mut split = 0usize;
+    for (idx, ch) in s.char_indices() {
+        let cw = char_display_width(ch);
+        if width + cw > max_w {
+            if split == 0 {
+                // Always advance at least one character to guarantee termination.
+                split = idx + ch.len_utf8();
+            }
+            break;
+        }
+        width += cw;
+        split = idx + ch.len_utf8();
+    }
+    (&s[..split], &s[split..])
+}
+
+/// php-cli-tools `cli\table\Ascii::setWidths`.
+fn constrain_widths(widths: &mut [usize], columns: i64) {
+    let col_count = widths.len();
+    if col_count == 0 {
+        return;
+    }
+    let col_borders = col_count - 1;
+    let table_borders = 2;
+    let col_padding = col_count * 2;
+    let max_width = columns - (col_borders + table_borders + col_padding) as i64;
+    let total: usize = widths.iter().sum();
+    if max_width > 0 && total as i64 > max_width {
+        let max_w = max_width as usize;
+        let avg = max_w / col_count;
+        let mut resize_widths = Vec::new();
+        let mut extra_width = 0usize;
+        for &w in widths.iter() {
+            if w > avg {
+                resize_widths.push(w);
+            } else {
+                extra_width += avg - w;
+            }
+        }
+        if !resize_widths.is_empty() && extra_width > 0 {
+            let avg_extra = extra_width / resize_widths.len();
+            for i in 0..widths.len() {
+                if resize_widths.contains(&widths[i]) {
+                    widths[i] = avg + avg_extra;
+                    resize_widths.remove(0);
+                    if resize_widths.is_empty() {
+                        widths[i] = 0;
+                        let sum_others: usize = widths.iter().sum();
+                        widths[i] = max_w.saturating_sub(sum_others);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// php-cli-tools `cli\table\Ascii::row`: wrap cells exceeding column widths
+/// into continuation lines and pad each cell to its column width.
+fn render_ascii_row(row: &[Vec<u8>], widths: &[usize]) -> Vec<Vec<u8>> {
+    let mut first = Vec::with_capacity(row.len());
+    let mut extra: Vec<Vec<String>> = vec![Vec::new(); row.len()];
+    let mut extra_count = 0usize;
+    for (col, cell) in row.iter().enumerate() {
+        let text = String::from_utf8_lossy(cell)
+            .replace("\r\n", " ")
+            .replace('\n', " ");
+        let col_w = widths[col];
+        if col_w > 0 && display_width(&text) > col_w {
+            let (head, mut rest) = take_width(&text, col_w);
+            first.push(head.to_string());
+            let mut i = 0usize;
+            while !rest.is_empty() {
+                let (chunk, next) = take_width(rest, col_w);
+                if display_width(chunk) > 0 {
+                    extra[col].push(chunk.to_string());
+                    rest = next;
+                    i += 1;
+                    extra_count = extra_count.max(i);
+                } else {
+                    break;
+                }
+            }
+        } else {
+            first.push(text);
+        }
+    }
+    let pad_line = |cells: &[String]| -> Vec<u8> {
         let mut line = b"|".to_vec();
-        for (i, cell) in row.iter().enumerate() {
-            let cell: Vec<u8> = String::from_utf8_lossy(cell)
-                .replace("\r\n", " ")
-                .replace('\n', " ")
-                .into_bytes();
+        for (i, cell) in cells.iter().enumerate() {
             line.push(b' ');
-            line.extend_from_slice(&cell);
-            line.extend(std::iter::repeat_n(b' ', widths[i] - cell.len()));
+            line.extend_from_slice(cell.as_bytes());
+            let pad = widths[i].saturating_sub(display_width(cell));
+            line.extend(std::iter::repeat_n(b' ', pad));
             line.extend_from_slice(b" |");
         }
         line
     };
-    cli.line(&border);
-    cli.line(&render(&headers));
-    cli.line(&border);
-    for row in &rows {
-        cli.line(&render(row));
+    let mut lines = vec![pad_line(&first)];
+    for row_idx in 0..extra_count {
+        let cells: Vec<String> = (0..row.len())
+            .map(|col| extra[col].get(row_idx).cloned().unwrap_or_default())
+            .collect();
+        lines.push(pad_line(&cells));
     }
-    cli.line(&border);
-    Ok(())
+    lines
 }
 
 /// cli\Shell::columns on a non-Windows system.
@@ -672,5 +808,28 @@ mod tests {
             .into_iter(),
         );
         assert_eq!(buffer, b"a,\"b c\",\"q\"\"x\",\"e\\\"y\",\n");
+    }
+
+    #[test]
+    fn ascii_table_wrap_and_unicode() {
+        assert_eq!(display_width("café"), 4);
+        assert_eq!(display_width("中文"), 4);
+        let mut widths = vec![4, 20];
+        // 2 cols: borders = 1 + 2 = 3, padding = 4, total overhead = 7;
+        // columns = 20 => max_width = 13 => col0 stays 4, col1 shrinks to 9.
+        constrain_widths(&mut widths, 20);
+        assert_eq!(widths, vec![4, 9]);
+        let row = vec![b"ID".to_vec(), b"abcdefghijkl".to_vec()];
+        let lines: Vec<String> = render_ascii_row(&row, &widths)
+            .into_iter()
+            .map(|l| String::from_utf8(l).unwrap())
+            .collect();
+        assert_eq!(lines, vec!["| ID   | abcdefghi |", "|      | jkl       |"]);
+        let cjk_row = vec![b"1".to_vec(), "中文a".as_bytes().to_vec()];
+        let cjk_lines: Vec<String> = render_ascii_row(&cjk_row, &[2, 6])
+            .into_iter()
+            .map(|l| String::from_utf8(l).unwrap())
+            .collect();
+        assert_eq!(cjk_lines, vec!["| 1  | 中文a  |"]);
     }
 }

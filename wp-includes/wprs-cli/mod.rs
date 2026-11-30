@@ -874,13 +874,71 @@ fn export_string(s: &[u8], out: &mut Vec<u8>) {
     out.push(b'\'');
 }
 
+/// PHP 8.3 var_export() of a float (serialize_precision = -1, always with a
+/// decimal point or exponent, uppercase E).
+fn export_float(value: f64, out: &mut Vec<u8>) {
+    if value.is_nan() {
+        out.extend_from_slice(b"NAN");
+        return;
+    }
+    if value.is_infinite() {
+        out.extend_from_slice(if value.is_sign_negative() {
+            b"-INF"
+        } else {
+            b"INF"
+        });
+        return;
+    }
+    if value == 0.0 {
+        out.extend_from_slice(if value.is_sign_negative() {
+            b"-0.0"
+        } else {
+            b"0.0"
+        });
+        return;
+    }
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    let scientific = format!("{:e}", value.abs());
+    let (mantissa, exponent) = scientific.split_once('e').expect("scientific format");
+    let exponent: i32 = exponent.parse().expect("scientific exponent");
+    let text = if !(-4..17).contains(&exponent) {
+        let fraction = if mantissa.contains('.') { "" } else { ".0" };
+        format!("{sign}{mantissa}{fraction}E{exponent:+}")
+    } else {
+        let digits = mantissa.replace('.', "");
+        let point = exponent + 1;
+        if point <= 0 {
+            format!("{sign}0.{}{digits}", "0".repeat((-point) as usize))
+        } else if point as usize >= digits.len() {
+            format!(
+                "{sign}{digits}{}.0",
+                "0".repeat(point as usize - digits.len())
+            )
+        } else {
+            let (whole, fraction) = digits.split_at(point as usize);
+            format!("{sign}{whole}.{fraction}")
+        }
+    };
+    out.extend_from_slice(text.as_bytes());
+}
+
+/// Strip PHP's `\0*\0` (protected) or `\0Class\0` (private) property prefix.
+fn unmangle_property_key(s: &[u8]) -> &[u8] {
+    if let Some(rest) = s.strip_prefix(b"\0")
+        && let Some(end) = rest.iter().position(|&b| b == 0)
+    {
+        return &rest[end + 1..];
+    }
+    s
+}
+
 /// PHP's var_export( $value, true ) (php_var_export_ex).
 pub(super) fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt> {
     match value {
         Value::Null => out.extend_from_slice(b"NULL"),
         Value::Bool(b) => out.extend_from_slice(if *b { b"true" } else { b"false" }),
         Value::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
-        Value::Float(_) => return Err(unsupported("var_export() of floats")),
+        Value::Float(f) => export_float(*f, out),
         Value::String(s) => export_string(s, out),
         Value::Object { class, properties } if class.eq_ignore_ascii_case("stdClass") => {
             // PHP 7.3+: `(object) array(` with properties at level + 2.
@@ -904,6 +962,32 @@ pub(super) fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Resu
             }
             out.push(b')');
         }
+        Value::Object { class, properties } => {
+            // PHP 7.3+: `\Class::__set_state(array(` with properties at level + 2.
+            if level > 1 {
+                out.push(b'\n');
+                out.extend(std::iter::repeat_n(b' ', level - 1));
+            }
+            if !class.starts_with('\\') {
+                out.push(b'\\');
+            }
+            out.extend_from_slice(class.as_bytes());
+            out.extend_from_slice(b"::__set_state(array(\n");
+            for (key, item) in properties.iter() {
+                out.extend(std::iter::repeat_n(b' ', level + 2));
+                match key {
+                    Key::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
+                    Key::String(s) => export_string(unmangle_property_key(s), out),
+                }
+                out.extend_from_slice(b" => ");
+                var_export(item, level + 2, out)?;
+                out.extend_from_slice(b",\n");
+            }
+            if level > 1 {
+                out.extend(std::iter::repeat_n(b' ', level - 1));
+            }
+            out.extend_from_slice(b"))");
+        }
         Value::Array(array) => {
             if level > 1 {
                 out.push(b'\n');
@@ -925,7 +1009,6 @@ pub(super) fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Resu
             }
             out.push(b')');
         }
-        Value::Object { .. } => return Err(unsupported("var_export() of objects")),
     }
     Ok(())
 }
@@ -1049,6 +1132,41 @@ mod tests {
         assert_eq!(
             String::from_utf8(out).unwrap(),
             "array (\n  'a' => \n  array (\n    0 => 1,\n    1 => 'it\\'s',\n  ),\n  'b' => true,\n  'c' => NULL,\n)"
+        );
+    }
+
+    #[test]
+    fn var_export_floats_and_objects() {
+        for (f, expected) in [
+            (0.0, "0.0"),
+            (-0.0, "-0.0"),
+            (1.0, "1.0"),
+            (1.5, "1.5"),
+            (1e16, "10000000000000000.0"),
+            (1e17, "1.0E+17"),
+            (0.0001, "0.0001"),
+            (1e-5, "1.0E-5"),
+            (f64::INFINITY, "INF"),
+            (f64::NEG_INFINITY, "-INF"),
+            (f64::NAN, "NAN"),
+        ] {
+            let mut out = Vec::new();
+            var_export(&Value::Float(f), 1, &mut out).unwrap();
+            assert_eq!(String::from_utf8(out).unwrap(), expected);
+        }
+        let mut props = PhpArray::new();
+        props.insert(Key::from_bytes(b"a".to_vec()), Value::Int(1));
+        props.insert(Key::from_bytes(b"\0*\0b".to_vec()), Value::Int(2));
+        props.insert(Key::from_bytes(b"\0Bar\0c".to_vec()), Value::Int(3));
+        let obj = Value::Object {
+            class: "Bar".into(),
+            properties: props,
+        };
+        let mut out = Vec::new();
+        var_export(&obj, 1, &mut out).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\\Bar::__set_state(array(\n   'a' => 1,\n   'b' => 2,\n   'c' => 3,\n))"
         );
     }
 }

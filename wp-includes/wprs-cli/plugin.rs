@@ -334,15 +334,87 @@ fn path(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
     }
 }
 
-/// Plugin_Command::status. Without a plugin it lists the installed and
-/// must-use plugins; wprs has no must-use plugin list.
-fn status(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
-    match args.first() {
-        Some(name) => {
-            update_check(cli)?;
-            Err(not_found(cli, name))
+/// Scan `wp-content/mu-plugins/*.php` like WordPress's `get_mu_plugins()`.
+fn mu_plugins(root: &std::path::Path) -> Vec<(String, String)> {
+    let dir = root.join("wp-content/mu-plugins");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || !name.ends_with(".php") {
+                return None;
+            }
+            entry.path().is_file().then_some(name)
+        })
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .map(|file| {
+            let version = read_plugin_header_version(&dir.join(&file));
+            let name = file.strip_suffix(".php").unwrap_or(&file).to_string();
+            (name, version)
+        })
+        .collect()
+}
+
+/// Extract `Version:` from the first 8 KiB of a plugin file (`get_file_data`).
+fn read_plugin_header_version(path: &std::path::Path) -> String {
+    use std::io::Read;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return String::new();
+    };
+    let mut buf = vec![0u8; 8192];
+    let n = file.read(&mut buf).unwrap_or(0);
+    let text = String::from_utf8_lossy(&buf[..n]).replace('\r', "\n");
+    for line in text.lines() {
+        let trimmed = line.trim_start_matches([' ', '\t', '/', '*', '#', '@']);
+        if trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("version:") {
+            let val = trimmed[8..].trim();
+            let val = val
+                .split("*/")
+                .next()
+                .unwrap_or(val)
+                .split("?>")
+                .next()
+                .unwrap_or(val)
+                .trim();
+            return val.to_string();
         }
-        None => Err(super::unsupported("`wp plugin status` without a plugin")),
+    }
+    String::new()
+}
+
+/// Plugin_Command::status (CommandWithUpgrade::status / status_all).
+fn status(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    update_check(cli)?;
+    match args.first() {
+        Some(name) => Err(not_found(cli, name)),
+        None => {
+            let items = mu_plugins(&cli.root);
+            let n = items.len();
+            let noun = if n == 1 { "plugin" } else { "plugins" };
+            cli.log(format!("{n} installed {noun}:").as_bytes());
+            let padding = items.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
+            for (name, version) in &items {
+                let mut line = format!("  M {name:<padding$}");
+                if !version.is_empty() {
+                    line.push(' ');
+                    line.push_str(version);
+                }
+                cli.line(line.as_bytes());
+            }
+            cli.line(b"");
+            if items.is_empty() {
+                cli.line(b"Legend: ");
+            } else {
+                cli.line(b"Legend: M = Must Use");
+            }
+            Ok(())
+        }
     }
 }
 

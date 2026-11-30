@@ -2636,6 +2636,15 @@ CASES = [
         # wp role create --clone (without value)
         ['role', 'create', 'clone_no_val', 'Clone No Val', '--clone'],
     ]),
+    ('plugin:status-all', [
+        {'argv': ['plugin', 'status'], 'clock': True},
+    ]),
+    ('site:empty-uploads', [
+        ['option', 'update', 'wprs_float_opt', '{"a":1.5,"b":0.0,"c":1e-5}', '--format=json'],
+        ['option', 'get', 'wprs_float_opt'],
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png')], 'clock': True},
+        ['site', 'empty', '--uploads', '--yes'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2646,17 +2655,18 @@ MIRROR_PATTERN_CACHES = {'theme:activate', 'language:manage', 'offline:commands'
 
 # Cases run with the reference site's stock PHP plugins moved aside
 # (admin_core_check.no_php_plugins).
-PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list', 'theme:path',
-                     'language:manage', 'offline:commands', 'offline:cli-batch2'}
+PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list', 'plugin:status-all',
+                     'theme:path', 'language:manage', 'offline:commands', 'offline:cli-batch2'}
 
 # Cases where target runs with `--path=<reference site>` so read-only path
 # output (`wp theme path`, `wp plugin path`) compares equal.
-SAME_PATH_CASES = {'theme:path', 'offline:cli-batch2', 'core:multisite'}
+SAME_PATH_CASES = {'theme:path', 'plugin:status-all', 'offline:cli-batch2', 'core:multisite'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'search-replace:regex', 'search-replace:log',
-                 'post:file-and-globals', 'entity:flags-extended', 'media:regenerate', 'media:import',
+RESTORE_AFTER = {'site:empty', 'site:empty-uploads', 'search-replace', 'search-replace:regex',
+                 'search-replace:log', 'post:file-and-globals', 'entity:flags-extended',
+                 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
                  'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2',
@@ -2664,7 +2674,7 @@ RESTORE_AFTER = {'site:empty', 'search-replace', 'search-replace:regex', 'search
 
 # Cases that write uploaded files into wp-content/uploads: newly created files
 # are removed on both sides after the case so repeated runs stay deterministic.
-CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation'}
+CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation', 'site:empty-uploads'}
 
 # Cases that create temporary scaffolded theme dirs inside wp-content/themes.
 CLEAN_SCAFFOLD_AFTER = {'scaffold:commands'}

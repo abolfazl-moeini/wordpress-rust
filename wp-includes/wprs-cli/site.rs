@@ -334,9 +334,6 @@ fn empty(cli: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
             "Are you sure you want to empty the site at '{url}' of all posts, links, comments, and terms{upload_message}?"
         ))?;
     }
-    if uploads {
-        return Err(unsupported("site empty --uploads"));
-    }
 
     // empty_posts(): object cache deletes only, then truncation.
     truncate(cli, "posts")?;
@@ -414,6 +411,56 @@ fn empty(cli: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
     )
     .map_err(option_error)?;
 
+    if uploads {
+        let _ = crate::login::INSTALL_ROOT.set(cli.root.clone());
+        let upload_dir = wprs_rest::media_writes::upload_dir(&mut cli.ctx, None)
+            .map_err(super::term::rest_error)?;
+        empty_uploads_dir(&upload_dir.basedir)?;
+    }
+
     cli.success(&format!("The site at '{url}' was emptied."));
+    Ok(())
+}
+
+/// Remove files and subdirectories inside `basedir`, preserving `/sites/` on
+/// the main site, matching Site_Command::empty_() with `--uploads`.
+fn empty_uploads_dir(basedir: &std::path::Path) -> Result<(), Halt> {
+    if !basedir.is_dir() {
+        return Ok(());
+    }
+    let mut files = Vec::new();
+    let mut dirs = Vec::new();
+    let mut stack = vec![basedir.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let entries = std::fs::read_dir(&dir)
+            .map_err(|e| super::error(&format!("wprs: could not read {}: {e}", dir.display())))?;
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let real = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
+            // Don't clobber subsites when operating on the main site.
+            if real
+                .to_string_lossy()
+                .to_ascii_lowercase()
+                .contains("/sites/")
+            {
+                continue;
+            }
+            if path.is_dir() && !path.is_symlink() {
+                dirs.push(real);
+                stack.push(path);
+            } else {
+                files.push(real);
+            }
+        }
+    }
+    for file in files {
+        let _ = std::fs::remove_file(file);
+    }
+    // Remove deepest directories first.
+    dirs.sort_by_key(|p| std::cmp::Reverse(p.components().count()));
+    for dir in dirs {
+        let _ = std::fs::remove_dir(dir);
+    }
+    let _ = std::fs::remove_dir(basedir);
     Ok(())
 }
