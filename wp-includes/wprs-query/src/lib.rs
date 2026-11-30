@@ -5,6 +5,7 @@
 //! features (meta queries, page paths, attachments, rewrite rules,
 //! logged-in visibility) fail explicitly rather than guessing.
 pub mod cache;
+pub mod class_wp_matchesmapregex;
 #[path = "wp_date_query.rs"]
 pub mod date_query;
 #[path = "wp_query/loop_state.rs"]

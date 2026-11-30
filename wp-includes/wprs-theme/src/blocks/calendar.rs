@@ -3,9 +3,7 @@
 //!
 //! `get_calendar_args` callbacks and translated locales refuse.
 use crate::blocks::{escaped, wrapper};
-use crate::widgets::{
-    attributes, default_locale, key, month_name, query_var, require_unhooked, strval, unsupported,
-};
+use crate::widgets::{attributes, default_locale, key, month_name, query_var, strval, unsupported};
 use crate::{ThemeContext, ThemeError};
 use chrono::{Datelike, NaiveDate};
 use wprs_blocks::{Block, registry};
@@ -93,6 +91,29 @@ pub fn get_calendar<C: ThemeContext>(
     monthnum: &Value,
     year: &Value,
 ) -> Result<Vec<u8>, ThemeError> {
+    let mut default_args = PhpArray::new();
+    default_args.insert(key("initial"), Value::Bool(true));
+    default_args.insert(key("display"), Value::Bool(false));
+    default_args.insert(key("post_type"), Value::String(b"post".to_vec()));
+    let filtered = apply_filters(
+        ctx,
+        "get_calendar_args",
+        Value::Array(default_args.clone()),
+        &[],
+    );
+    let args = match filtered {
+        Value::Array(arr) => arr,
+        _ => default_args,
+    };
+    let use_initial = args.get(&key("initial")).is_none_or(Value::to_bool);
+    let post_type_raw = args
+        .get(&key("post_type"))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| b"post".to_vec());
+    let post_type = match post_type_raw.as_slice() {
+        b"post" | b"page" | b"attachment" => String::from_utf8_lossy(&post_type_raw).into_owned(),
+        _ => "post".to_owned(),
+    };
     let prefix = ctx.table_prefix();
     let posts = format!("{prefix}posts");
     let w = crate::comments::get_params(ctx)?
@@ -105,7 +126,7 @@ pub fn get_calendar<C: ThemeContext>(
         .is_some_and(|main| !main.posts.is_empty());
     if !has_posts {
         let found = ctx.query_column(&format!(
-            "SELECT 1 as test\n\t\t\t\tFROM {posts}\n\t\t\t\tWHERE post_type = 'post'\n\t\t\t\tAND post_status = 'publish'\n\t\t\t\tLIMIT 1"
+            "SELECT 1 as test\n\t\t\t\tFROM {posts}\n\t\t\t\tWHERE post_type = '{post_type}'\n\t\t\t\tAND post_status = 'publish'\n\t\t\t\tLIMIT 1"
         ))?;
         if !found
             .first()
@@ -151,10 +172,10 @@ pub fn get_calendar<C: ThemeContext>(
     };
     let last_day = next_first.pred_opt().map_or(28, |d| i64::from(d.day()));
     let previous = ctx.query_rows(&format!(
-        "SELECT MONTH(post_date) AS month, YEAR(post_date) AS year\n\t\t\tFROM {posts}\n\t\t\tWHERE post_date < '{thisyear}-{thismonth}-01'\n\t\t\tAND post_type = 'post' AND post_status = 'publish'\n\t\t\tORDER BY post_date DESC\n\t\t\tLIMIT 1"
+        "SELECT MONTH(post_date) AS month, YEAR(post_date) AS year\n\t\t\tFROM {posts}\n\t\t\tWHERE post_date < '{thisyear}-{thismonth}-01'\n\t\t\tAND post_type = '{post_type}' AND post_status = 'publish'\n\t\t\tORDER BY post_date DESC\n\t\t\tLIMIT 1"
     ))?;
     let next = ctx.query_rows(&format!(
-        "SELECT MONTH(post_date) AS month, YEAR(post_date) AS year\n\t\t\tFROM {posts}\n\t\t\tWHERE post_date > '{thisyear}-{thismonth}-{last_day} 23:59:59'\n\t\t\tAND post_type = 'post' AND post_status = 'publish'\n\t\t\tORDER BY post_date ASC\n\t\t\tLIMIT 1"
+        "SELECT MONTH(post_date) AS month, YEAR(post_date) AS year\n\t\t\tFROM {posts}\n\t\t\tWHERE post_date > '{thisyear}-{thismonth}-{last_day} 23:59:59'\n\t\t\tAND post_type = '{post_type}' AND post_status = 'publish'\n\t\t\tORDER BY post_date ASC\n\t\t\tLIMIT 1"
     ))?;
     let mut out = format!(
         "<table id=\"wp-calendar\" class=\"wp-calendar-table\">\n\t<caption>{} {}</caption>\n\t<thead>\n\t<tr>",
@@ -164,16 +185,16 @@ pub fn get_calendar<C: ThemeContext>(
     .into_bytes();
     for count in 0..7 {
         let name = WEEKDAYS[usize::try_from((count + week_begins).rem_euclid(7)).unwrap_or(0)];
-        let initial = &name[..1];
+        let header = if use_initial { &name[..1] } else { &name[..3] };
         out.extend(b"\n\t\t<th scope=\"col\" aria-label=\"");
         out.extend(escaped(ctx, name.as_bytes())?);
         out.extend(b"\">");
-        out.extend(initial.as_bytes());
+        out.extend(header.as_bytes());
         out.extend(b"</th>");
     }
     out.extend(b"\n\t</tr>\n\t</thead>\n\t<tbody>\n\t<tr>");
     let days = ctx.query_column(&format!(
-        "SELECT DISTINCT DAYOFMONTH(post_date)\n\t\t\tFROM {posts} WHERE post_date >= '{thisyear}-{thismonth}-01 00:00:00'\n\t\t\tAND post_type = 'post' AND post_status = 'publish'\n\t\t\tAND post_date <= '{thisyear}-{thismonth}-{last_day} 23:59:59'"
+        "SELECT DISTINCT DAYOFMONTH(post_date)\n\t\t\tFROM {posts} WHERE post_date >= '{thisyear}-{thismonth}-01 00:00:00'\n\t\t\tAND post_type = '{post_type}' AND post_status = 'publish'\n\t\t\tAND post_date <= '{thisyear}-{thismonth}-{last_day} 23:59:59'"
     ))?;
     let days: Vec<i64> = days
         .into_iter()
@@ -259,10 +280,6 @@ pub fn get_calendar<C: ThemeContext>(
         out.extend(b"\n\t\t<span class=\"wp-calendar-nav-next\">&nbsp;</span>");
     }
     out.extend(b"\n\t</nav>");
-    let mut args = PhpArray::new();
-    args.insert(key("initial"), Value::Bool(true));
-    args.insert(key("display"), Value::Bool(false));
-    args.insert(key("post_type"), Value::String(b"post".to_vec()));
     match apply_filters(
         ctx,
         "get_calendar",
@@ -279,7 +296,6 @@ pub fn get_calendar<C: ThemeContext>(
 /// `$monthnum` and `$year` globals of the main query.
 pub fn get_calendar_default<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
-    require_unhooked(ctx, &["get_calendar_args"])?;
     let monthnum = query_var(ctx, "monthnum");
     let year = query_var(ctx, "year");
     get_calendar(ctx, &monthnum, &year)
@@ -287,7 +303,6 @@ pub fn get_calendar_default<C: ThemeContext>(ctx: &mut C) -> Result<Vec<u8>, The
 
 pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, ThemeError> {
     default_locale(ctx)?;
-    require_unhooked(ctx, &["get_calendar_args"])?;
     let attrs = attributes(block)?;
     if !has_published_posts(ctx)? {
         if ctx.current_user_id() != 0 {

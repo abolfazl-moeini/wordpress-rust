@@ -1,14 +1,16 @@
 {
   "class:wp-includes/SimplePie/src/RegistryAware.php:SimplePie\\RegistryAware": {
-    "rust": "wprs_http_client::simplepie::registry_aware::RegistryAware",
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
-      "suite:SimplePie\\RegistryAware::set_registry"
+      "suite:SimplePie\\RegistryAware::set_registry",
+      "taxonomy-api:simplepie-extras"
     ]
   },
   "method:wp-includes/SimplePie/src/RegistryAware.php:SimplePie\\RegistryAware::set_registry": {
-    "rust": "wprs_http_client::simplepie::registry_aware::RegistryAware::set_registry",
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
-      "suite:SimplePie\\RegistryAware::set_registry"
+      "suite:SimplePie\\RegistryAware::set_registry",
+      "taxonomy-api:simplepie-extras"
     ]
   }
 }

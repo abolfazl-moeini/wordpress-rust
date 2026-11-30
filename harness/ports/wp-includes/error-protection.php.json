@@ -1,0 +1,51 @@
+{
+  "function:wp-includes/error-protection.php:wp_get_extension_error_description": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_extension_error_description",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
+    ]
+  },
+  "function:wp-includes/error-protection.php:wp_is_fatal_error_handler_enabled": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_is_fatal_error_handler_enabled",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
+    ]
+  },
+  "function:wp-includes/error-protection.php:wp_paused_plugins": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_paused_plugins",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
+    ]
+  },
+  "function:wp-includes/error-protection.php:wp_paused_themes": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_paused_themes",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
+    ]
+  },
+  "function:wp-includes/error-protection.php:wp_recovery_mode": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_recovery_mode",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
+    ]
+  },
+  "function:wp-includes/error-protection.php:wp_register_fatal_error_handler": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_fatal_error_handler",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative",
+      "theme:tags-core-classes-batch16"
+    ]
+  },
+  "hook:wp-includes/error-protection.php:wp_fatal_error_handler_enabled": {
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
+      "theme:tags-core-misc-hooks"
+    ]
+  }
+}

@@ -2,8 +2,7 @@
   "class:wp-includes/class-wp-embed.php:WP_Embed": {
     "rust": "wprs-feeds::content (autoembed, shortcode, cache_oembed)",
     "cases": [
-      "media:upload:front-media-autoembed-files",
-      "media:upload:front-media-oembed-local",
+      "media:upload",
       "taxonomy-api:oembed-classes"
     ]
   },
@@ -52,25 +51,21 @@
   "method:wp-includes/class-wp-embed.php:WP_Embed::autoembed": {
     "rust": "wprs-feeds::content::autoembed",
     "cases": [
-      "media:upload:front-media-autoembed-files",
-      "media:upload:front-media-oembed-offline",
-      "media:upload:front-media-oembed-local",
+      "media:upload",
       "taxonomy-api:oembed-classes"
     ]
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::autoembed_callback": {
     "rust": "wprs-feeds::content::autoembed",
     "cases": [
-      "media:upload:front-media-autoembed-files",
-      "media:upload:front-media-oembed-local",
+      "media:upload",
       "taxonomy-api:oembed-classes"
     ]
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::cache_oembed": {
     "rust": "wprs-feeds::content::cache_oembed",
     "cases": [
-      "admin:core-writes:ajax-oembed-cache-get",
-      "admin:core-writes:ajax-oembed-cache-post",
+      "admin:core-writes",
       "taxonomy-api:oembed-classes"
     ]
   },
@@ -119,8 +114,7 @@
   "method:wp-includes/class-wp-embed.php:WP_Embed::shortcode": {
     "rust": "wprs-feeds::content::embed_shortcode",
     "cases": [
-      "media:upload:front-media-oembed-offline",
-      "media:upload:front-media-oembed-local",
+      "media:upload",
       "taxonomy-api:oembed-classes"
     ]
   },

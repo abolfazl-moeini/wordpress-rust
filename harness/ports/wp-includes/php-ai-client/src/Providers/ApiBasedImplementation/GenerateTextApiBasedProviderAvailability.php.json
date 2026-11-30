@@ -1,0 +1,23 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/GenerateTextApiBasedProviderAvailability.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\GenerateTextApiBasedProviderAvailability": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
+      "taxonomy-api:ai-client-providers"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/GenerateTextApiBasedProviderAvailability.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\GenerateTextApiBasedProviderAvailability::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
+      "taxonomy-api:ai-client-providers"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/GenerateTextApiBasedProviderAvailability.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\GenerateTextApiBasedProviderAvailability::isConfigured": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
+      "taxonomy-api:ai-client-providers"
+    ]
+  }
+}

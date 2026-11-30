@@ -1,30 +1,34 @@
 {
   "class:wp-includes/SimplePie/src/Cache/DataCache.php:SimplePie\\Cache\\DataCache": {
-    "rust": "wprs_http_client::simplepie::cache::data_cache::DataCache",
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Cache\\BaseDataCache::get_data",
-      "suite:SimplePie\\Cache\\Psr16::get_data"
-    ]
-  },
-  "method:wp-includes/SimplePie/src/Cache/DataCache.php:SimplePie\\Cache\\DataCache::get_data": {
-    "rust": "wprs_http_client::simplepie::cache::data_cache::DataCache::get_data",
-    "cases": [
-      "suite:SimplePie\\Cache\\BaseDataCache::get_data",
-      "suite:SimplePie\\Cache\\Psr16::get_data"
-    ]
-  },
-  "method:wp-includes/SimplePie/src/Cache/DataCache.php:SimplePie\\Cache\\DataCache::set_data": {
-    "rust": "wprs_http_client::simplepie::cache::data_cache::DataCache::set_data",
-    "cases": [
-      "suite:SimplePie\\Cache\\BaseDataCache::set_data",
-      "suite:SimplePie\\Cache\\Psr16::set_data"
+      "suite:SimplePie\\Cache\\Psr16::get_data",
+      "taxonomy-api:simplepie-extras"
     ]
   },
   "method:wp-includes/SimplePie/src/Cache/DataCache.php:SimplePie\\Cache\\DataCache::delete_data": {
-    "rust": "wprs_http_client::simplepie::cache::data_cache::DataCache::delete_data",
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Cache\\BaseDataCache::delete_data",
-      "suite:SimplePie\\Cache\\Psr16::delete_data"
+      "suite:SimplePie\\Cache\\Psr16::delete_data",
+      "taxonomy-api:simplepie-extras"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/DataCache.php:SimplePie\\Cache\\DataCache::get_data": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "cases": [
+      "suite:SimplePie\\Cache\\BaseDataCache::get_data",
+      "suite:SimplePie\\Cache\\Psr16::get_data",
+      "taxonomy-api:simplepie-extras"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Cache/DataCache.php:SimplePie\\Cache\\DataCache::set_data": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "cases": [
+      "suite:SimplePie\\Cache\\BaseDataCache::set_data",
+      "suite:SimplePie\\Cache\\Psr16::set_data",
+      "taxonomy-api:simplepie-extras"
     ]
   }
 }

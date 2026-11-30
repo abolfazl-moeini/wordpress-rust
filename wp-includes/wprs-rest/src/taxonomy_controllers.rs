@@ -2430,3 +2430,696 @@ impl WpSitemapsTaxonomies {
         Ok(Value::Int(pages))
     }
 }
+
+// ============================================================================
+// 6. WP_REST_Menus_Controller
+// ============================================================================
+
+/// `wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php`.
+#[derive(Clone, Debug)]
+pub struct WpRestMenusController {
+    pub parent: WpRestTermsController,
+    pub registered_locations: Vec<String>,
+}
+
+impl WpRestMenusController {
+    /// `WP_REST_Menus_Controller::__construct( 'nav_menu' )`.
+    pub fn new(reg: &TaxonomyRegistry, registered_locations: Vec<String>) -> Self {
+        Self {
+            parent: WpRestTermsController::new("nav_menu", reg),
+            registered_locations,
+        }
+    }
+
+    fn controller_obj() -> Value {
+        Value::Object {
+            class: "WP_REST_Menus_Controller".into(),
+            properties: PhpArray::new(),
+        }
+    }
+
+    /// `WP_REST_Menus_Controller::get_items_permissions_check( $request )`.
+    pub fn get_items_permissions_check<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        request: &PhpArray,
+    ) -> Result<Value, RestError> {
+        if !self
+            .parent
+            .check_is_taxonomy_allowed(&self.parent.taxonomy, reg)
+        {
+            return Ok(Value::Bool(false));
+        }
+        if req_str(request, "context") == Some(b"edit") {
+            let cap = reg
+                .get(self.parent.taxonomy.as_bytes())
+                .map(|t| taxonomy_cap_bytes(t, "edit_terms"))
+                .unwrap_or_default();
+            if cap.is_empty() || !can(ctx, &cap, &[])? {
+                return Ok(wp_error(
+                    "rest_forbidden_context",
+                    "Sorry, you are not allowed to edit terms in this taxonomy.",
+                    Some(error_status_data(auth_required_code(ctx))),
+                ));
+            }
+        }
+        self.check_has_read_only_access(ctx, request)
+    }
+
+    /// `WP_REST_Menus_Controller::get_item_permissions_check( $request )`.
+    pub fn get_item_permissions_check<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        request: &PhpArray,
+    ) -> Result<Value, RestError> {
+        let has_perm = self.parent.get_item_permissions_check(ctx, reg, request)?;
+        if has_perm != Value::Bool(true) {
+            return Ok(has_perm);
+        }
+        self.check_has_read_only_access(ctx, request)
+    }
+
+    /// `WP_REST_Menus_Controller::get_term( $id )`.
+    pub fn get_term<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        id: i64,
+    ) -> Result<Value, RestError> {
+        let term = self.parent.get_term(ctx, reg, id)?;
+        if is_wp_error(&term) {
+            return Ok(term);
+        }
+        let term_id = term_prop_int(&term, "term_id");
+        let auto_add = self.get_menu_auto_add(ctx, term_id)?;
+        let mut out = term;
+        if let Value::Object {
+            ref mut properties, ..
+        } = out
+        {
+            put(properties, "auto_add", Value::Bool(auto_add));
+        }
+        Ok(out)
+    }
+
+    /// `WP_REST_Menus_Controller::check_has_read_only_access( $request )`.
+    pub fn check_has_read_only_access<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        _request: &PhpArray,
+    ) -> Result<Value, RestError> {
+        let filtered = apply_filters(
+            ctx,
+            "rest_menu_read_access",
+            Value::Bool(false),
+            &[wp_rest_request_obj(), Self::controller_obj()],
+        );
+        if !is_empty_val(&filtered) {
+            return Ok(Value::Bool(true));
+        }
+        if can(ctx, b"edit_theme_options", &[])?
+            || can(ctx, b"edit_posts", &[])?
+            || can(ctx, b"edit_pages", &[])?
+        {
+            return Ok(Value::Bool(true));
+        }
+        Ok(wp_error(
+            "rest_cannot_view",
+            "Sorry, you are not allowed to view menus.",
+            Some(error_status_data(auth_required_code(ctx))),
+        ))
+    }
+
+    /// `WP_REST_Menus_Controller::prepare_item_for_response( $term, $request )`.
+    pub fn prepare_item_for_response<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        term: &Value,
+        request: &PhpArray,
+        method: &str,
+    ) -> Result<Value, RestError> {
+        let term_id = term_prop_int(term, "term_id");
+        let schema = self.get_item_schema(reg);
+        if method.eq_ignore_ascii_case("HEAD") {
+            let resp_obj =
+                wp_rest_response_obj(Value::Array(PhpArray::new()), PhpArray::new(), 200);
+            let filtered = apply_filters(
+                ctx,
+                &format!("rest_prepare_{}", self.parent.taxonomy),
+                resp_obj,
+                &[term.clone(), wp_rest_request_obj()],
+            );
+            if is_wp_error(&filtered) {
+                return Ok(filtered);
+            }
+            return Ok(Value::Array(make_rest_response(
+                Value::Array(PhpArray::new()),
+                200,
+                PhpArray::new(),
+                PhpArray::new(),
+            )));
+        }
+
+        let mut data = PhpArray::new();
+        put(&mut data, "id", Value::Int(term_id));
+        put(
+            &mut data,
+            "description",
+            bytes(&term_prop_bytes(term, "description")),
+        );
+        put(&mut data, "name", bytes(&term_prop_bytes(term, "name")));
+        put(&mut data, "slug", bytes(&term_prop_bytes(term, "slug")));
+        put(
+            &mut data,
+            "meta",
+            Value::Array(self.parent.meta.get_value(term_id)),
+        );
+        let locs = self.get_menu_locations(ctx, term_id)?;
+        let mut locs_arr = PhpArray::new();
+        for (i, loc) in locs.iter().enumerate() {
+            locs_arr.insert(Key::Int(i as i64), text(loc));
+        }
+        put(&mut data, "locations", Value::Array(locs_arr));
+        put(
+            &mut data,
+            "auto_add",
+            Value::Bool(self.get_menu_auto_add(ctx, term_id)?),
+        );
+
+        let context = req_str(request, "context")
+            .filter(|s| !s.is_empty())
+            .map(|s| String::from_utf8_lossy(s).into_owned())
+            .unwrap_or_else(|| "view".to_owned());
+        let data = filter_response_by_context(data, &schema, &context);
+        let links = self.prepare_links(ctx, reg, term)?;
+        let resp_obj = wp_rest_response_obj(Value::Array(data.clone()), PhpArray::new(), 200);
+        let filtered = apply_filters(
+            ctx,
+            &format!("rest_prepare_{}", self.parent.taxonomy),
+            resp_obj,
+            &[term.clone(), wp_rest_request_obj()],
+        );
+        if is_wp_error(&filtered) {
+            return Ok(filtered);
+        }
+        Ok(Value::Array(make_rest_response(
+            Value::Array(data),
+            200,
+            links,
+            PhpArray::new(),
+        )))
+    }
+
+    /// `WP_REST_Menus_Controller::prepare_links( $term )`.
+    pub fn prepare_links<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        term: &Value,
+    ) -> Result<PhpArray, RestError> {
+        let mut links = self.parent.prepare_links(ctx, reg, term)?;
+        let term_id = term_prop_int(term, "term_id");
+        let locs = self.get_menu_locations(ctx, term_id)?;
+        if !locs.is_empty() {
+            let mut loc_links = PhpArray::new();
+            for (i, loc) in locs.iter().enumerate() {
+                let href = rest_url(ctx, format!("wp/v2/menu-locations/{loc}").as_bytes())?;
+                let mut entry = PhpArray::new();
+                put(&mut entry, "href", bytes(&href));
+                put(&mut entry, "embeddable", Value::Bool(true));
+                loc_links.insert(Key::Int(i as i64), Value::Array(entry));
+            }
+            put(
+                &mut links,
+                "https://api.w.org/menu-location",
+                Value::Array(loc_links),
+            );
+        }
+        Ok(links)
+    }
+
+    /// `WP_REST_Menus_Controller::prepare_item_for_database( $request )`.
+    pub fn prepare_item_for_database<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        request: &PhpArray,
+    ) -> Result<Value, RestError> {
+        let mut prepared = self.parent.prepare_item_for_database(ctx, reg, request)?;
+        let schema = self.get_item_schema(reg);
+        let has_name_prop = schema
+            .get_bytes(b"properties")
+            .and_then(|v| match v {
+                Value::Array(p) => p.get_bytes(b"name"),
+                _ => None,
+            })
+            .is_some();
+        if let Some(name_val) = req_get(request, "name")
+            && has_name_prop
+            && let Value::Object {
+                ref mut properties, ..
+            } = prepared
+        {
+            put(properties, "menu-name", name_val.clone());
+        }
+        Ok(prepared)
+    }
+
+    /// `WP_REST_Menus_Controller::create_item( $request )`.
+    pub fn create_item<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        request: &PhpArray,
+    ) -> Result<Value, RestError> {
+        if req_get(request, "parent").is_some()
+            && !is_taxonomy_hierarchical(reg, &text(&self.parent.taxonomy))
+        {
+            return Ok(wp_error(
+                "rest_taxonomy_not_hierarchical",
+                "Cannot set parent term, taxonomy is not hierarchical.",
+                Some(error_status_data(400)),
+            ));
+        }
+
+        let prepared = self.prepare_item_for_database(ctx, reg, request)?;
+        let (menu_name, args_arr) = match &prepared {
+            Value::Object { properties, .. } | Value::Array(properties) => (
+                properties
+                    .get_bytes(b"menu-name")
+                    .or_else(|| properties.get_bytes(b"name"))
+                    .cloned()
+                    .unwrap_or_else(|| text("")),
+                properties.clone(),
+            ),
+            _ => (text(""), PhpArray::new()),
+        };
+
+        // Check duplicate menu name like wp_update_nav_menu_object( 0, ... )
+        let existing = tf::get_term_by(
+            ctx,
+            reg,
+            b"name",
+            &menu_name,
+            self.parent.taxonomy.as_bytes(),
+            Output::Object,
+            b"raw",
+        )?;
+        if matches!(existing, Value::Object { ref class, .. } if class == "WP_Term") {
+            let existing_id = term_prop_int(&existing, "term_id");
+            let name_str = String::from_utf8_lossy(&menu_name.to_string_bytes()).into_owned();
+            let mut data = PhpArray::new();
+            put(&mut data, "status", Value::Int(400));
+            put(&mut data, "term_id", Value::Int(existing_id));
+            return Ok(wp_error(
+                "menu_exists",
+                &format!(
+                    "The menu name {name_str} conflicts with another menu name. Please try another."
+                ),
+                Some(Value::Array(data)),
+            ));
+        }
+
+        let inserted = tw::wp_insert_term(
+            ctx,
+            reg,
+            &menu_name,
+            self.parent.taxonomy.as_bytes(),
+            &Value::Array(args_arr),
+        )?;
+        if is_wp_error(&inserted) {
+            return Ok(inserted);
+        }
+        let term_id = match &inserted {
+            Value::Array(a) => a.get_bytes(b"term_id").map_or(0, Value::to_int),
+            _ => 0,
+        };
+        let term = self.get_term(ctx, reg, term_id)?;
+
+        do_action(
+            ctx,
+            &format!("rest_insert_{}", self.parent.taxonomy),
+            &[term.clone(), wp_rest_request_obj(), Value::Bool(true)],
+        );
+
+        let loc_res = self.handle_locations(ctx, term_id, request)?;
+        if is_wp_error(&loc_res) {
+            return Ok(loc_res);
+        }
+        let _ = self.handle_auto_add(ctx, term_id, request)?;
+
+        let mut view_req = request.clone();
+        put(&mut view_req, "context", text("view"));
+
+        do_action(
+            ctx,
+            &format!("rest_after_insert_{}", self.parent.taxonomy),
+            &[term.clone(), wp_rest_request_obj(), Value::Bool(true)],
+        );
+
+        let mut response = self.prepare_item_for_response(ctx, reg, &term, &view_req, "POST")?;
+        let location = rest_url(
+            ctx,
+            format!(
+                "{}/{}/{}",
+                self.parent.namespace, self.parent.rest_base, term_id
+            )
+            .as_bytes(),
+        )?;
+        if let Value::Array(ref mut r) = response {
+            put(r, "status", Value::Int(201));
+            if let Some(Value::Array(hdrs)) = r.get_mut(&key("headers")) {
+                put(hdrs, "Location", bytes(&location));
+            }
+        }
+        Ok(response)
+    }
+
+    /// `WP_REST_Menus_Controller::update_item( $request )`.
+    pub fn update_item<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        request: &PhpArray,
+    ) -> Result<Value, RestError> {
+        let id = req_get(request, "id").map_or(0, Value::to_int);
+        let term = self.get_term(ctx, reg, id)?;
+        if is_wp_error(&term) {
+            return Ok(term);
+        }
+        if req_get(request, "parent").is_some()
+            && !is_taxonomy_hierarchical(reg, &text(&self.parent.taxonomy))
+        {
+            return Ok(wp_error(
+                "rest_taxonomy_not_hierarchical",
+                "Cannot set parent term, taxonomy is not hierarchical.",
+                Some(error_status_data(400)),
+            ));
+        }
+
+        let term_id = term_prop_int(&term, "term_id");
+        let prepared = self.prepare_item_for_database(ctx, reg, request)?;
+        let mut args_arr = match &prepared {
+            Value::Object { properties, .. } | Value::Array(properties) => properties.clone(),
+            _ => PhpArray::new(),
+        };
+        if !args_arr.is_empty() {
+            if args_arr.get_bytes(b"name").is_none() {
+                let fallback_name = args_arr
+                    .get_bytes(b"menu-name")
+                    .cloned()
+                    .unwrap_or_else(|| bytes(&term_prop_bytes(&term, "name")));
+                put(&mut args_arr, "name", fallback_name);
+            }
+            let upd = tw::wp_update_term(
+                ctx,
+                reg,
+                term_id,
+                self.parent.taxonomy.as_bytes(),
+                &Value::Array(args_arr),
+            )?;
+            if is_wp_error(&upd) {
+                return Ok(upd);
+            }
+        }
+
+        let term = tf::get_term(
+            ctx,
+            reg,
+            &Value::Int(term_id),
+            self.parent.taxonomy.as_bytes(),
+            Output::Object,
+            b"raw",
+        )?;
+
+        do_action(
+            ctx,
+            &format!("rest_insert_{}", self.parent.taxonomy),
+            &[term.clone(), wp_rest_request_obj(), Value::Bool(false)],
+        );
+
+        let loc_res = self.handle_locations(ctx, term_id, request)?;
+        if is_wp_error(&loc_res) {
+            return Ok(loc_res);
+        }
+        let _ = self.handle_auto_add(ctx, term_id, request)?;
+
+        let mut view_req = request.clone();
+        put(&mut view_req, "context", text("view"));
+
+        do_action(
+            ctx,
+            &format!("rest_after_insert_{}", self.parent.taxonomy),
+            &[term.clone(), wp_rest_request_obj(), Value::Bool(false)],
+        );
+
+        self.prepare_item_for_response(ctx, reg, &term, &view_req, "POST")
+    }
+
+    /// `WP_REST_Menus_Controller::delete_item( $request )`.
+    pub fn delete_item<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        reg: &TaxonomyRegistry,
+        request: &PhpArray,
+    ) -> Result<Value, RestError> {
+        let id = req_get(request, "id").map_or(0, Value::to_int);
+        let term = self.get_term(ctx, reg, id)?;
+        if is_wp_error(&term) {
+            return Ok(term);
+        }
+        let force = req_get(request, "force").is_some_and(|v| !is_empty_val(v));
+        if !force {
+            return Ok(wp_error(
+                "rest_trash_not_supported",
+                "Menus do not support trashing. Set 'force=true' to delete.",
+                Some(error_status_data(501)),
+            ));
+        }
+
+        let mut view_req = request.clone();
+        put(&mut view_req, "context", text("view"));
+        let previous = self.prepare_item_for_response(ctx, reg, &term, &view_req, "DELETE")?;
+        let prev_data = match &previous {
+            Value::Array(a) => a
+                .get_bytes(b"data")
+                .cloned()
+                .unwrap_or(Value::Array(PhpArray::new())),
+            _ => Value::Array(PhpArray::new()),
+        };
+
+        let term_id = term_prop_int(&term, "term_id");
+        let del = tw::wp_delete_term(
+            ctx,
+            reg,
+            term_id,
+            self.parent.taxonomy.as_bytes(),
+            &Value::Array(PhpArray::new()),
+        )?;
+        if is_empty_val(&del) || is_wp_error(&del) {
+            return Ok(wp_error(
+                "rest_cannot_delete",
+                "The menu cannot be deleted.",
+                Some(error_status_data(500)),
+            ));
+        }
+
+        let mut data = PhpArray::new();
+        put(&mut data, "deleted", Value::Bool(true));
+        put(&mut data, "previous", prev_data);
+        let resp_obj = wp_rest_response_obj(Value::Array(data.clone()), PhpArray::new(), 200);
+        do_action(
+            ctx,
+            &format!("rest_delete_{}", self.parent.taxonomy),
+            &[term, resp_obj, wp_rest_request_obj()],
+        );
+        Ok(Value::Array(make_rest_response(
+            Value::Array(data),
+            200,
+            PhpArray::new(),
+            PhpArray::new(),
+        )))
+    }
+
+    /// `WP_REST_Menus_Controller::get_menu_auto_add( $menu_id )`.
+    pub fn get_menu_auto_add<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        menu_id: i64,
+    ) -> Result<bool, RestError> {
+        let opt = wprs_options::get(ctx, "nav_menu_options", None)?;
+        let Value::Array(arr) = opt else {
+            return Ok(false);
+        };
+        let Some(Value::Array(auto_add)) = arr.get_bytes(b"auto_add") else {
+            return Ok(false);
+        };
+        Ok(auto_add.iter().any(|(_, v)| *v == Value::Int(menu_id)))
+    }
+
+    /// `WP_REST_Menus_Controller::handle_auto_add( $menu_id, $request )`.
+    pub fn handle_auto_add<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        menu_id: i64,
+        request: &PhpArray,
+    ) -> Result<bool, RestError> {
+        let Some(val) = req_get(request, "auto_add") else {
+            return Ok(true);
+        };
+        let auto_add = !is_empty_val(val);
+        let mut opt = match wprs_options::get(ctx, "nav_menu_options", None)? {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        };
+        let mut ids: Vec<Value> = match opt.get_bytes(b"auto_add") {
+            Some(Value::Array(a)) => a.iter().map(|(_, v)| v.clone()).collect(),
+            _ => Vec::new(),
+        };
+        let pos = ids.iter().position(|v| *v == Value::Int(menu_id));
+        if auto_add && pos.is_none() {
+            ids.push(Value::Int(menu_id));
+        } else if !auto_add && let Some(i) = pos {
+            ids.remove(i);
+        }
+        let mut new_ids = PhpArray::new();
+        for (i, v) in ids.into_iter().enumerate() {
+            new_ids.insert(Key::Int(i as i64), v);
+        }
+        put(&mut opt, "auto_add", Value::Array(new_ids));
+        let updated =
+            wprs_options::update(ctx, "nav_menu_options", Value::Array(opt), &Value::Null)?;
+        do_action(
+            ctx,
+            "wp_update_nav_menu",
+            &[Value::Int(menu_id), Value::Array(PhpArray::new())],
+        );
+        Ok(updated)
+    }
+
+    /// `WP_REST_Menus_Controller::get_menu_locations( $menu_id )`.
+    pub fn get_menu_locations<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        menu_id: i64,
+    ) -> Result<Vec<String>, RestError> {
+        let stylesheet = wprs_options::get(ctx, "stylesheet", None)?;
+        let mods_key = format!(
+            "theme_mods_{}",
+            String::from_utf8_lossy(&stylesheet.to_string_bytes())
+        );
+        let mods = wprs_options::get(ctx, &mods_key, None)?;
+        let Value::Array(mods_arr) = mods else {
+            return Ok(Vec::new());
+        };
+        let Some(Value::Array(locs)) = mods_arr.get_bytes(b"nav_menu_locations") else {
+            return Ok(Vec::new());
+        };
+        let mut out = Vec::new();
+        for (k, v) in locs.iter() {
+            if *v == Value::Int(menu_id) {
+                let loc = match k {
+                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    Key::Int(n) => n.to_string(),
+                };
+                out.push(loc);
+            }
+        }
+        Ok(out)
+    }
+
+    /// `WP_REST_Menus_Controller::handle_locations( $menu_id, $request )`.
+    pub fn handle_locations<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        menu_id: i64,
+        request: &PhpArray,
+    ) -> Result<Value, RestError> {
+        let Some(locs_val) = req_get(request, "locations") else {
+            return Ok(Value::Bool(true));
+        };
+        let Value::Array(locs_arr) = locs_val else {
+            return Ok(Value::Bool(true));
+        };
+        let mut new_locs = Vec::new();
+        for (_, v) in locs_arr.iter() {
+            let loc = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+            if !self.registered_locations.iter().any(|r| r == &loc) {
+                let mut err_data = PhpArray::new();
+                put(&mut err_data, "status", Value::Int(400));
+                put(&mut err_data, "location", text(&loc));
+                return Ok(wp_error(
+                    "rest_invalid_menu_location",
+                    "Invalid menu location.",
+                    Some(Value::Array(err_data)),
+                ));
+            }
+            new_locs.push(loc);
+        }
+
+        let stylesheet = wprs_options::get(ctx, "stylesheet", None)?;
+        let mods_key = format!(
+            "theme_mods_{}",
+            String::from_utf8_lossy(&stylesheet.to_string_bytes())
+        );
+        let mut mods_arr = match wprs_options::get(ctx, &mods_key, None)? {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        };
+        let mut assigned = match mods_arr.get_bytes(b"nav_menu_locations") {
+            Some(Value::Array(a)) => a.clone(),
+            _ => PhpArray::new(),
+        };
+        let to_remove: Vec<Key> = assigned
+            .iter()
+            .filter(|(_, v)| **v == Value::Int(menu_id))
+            .map(|(k, _)| k.clone())
+            .collect();
+        for k in to_remove {
+            assigned.remove(&k);
+        }
+        for loc in new_locs {
+            put(&mut assigned, &loc, Value::Int(menu_id));
+        }
+        put(&mut mods_arr, "nav_menu_locations", Value::Array(assigned));
+        wprs_options::update(ctx, &mods_key, Value::Array(mods_arr), &Value::Null)?;
+        Ok(Value::Bool(true))
+    }
+
+    /// `WP_REST_Menus_Controller::get_item_schema()`.
+    pub fn get_item_schema(&self, reg: &TaxonomyRegistry) -> PhpArray {
+        let mut schema = self.parent.get_item_schema(reg);
+        if let Some(Value::Array(props)) = schema.get_mut(&key("properties")) {
+            props.remove(&key("count"));
+            props.remove(&key("link"));
+            props.remove(&key("taxonomy"));
+
+            let mut loc_items = PhpArray::new();
+            put(&mut loc_items, "type", text("string"));
+            let mut loc_prop = PhpArray::new();
+            put(
+                &mut loc_prop,
+                "description",
+                text("The locations assigned to the menu."),
+            );
+            put(&mut loc_prop, "type", text("array"));
+            put(&mut loc_prop, "items", Value::Array(loc_items));
+            put(&mut loc_prop, "context", list_str(&["view", "edit"]));
+            put(props, "locations", Value::Array(loc_prop));
+
+            let mut auto_add_prop = PhpArray::new();
+            put(
+                &mut auto_add_prop,
+                "description",
+                text("Whether to automatically add top level pages to this menu."),
+            );
+            put(&mut auto_add_prop, "context", list_str(&["view", "edit"]));
+            put(&mut auto_add_prop, "type", text("boolean"));
+            put(props, "auto_add", Value::Array(auto_add_prop));
+        }
+        schema
+    }
+}

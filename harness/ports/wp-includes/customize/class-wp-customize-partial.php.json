@@ -1,15 +1,63 @@
 {
   "class:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial": {
+    "rust": "src/admin/customize.rs (selective refresh partials)",
     "cases": [
       "admin:core",
       "admin:core-writes"
-    ],
-    "rust": "src/admin/customize.rs (selective refresh partials)"
+    ]
   },
   "hook:wp-includes/customize/class-wp-customize-partial.php:customize_partial_render": {
     "rust": "src/front.rs (handle_customize_render_partials)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
+    ]
+  },
+  "hook:wp-includes/customize/class-wp-customize-partial.php:dynamic: \"customize_partial_render_{$partial->id}\", $rendered, $partial, $container_context ); return $rendered; } /** * Default callback used when invoking WP_Customize_Control::render(). * * Note that this method may echo the partial *or* return the partial as * a string or array, but not both. Output buffering is performed when this * is called. Subclasses can override this with their specific logic, or they * may provide an 'render_callback' argument to the constructor. * * This method may return an HTML string for straight DOM injection, or it * may return an array for supporting Partial JS subclasses to render by * applying to client-side templating. * * @since 4.5.0 * * @param WP_Customize_Partial $partial Partial. * @param array $context Context. * @return string|array|false */ public function render_callback( WP_Customize_Partial $partial, $context = array() ) { unset( $partial, $context ); return false; } /** * Retrieves the data to export to the client via JSON. * * @since 4.5.0 * * @return array Array of parameters passed to the JavaScript. */ public function json() { $exports = array( 'settings' => $this->settings, 'primarySetting' => $this->primary_setting, 'selector' => $this->selector, 'type' => $this->type, 'fallbackRefresh' => $this->fallback_refresh, 'containerInclusive' => $this->container_inclusive, ); return $exports; } /** * Checks if the user can refresh this partial. * * Returns false if the user cannot manipulate one of the associated settings, * or if one of the associated settings does not exist. * * @since 4.5.0 * * @return bool False if user can't edit one of the related settings, * or if one of the associated settings does not exist. */ final public function check_capabilities() { if ( ! empty( $this->capability": {
+    "cases": [
+      "taxonomy-api:customize-selective-refresh"
+    ],
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render"
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::__construct": {
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::new",
+    "cases": [
+      "taxonomy-api:customize-selective-refresh",
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::check_capabilities": {
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::check_capabilities",
+    "cases": [
+      "taxonomy-api:customize-selective-refresh",
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::id_data": {
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::id_data",
+    "cases": [
+      "taxonomy-api:customize-selective-refresh",
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::json": {
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::json",
+    "cases": [
+      "taxonomy-api:customize-selective-refresh",
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::render": {
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render",
+    "cases": [
+      "taxonomy-api:customize-selective-refresh",
+      "theme:tags-customize"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::render_callback": {
+    "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render_callback",
+    "cases": [
+      "taxonomy-api:customize-selective-refresh",
+      "theme:tags-customize"
     ]
   }
 }

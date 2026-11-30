@@ -1,9 +1,21 @@
 {
+  "class:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
   "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__construct": {
     "rust": "wprs_http_client::simplepie::iri::Iri::__construct",
     "cases": [
       "suite:SimplePie\\IRI::__construct"
     ]
+  },
+  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__destruct": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
   },
   "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__get": {
     "rust": "wprs_http_client::simplepie::iri::Iri::__get",

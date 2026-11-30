@@ -307,6 +307,22 @@ pub fn wp_maybe_disable_xmlrpc_pingback_for_environment<C: HookContext>(
     methods
 }
 
+/// wp-includes/comment.php::wp_maybe_disable_trackback_for_environment().
+///
+/// Hooked to `pre_trackback_post`: when `wp_should_disable_pings_for_environment()`
+/// returns truthy, returns `Some((1, "Trackbacks are disabled in non-production environments."))`
+/// so `wp-trackback.php` sends `trackback_response( 1, ... )` and terminates.
+pub fn wp_maybe_disable_trackback_for_environment<C: HookContext>(
+    ctx: &mut C,
+    environment_type: &[u8],
+) -> Option<(i64, &'static str)> {
+    if wp_should_disable_pings_for_environment(ctx, environment_type).to_bool() {
+        Some((1, "Trackbacks are disabled in non-production environments."))
+    } else {
+        None
+    }
+}
+
 /// wp-includes/comment.php::wp_cache_set_comments_last_changed().
 pub fn wp_cache_set_comments_last_changed<C: HookContext>(
     ctx: &mut C,

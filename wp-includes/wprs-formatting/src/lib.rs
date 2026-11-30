@@ -10,6 +10,7 @@ pub mod balance;
 pub mod chars;
 #[path = "default_filters.rs"]
 pub mod comment;
+pub mod compat_php;
 #[path = "kses/css.rs"]
 pub mod css;
 #[path = "formatting/decode.rs"]
@@ -36,6 +37,7 @@ pub mod kses;
 pub mod links;
 #[path = "functions/numbers.rs"]
 pub mod numbers;
+pub mod pomo;
 #[path = "kses/protocols.rs"]
 pub mod protocols;
 pub mod query_arg;

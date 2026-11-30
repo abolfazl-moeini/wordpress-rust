@@ -4,5 +4,23 @@
     "cases": [
       "admin:core-writes"
     ]
+  },
+  "hook:wp-admin/edit-form-comment.php:add_meta_boxes": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-comment.php:add_meta_boxes_comment": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-comment.php:edit_comment_misc_actions": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
   }
 }

@@ -1,0 +1,26 @@
+{
+  "admin-entry:wp-admin/network/upgrade.php:wp-admin/network/upgrade.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/upgrade.php single-site handler)"
+  },
+  "hook:wp-admin/network/upgrade.php:after_mu_upgrade": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  },
+  "hook:wp-admin/network/upgrade.php:wpmu_upgrade_page": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  },
+  "hook:wp-admin/network/upgrade.php:wpmu_upgrade_site": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  }
+}

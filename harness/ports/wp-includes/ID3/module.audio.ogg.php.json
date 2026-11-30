@@ -1,9 +1,51 @@
 {
+  "class:wp-includes/ID3/module.audio.ogg.php:getid3_ogg": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ogg::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Ogg"
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::Analyze": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ogg::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Ogg"
+  },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::OggPageSegmentLength": {
     "rust": "wprs_media::getid3_modules::ogg_page_segment_length",
     "cases": [
       "suite:getid3_ogg::OggPageSegmentLength"
     ]
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseOggPageHeader": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ogg::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Ogg"
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseOpusPageHeader": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ogg::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Ogg"
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseVorbisComments": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ogg::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Ogg"
+  },
+  "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::ParseVorbisPageHeader": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_ogg::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Ogg"
   },
   "method:wp-includes/ID3/module.audio.ogg.php:getid3_ogg::SpeexBandModeLookup": {
     "rust": "wprs_media::getid3_modules::ogg_speex_band_mode_lookup",

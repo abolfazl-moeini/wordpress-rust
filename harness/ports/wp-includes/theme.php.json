@@ -51,7 +51,7 @@
     "rust": "src/front.rs (customize_preview_init), src/admin/customize.rs (serve)",
     "cases": [
       "admin:core",
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "function:wp-includes/theme.php:_wp_customize_loader_settings": {
@@ -548,10 +548,12 @@
     ]
   },
   "hook:wp-includes/theme.php:after_switch_theme": {
-    "rust": "src/admin/theme_switch.rs (check_theme_switched)",
+    "rust": "wprs-admin::screens::theme_switch::check_theme_switched",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:customize_register": {
     "rust": "src/admin/customize.rs (serve)",
@@ -559,11 +561,43 @@
       "admin:core"
     ]
   },
-  "hook:wp-includes/theme.php:editor_stylesheets": {
-    "rust": "src/theme_functions.rs (get_editor_stylesheets)",
+  "hook:wp-includes/theme.php:dynamic: \"current_theme_supports-{$feature}\", true, $args, $_wp_theme_features[ $feature ] ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } /** * Checks a theme's support for a given feature before loading the functions which implement it. * * @since 2.9.0 * * @param string $feature The feature being checked. See add_theme_support() for the list * of possible values. * @param string $file Path to the file. * @return bool True if the active theme supports the supplied feature, false otherwise. */ function require_if_theme_supports( $feature, $file ) { if ( current_theme_supports( $feature": {
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-theme/src/classic/ (mods.rs, supports.rs dynamic hooks)"
+  },
+  "hook:wp-includes/theme.php:dynamic: \"current_theme_supports-{$feature}\", true, $args, $_wp_theme_features[ $feature ] ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } switch ( $feature ) { case 'post-thumbnails': /* * post-thumbnails can be registered for only certain content/post types * by passing an array of types to add_theme_support(). * If no array was passed, then any type is accepted. */ if ( true === $_wp_theme_features[ $feature ] ) { // Registered for all types. return true; } $content_type = $args[0]; return in_array( $content_type, $_wp_theme_features[ $feature ][0], true ); case 'html5': case 'post-formats': /* * Specific post formats can be registered by passing an array of types * to add_theme_support(). * * Specific areas of HTML5 support *must* be passed via an array to add_theme_support(). */ $type = $args[0]; return in_array( $type, $_wp_theme_features[ $feature ][0], true ); case 'custom-logo': case 'custom-header': case 'custom-background': // Specific capabilities can be registered by passing an array to add_theme_support(). return ( isset( $_wp_theme_features[ $feature ][0][ $args[0] ]": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-theme/src/classic/ (mods.rs, supports.rs dynamic hooks)"
+  },
+  "hook:wp-includes/theme.php:dynamic: \"pre_set_theme_mod_{$name}\", $value, $old_value ); $theme = get_option( 'stylesheet' ); return update_option( \"theme_mods_$theme\", $mods ); } /** * Removes theme modification name from active theme list. * * If removing the name also removes all elements, then the entire option * will be removed. * * @since 2.1.0 * * @param string $name Theme modification name. */ function remove_theme_mod( $name ) { $mods = get_theme_mods(); if ( ! isset( $mods[ $name ]": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-theme/src/classic/ (mods.rs, supports.rs dynamic hooks)"
+  },
+  "hook:wp-includes/theme.php:dynamic: \"theme_mod_{$name}\", $default_value ); } /** * Updates theme modification value for the active theme. * * @since 2.1.0 * @since 5.6.0 A return value was added. * * @param string $name Theme modification name. * @param mixed $value Theme modification value. * @return bool True if the value was updated, false otherwise. */ function set_theme_mod( $name, $value ) { $mods = get_theme_mods(); $old_value = $mods[ $name ] ?? false; /** * Filters the theme modification, or 'theme_mod', value on save. * * The dynamic portion of the hook name, `$name`, refers to the key name * of the modification array. For example, 'header_textcolor', 'header_image', * and so on depending on the theme options. * * @since 3.9.0 * * @param mixed $value The new value of the theme modification. * @param mixed $old_value The current value of the theme modification. */ $mods[ $name ] = apply_filters( \"pre_set_theme_mod_{$name}\", $value, $old_value ); $theme = get_option( 'stylesheet' ); return update_option( \"theme_mods_$theme\", $mods ); } /** * Removes theme modification name from active theme list. * * If removing the name also removes all elements, then the entire option * will be removed. * * @since 2.1.0 * * @param string $name Theme modification name. */ function remove_theme_mod( $name ) { $mods = get_theme_mods(); if ( ! isset( $mods[ $name ] ) ) { return; } unset( $mods[ $name ] ); if ( empty( $mods ) ) { remove_theme_mods(); return; } $theme = get_option( 'stylesheet' ); update_option( \"theme_mods_$theme\", $mods ); } /** * Removes theme modifications option for the active theme. * * @since 2.1.0 */ function remove_theme_mods() { delete_option( 'theme_mods_' . get_option( 'stylesheet' ) ); // Old style. $theme_name = get_option( 'current_theme' ); if ( false === $theme_name ) { $theme_name = wp_get_theme()->get( 'Name' ); } delete_option( 'mods_' . $theme_name ); } /** * Retrieves the custom header text color in 3- or 6-digit hexadecimal form. * * @since 2.1.0 * * @return string Header text color in 3- or 6-digit hexadecimal form (minus the hash symbol). */ function get_header_textcolor() { return get_theme_mod( 'header_textcolor', get_theme_support( 'custom-header', 'default-text-color' ) ); } /** * Displays the custom header text color in 3- or 6-digit hexadecimal form (minus the hash symbol). * * @since 2.1.0 */ function header_textcolor() { echo get_header_textcolor(); } /** * Whether to display the header text. * * @since 3.4.0 * * @return bool */ function display_header_text() { if ( ! current_theme_supports( 'custom-header', 'header-text' ) ) { return false; } $text_color = get_theme_mod( 'header_textcolor', get_theme_support( 'custom-header', 'default-text-color' ) ); return 'blank' !== $text_color; } /** * Checks whether a header image is set or not. * * @since 4.2.0 * * @see get_header_image() * * @return bool Whether a header image is set or not. */ function has_header_image() { return (bool) get_header_image(); } /** * Retrieves header image for custom header. * * @since 2.1.0 * * @return string|false */ function get_header_image() { $url = get_theme_mod( 'header_image', get_theme_support( 'custom-header', 'default-image' ) ); if ( 'remove-header' === $url ) { return false; } if ( is_random_header_image() ) { $url = get_random_header_image(); } /** * Filters the header image URL. * * @since 6.1.0 * * @param string $url Header image URL. */ $url = apply_filters( 'get_header_image', $url ); if ( ! is_string( $url ) ) { return false; } $url = trim( $url ); return sanitize_url( set_url_scheme( $url ) ); } /** * Creates image tag markup for a custom header image. * * @since 4.4.0 * * @param array $attr Optional. Additional attributes for the image tag. Can be used * to override the default attributes. Default empty. * @return string HTML image element markup or empty string on failure. */ function get_header_image_tag( $attr = array() ) { $header = get_custom_header(); $header->url = get_header_image(); if ( ! $header->url ) { return ''; } $width = absint( $header->width ); $height = absint( $header->height ); $alt = ''; // Use alternative text assigned to the image, if available. Otherwise, leave it empty. if ( ! empty( $header->attachment_id ) ) { $image_alt = get_post_meta( $header->attachment_id, '_wp_attachment_image_alt', true ); if ( is_string( $image_alt": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-theme/src/classic/ (mods.rs, supports.rs dynamic hooks)"
+  },
+  "hook:wp-includes/theme.php:dynamic: \"theme_mod_{$name}\", $mods[ $name ] ); } if ( is_string( $default_value ) ) { // Only run the replacement if an sprintf() string format pattern was found. if ( preg_match( '#(?<!%)%(?:\\d+\\$?)?s#'": {
+    "cases": [
+      "taxonomy-api:theme-hooks-and-recovery-mode"
+    ],
+    "rust": "wp-includes/wprs-theme/src/classic/ (mods.rs, supports.rs dynamic hooks)"
+  },
+  "hook:wp-includes/theme.php:editor_stylesheets": {
+    "rust": "wprs-theme::server::theme::paths::get_editor_stylesheets",
+    "cases": [
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:get_header_image": {
     "rust": "src/theme_functions.rs::get_header_image",
@@ -590,10 +624,12 @@
     ]
   },
   "hook:wp-includes/theme.php:get_theme_starter_content": {
-    "rust": "src/starter_content.rs (get_theme_starter_content)",
+    "rust": "wprs-theme::server::theme::starter_content::get_theme_starter_content",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:header_video_settings": {
     "rust": "src/custom_header.rs::get_header_video_settings",
@@ -608,99 +644,131 @@
     ]
   },
   "hook:wp-includes/theme.php:locale_stylesheet_uri": {
-    "rust": "src/theme_functions.rs (get_locale_stylesheet_uri)",
+    "rust": "wprs-theme::server::theme::paths::get_locale_stylesheet_uri",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:stylesheet": {
-    "rust": "src/theme_functions.rs (get_stylesheet)",
+    "rust": "wprs-theme::server::theme::paths::get_stylesheet",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:stylesheet_directory": {
-    "rust": "src/theme_functions.rs (get_stylesheet_directory)",
+    "rust": "wprs-theme::server::theme::paths::get_stylesheet_directory",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:stylesheet_directory_uri": {
-    "rust": "src/theme_functions.rs (get_stylesheet_directory_uri)",
+    "rust": "wprs-theme::server::theme::paths::get_stylesheet_directory_uri",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:stylesheet_uri": {
-    "rust": "src/theme_functions.rs (get_stylesheet_uri)",
+    "rust": "wprs-theme::server::theme::paths::get_stylesheet_uri",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:switch_theme": {
-    "rust": "src/admin/theme_switch.rs (switch_theme)",
+    "rust": "wprs-admin::screens::theme_switch::switch_theme",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:template": {
-    "rust": "src/theme_functions.rs (get_template)",
+    "rust": "wprs-theme::server::theme::paths::get_template",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:template_directory": {
-    "rust": "src/theme_functions.rs (get_template_directory)",
+    "rust": "wprs-theme::server::theme::paths::get_template_directory",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:template_directory_uri": {
-    "rust": "src/theme_functions.rs (get_template_directory_uri)",
+    "rust": "wprs-theme::server::theme::paths::get_template_directory_uri",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:theme_root": {
-    "rust": "src/theme_functions.rs (get_theme_root)",
+    "rust": "wprs-theme::server::theme::paths::get_theme_root",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:theme_root_uri": {
-    "rust": "src/theme_functions.rs (theme_root_uri)",
+    "rust": "wprs-theme::server::theme::paths::get_theme_root_uri",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:update_custom_css_data": {
-    "rust": "src/theme_functions.rs (wp_update_custom_css_post)",
+    "rust": "wprs-theme::server::theme::paths::wp_update_custom_css_post",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:validate_current_theme": {
-    "rust": "src/theme_functions.rs (validate_current_theme)",
+    "rust": "wprs-theme::server::theme::paths::validate_current_theme",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:validate_theme_requirements": {
-    "rust": "src/wp_theme.rs (validate_theme_requirements)",
+    "rust": "wprs-theme::server::theme::paths::validate_theme_requirements",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:wp_cache_themes_persistently": {
-    "rust": "src/admin/themes.rs (installed)",
+    "rust": "wprs-theme::server::theme::paths::search_theme_directories",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   },
   "hook:wp-includes/theme.php:wp_get_custom_css": {
-    "rust": "wp-includes/wprs-theme/src/classic/head.rs (wp_get_custom_css)",
+    "rust": "wprs-theme::classic::head::wp_get_custom_css",
     "cases": [
-      "taxonomy-api:theme-remaining"
-    ]
+      "taxonomy-api:theme-remaining",
+      "theme:tags-theme-hooks"
+    ],
+    "status": "verified"
   }
 }

@@ -1,0 +1,16 @@
+{
+  "class:wp-includes/class-wp-simplepie-file.php:WP_SimplePie_File": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch3"
+    ]
+  },
+  "method:wp-includes/class-wp-simplepie-file.php:WP_SimplePie_File::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch3"
+    ]
+  }
+}

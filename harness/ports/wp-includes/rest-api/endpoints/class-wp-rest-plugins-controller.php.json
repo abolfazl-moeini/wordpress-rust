@@ -5,5 +5,174 @@
       "http:rest-plugins-active",
       "http:rest-plugins-index"
     ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:plugins_update_check_locales": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:rest_prepare_plugin": {
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks",
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::check_read_permission": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::create_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::create_item_permissions_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::delete_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::delete_item_permissions_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::does_plugin_match_request": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::get_collection_params": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::get_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::get_item_permissions_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::get_item_schema": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::get_items": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::get_items_permissions_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::get_plugin_data": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::get_plugin_status": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::handle_plugin_status": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::is_filesystem_available": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::is_plugin_installed": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::plugin_status_permission_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::prepare_item_for_response": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::prepare_links": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::register_routes": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::sanitize_plugin_param": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::update_item": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::update_item_permissions_check": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-plugins-controller.php:WP_REST_Plugins_Controller::validate_plugin_param": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_plugins_apppass_fonts_api.rs",
+    "cases": [
+      "taxonomy-api:rest-plugins-apppass-fonts"
+    ]
   }
 }

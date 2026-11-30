@@ -5,5 +5,17 @@
       "admin:core",
       "admin:core-writes"
     ]
+  },
+  "hook:wp-admin/authorize-application.php:wp_authorize_application_password_form": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/authorize-application.php:wp_authorize_application_password_form_approved_no_js": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   }
 }

@@ -1,0 +1,80 @@
+{
+    "reference_version": "7.1.4",
+    "reference": "wp-includes/class-wp-plugin-dependencies.php::WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax",
+    "function": "WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax",
+    "cases": [
+        {
+            "id": "golden:WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax:0000",
+            "input": {
+                "valid_nonce": false,
+                "slug": "akismet"
+            },
+            "expected": {
+                "die": "-1",
+                "status": 403
+            }
+        },
+        {
+            "id": "golden:WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax:0001",
+            "input": {
+                "valid_nonce": true
+            },
+            "expected": {
+                "success": false,
+                "data": {
+                    "slug": "",
+                    "pluginName": "",
+                    "errorCode": "no_plugin_specified",
+                    "errorMessage": "No plugin specified."
+                }
+            }
+        },
+        {
+            "id": "golden:WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax:0002",
+            "input": {
+                "valid_nonce": true,
+                "slug": ""
+            },
+            "expected": {
+                "success": false,
+                "data": {
+                    "slug": "",
+                    "pluginName": "",
+                    "errorCode": "no_plugin_specified",
+                    "errorMessage": "No plugin specified."
+                }
+            }
+        },
+        {
+            "id": "golden:WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax:0003",
+            "input": {
+                "valid_nonce": true,
+                "slug": "0"
+            },
+            "expected": {
+                "success": false,
+                "data": {
+                    "slug": "",
+                    "pluginName": "",
+                    "errorCode": "no_plugin_specified",
+                    "errorMessage": "No plugin specified."
+                }
+            }
+        },
+        {
+            "id": "golden:WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax:0004",
+            "input": {
+                "valid_nonce": true,
+                "slug": "My_Custom-Plugin! 123"
+            },
+            "expected": {
+                "success": false,
+                "data": {
+                    "slug": "my_custom-plugin123",
+                    "errorCode": "plugin_not_installed",
+                    "errorMessage": "The plugin is not installed."
+                }
+            }
+        }
+    ]
+}

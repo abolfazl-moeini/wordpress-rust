@@ -1,0 +1,221 @@
+{
+    "reference_version": "7.1.4",
+    "reference": "wp-includes/ID3/module.audio-video.asf.php::getid3_asf::Analyze",
+    "function": "getid3_asf::Analyze",
+    "cases": [
+        {
+            "id": "golden:getid3_asf::Analyze:0000",
+            "input": {
+                "op": "analyze",
+                "hex": "3026b2758e66cf11a6d900aa0062ce6cb401000000000000040000000102a1dcab8c47a9cf118ee400c00c205365680000000000000011111111222233334444555555555555204e00000000000000005af64cf5d4010a00000000000000000e27070000000000e1f50500000000d00700000000000002000000d0070000d0070000803e00009107dcb7b7a9cf118ee600c00c2053655e00000000000000409e69f84d5bcf11a8fd00805f5c442b0057fb20555bcf11a8fd00805f5c442b000000000000000010000000000000000100000000000100020044ac000010b1020004001000b503bf5f2ea9cf118ee300c00c205365860000000000000011d2d3abbaa9cf118ee600c00c205365060058000000cba5e61472c632438399a96952065b5a5800000000000000000000000000000000e1f5050000000000f40100881300000000000000f401008813000000000000001000000300000001000000801a060000000000000000003326b2758e66cf11a6d900aa0062ce6c4a0000000000000012001600000000000000410053004600200053006f006e006700000041005300460020004100720074006900730074000000"
+            },
+            "expected": {
+                "ok": true,
+                "fileformat": "asf",
+                "audio": {
+                    "codec": "Pulse Code Modulation (PCM)",
+                    "channels": 2,
+                    "sample_rate": 44100,
+                    "bitrate": 1411200,
+                    "bits_per_sample": 16,
+                    "dataformat": "asf",
+                    "bitrate_mode": "cbr",
+                    "lossless": true,
+                    "streams": {
+                        "1": {
+                            "codec": "Pulse Code Modulation (PCM)",
+                            "channels": 2,
+                            "sample_rate": 44100,
+                            "bitrate": 1411200,
+                            "bits_per_sample": 16,
+                            "wformattag": 1,
+                            "lossless": true,
+                            "dataformat": "wma"
+                        }
+                    }
+                },
+                "asf": {
+                    "comments": {
+                        "title": [
+                            "A\u0000S\u0000F\u0000 \u0000S\u0000o\u0000n\u0000g\u0000"
+                        ],
+                        "artist": [
+                            "A\u0000S\u0000F\u0000 \u0000A\u0000r\u0000t\u0000i\u0000s\u0000t\u0000"
+                        ]
+                    },
+                    "header_object": {
+                        "objectid": {
+                            "__hex": "3026b2758e66cf11a6d900aa0062ce6c"
+                        },
+                        "objectid_guid": "75B22630-668E-11CF-A6D9-00AA0062CE6C",
+                        "objectsize": 436,
+                        "headerobjects": 4,
+                        "reserved1": 1,
+                        "reserved2": 2
+                    },
+                    "file_properties_object": {
+                        "offset": 54,
+                        "objectid": {
+                            "__hex": "a1dcab8c47a9cf118ee400c00c205365"
+                        },
+                        "objectid_guid": "8CABDCA1-A947-11CF-8EE4-00C00C205365",
+                        "objectsize": 104,
+                        "fileid": "\u0011\u0011\u0011\u0011\"\"33DDUUUUUU",
+                        "fileid_guid": "11111111-2222-3333-4444-555555555555",
+                        "filesize": 20000,
+                        "creation_date": 132000000000000000,
+                        "creation_date_unix": 1555526400,
+                        "data_packets": 10,
+                        "play_duration": 120000000,
+                        "send_duration": 100000000,
+                        "preroll": 2000,
+                        "flags_raw": 2,
+                        "flags": {
+                            "broadcast": false,
+                            "seekable": true
+                        },
+                        "min_packet_size": 2000,
+                        "max_packet_size": 2000,
+                        "max_bitrate": 16000
+                    },
+                    "stream_properties_object": {
+                        "1": {
+                            "offset": 158,
+                            "objectid": {
+                                "__hex": "9107dcb7b7a9cf118ee600c00c205365"
+                            },
+                            "objectid_guid": "B7DC0791-A9B7-11CF-8EE6-00C00C205365",
+                            "objectsize": 94,
+                            "stream_type": {
+                                "__hex": "409e69f84d5bcf11a8fd00805f5c442b"
+                            },
+                            "stream_type_guid": "F8699E40-5B4D-11CF-A8FD-00805F5C442B",
+                            "error_correct_type": {
+                                "__hex": "0057fb20555bcf11a8fd00805f5c442b"
+                            },
+                            "error_correct_guid": "20FB5700-5B55-11CF-A8FD-00805F5C442B",
+                            "time_offset": 0,
+                            "type_data_length": 16,
+                            "error_data_length": 0,
+                            "flags_raw": 1,
+                            "flags": {
+                                "encrypted": false
+                            },
+                            "type_specific_data": {
+                                "__hex": "0100020044ac000010b1020004001000"
+                            },
+                            "error_correct_data": ""
+                        }
+                    },
+                    "header_extension_object": {
+                        "offset": 252,
+                        "objectid": {
+                            "__hex": "b503bf5f2ea9cf118ee300c00c205365"
+                        },
+                        "objectid_guid": "5FBF03B5-A92E-11CF-8EE3-00C00C205365",
+                        "objectsize": 134,
+                        "reserved_1": {
+                            "__hex": "11d2d3abbaa9cf118ee600c00c205365"
+                        },
+                        "reserved_1_guid": "ABD3D211-A9BA-11CF-8EE6-00C00C205365",
+                        "reserved_2": 6,
+                        "extension_data_size": 88,
+                        "extension_data_parsed": [
+                            {
+                                "guid": {
+                                    "__hex": "cba5e61472c632438399a96952065b5a"
+                                },
+                                "guid_text": "14E6A5CB-C672-4332-8399-A96952065B5A",
+                                "guid_name": "GETID3_ASF_Extended_Stream_Properties_Object",
+                                "size": 88,
+                                "start_time": 0,
+                                "start_time_unix": -11644473600,
+                                "end_time": 100000000,
+                                "end_time_unix": -11644473590,
+                                "data_bitrate": 128000,
+                                "buffer_size": 5000,
+                                "initial_buffer_fullness": 0,
+                                "alternate_data_bitrate": 128000,
+                                "alternate_buffer_size": 5000,
+                                "alternate_initial_buffer_fullness": 0,
+                                "maximum_object_size": 4096,
+                                "flags_raw": 3,
+                                "flags": {
+                                    "reliable": 1,
+                                    "seekable": 0,
+                                    "no_cleanpoints": 0,
+                                    "resend_live_cleanpoints": 0
+                                },
+                                "stream_number": 1,
+                                "stream_language_id_index": 0,
+                                "average_time_per_frame": 400000,
+                                "stream_name_count": 0,
+                                "payload_extension_system_count": 0
+                            }
+                        ]
+                    },
+                    "content_description_object": {
+                        "offset": 386,
+                        "objectid": {
+                            "__hex": "3326b2758e66cf11a6d900aa0062ce6c"
+                        },
+                        "objectid_guid": "75B22633-668E-11CF-A6D9-00AA0062CE6C",
+                        "objectsize": 74,
+                        "title_length": 18,
+                        "author_length": 22,
+                        "copyright_length": 0,
+                        "description_length": 0,
+                        "rating_length": 0,
+                        "title": "A\u0000S\u0000F\u0000 \u0000S\u0000o\u0000n\u0000g\u0000\u0000\u0000",
+                        "author": "A\u0000S\u0000F\u0000 \u0000A\u0000r\u0000t\u0000i\u0000s\u0000t\u0000\u0000\u0000",
+                        "copyright": "",
+                        "description": "",
+                        "rating": ""
+                    },
+                    "audio_media": {
+                        "1": {
+                            "raw": {
+                                "wFormatTag": 1,
+                                "nChannels": 2,
+                                "nSamplesPerSec": 44100,
+                                "nAvgBytesPerSec": 176400,
+                                "nBlockAlign": 4,
+                                "wBitsPerSample": 16
+                            },
+                            "codec": "Pulse Code Modulation (PCM)",
+                            "channels": 2,
+                            "sample_rate": 44100,
+                            "bitrate": 1411200,
+                            "bits_per_sample": 16,
+                            "codec_data_size": false,
+                            "codec_data": ""
+                        }
+                    }
+                },
+                "playtime_seconds": 10,
+                "bitrate": 1411200,
+                "error": []
+            }
+        },
+        {
+            "id": "golden:getid3_asf::Analyze:0001",
+            "input": {
+                "op": "helpers",
+                "trim_hex": "20002000480065006c006c006f002000410053004600200020000000",
+                "wmpic_hex": "030400000069006d006100670065002f0070006e006700000043006f00760065007200000046414b45"
+            },
+            "expected": {
+                "trim_out": "Hello ASF",
+                "pic_out": {
+                    "image_type_id": 3,
+                    "image_type": "F\u0000r\u0000o\u0000n\u0000t\u0000 \u0000C\u0000o\u0000v\u0000e\u0000r\u0000",
+                    "image_size": 4,
+                    "image_mime": "",
+                    "image_description": "C\u0000o\u0000v\u0000e\u0000r\u0000\u0000\u0000",
+                    "dataoffset": 37,
+                    "data": "FAKE"
+                }
+            }
+        }
+    ]
+}

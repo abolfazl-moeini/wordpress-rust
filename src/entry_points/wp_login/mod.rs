@@ -411,7 +411,7 @@ pub(crate) fn wp_lostpassword_url(ctx: &mut Ctx) -> Result<Vec<u8>> {
 }
 
 /// wp_logout_url( $redirect ).
-fn wp_logout_url(ctx: &mut Ctx, redirect: &[u8]) -> Result<Vec<u8>> {
+pub(crate) fn wp_logout_url(ctx: &mut Ctx, redirect: &[u8]) -> Result<Vec<u8>> {
     let mut args: Vec<(&str, Value)> = Vec::new();
     if !redirect.is_empty() && redirect != b"0" {
         args.push((

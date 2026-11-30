@@ -1,0 +1,26 @@
+{
+  "admin-entry:wp-admin/network/site-new.php:wp-admin/network/site-new.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/site-new.php single-site handler)"
+  },
+  "hook:wp-admin/network/site-new.php:network_site_new_created_user": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  },
+  "hook:wp-admin/network/site-new.php:network_site_new_form": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  },
+  "hook:wp-admin/network/site-new.php:pre_network_site_new_created_user": {
+    "cases": [
+      "taxonomy-api:ms-deprecated-network-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs"
+  }
+}

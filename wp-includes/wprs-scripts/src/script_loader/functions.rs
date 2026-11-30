@@ -1,8 +1,8 @@
 //! Pure helpers of wp-includes/script-loader.php: dataset attribute names,
 //! `prototype` ordering, relative stylesheet URLs, the script suffix and the
 //! block asset loading predicates.
-use wprs_hooks::{HookContext, apply_filters};
-use wprs_php::Value;
+use wprs_hooks::{HookContext, apply_filters, do_action};
+use wprs_php::{Key, PhpArray, Value};
 
 const NAME_STOP: &[u8] = b"=/> \t\x0c\r\n";
 
@@ -241,4 +241,81 @@ pub fn wp_should_load_block_assets_on_demand<C: HookContext>(
         load_assets_on_demand,
         &[],
     )
+}
+
+/// `wp-includes/script-loader.php::wp_default_scripts()` `bulk_action_observer_ids` filter.
+pub fn wp_default_scripts_bulk_action_observer_ids<C: HookContext>(ctx: &mut C) -> Value {
+    let mut ids = PhpArray::new();
+    ids.insert(
+        Key::from_bytes(b"bulk_action".to_vec()),
+        Value::String(b"action".to_vec()),
+    );
+    ids.insert(
+        Key::from_bytes(b"changeit".to_vec()),
+        Value::String(b"new_role".to_vec()),
+    );
+    apply_filters(ctx, "bulk_action_observer_ids", Value::Array(ids), &[])
+}
+
+/// `wp-includes/script-loader.php::wp_default_scripts()` `heartbeat_settings` filter.
+pub fn wp_default_scripts_heartbeat_settings<C: HookContext>(ctx: &mut C) -> Value {
+    apply_filters(
+        ctx,
+        "heartbeat_settings",
+        Value::Array(PhpArray::new()),
+        &[],
+    )
+}
+
+/// `wp-includes/script-loader.php::wp_default_scripts()` MediaElement settings
+/// (`wp_audio_shortcode_library`, `wp_video_shortcode_library`, `mejs_settings`).
+pub fn wp_default_scripts_mejs_settings<C: HookContext>(ctx: &mut C, plugin_path: &[u8]) -> Value {
+    let audio = apply_filters(
+        ctx,
+        "wp_audio_shortcode_library",
+        Value::String(b"mediaelement".to_vec()),
+        &[],
+    );
+    let video = apply_filters(
+        ctx,
+        "wp_video_shortcode_library",
+        Value::String(b"mediaelement".to_vec()),
+        &[],
+    );
+    let mut settings = PhpArray::new();
+    settings.insert(
+        Key::from_bytes(b"pluginPath".to_vec()),
+        Value::String(plugin_path.to_vec()),
+    );
+    settings.insert(
+        Key::from_bytes(b"classPrefix".to_vec()),
+        Value::String(b"mejs-".to_vec()),
+    );
+    settings.insert(
+        Key::from_bytes(b"stretching".to_vec()),
+        Value::String(b"responsive".to_vec()),
+    );
+    settings.insert(Key::from_bytes(b"audioShortcodeLibrary".to_vec()), audio);
+    settings.insert(Key::from_bytes(b"videoShortcodeLibrary".to_vec()), video);
+    apply_filters(ctx, "mejs_settings", Value::Array(settings), &[])
+}
+
+/// `wp-includes/script-loader.php::wp_enqueue_scripts()`.
+pub fn wp_enqueue_scripts_action<C: HookContext>(ctx: &mut C) {
+    do_action(ctx, "wp_enqueue_scripts", &[]);
+}
+
+/// `wp-includes/script-loader.php::wp_print_footer_scripts()`.
+pub fn wp_print_footer_scripts_action<C: HookContext>(ctx: &mut C) {
+    do_action(ctx, "wp_print_footer_scripts", &[]);
+}
+
+/// `wp-includes/script-loader.php::wp_common_block_scripts_and_styles()` `enqueue_block_assets`.
+pub fn wp_common_block_enqueue_assets<C: HookContext>(ctx: &mut C) {
+    do_action(ctx, "enqueue_block_assets", &[]);
+}
+
+/// `wp-includes/script-loader.php::wp_maybe_inline_styles()` `styles_inline_size_limit`.
+pub fn wp_styles_inline_size_limit<C: HookContext>(ctx: &mut C) -> Value {
+    apply_filters(ctx, "styles_inline_size_limit", Value::Int(40000), &[])
 }

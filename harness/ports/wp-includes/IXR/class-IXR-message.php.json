@@ -5,6 +5,20 @@
       "suite:IXR_Message::parse"
     ]
   },
+  "hook:wp-includes/IXR/class-IXR-message.php:xmlrpc_chunk_parsing_size": {
+    "status": "verified",
+    "rust": "wprs-http-client::ixr_classes::Message::parse_with_hooks",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
+  "hook:wp-includes/IXR/class-IXR-message.php:xmlrpc_element_limit": {
+    "status": "verified",
+    "rust": "wprs-http-client::ixr_classes::Message::parse_with_hooks",
+    "cases": [
+      "theme:tags-pings"
+    ]
+  },
   "method:wp-includes/IXR/class-IXR-message.php:IXR_Message::IXR_Message": {
     "rust": "wprs_http_client::ixr_classes::Message::IXR_Message",
     "cases": [

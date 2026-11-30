@@ -127,6 +127,7 @@ TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
     'filter_block_content': ('wp-includes/blocks.php', BLOCK_FILTER_COUNT),
     'parse_blocks': ('wp-includes/blocks.php', BLOCK_COUNT),
+    '_xmlrpc_wp_die_handler': ('wp-includes/functions.php', 10),
     'wp_kses_data': ('wp-includes/kses.php', 1024),
     'wp_kses_hair': ('wp-includes/kses.php', 1024),
     HTML_FUNCTION: (HTML_SOURCE, HTML_COUNT),
@@ -711,7 +712,7 @@ def golden_cases(selected):
             # JSON-lines test transport; the Rust replayer never invokes PHP.
             process = subprocess.run([str(BINARY), 'vectors', function],
                                      input=''.join(json.dumps(c['input']) + '\n' for c in cases),
-                                     text=True, capture_output=True)
+                                     cwd=ROOT, text=True, capture_output=True)
             if process.returncode:
                 raise RuntimeError('Rust golden replayer failed: ' + process.stderr)
             actuals = [json.loads(line) for line in process.stdout.splitlines()]

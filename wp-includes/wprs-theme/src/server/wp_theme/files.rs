@@ -236,16 +236,25 @@ pub(crate) fn get_page_templates(
             out.insert(Key::from_bytes(k.into_bytes()), v);
         }
     }
-    for hook in [
-        "theme_templates".to_string(),
-        format!("theme_{post_type}_templates"),
-    ] {
-        if wprs_hooks::HookContext::hooks(ctx)
-            .has(&hook, None, None)
-            .to_bool()
-        {
-            return Err(format!("{hook} callbacks"));
-        }
+    let theme_obj = Value::Object {
+        class: "WP_Theme".into(),
+        properties: PhpArray::new(),
+    };
+    let post_type_val = Value::String(post_type.as_bytes().to_vec());
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "theme_templates",
+        Value::Array(out),
+        &[theme_obj.clone(), Value::Null, post_type_val.clone()],
+    );
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        &format!("theme_{post_type}_templates"),
+        filtered,
+        &[theme_obj, Value::Null, post_type_val],
+    );
+    match filtered {
+        Value::Array(arr) => Ok(arr),
+        _ => Ok(PhpArray::new()),
     }
-    Ok(out)
 }

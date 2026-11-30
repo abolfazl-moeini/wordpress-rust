@@ -5,5 +5,17 @@
       "admin:anonymous-entry",
       "admin:core-writes"
     ]
+  },
+  "hook:wp-admin/post.php:dynamic: \"post_action_{$action}\", $post_id ); wp_redirect( admin_url( 'edit.php'": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/post.php:replace_editor": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
   }
 }

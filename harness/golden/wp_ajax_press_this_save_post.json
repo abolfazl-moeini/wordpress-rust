@@ -1,0 +1,17 @@
+{
+    "reference_version": "7.1.4",
+    "reference": "wp-includes/deprecated.php::wp_ajax_press_this_save_post",
+    "function": "wp_ajax_press_this_save_post",
+    "cases": [
+        {
+            "id": "golden:wp_ajax_press_this_save_post:0000",
+            "input": [],
+            "expected": {
+                "success": false,
+                "data": {
+                    "errorMessage": "The Press This plugin is required."
+                }
+            }
+        }
+    ]
+}

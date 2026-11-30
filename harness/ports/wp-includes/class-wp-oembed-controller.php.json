@@ -17,8 +17,7 @@
       "editor:administrator:oembed-proxy-cached",
       "editor:administrator:oembed-proxy-local-missing-no-discover",
       "editor:administrator:oembed-proxy-external-not-found",
-      "media:upload:rest-oembed-embed",
-      "media:upload:rest-oembed-embed-xml",
+      "media:upload",
       "taxonomy-api:oembed-classes"
     ]
   },
@@ -49,8 +48,7 @@
   "method:wp-includes/class-wp-oembed-controller.php:WP_oEmbed_Controller::get_item": {
     "rust": "wprs-rest::oembed::get_embed",
     "cases": [
-      "media:upload:rest-oembed-embed",
-      "media:upload:rest-oembed-embed-xml",
+      "media:upload",
       "taxonomy-api:oembed-classes"
     ]
   },
@@ -70,7 +68,7 @@
   "method:wp-includes/class-wp-oembed-controller.php:WP_oEmbed_Controller::register_routes": {
     "rust": "wprs-rest::oembed::handlers",
     "cases": [
-      "media:upload:rest-oembed-embed",
+      "media:upload",
       "http:rest-oembed-proxy-post",
       "taxonomy-api:oembed-classes"
     ]

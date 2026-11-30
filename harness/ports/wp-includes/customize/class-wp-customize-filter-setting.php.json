@@ -1,9 +1,16 @@
 {
   "class:wp-includes/customize/class-wp-customize-filter-setting.php:WP_Customize_Filter_Setting": {
+    "rust": "src/admin/customize.rs (register_controls active_theme setting)",
     "cases": [
       "admin:core",
       "admin:core-writes"
-    ],
-    "rust": "src/admin/customize.rs (register_controls active_theme setting)"
+    ]
+  },
+  "method:wp-includes/customize/class-wp-customize-filter-setting.php:WP_Customize_Filter_Setting::update": {
+    "rust": "wp_admin::screens::customize_settings_api::filter_setting_update",
+    "cases": [
+      "taxonomy-api:customize-settings-api",
+      "theme:tags-customize"
+    ]
   }
 }

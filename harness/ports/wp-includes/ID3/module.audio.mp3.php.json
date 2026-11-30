@@ -1,9 +1,37 @@
 {
+  "class:wp-includes/ID3/module.audio.mp3.php:getid3_mp3": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_mp3::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Mp3"
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::Analyze": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_mp3::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Mp3"
+  },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::ClosestStandardMP3Bitrate": {
     "rust": "wprs_media::getid3_modules::mp3_closest_standard_bitrate",
     "cases": [
       "suite:getid3_mp3::ClosestStandardMP3Bitrate"
     ]
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::FreeFormatFrameLength": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_mp3::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Mp3"
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::GuessEncoderOptions": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_mp3::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Mp3"
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::LAMEmiscSourceSampleFrequencyLookup": {
     "rust": "wprs_media::getid3_modules::mp3_lame_misc_source_sample_frequency_lookup",
@@ -101,10 +129,38 @@
       "suite:getid3_mp3::MPEGaudioVersionArray"
     ]
   },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::RecursiveFrameScanning": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_mp3::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Mp3"
+  },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::XingVBRidOffset": {
     "rust": "wprs_media::getid3_modules::mp3_xing_vbr_id_offset",
     "cases": [
       "suite:getid3_mp3::XingVBRidOffset"
     ]
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::decodeMPEGaudioHeader": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_mp3::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Mp3"
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::getOnlyMPEGaudioInfo": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_mp3::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Mp3"
+  },
+  "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::getOnlyMPEGaudioInfoBruteForce": {
+    "cases": [
+      "taxonomy-api:getid3-modules",
+      "suite:getid3_mp3::Analyze"
+    ],
+    "rust": "wprs_media::getid3_av::GetId3Mp3"
   }
 }

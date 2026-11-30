@@ -66,6 +66,18 @@
       "suite:block_core_navigation_get_post_ids"
     ]
   },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_get_classic_menu_fallback": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_get_classic_menu_fallback_blocks": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback_blocks",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_fallback_blocks": {
     "rust": "wprs-theme::navigation::fallback_blocks",
     "cases": [
@@ -73,10 +85,28 @@
       "site-editor:administrator:navigation-never-ref"
     ]
   },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_get_inner_blocks_from_unstable_location": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_inner_blocks_from_unstable_location",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_layout_custom_property_declarations": {
     "rust": "wprs-theme::layout::navigation_layout_declarations",
     "cases": [
       "site-editor:administrator:save-viewport"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_get_menu_items_at_location": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_menu_items_at_location",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_get_most_recently_published_navigation": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_most_recently_published_navigation",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_post_ids": {
@@ -91,6 +121,12 @@
       "theme:dynamic-blocks",
       "site-editor:administrator:navigation-never-ref",
       "site-editor:administrator:navigation-legacy-and-children"
+    ]
+  },
+  "function:wp-includes/blocks/navigation.php:block_core_navigation_maybe_use_classic_menu_fallback": {
+    "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_maybe_use_classic_menu_fallback",
+    "cases": [
+      "taxonomy-api:blocks-view-https-speculative"
     ]
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_overlay_html_has_close_block": {
@@ -141,6 +177,27 @@
       "theme:dynamic-blocks",
       "site-editor:administrator:navigation-never-ref",
       "site-editor:administrator:navigation-legacy-and-children"
+    ]
+  },
+  "hook:wp-includes/blocks/navigation.php:block_core_navigation_listable_blocks": {
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/blocks/navigation.php:block_core_navigation_render_fallback": {
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  },
+  "hook:wp-includes/blocks/navigation.php:block_core_navigation_render_inner_blocks": {
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "theme:tags-blocks-recovery-rest-hooks"
     ]
   },
   "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::disable_overlay_menu_for_nested_navigation_blocks": {

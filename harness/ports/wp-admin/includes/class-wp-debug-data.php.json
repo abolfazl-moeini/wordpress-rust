@@ -12,6 +12,24 @@
     ],
     "rust": "src/admin/site_health.rs (debug_info_sections)"
   },
+  "hook:wp-admin/includes/class-wp-debug-data.php:plugin_auto_update_debug_string": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-debug-data.php:theme_auto_update_debug_string": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::check_for_updates": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::debug_data": {
     "cases": [
       "admin:core"
@@ -19,11 +37,11 @@
     "rust": "src/admin/site_health.rs::info_tab"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::format": {
-    "rust": "src/admin/site_health.rs::clipboard",
     "cases": [
       "admin:core",
       "admin:core-writes"
-    ]
+    ],
+    "rust": "src/admin/site_health.rs::clipboard"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_database_size": {
     "cases": [
@@ -38,11 +56,11 @@
     "rust": "src/admin/site_health.rs::single_column"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_sizes": {
-    "rust": "src/admin/site_health.rs::directory_sizes",
     "cases": [
       "admin:core",
       "admin:core-writes"
-    ]
+    ],
+    "rust": "src/admin/site_health.rs::directory_sizes"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_active_theme": {
     "cases": [
@@ -68,6 +86,12 @@
     ],
     "rust": "src/admin/site_health.rs::wp_database"
   },
+  "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_dropins": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_filesystem": {
     "cases": [
       "admin:core"
@@ -80,6 +104,12 @@
     ],
     "rust": "src/admin/site_health.rs::wp_media"
   },
+  "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_mu_plugins": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_parent_theme": {
     "cases": [
       "admin:core"
@@ -91,6 +121,24 @@
       "admin:core"
     ],
     "rust": "src/admin/site_health.rs::wp_paths_sizes"
+  },
+  "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_active": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_inactive": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_raw_data": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_server": {
     "cases": [
