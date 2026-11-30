@@ -469,3 +469,99 @@ pub fn fire_remaining_template_update_signup_hooks<C: HookContext>(ctx: &mut C) 
 
     fired
 }
+
+/// Fires `update_plugins_{$hostname}` (`wp-includes/update.php:555-575`) and
+/// normalizes `id`, `plugin`, and `new_version` when a valid update array is returned.
+pub fn wp_apply_plugin_update_hostname_filter<C: HookContext>(
+    ctx: &mut C,
+    hostname: &str,
+    plugin_data: &wprs_php::PhpArray,
+    plugin_file: &str,
+    locales: &[String],
+) -> Option<wprs_php::PhpArray> {
+    let mut loc_arr = wprs_php::PhpArray::new();
+    for (i, l) in locales.iter().enumerate() {
+        loc_arr.insert(
+            wprs_php::Key::Int(i as i64),
+            Value::String(l.as_bytes().to_vec()),
+        );
+    }
+    let update = apply_filters(
+        ctx,
+        &format!("update_plugins_{hostname}"),
+        Value::Bool(false),
+        &[
+            Value::Array(plugin_data.clone()),
+            Value::String(plugin_file.as_bytes().to_vec()),
+            Value::Array(loc_arr),
+        ],
+    );
+    let Value::Array(mut arr) = update else {
+        return None;
+    };
+    let ver_key = wprs_php::Key::from_bytes(b"version".to_vec());
+    let version = arr.get(&ver_key)?.clone();
+    if matches!(version, Value::Null) {
+        return None;
+    }
+    let update_uri = plugin_data
+        .get(&wprs_php::Key::from_bytes(b"UpdateURI".to_vec()))
+        .cloned()
+        .unwrap_or(Value::String(Vec::new()));
+    arr.insert(wprs_php::Key::from_bytes(b"id".to_vec()), update_uri);
+    arr.insert(
+        wprs_php::Key::from_bytes(b"plugin".to_vec()),
+        Value::String(plugin_file.as_bytes().to_vec()),
+    );
+    let nv_key = wprs_php::Key::from_bytes(b"new_version".to_vec());
+    if arr.get(&nv_key).is_none_or(|v| matches!(v, Value::Null)) {
+        arr.insert(nv_key, version);
+    }
+    Some(arr)
+}
+
+/// Fires `update_themes_{$hostname}` (`wp-includes/update.php:833-852`) and
+/// normalizes `id` and `new_version` when a valid update array is returned.
+pub fn wp_apply_theme_update_hostname_filter<C: HookContext>(
+    ctx: &mut C,
+    hostname: &str,
+    theme_data: &wprs_php::PhpArray,
+    theme_stylesheet: &str,
+    locales: &[String],
+) -> Option<wprs_php::PhpArray> {
+    let mut loc_arr = wprs_php::PhpArray::new();
+    for (i, l) in locales.iter().enumerate() {
+        loc_arr.insert(
+            wprs_php::Key::Int(i as i64),
+            Value::String(l.as_bytes().to_vec()),
+        );
+    }
+    let update = apply_filters(
+        ctx,
+        &format!("update_themes_{hostname}"),
+        Value::Bool(false),
+        &[
+            Value::Array(theme_data.clone()),
+            Value::String(theme_stylesheet.as_bytes().to_vec()),
+            Value::Array(loc_arr),
+        ],
+    );
+    let Value::Array(mut arr) = update else {
+        return None;
+    };
+    let ver_key = wprs_php::Key::from_bytes(b"version".to_vec());
+    let version = arr.get(&ver_key)?.clone();
+    if matches!(version, Value::Null) {
+        return None;
+    }
+    let update_uri = theme_data
+        .get(&wprs_php::Key::from_bytes(b"UpdateURI".to_vec()))
+        .cloned()
+        .unwrap_or(Value::String(Vec::new()));
+    arr.insert(wprs_php::Key::from_bytes(b"id".to_vec()), update_uri);
+    let nv_key = wprs_php::Key::from_bytes(b"new_version".to_vec());
+    if arr.get(&nv_key).is_none_or(|v| matches!(v, Value::Null)) {
+        arr.insert(nv_key, version);
+    }
+    Some(arr)
+}

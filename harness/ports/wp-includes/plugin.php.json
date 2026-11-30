@@ -176,5 +176,35 @@
     "cases": [
       "suite:wp_register_plugin_realpath"
     ]
+  },
+  "hook:wp-includes/plugin.php:dynamic: $arg": {
+    "rust": "wprs-hooks::{apply_filters, apply_filters_ref_array, do_action, do_action_ref_array}",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
+  },
+  "hook:wp-includes/plugin.php:dynamic: $args": {
+    "rust": "wprs-hooks::{apply_filters, apply_filters_ref_array, do_action, do_action_ref_array}",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
+  },
+  "hook:wp-includes/plugin.php:dynamic: $args[0]": {
+    "rust": "wprs-hooks::{apply_filters, apply_filters_ref_array, do_action, do_action_ref_array}",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
+  },
+  "hook:wp-includes/plugin.php:dynamic: $hook_name": {
+    "rust": "wprs-hooks::{apply_filters, apply_filters_ref_array, do_action, do_action_ref_array}",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
+  },
+  "hook:wp-includes/plugin.php:dynamic: $value": {
+    "rust": "wprs-hooks::{apply_filters, apply_filters_ref_array, do_action, do_action_ref_array}",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
   }
 }

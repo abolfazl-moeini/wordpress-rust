@@ -131,5 +131,11 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ]
+  },
+  "hook:wp-admin/includes/noop.php:dynamic: ": {
+    "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
   }
 }

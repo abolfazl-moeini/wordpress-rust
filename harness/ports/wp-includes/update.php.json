@@ -14,13 +14,6 @@
     ]
   },
   "function:wp-includes/update.php:_maybe_update_themes": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_maybe_update_themes",
-    "cases": [
-      "taxonomy-api:signup-ajax-rss-install",
-      "upgrade-api:update-misc"
-    ]
-  },
-  "function:wp-includes/update.php:_maybe_update_themes": {
     "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::_maybe_update_themes",
     "cases": [
       "theme:tags-core-classes-batch17"
@@ -33,13 +26,6 @@
     ]
   },
   "function:wp-includes/update.php:wp_clean_update_cache": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_clean_update_cache",
-    "cases": [
-      "taxonomy-api:signup-ajax-rss-install",
-      "upgrade-api:update-misc"
-    ]
-  },
-  "function:wp-includes/update.php:wp_clean_update_cache": {
     "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_clean_update_cache",
     "cases": [
       "theme:tags-core-classes-batch17"
@@ -49,34 +35,6 @@
     "rust": "wp-includes/wprs-rest/src/cron.rs::delete_temp_updater_backups",
     "cases": [
       "cron:wp-cron"
-    ]
-  },
-  "function:wp-includes/update.php:wp_get_translation_updates": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_get_translation_updates",
-    "cases": [
-      "taxonomy-api:signup-ajax-rss-install",
-      "upgrade-api:upgrader-subclasses"
-    ]
-  },
-  "function:wp-includes/update.php:wp_get_update_data": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_get_update_data",
-    "cases": [
-      "taxonomy-api:signup-ajax-rss-install",
-      "upgrade-api:update-misc"
-    ]
-  },
-  "function:wp-includes/update.php:wp_maybe_auto_update": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_maybe_auto_update",
-    "cases": [
-      "taxonomy-api:signup-ajax-rss-install",
-      "upgrade-api:update-misc"
-    ]
-  },
-  "function:wp-includes/update.php:wp_schedule_update_checks": {
-    "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_schedule_update_checks",
-    "cases": [
-      "taxonomy-api:signup-ajax-rss-install",
-      "upgrade-api:update-misc"
     ]
   },
   "function:wp-includes/update.php:wp_get_translation_updates": {
@@ -135,6 +93,18 @@
       "taxonomy-api:core-final-remaining-classes-hooks"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
+  "hook:wp-includes/update.php:dynamic: \"update_plugins_{$hostname}\", false, $plugin_data, $plugin_file, $locales ); if ( ! $update ) { continue; } $update = (object) $update; // Is it valid? We require at least a version. if ( ! isset( $update->version": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
+  },
+  "hook:wp-includes/update.php:dynamic: \"update_themes_{$hostname}\", false, $theme_data, $theme_stylesheet, $locales ); if ( ! $update ) { continue; } $update = (object) $update; // Is it valid? We require at least a version. if ( ! isset( $update->version": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
   },
   "hook:wp-includes/update.php:plugins_update_check_locales": {
     "cases": [

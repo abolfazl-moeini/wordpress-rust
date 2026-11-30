@@ -6,7 +6,7 @@
 use crate::admin_extras::md5_hex;
 use crate::upgrade_helpers::UpgradeDbContext;
 use std::collections::BTreeMap;
-use wprs_hooks::{apply_filters, do_action};
+use wprs_hooks::{HookContext, apply_filters, do_action};
 use wprs_php::{Key, PhpArray, Value};
 
 fn k(s: &str) -> Key {
@@ -1118,7 +1118,7 @@ impl WpMsThemesListTable {
 
     /// `WP_MS_Themes_List_Table::column_name()`.
     /// Fires filters `theme_action_links` and `theme_action_links_{stylesheet}`.
-    pub fn column_name<C: UpgradeDbContext>(
+    pub fn column_name<C: HookContext>(
         &self,
         ctx: &mut C,
         theme: &MsThemeRecord,
@@ -1199,11 +1199,7 @@ impl WpMsThemesListTable {
 
     /// `WP_MS_Themes_List_Table::column_description()`.
     /// Fires filter `theme_row_meta`.
-    pub fn column_description<C: UpgradeDbContext>(
-        &self,
-        ctx: &mut C,
-        theme: &MsThemeRecord,
-    ) -> String {
+    pub fn column_description<C: HookContext>(&self, ctx: &mut C, theme: &MsThemeRecord) -> String {
         let allowed = if self.is_site_themes {
             theme.site_allowed
         } else {
@@ -1259,11 +1255,7 @@ impl WpMsThemesListTable {
 
     /// `WP_MS_Themes_List_Table::column_autoupdates()`.
     /// Fires filter `theme_auto_update_setting_html`.
-    pub fn column_autoupdates<C: UpgradeDbContext>(
-        &self,
-        ctx: &mut C,
-        theme: &MsThemeRecord,
-    ) -> String {
+    pub fn column_autoupdates<C: HookContext>(&self, ctx: &mut C, theme: &MsThemeRecord) -> String {
         let html = if !theme.update_supported {
             "<span class=\"label\"></span>".to_string()
         } else if theme.auto_update_enabled {
@@ -1305,11 +1297,7 @@ impl WpMsThemesListTable {
     }
 
     /// `WP_MS_Themes_List_Table::single_row_columns()`.
-    pub fn single_row_columns<C: UpgradeDbContext>(
-        &self,
-        ctx: &mut C,
-        theme: &MsThemeRecord,
-    ) -> String {
+    pub fn single_row_columns<C: HookContext>(&self, ctx: &mut C, theme: &MsThemeRecord) -> String {
         let mut out = String::new();
         out.push_str(&format!(
             "<td class=\"check-column\">{}</td>",
@@ -1336,7 +1324,7 @@ impl WpMsThemesListTable {
 
     /// `WP_MS_Themes_List_Table::single_row()`.
     /// Fires actions `after_theme_row` and `after_theme_row_{stylesheet}`.
-    pub fn single_row<C: UpgradeDbContext>(&self, ctx: &mut C, theme: &MsThemeRecord) -> String {
+    pub fn single_row<C: HookContext>(&self, ctx: &mut C, theme: &MsThemeRecord) -> String {
         let allowed = if self.is_site_themes {
             theme.site_allowed
         } else {
@@ -1367,7 +1355,7 @@ impl WpMsThemesListTable {
     }
 
     /// `WP_MS_Themes_List_Table::display_rows()`.
-    pub fn display_rows<C: UpgradeDbContext>(&self, ctx: &mut C) -> String {
+    pub fn display_rows<C: HookContext>(&self, ctx: &mut C) -> String {
         let mut out = String::new();
         for theme in &self.items {
             out.push_str(&self.single_row(ctx, theme));

@@ -1670,6 +1670,12 @@
       "theme:tags-core-classes-batch14"
     ]
   },
+  "hook:wp-includes/deprecated.php:dynamic: \"{$boundary}_post_rel_link\", $link ); } /** * Display relational link for the first post. * * @since 2.8.0 * @deprecated 3.3.0 * * @param string $title Optional. Link title format. * @param bool $in_same_cat Optional. Whether link should be in a same category. * @param string $excluded_categories Optional. Excluded categories IDs. */ function start_post_rel_link($title = '%title', $in_same_cat = false, $excluded_categories = '') { _deprecated_function( __FUNCTION__, '3.3.0' ); echo get_boundary_post_rel_link($title, $in_same_cat, $excluded_categories, true); } /** * Get site index relational link. * * @since 2.8.0 * @deprecated 3.3.0 * * @return string */ function get_index_rel_link() { _deprecated_function( __FUNCTION__, '3.3.0' ); $link = \"<link rel='index' title='\" . esc_attr( get_bloginfo( 'name'": {
+    "rust": "wprs-hooks::deprecated_part2::get_boundary_post_rel_link",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ]
+  },
   "hook:wp-includes/deprecated.php:extra_theme_headers": {
     "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part2_api.rs",
     "cases": [
