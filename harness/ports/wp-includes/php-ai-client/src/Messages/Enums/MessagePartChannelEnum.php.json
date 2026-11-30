@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/src/Messages/Enums/MessagePartChannelEnum.php:WordPress\\AiClient\\Messages\\Enums\\MessagePartChannelEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  }
+}

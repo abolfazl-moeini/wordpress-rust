@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/query-title.php:register_block_core_query_title": {
+    "rust": "wprs-blocks::registry (core block.json registration of query_title)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/query-title.php:render_block_core_query_title": {
+    "rust": "wprs-theme::query_loop::query_title (archive, search)",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

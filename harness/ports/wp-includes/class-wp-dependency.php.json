@@ -1,0 +1,28 @@
+{
+  "class:wp-includes/class-wp-dependency.php:_WP_Dependency": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-dependency.php:_WP_Dependency::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-dependency.php:_WP_Dependency::add_data": {
+    "rust": "wprs-scripts::deps::WpDeps (add_data)",
+    "cases": [
+      "general-template:deps"
+    ]
+  },
+  "method:wp-includes/class-wp-dependency.php:_WP_Dependency::set_translations": {
+    "rust": "wprs-scripts::deps::WpDeps (set_translations)",
+    "cases": [
+      "general-template:deps"
+    ]
+  }
+}

@@ -1,0 +1,653 @@
+"""Differential suite for wp-admin/includes/upgrade.php utility and schema helpers.
+
+Runs against connection-local temporary options/links tables plus disposable
+scratch tables (always dropped in teardown) on both pinned PHP WordPress and wprs.
+"""
+import json
+import subprocess
+
+
+def run_suite(case_id, native, root, local, binary, config, selected, payload):
+    if selected is not None and selected not in ('upgrade-api', case_id):
+        return []
+    input_file = local / f"{case_id.replace(':', '_')}.json"
+    input_file.write_text(json.dumps(payload))
+    php_script = str(root / 'harness/php/upgrade-api-check.php')
+    ref_raw = native.wp('eval-file', php_script, str(input_file))
+    ref = json.loads(ref_raw)
+    proc = subprocess.run(
+        [str(binary), 'upgrade-api-check', '--config', str(config), str(input_file)],
+        text=True,
+        capture_output=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        return [{
+            'id': case_id,
+            'kind': 'upgrade-api',
+            'passed': False,
+            'programs': len(payload['calls']),
+            'differences': [{'error': proc.stderr.strip() or f'exit {proc.returncode}'}],
+        }]
+    got = json.loads(proc.stdout)
+    diffs = []
+    for i, (call, want_v, got_v) in enumerate(zip(payload['calls'], ref, got)):
+        if want_v != got_v:
+            diffs.append({'index': i, 'call': call, 'reference': want_v, 'wprs': got_v})
+    if len(ref) != len(got):
+        diffs.append({'length_mismatch': {'reference': len(ref), 'wprs': len(got)}})
+    return [{
+        'id': case_id,
+        'kind': 'upgrade-api',
+        'passed': not diffs,
+        'programs': len(payload['calls']),
+        'differences': diffs,
+    }]
+
+
+def helpers_payload():
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upg_tmp_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upg_tmp_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upg_tmp_options RENAME TO {prefix}options',
+        'CREATE TEMPORARY TABLE {prefix}upg_tmp_links LIKE {prefix}links',
+        'ALTER TABLE {prefix}upg_tmp_links RENAME TO {prefix}links',
+        'DROP TABLE IF EXISTS {prefix}wprs_upg_probe_tbl',
+        'DROP TABLE IF EXISTS {prefix}wprs_upg_utf8_tbl',
+        'DROP TABLE IF EXISTS {prefix}wprs_upg_latin1_tbl',
+    ]
+    teardown = [
+        'DROP TABLE IF EXISTS {prefix}wprs_upg_probe_tbl',
+        'DROP TABLE IF EXISTS {prefix}wprs_upg_utf8_tbl',
+        'DROP TABLE IF EXISTS {prefix}wprs_upg_latin1_tbl',
+    ]
+    calls = [
+        # deslash
+        {'fn': 'deslash', 'args': ['plain text']},
+        {'fn': 'deslash', 'args': [r"it\'s a \"quote\" and \\path"]},
+        {'fn': 'deslash', 'args': [r"\\\'triple\' \\\"dbl\" \\\\end"]},
+        {'fn': 'deslash', 'args': [r"trailing \\"]},
+        {'fn': 'deslash', 'args': ['']},
+        # translate_level_to_role
+        {'fn': 'translate_level_to_role', 'args': [10]},
+        {'fn': 'translate_level_to_role', 'args': [8]},
+        {'fn': 'translate_level_to_role', 'args': [7]},
+        {'fn': 'translate_level_to_role', 'args': [5]},
+        {'fn': 'translate_level_to_role', 'args': [4]},
+        {'fn': 'translate_level_to_role', 'args': [2]},
+        {'fn': 'translate_level_to_role', 'args': [1]},
+        {'fn': 'translate_level_to_role', 'args': [0]},
+        {'fn': 'translate_level_to_role', 'args': [-1]},
+        {'fn': 'translate_level_to_role', 'args': [11]},
+        {'fn': 'translate_level_to_role', 'args': ['10']},
+        {'fn': 'translate_level_to_role', 'args': ['5']},
+        {'fn': 'translate_level_to_role', 'args': ['1']},
+        {'fn': 'translate_level_to_role', 'args': ['0']},
+        {'fn': 'translate_level_to_role', 'args': ['abc']},
+        {'fn': 'translate_level_to_role', 'args': [True]},
+        {'fn': 'translate_level_to_role', 'args': [False]},
+        {'fn': 'translate_level_to_role', 'args': [None]},
+        # wp_should_upgrade_global_tables + hook
+        {'fn': 'wp_should_upgrade_global_tables', 'args': ['default']},
+        {'fn': 'wp_should_upgrade_global_tables', 'args': ['observe_true']},
+        {'fn': 'wp_should_upgrade_global_tables', 'args': ['force_false']},
+        # __get_option
+        {'fn': '__get_option', 'args': ['blogname']},
+        {'fn': '__get_option', 'args': ['siteurl']},
+        {'fn': '__get_option', 'args': ['home']},
+        {'fn': '__get_option', 'args': ['wprs_fixture_ids']},
+        {'fn': '__get_option', 'args': ['wprs_nonexistent_opt']},
+        {'fn': 'sql', 'args': ["UPDATE {prefix}options SET option_value = 'topics///' WHERE option_name = 'category_base'"]},
+        {'fn': 'sql', 'args': ["UPDATE {prefix}options SET option_value = 'labels///' WHERE option_name = 'tag_base'"]},
+        {'fn': '__get_option', 'args': ['category_base']},
+        {'fn': '__get_option', 'args': ['tag_base']},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('wprs_slash_opt', 'it\\\\\\'s \\\\\\\"here\\\\\\\"', 'no')"]},
+        {'fn': 'get_alloptions_110_keys', 'args': ['blogname', 'siteurl', 'home', 'category_base', 'wprs_slash_opt', 'missing_key']},
+        # wp_check_mysql_version
+        {'fn': 'wp_check_mysql_version', 'args': []},
+        # maybe_create_table + maybe_add_column + add_clean_index + drop_index
+        {
+            'fn': 'maybe_create_table',
+            'args': [
+                '{prefix}wprs_upg_probe_tbl',
+                'CREATE TABLE {prefix}wprs_upg_probe_tbl (id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY, slug VARCHAR(64) NOT NULL DEFAULT "") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci',
+            ],
+        },
+        {
+            'fn': 'maybe_create_table',
+            'args': [
+                '{prefix}wprs_upg_probe_tbl',
+                'INVALID SQL SHOULD NOT RUN',
+            ],
+        },
+        {
+            'fn': 'maybe_add_column',
+            'args': [
+                '{prefix}wprs_upg_probe_tbl',
+                'extra_col',
+                'ALTER TABLE {prefix}wprs_upg_probe_tbl ADD COLUMN extra_col VARCHAR(32) NOT NULL DEFAULT ""',
+            ],
+        },
+        {
+            'fn': 'maybe_add_column',
+            'args': [
+                '{prefix}wprs_upg_probe_tbl',
+                'extra_col',
+                'INVALID SQL SHOULD NOT RUN',
+            ],
+        },
+        {
+            'fn': 'maybe_add_column',
+            'args': [
+                '{prefix}wprs_upg_probe_tbl',
+                'never_col',
+                'INVALID SQL',
+            ],
+        },
+        {'fn': 'sql', 'args': ['ALTER TABLE {prefix}wprs_upg_probe_tbl ADD INDEX slug_0 (slug), ADD INDEX slug_3 (slug)']},
+        {'fn': 'add_clean_index', 'args': ['{prefix}wprs_upg_probe_tbl', 'slug']},
+        {'fn': 'show_index_names', 'args': ['{prefix}wprs_upg_probe_tbl']},
+        {'fn': 'drop_index', 'args': ['{prefix}wprs_upg_probe_tbl', 'slug']},
+        {'fn': 'show_index_names', 'args': ['{prefix}wprs_upg_probe_tbl']},
+        # maybe_convert_table_to_utf8mb4
+        {'fn': 'maybe_convert_table_to_utf8mb4', 'args': ['{prefix}wprs_upg_probe_tbl']},
+        {'fn': 'sql', 'args': ['CREATE TABLE {prefix}wprs_upg_utf8_tbl (id INT PRIMARY KEY, body VARCHAR(64)) DEFAULT CHARSET=utf8mb3 COLLATE=utf8mb3_general_ci']},
+        {'fn': 'maybe_convert_table_to_utf8mb4', 'args': ['{prefix}wprs_upg_utf8_tbl']},
+        {'fn': 'table_charset', 'args': ['{prefix}wprs_upg_utf8_tbl']},
+        {'fn': 'sql', 'args': ['CREATE TABLE {prefix}wprs_upg_latin1_tbl (id INT PRIMARY KEY, body VARCHAR(64)) DEFAULT CHARSET=latin1 COLLATE=latin1_swedish_ci']},
+        {'fn': 'maybe_convert_table_to_utf8mb4', 'args': ['{prefix}wprs_upg_latin1_tbl']},
+        {'fn': 'table_charset', 'args': ['{prefix}wprs_upg_latin1_tbl']},
+        # maybe_disable_link_manager
+        {'fn': 'update_option', 'args': ['link_manager_enabled', 1]},
+        {'fn': 'maybe_disable_link_manager', 'args': [20000]},
+        {'fn': 'maybe_disable_link_manager', 'args': [22006]},
+        # maybe_disable_automattic_widgets
+        {'fn': 'update_option', 'args': ['active_plugins', ['alpha/alpha.php', 'widgets/widgets.php', 'beta/beta.php']]},
+        {'fn': 'maybe_disable_automattic_widgets', 'args': []},
+        {'fn': 'maybe_disable_automattic_widgets', 'args': []},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
+def dbdelta_payload():
+    setup = [
+        'DROP TABLE IF EXISTS {prefix}wprs_dbd_t1',
+        'DROP TABLE IF EXISTS {prefix}wprs_dbd_t2',
+    ]
+    teardown = [
+        'DROP TABLE IF EXISTS {prefix}wprs_dbd_t1',
+        'DROP TABLE IF EXISTS {prefix}wprs_dbd_t2',
+    ]
+    t1_v1 = (
+        "CREATE TABLE {prefix}wprs_dbd_t1 (\n"
+        "\tid bigint(20) unsigned NOT NULL auto_increment,\n"
+        "\tslug varchar(64) NOT NULL default 'alpha',\n"
+        "\tbody text NOT NULL,\n"
+        "\tmeta_val longtext NOT NULL,\n"
+        "\tPRIMARY KEY  (id),\n"
+        "\tKEY slug_idx (slug(32))\n"
+        ") DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;"
+    )
+    t1_v2 = (
+        "CREATE TABLE {prefix}wprs_dbd_t1 (\n"
+        "\tid bigint(20) unsigned NOT NULL auto_increment,\n"
+        "\tslug varchar(128) NOT NULL default 'beta',\n"
+        "\tbody longtext NOT NULL,\n"
+        "\tmeta_val text NOT NULL,\n"
+        "\textra_num int(11) NOT NULL default '7',\n"
+        "\tPRIMARY KEY  (id),\n"
+        "\tKEY slug_idx (slug(64)),\n"
+        "\tUNIQUE KEY extra_uniq (extra_num)\n"
+        ") DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;"
+    )
+    t2_ddl = (
+        "CREATE TABLE `{prefix}wprs_dbd_t2` (\n"
+        "\tid int(11) NOT NULL auto_increment,\n"
+        "\tlabel varchar(40) NOT NULL default '',\n"
+        "\tPRIMARY KEY  (id)\n"
+        ") DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_520_ci;"
+    )
+    calls = [
+        # Dry-run create
+        {'fn': 'dbDelta', 'args': [t1_v1, False, 'observe_all']},
+        # Execute create
+        {'fn': 'dbDelta', 'args': [t1_v1, True, 'none']},
+        {'fn': 'describe_table', 'args': ['{prefix}wprs_dbd_t1']},
+        {'fn': 'show_index_names', 'args': ['{prefix}wprs_dbd_t1']},
+        # Re-run identical DDL -> no changes (incl. MySQL 8.0.17+ int display width ignore)
+        {'fn': 'dbDelta', 'args': [t1_v1, True, 'none']},
+        # Upgrade schema: change varchar+default, grow text->longtext, ignore shrink longtext->text, add column, keep existing subpart index, add unique index
+        {'fn': 'dbDelta', 'args': [t1_v2, False, 'none']},
+        {'fn': 'dbDelta', 'args': [t1_v2, True, 'none']},
+        {'fn': 'describe_table', 'args': ['{prefix}wprs_dbd_t1']},
+        {'fn': 'show_index_names', 'args': ['{prefix}wprs_dbd_t1']},
+        # Re-run v2 -> no changes
+        {'fn': 'dbDelta', 'args': [t1_v2, True, 'none']},
+        # INSERT + UPDATE via array input
+        {
+            'fn': 'dbDelta',
+            'args': [
+                [
+                    "INSERT INTO {prefix}wprs_dbd_t1 (slug, body, meta_val, extra_num) VALUES ('hello', 'world', 'm', 42)",
+                    "UPDATE {prefix}wprs_dbd_t1 SET slug = 'updated' WHERE extra_num = 42",
+                ],
+                True,
+                'observe_all',
+            ],
+        },
+        {'fn': 'select_scalar', 'args': ["SELECT slug FROM {prefix}wprs_dbd_t1 WHERE extra_num = 42"]},
+        # Hook filtering: dbdelta_insert_queries clears insert
+        {
+            'fn': 'dbDelta',
+            'args': [
+                "INSERT INTO {prefix}wprs_dbd_t1 (slug, body, meta_val, extra_num) VALUES ('blocked', 'x', 'y', 99);",
+                True,
+                'filter_insert',
+            ],
+        },
+        {'fn': 'select_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}wprs_dbd_t1"]},
+        # Hook filtering: dbdelta_create_queries clears create (note $for_update still keeps Created table!)
+        {'fn': 'dbDelta', 'args': [t2_ddl, True, 'filter_create_drop']},
+        # Backticked CREATE TABLE actual creation
+        {'fn': 'dbDelta', 'args': [t2_ddl, True, 'none']},
+        {'fn': 'describe_table', 'args': ['{prefix}wprs_dbd_t2']},
+        # Schema scopes: all, blog, global, and global skipped via wp_should_upgrade_global_tables
+        {'fn': 'dbDelta', 'args': ['all', False, 'none']},
+        {'fn': 'dbDelta', 'args': ['blog', False, 'none']},
+        {'fn': 'dbDelta', 'args': ['global', False, 'no_global']},
+        # make_db_current + make_db_current_silent
+        {'fn': 'make_db_current', 'args': ['all']},
+        {'fn': 'make_db_current_silent', 'args': ['blog']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+
+
+def pipeline_payload():
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upg_p_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upg_p_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upg_p_options RENAME TO {prefix}options',
+        'CREATE TEMPORARY TABLE {prefix}upg_p_usermeta LIKE {prefix}usermeta',
+        'INSERT INTO {prefix}upg_p_usermeta SELECT * FROM {prefix}usermeta',
+        'ALTER TABLE {prefix}upg_p_usermeta RENAME TO {prefix}usermeta',
+        'CREATE TEMPORARY TABLE {prefix}upg_p_links LIKE {prefix}links',
+        'ALTER TABLE {prefix}upg_p_links RENAME TO {prefix}links',
+    ]
+    calls = [
+        # upgrade_420 + upgrade_500 no-ops
+        {'fn': 'upgrade_420', 'args': []},
+        {'fn': 'upgrade_500', 'args': []},
+        # upgrade_431 removes wp_batch_split_terms from cron
+        {'fn': 'update_option', 'args': ['cron', {'wp_batch_split_terms': ['stale'], 'version': 2}]},
+        {'fn': 'upgrade_431', 'args': []},
+        {'fn': 'get_option', 'args': ['cron']},
+        # upgrade_510 deletes upgrade_500_was_gutenberg_active
+        {'fn': 'update_option', 'args': ['upgrade_500_was_gutenberg_active', 1]},
+        {'fn': 'upgrade_510', 'args': []},
+        {'fn': 'get_option', 'args': ['upgrade_500_was_gutenberg_active']},
+        # upgrade_530 resets admin_email_lifespan to 0 when user lacks manage_options, keeps it for admin
+        {'fn': 'update_option', 'args': ['admin_email_lifespan', 1234567890]},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'upgrade_530', 'args': []},
+        {'fn': 'get_option', 'args': ['admin_email_lifespan']},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'upgrade_530', 'args': []},
+        {'fn': 'get_option', 'args': ['admin_email_lifespan']},
+        # upgrade_550 migrates comment_whitelist + blacklist_keys/blocklist_keys + schedules batch
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('comment_whitelist', '1', 'no')"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('blacklist_keys', 'spamword', 'no')"]},
+        {'fn': 'upgrade_550', 'args': [48000]},
+        {'fn': 'get_option', 'args': ['comment_previously_approved']},
+        {'fn': 'select_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}options WHERE option_name = 'comment_whitelist'"]},
+        {'fn': 'get_option', 'args': ['disallowed_keys']},
+        {'fn': 'select_scalar', 'args': ["SELECT COUNT(*) FROM {prefix}options WHERE option_name = 'blacklist_keys'"]},
+        {'fn': 'get_option', 'args': ['finished_updating_comment_type']},
+        {'fn': 'cron_has_hook', 'args': ['wp_update_comment_type_batch']},
+        # upgrade_550 fallback to blocklist_keys
+        {'fn': 'update_option', 'args': ['blocklist_keys', 'blocked2']},
+        {'fn': 'upgrade_550', 'args': [48500]},
+        {'fn': 'get_option', 'args': ['disallowed_keys']},
+        {'fn': 'get_option', 'args': ['blocklist_keys']},
+        # upgrade_560 sets auto_update_core_major, clears dirsize_cache, checks _application_passwords
+        {'fn': 'set_transient', 'args': ['dirsize_cache', 'cached', 3600]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}usermeta (user_id, meta_key, meta_value) VALUES (1, '_application_passwords', 'placeholder')"]},
+        {'fn': 'upgrade_560', 'args': [49000]},
+        {'fn': 'get_option', 'args': ['auto_update_core_major']},
+        {'fn': 'get_transient', 'args': ['dirsize_cache']},
+        {'fn': 'get_option', 'args': ['using_application_passwords']},
+        # upgrade_590 filters false cron entries
+        {'fn': 'update_option', 'args': ['cron', {'1000': False, 'version': 2}]},
+        {'fn': 'upgrade_590', 'args': [51000]},
+        {'fn': 'get_option', 'args': ['cron']},
+        # upgrade_600 updates user_count
+        {'fn': 'upgrade_600', 'args': [53000]},
+        {'fn': 'get_option', 'args': ['user_count']},
+        # upgrade_630 switches can_compress_scripts to autoload
+        {'fn': 'sql', 'args': ["DELETE FROM {prefix}options WHERE option_name = 'can_compress_scripts'"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('can_compress_scripts', '1', 'no')"]},
+        {'fn': 'upgrade_630', 'args': [55000]},
+        {'fn': 'get_option', 'args': ['can_compress_scripts']},
+        {'fn': 'get_option_autoload', 'args': ['can_compress_scripts']},
+        # upgrade_640 enables attachment pages and clears wp_https_detection cron
+        {'fn': 'update_option', 'args': ['wp_attachment_pages_enabled', 0]},
+        {'fn': 'update_option', 'args': ['cron', {'9999999': {'wp_https_detection': {'40cd750bba9870f18aada2478b24840a': {'schedule': False, 'args': []}}}, 'version': 2}]},
+        {'fn': 'upgrade_640', 'args': [56000]},
+        {'fn': 'get_option', 'args': ['wp_attachment_pages_enabled']},
+        {'fn': 'cron_has_hook', 'args': ['wp_https_detection']},
+        # upgrade_650 disables autoload on non-active theme_mods_* with autoload='yes'
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('theme_mods_wprs_inactive', 'stub', 'yes')"]},
+        {'fn': 'upgrade_650', 'args': [57000]},
+        {'fn': 'get_option_autoload', 'args': ['theme_mods_wprs_inactive']},
+        # upgrade_670 disables autoload on 12 options
+        {'fn': 'sql', 'args': ["DELETE FROM {prefix}options WHERE option_name = 'fresh_site'"]},
+        {'fn': 'sql', 'args': ["INSERT INTO {prefix}options (option_name, option_value, autoload) VALUES ('fresh_site', '0', 'yes')"]},
+        {'fn': 'upgrade_670', 'args': [58000]},
+        {'fn': 'get_option_autoload', 'args': ['fresh_site']},
+        # upgrade_682 upgrades pingomatic and twingly to https, leaves others
+        {'fn': 'update_option', 'args': ['ping_sites', "http://rpc.pingomatic.com/\nhttp://rpc.twingly.com\nhttp://example.org/ping\n"]},
+        {'fn': 'upgrade_682', 'args': [60000]},
+        {'fn': 'get_option', 'args': ['ping_sites']},
+        # upgrade_700 migrates admin_color fresh -> modern
+        {'fn': 'sql', 'args': ["UPDATE {prefix}usermeta SET meta_value = 'fresh' WHERE user_id = 1 AND meta_key = 'admin_color'"]},
+        {'fn': 'upgrade_700', 'args': [61000]},
+        {'fn': 'select_scalar', 'args': ["SELECT meta_value FROM {prefix}usermeta WHERE user_id = 1 AND meta_key = 'admin_color' LIMIT 1"]},
+        # pre_schema_upgrade no-op when version >= 34978
+        {'fn': 'pre_schema_upgrade', 'args': [60000]},
+        # wp_upgrade no-op when already at current db_version
+        {'fn': 'wp_upgrade', 'args': []},
+        # wp_upgrade end-to-end from 60000 -> 61833 (runs pre_schema_upgrade, make_db_current_silent, upgrade_all, clears wp_core_block_css_files, fires wp_upgrade action)
+        {'fn': 'set_transient', 'args': ['wp_core_block_css_files', 'stale', 3600]},
+        {'fn': 'update_option', 'args': ['ping_sites', 'http://rpc.pingomatic.com/']},
+        {'fn': 'sql', 'args': ["UPDATE {prefix}usermeta SET meta_value = 'fresh' WHERE user_id = 1 AND meta_key = 'admin_color'"]},
+        {'fn': 'update_option', 'args': ['db_version', 60000]},
+        {'fn': 'update_option', 'args': ['db_upgraded', False]},
+        {'fn': 'wp_upgrade', 'args': []},
+        {'fn': 'get_option', 'args': ['db_version']},
+        {'fn': 'get_option', 'args': ['db_upgraded']},
+        {'fn': 'get_option', 'args': ['ping_sites']},
+        {'fn': 'select_scalar', 'args': ["SELECT meta_value FROM {prefix}usermeta WHERE user_id = 1 AND meta_key = 'admin_color' LIMIT 1"]},
+        {'fn': 'get_transient', 'args': ['wp_core_block_css_files']},
+        # upgrade_all direct call from 61600 -> 61833
+        {'fn': 'sql', 'args': ["UPDATE {prefix}usermeta SET meta_value = 'fresh' WHERE user_id = 1 AND meta_key = 'admin_color'"]},
+        {'fn': 'update_option', 'args': ['db_version', 61600]},
+        {'fn': 'upgrade_all', 'args': []},
+        {'fn': 'get_option', 'args': ['db_version']},
+        {'fn': 'select_scalar', 'args': ["SELECT meta_value FROM {prefix}usermeta WHERE user_id = 1 AND meta_key = 'admin_color' LIMIT 1"]},
+        # wp_new_blog_notification + wp_installed_email hook
+        {'fn': 'wp_new_blog_notification', 'args': ['Test Blog', 'http://127.0.0.1:8081', 1, 'The password you chose during installation.']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': []}
+
+
+def update_api_payload():
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upd_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upd_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upd_options RENAME TO {prefix}options',
+    ]
+    sample_updates = [
+        {'response': 'autoupdate', 'current': '7.2.0', 'locale': 'en_US'},
+        {'response': 'upgrade', 'current': '7.2.0', 'locale': 'en_US'},
+        {'response': 'upgrade', 'current': '7.1.5', 'locale': 'en_US'},
+    ]
+    calls = [
+        # Empty / missing update_core transient
+        {'fn': 'set_update_core_transient', 'args': [None]},
+        {'fn': 'get_core_updates', 'args': [{}]},
+        {'fn': 'get_preferred_from_update_core', 'args': []},
+        {'fn': 'find_core_update', 'args': ['7.2.0', 'en_US']},
+        # Populated update_core transient
+        {'fn': 'set_update_core_transient', 'args': [sample_updates]},
+        {'fn': 'get_core_updates', 'args': [{}]},
+        {'fn': 'get_preferred_from_update_core', 'args': []},
+        {'fn': 'find_core_update', 'args': ['7.1.5', 'en_US']},
+        {'fn': 'find_core_update', 'args': ['9.9.9', 'en_US']},
+        # dismiss_core_update + undismiss_core_update
+        {'fn': 'dismiss_core_update', 'args': [{'current': '7.2.0', 'locale': 'en_US'}]},
+        {'fn': 'get_core_updates', 'args': [{}]},
+        {'fn': 'get_core_updates', 'args': [{'dismissed': True, 'available': False}]},
+        {'fn': 'undismiss_core_update', 'args': ['7.2.0', 'en_US']},
+        {'fn': 'undismiss_core_update', 'args': ['7.2.0', 'en_US']},
+        {'fn': 'get_preferred_from_update_core', 'args': []},
+        # core_update_footer (logged-out vs admin; upgrade vs latest)
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'core_update_footer', 'args': []},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'core_update_footer', 'args': []},
+        # update_nag (update-core.php skipped, admin vs non-admin, no-upgrade)
+        {'fn': 'update_nag', 'args': ['update-core.php']},
+        {'fn': 'update_nag', 'args': ['index.php']},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'update_nag', 'args': ['index.php']},
+        # update_right_now_message (non-admin, admin + upgrade, custom filter)
+        {'fn': 'update_right_now_message', 'args': ['none']},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'update_right_now_message', 'args': ['none']},
+        {'fn': 'update_right_now_message', 'args': ['custom']},
+        # Latest (empty updates list)
+        {'fn': 'set_update_core_transient', 'args': [[]]},
+        {'fn': 'get_preferred_from_update_core', 'args': []},
+        {'fn': 'core_update_footer', 'args': []},
+        {'fn': 'update_nag', 'args': ['index.php']},
+        {'fn': 'update_right_now_message', 'args': ['none']},
+        # get_plugin_updates + wp_plugin_update_rows
+        {'fn': 'set_update_plugins_transient', 'args': [{'fake/fake.php': {'slug': 'fake', 'new_version': '2.0'}}]},
+        {'fn': 'get_plugin_updates', 'args': []},
+        {'fn': 'wp_plugin_update_rows', 'args': []},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'wp_plugin_update_rows', 'args': []},
+        # get_theme_updates + wp_theme_update_rows
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'set_update_themes_transient', 'args': [{'twentytwentyfive': {'theme': 'twentytwentyfive', 'new_version': '9.9'}}]},
+        {'fn': 'get_theme_updates', 'args': []},
+        {'fn': 'wp_theme_update_rows', 'args': []},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'wp_theme_update_rows', 'args': []},
+        # maintenance_nag (off, $upgrading set, failed critical/non-critical)
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'maintenance_nag', 'args': [False]},
+        {'fn': 'maintenance_nag', 'args': [True]},
+        {'fn': 'set_current_user', 'args': [0]},
+        {'fn': 'maintenance_nag', 'args': [True]},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'attempted': '7.2.0', 'critical': False}]},
+        {'fn': 'set_current_user', 'args': [1]},
+        {'fn': 'maintenance_nag', 'args': [False]},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'attempted': '7.1.4', 'critical': False}]},
+        {'fn': 'maintenance_nag', 'args': [False]},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'attempted': '7.1.4', 'critical': True}]},
+        {'fn': 'maintenance_nag', 'args': [False]},
+        # JS templates + wp_recovery_mode_nag
+        {'fn': 'wp_print_admin_notice_templates', 'args': []},
+        {'fn': 'wp_print_update_row_templates', 'args': []},
+        {'fn': 'wp_recovery_mode_nag', 'args': []},
+        # wp_is_file_mod_allowed + wp_is_auto_update_enabled_for_type + wp_is_auto_update_forced_for_item
+        {'fn': 'wp_is_file_mod_allowed', 'args': ['automatic_updater', 'none']},
+        {'fn': 'wp_is_file_mod_allowed', 'args': ['automatic_updater', 'deny']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['plugin', 'enable_updater']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['theme', 'enable_updater']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['other', 'enable_updater']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['plugin', 'disable_updater']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['plugin', 'disable_plugin']},
+        {'fn': 'wp_is_auto_update_enabled_for_type', 'args': ['theme', 'disable_theme']},
+        {'fn': 'wp_is_auto_update_forced_for_item', 'args': ['plugin', None, {'slug': 'demo'}, 'none']},
+        {'fn': 'wp_is_auto_update_forced_for_item', 'args': ['plugin', None, {'slug': 'demo'}, 'force_true']},
+        {'fn': 'wp_is_auto_update_forced_for_item', 'args': ['theme', None, {'theme': 'tt5'}, 'force_false']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': []}
+
+
+def auto_updater_payload(abspath):
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}au_options LIKE {prefix}options',
+        'INSERT INTO {prefix}au_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}au_options RENAME TO {prefix}options',
+    ]
+    core_item = {
+        'response': 'autoupdate',
+        'current': '7.2.0',
+        'version': '7.2.0',
+        'locale': 'en_US',
+        'notify_email': True,
+    }
+    plugin_ok = {
+        'name': 'Demo Plugin',
+        'ok': True,
+        'messages': ['Updating plugin&#8230;', 'Done.'],
+        'item': {
+            'plugin': 'demo/demo.php',
+            'current_version': '1.0',
+            'new_version': '1.1',
+            'url': 'https://example.org/demo',
+        },
+    }
+    plugin_fail = {
+        'name': 'Broken Plugin',
+        'ok': False,
+        'err': {'code': 'copy_failed', 'message': 'Could not copy file.'},
+        'messages': ['Unpacking&#8230;'],
+        'item': {
+            'plugin': 'broken/broken.php',
+            'current_version': '2.0',
+            'new_version': '2.1',
+            'url': '',
+        },
+    }
+    theme_ok = {
+        'name': 'Twenty Twenty-Five',
+        'ok': True,
+        'messages': ['Updated.'],
+        'item': {
+            'theme': 'twentytwentyfive',
+            'current_version': '1.0',
+            'new_version': '1.2',
+        },
+    }
+    theme_fail = {
+        'name': 'Old Theme',
+        'ok': False,
+        'messages': ['Failed.'],
+        'item': {
+            'theme': 'oldtheme',
+            'current_version': '',
+            'new_version': '3.0',
+        },
+    }
+    calls = [
+        # is_allowed_dir
+        {'fn': 'au_is_allowed_dir', 'args': ['/tmp']},
+        {'fn': 'au_is_allowed_dir', 'args': ['   ']},
+        {'fn': 'au_is_allowed_dir', 'args': ['']},
+        # is_vcs_checkout + automatic_updates_is_vcs_checkout filter
+        {'fn': 'au_is_vcs_checkout', 'args': ['/tmp', 'none']},
+        {'fn': 'au_is_vcs_checkout', 'args': ['/tmp', 'force_false']},
+        {'fn': 'au_is_vcs_checkout', 'args': ['/tmp', 'force_true']},
+        # has_fatal_error
+        {'fn': 'au_has_fatal_error', 'args': []},
+        # Ensure update_core transient is clean so send_email uses core_update cleanly
+        {'fn': 'set_update_core_transient', 'args': [None]},
+        # send_core_update_notification_email (+ filter + dedupe)
+        {'fn': 'au_send_core_notif', 'args': [core_item, 'force_false']},
+        {'fn': 'au_send_core_notif', 'args': [core_item, 'none']},
+        # Second call with same email+version is deduped -> false
+        {'fn': 'au_send_core_notif', 'args': [core_item, 'force_true']},
+        # after_core_update: success (+ auto_core_update_email filter), blocked send, critical error, non-critical fail
+        {'fn': 'au_after_core_update', 'args': [core_item, None, 'tag_subject']},
+        {'fn': 'au_after_core_update', 'args': [core_item, None, 'block_send']},
+        {'fn': 'au_after_core_update', 'args': [core_item, {'code': 'disk_full', 'message': 'No space left.'}, 'none']},
+        {'fn': 'au_after_core_update', 'args': [core_item, {'code': 'files_not_writable', 'message': 'Read-only.'}, 'none']},
+        # after_plugin_theme_update + send_plugin_theme_email (success, fail, mixed, filters, failure dedupe)
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_ok], 'theme': [theme_ok]}, 'tag_email']},
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_ok]}, 'block_plugin']},
+        {'fn': 'au_after_plugin_theme', 'args': [{'theme': [theme_ok]}, 'block_theme']},
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_fail], 'theme': [theme_fail]}, 'none']},
+        # Repeat same failures -> deduped (no email sent)
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_fail], 'theme': [theme_fail]}, 'none']},
+        # Mixed success + fail
+        {'fn': 'au_after_plugin_theme', 'args': [{'plugin': [plugin_ok], 'theme': [theme_fail]}, 'none']},
+        # send_debug_email (all success, WP_Error entry, and bool false failure + automatic_updates_debug_email filter)
+        {'fn': 'au_send_debug_email', 'args': [{'core': [{'name': 'WordPress 7.2.0', 'ok': True, 'messages': ['All good.']}], 'plugin': [plugin_ok]}, 'none']},
+        {'fn': 'au_send_debug_email', 'args': [{'plugin': [plugin_ok, plugin_fail], 'theme': [theme_ok, theme_fail]}, 'tag_debug']},
+    ]
+    return {'abspath': abspath, 'setup': setup, 'calls': calls, 'teardown': []}
+
+
+def upgrader_payload(existing_file):
+    setup = [
+        'CREATE TEMPORARY TABLE {prefix}upgr_options LIKE {prefix}options',
+        'INSERT INTO {prefix}upgr_options SELECT * FROM {prefix}options',
+        'ALTER TABLE {prefix}upgr_options RENAME TO {prefix}options',
+    ]
+    nested_dirlist = {
+        'root.txt': {'name': 'root.txt', 'type': 'f'},
+        'sub': {
+            'name': 'sub',
+            'type': 'd',
+            'files': {
+                'a.php': {'name': 'a.php', 'type': 'f'},
+                'deep': {
+                    'name': 'deep',
+                    'type': 'd',
+                    'files': {
+                        'b.php': {'name': 'b.php', 'type': 'f'},
+                    },
+                },
+            },
+        },
+    }
+    calls = [
+        # generic_strings + Core_Upgrader::upgrade_strings
+        {'fn': 'upg_generic_strings', 'args': []},
+        {'fn': 'upg_core_strings', 'args': []},
+        # create_lock + contention + release_lock + expired lock reclaim
+        {'fn': 'upg_create_lock', 'args': ['wprs_test', 3600]},
+        {'fn': 'upg_create_lock', 'args': ['wprs_test', 3600]},
+        {'fn': 'upg_release_lock', 'args': ['wprs_test']},
+        {'fn': 'upg_release_lock', 'args': ['wprs_test']},
+        {'fn': 'update_option', 'args': ['wprs_exp.lock', 1000]},
+        {'fn': 'upg_create_lock', 'args': ['wprs_exp', 60]},
+        {'fn': 'upg_release_lock', 'args': ['wprs_exp']},
+        # flatten_dirlist
+        {'fn': 'upg_flatten_dirlist', 'args': [nested_dirlist, '']},
+        {'fn': 'upg_flatten_dirlist', 'args': [nested_dirlist, 'pkg/']},
+        # get_working_dir_name
+        {'fn': 'upg_working_dir_name', 'args': ['/tmp/my-plugin.1.2.zip']},
+        {'fn': 'upg_working_dir_name', 'args': ['/var/tmp/archive.zip.tmp']},
+        # download_package (pre_download filter, existing local file, empty package error)
+        {'fn': 'upg_download_package', 'args': ['https://example.org/demo.zip', 'pre_string']},
+        {'fn': 'upg_download_package', 'args': [existing_file, 'none']},
+        {'fn': 'upg_download_package', 'args': ['', 'none']},
+        # schedule_temp_backup_cleanup
+        {'fn': 'update_option', 'args': ['cron', {'version': 2}]},
+        {'fn': 'upg_schedule_temp_backup_cleanup', 'args': []},
+        {'fn': 'cron_has_hook', 'args': ['wp_delete_temp_updater_backups']},
+        # Core_Upgrader::should_update_to_version + minor/major filters + failure_data gates
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.4', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.3', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.5', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.5', 'block_minor']},
+        {'fn': 'update_option', 'args': ['auto_update_core_major', 'unset']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.2.0', 'none']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.2.0', 'allow_major']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.2.0', 'block_major']},
+        # auto_core_update_failed gates: non-retry same attempt, retry=true, .1.next.minor, critical
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'current': '7.1.4', 'attempted': '7.1.5', 'retry': False}]},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.5', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.6', 'allow_minor']},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.1.next.minor', 'allow_minor']},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'current': '7.1.4', 'attempted': '7.1.5', 'retry': True}]},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.5', 'allow_minor']},
+        {'fn': 'update_option', 'args': ['auto_core_update_failed', {'current': '7.1.4', 'attempted': '7.1.5', 'critical': True}]},
+        {'fn': 'core_should_update_to_version', 'args': ['7.1.6', 'allow_minor']},
+    ]
+    return {'setup': setup, 'calls': calls, 'teardown': []}
+
+
+def cases(native, root, local, binary, config, selected, fetch):
+    out = []
+    out.extend(run_suite('upgrade-api:helpers', native, root, local, binary, config, selected, helpers_payload()))
+    out.extend(run_suite('upgrade-api:dbdelta', native, root, local, binary, config, selected, dbdelta_payload()))
+    out.extend(run_suite('upgrade-api:pipeline', native, root, local, binary, config, selected, pipeline_payload()))
+    out.extend(run_suite('upgrade-api:update-api', native, root, local, binary, config, selected, update_api_payload()))
+    out.extend(run_suite('upgrade-api:auto-updater', native, root, local, binary, config, selected, auto_updater_payload(str(local / 'wordpress') + '/')))
+    out.extend(run_suite('upgrade-api:upgrader', native, root, local, binary, config, selected, upgrader_payload(str(root / 'harness/php/upgrade-api-check.php'))))
+    return out

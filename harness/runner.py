@@ -8,6 +8,7 @@ import hashlib
 import importlib.machinery
 import importlib.util
 import json
+import ports_store
 import os
 from pathlib import Path
 import random
@@ -93,8 +94,7 @@ import rest_meta_fields_corpus
 import rest_search_sidebars_corpus
 import rest_widgets_corpus
 import rest_endpoints_batch_corpus
-import rest_endpoints_batch2_corpus
-GOLDEN_MODULES = [(ftp_corpus, ftp_corpus.SCRIPT), (ftp_ext_corpus, ftp_ext_corpus.SCRIPT), (html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php'), (editor_corpus, 'harness/php/editor-golden.php'), (theme_patterns_corpus, 'harness/php/theme-patterns-golden.php'), (tinymce_corpus, 'harness/php/tinymce-golden.php'), (block_helpers_corpus, 'harness/php/block-helpers-golden.php'), (interactivity_directives_corpus, 'harness/php/interactivity-directives-golden.php'), (interactivity_api_corpus, 'harness/php/interactivity-api-golden.php'), (block_template_helpers_corpus, 'harness/php/block-template-helpers-golden.php'), (embed_helpers_corpus, 'harness/php/embed-helpers-golden.php'), (nav_menu_registry_corpus, 'harness/php/nav-menu-registry-golden.php'), (deprecated_pure_corpus, 'harness/php/deprecated-pure-golden.php'), (block_supports_helpers_corpus, 'harness/php/block-supports-helpers-golden.php'), (block_states_editor_corpus, 'harness/php/block-states-editor-golden.php'), (core_block_helpers_corpus, 'harness/php/core-block-helpers-golden.php'), (media_widget_templates_corpus, 'harness/php/media-widget-templates-golden.php'), (embed_template_corpus, 'harness/php/embed-template-golden.php'), (media_widgets_corpus, 'harness/php/media-widgets-golden.php'), (scripts_functions_corpus, 'harness/php/scripts-functions-golden.php'), (template_corpus, 'harness/php/template-golden.php'), (author_template_corpus, 'harness/php/author-template-golden.php'), (wp_screen_corpus, 'harness/php/wp-screen-golden.php'), (wp_plugin_api_corpus, 'harness/php/wp-plugin-api-golden.php'), (wp_template_misc_corpus, 'harness/php/wp-template-misc-golden.php'), (wp_list_table_corpus, 'harness/php/wp-list-table-golden.php'), (requests_ext_corpus, requests_ext_corpus.SCRIPT), (requests_transport_corpus, requests_transport_corpus.SCRIPT), (pclzip_core_corpus, pclzip_core_corpus.SCRIPT), (pclzip_ops_corpus, pclzip_ops_corpus.SCRIPT), (wp_screen_post_corpus, 'harness/php/wp-screen-post-golden.php'), (wp_dashboard_screen_corpus, 'harness/php/wp-dashboard-screen-golden.php'), (wp_list_table_subclasses_corpus, 'harness/php/wp-list-table-subclasses-golden.php'), (wp_upgrader_skins_corpus, 'harness/php/wp-upgrader-skins-golden.php'), (wp_upgrader_skins_extra_corpus, 'harness/php/wp-upgrader-skins-extra-golden.php'), (wp_posts_list_table_corpus, 'harness/php/wp-posts-list-table-golden.php'), (rest_core_corpus, 'harness/php/rest-core-golden.php'), (rest_meta_fields_corpus, 'harness/php/rest-meta-fields-golden.php'), (rest_search_sidebars_corpus, 'harness/php/rest-search-sidebars-golden.php'), (rest_widgets_corpus, 'harness/php/rest-widgets-golden.php'), (rest_endpoints_batch_corpus, 'harness/php/rest-endpoints-batch-golden.php'), (rest_endpoints_batch2_corpus, 'harness/php/rest-endpoints-batch2-golden.php')]
+GOLDEN_MODULES = [(ftp_corpus, ftp_corpus.SCRIPT), (ftp_ext_corpus, ftp_ext_corpus.SCRIPT), (html_processor_corpus, 'harness/php/html-processor-golden.php'), (blocks_pure_corpus, 'harness/php/blocks-pure-golden.php'), (scripts_pure_corpus, 'harness/php/scripts-pure-golden.php'), (theme_pure_corpus, 'harness/php/theme-pure-golden.php'), (block_processor_corpus, 'harness/php/block-processor-golden.php'), (requests_corpus, 'harness/php/requests-golden.php'), (sodium_corpus, 'harness/php/sodium-golden.php'), (block_registries_corpus, 'harness/php/block-registries-golden.php'), (block_objects_corpus, 'harness/php/block-objects-golden.php'), (page_walkers_corpus, 'harness/php/page-walkers-golden.php'), (fonts_corpus, 'harness/php/fonts-golden.php'), (checklist_walkers_corpus, 'harness/php/checklist-walkers-golden.php'), (scripts_wrappers_corpus, 'harness/php/scripts-wrappers-golden.php'), (editor_corpus, 'harness/php/editor-golden.php'), (theme_patterns_corpus, 'harness/php/theme-patterns-golden.php'), (tinymce_corpus, 'harness/php/tinymce-golden.php'), (block_helpers_corpus, 'harness/php/block-helpers-golden.php'), (interactivity_directives_corpus, 'harness/php/interactivity-directives-golden.php'), (interactivity_api_corpus, 'harness/php/interactivity-api-golden.php'), (block_template_helpers_corpus, 'harness/php/block-template-helpers-golden.php'), (embed_helpers_corpus, 'harness/php/embed-helpers-golden.php'), (nav_menu_registry_corpus, 'harness/php/nav-menu-registry-golden.php'), (deprecated_pure_corpus, 'harness/php/deprecated-pure-golden.php'), (block_supports_helpers_corpus, 'harness/php/block-supports-helpers-golden.php'), (block_states_editor_corpus, 'harness/php/block-states-editor-golden.php'), (core_block_helpers_corpus, 'harness/php/core-block-helpers-golden.php'), (media_widget_templates_corpus, 'harness/php/media-widget-templates-golden.php'), (embed_template_corpus, 'harness/php/embed-template-golden.php'), (media_widgets_corpus, 'harness/php/media-widgets-golden.php'), (scripts_functions_corpus, 'harness/php/scripts-functions-golden.php'), (template_corpus, 'harness/php/template-golden.php'), (author_template_corpus, 'harness/php/author-template-golden.php'), (wp_screen_corpus, 'harness/php/wp-screen-golden.php'), (wp_plugin_api_corpus, 'harness/php/wp-plugin-api-golden.php'), (wp_template_misc_corpus, 'harness/php/wp-template-misc-golden.php'), (wp_list_table_corpus, 'harness/php/wp-list-table-golden.php'), (requests_ext_corpus, requests_ext_corpus.SCRIPT), (requests_transport_corpus, requests_transport_corpus.SCRIPT), (pclzip_core_corpus, pclzip_core_corpus.SCRIPT), (pclzip_ops_corpus, pclzip_ops_corpus.SCRIPT), (wp_screen_post_corpus, 'harness/php/wp-screen-post-golden.php'), (wp_dashboard_screen_corpus, 'harness/php/wp-dashboard-screen-golden.php'), (wp_list_table_subclasses_corpus, 'harness/php/wp-list-table-subclasses-golden.php'), (wp_upgrader_skins_corpus, 'harness/php/wp-upgrader-skins-golden.php'), (wp_upgrader_skins_extra_corpus, 'harness/php/wp-upgrader-skins-extra-golden.php'), (wp_posts_list_table_corpus, 'harness/php/wp-posts-list-table-golden.php'), (rest_core_corpus, 'harness/php/rest-core-golden.php'), (rest_meta_fields_corpus, 'harness/php/rest-meta-fields-golden.php'), (rest_search_sidebars_corpus, 'harness/php/rest-search-sidebars-golden.php'), (rest_widgets_corpus, 'harness/php/rest-widgets-golden.php'), (rest_endpoints_batch_corpus, 'harness/php/rest-endpoints-batch-golden.php')]
 from shortcodes_corpus import programs as shortcodes_programs, FUNCTIONS as SHORTCODES_FUNCTIONS
 from autop_corpus import programs as autop_programs, FUNCTIONS as AUTOP_FUNCTIONS
 from render_corpus import programs as render_programs, FUNCTION as RENDER_FUNCTION, SOURCE as RENDER_SOURCE, COUNT as RENDER_COUNT
@@ -127,6 +127,7 @@ TRANSIENT_CASE_COUNT = 303
 GOLDENS = {
     'filter_block_content': ('wp-includes/blocks.php', BLOCK_FILTER_COUNT),
     'parse_blocks': ('wp-includes/blocks.php', BLOCK_COUNT),
+    '_xmlrpc_wp_die_handler': ('wp-includes/functions.php', 10),
     'wp_kses_data': ('wp-includes/kses.php', 1024),
     'wp_kses_hair': ('wp-includes/kses.php', 1024),
     HTML_FUNCTION: (HTML_SOURCE, HTML_COUNT),
@@ -194,7 +195,6 @@ GOLDENS = {
     **rest_search_sidebars_corpus.GOLDENS,
     **rest_widgets_corpus.GOLDENS,
     **rest_endpoints_batch_corpus.GOLDENS,
-    **rest_endpoints_batch2_corpus.GOLDENS,
     **SHORTCODES_FUNCTIONS,
     **{function: ('wp-includes/formatting.php', 1024) for function in TEXT_FUNCTIONS},
     'wp_allowed_protocols': ('wp-includes/functions.php', 18),
@@ -217,6 +217,27 @@ GOLDENS = {
     'sanitize_email': ('wp-includes/formatting.php', 2048),
     'is_email': ('wp-includes/formatting.php', 2048),
 }
+
+
+def discover_golden_corpora():
+    """Self-registering golden corpora: a `harness/*_corpus.py` that defines
+    `GOLDEN_SCRIPT` (its PHP generator) and `GOLDENS` is picked up here, so a new
+    corpus needs no edit to this file. Corpora listed explicitly above keep working."""
+    listed = {module.__name__ for module, _ in GOLDEN_MODULES}
+    for path in sorted((ROOT / 'harness').glob('*_corpus.py')):
+        if path.stem in listed or 'GOLDEN_SCRIPT' not in path.read_text():
+            continue
+        module = importlib.import_module(path.stem)
+        if not hasattr(module, 'GOLDEN_SCRIPT'):
+            continue
+        clash = sorted(set(module.GOLDENS) & set(GOLDENS))
+        if clash:
+            raise RuntimeError(f'{path.name} redefines golden functions already registered: {clash[:5]}')
+        GOLDEN_MODULES.append((module, module.GOLDEN_SCRIPT))
+        GOLDENS.update(module.GOLDENS)
+
+
+discover_golden_corpora()
 
 
 def execute(args):
@@ -673,7 +694,7 @@ def http_case(case):
 
 
 def golden_cases(selected):
-    ports = json.loads((ROOT / 'harness/ports.json').read_text())
+    ports = ports_store.load(ROOT)
     results = []
     for function, (source, required_count) in GOLDENS.items():
         document = json.loads((ROOT / f'harness/golden/{function}.json').read_text())
@@ -1346,7 +1367,8 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
                 'media_upload_check', 'image_edit_check', 'cron_check', 'admin_comment_check', 'admin_terms_check',
                 'admin_users_check', 'admin_settings_check', 'confirm_action_check', 'privacy_requests_check',
                 'admin_core_check', 'rest_user_create_check', 'rest_permission_matrix_check', 'admin_nav_menus_check', 'cli_check',
-                'media_blocks_check', 'synced_blocks_check', 'http_client_check', 'post_api_check', 'taxonomy_api_check', 'xmlrpc_check']
+                'media_blocks_check', 'synced_blocks_check', 'http_client_check', 'post_api_check', 'taxonomy_api_check',
+                'xmlrpc_check', 'upgrade_api_check']
 # A complete quick gate runs them on helper instances of this checkout (their
 # own databases, reference server and ports, named <instance>s1..s4) while
 # this instance runs everything else. WPRS_SHARDS=0 runs them here instead.
@@ -1357,7 +1379,7 @@ STATE_SUITES = ['login_post_check', 'admin_screens_check', 'comment_post_check',
 SHARD_PLAN = [['site_editor_check', 'login_post_check', 'register_check', 'login_mail_check',
                'confirm_action_check', 'media_blocks_check', 'taxonomy_api_check'],
               ['media_upload_check', 'image_edit_check', 'cron_check', 'admin_settings_check', 'login_reset_check',
-                'preview_check', 'xmlrpc_check'],
+                'preview_check', 'xmlrpc_check', 'upgrade_api_check'],
               ['admin_core_check', 'admin_screens_check', 'comment_post_check', 'rest_user_create_check',
                'rest_permission_matrix_check', 'cli_check', 'synced_blocks_check'],
               ['admin_terms_check', 'editor_check', 'admin_users_check', 'privacy_requests_check',

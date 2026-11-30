@@ -427,7 +427,9 @@ fn provided_context(
     for (name, value) in context.iter() {
         match name {
             Key::String(n) if ignored.contains(&n.as_slice()) => {}
-            Key::String(n) if n == b"core/tabs-list" || n == b"core/tabs-id" => {
+            Key::String(n)
+                if n == b"core/tabs-list" || n == b"core/tabs-id" || n == b"galleryId" =>
+            {
                 provided.push((name.clone(), value.clone()));
             }
             _ => return unsupported("block context providers"),
@@ -659,7 +661,14 @@ fn render_inner<C: RenderContext>(
             );
         }
     }
-    let root = interactive && !ctx.render_state().interactive_root;
+    let directives_enabled = apply_filters(
+        ctx,
+        "interactivity_process_directives",
+        Value::Bool(true),
+        &[],
+    )
+    .to_bool();
+    let root = directives_enabled && interactive && !ctx.render_state().interactive_root;
     if root {
         ctx.render_state().interactive_root = true;
     }
@@ -849,11 +858,16 @@ fn render_rest<C: RenderContext>(
     let state = ctx.render_state();
     if state.enqueued_styles.len() > before && content.iter().all(|c| b" \t\n\r\0\x0b".contains(c))
     {
+        let block_name = block
+            .name
+            .as_deref()
+            .map(|n| Value::String(n.to_vec()))
+            .unwrap_or(Value::Null);
         let dequeue = !apply_filters(
             ctx,
             "enqueue_empty_block_content_assets",
             Value::Bool(false),
-            &[],
+            &[block_name],
         )
         .to_bool();
         if dequeue {
@@ -1784,9 +1798,9 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         |_, a| {
-            // `galleryId` (a uniqid()) only feeds the image lightbox state,
-            // which refuses in the image renderer; it is not carried.
-            Ok(a.first().cloned().unwrap_or(Value::Null))
+            let context = a.first().cloned().unwrap_or(Value::Null);
+            let parsed_block = a.get(1).cloned().unwrap_or(Value::Null);
+            Ok(block_core_gallery_render_context(&context, &parsed_block))
         },
     );
     add(
@@ -1979,4 +1993,43 @@ pub fn wp_strip_inline_note_markers(content: Vec<u8>) -> Vec<u8> {
         }
     }
     processor.get_updated_html()
+}
+
+/// `wp-includes/blocks/gallery.php::block_core_gallery_render_context( $context, $parsed_block )`:
+/// adds a unique `galleryId` (PHP `uniqid()` format: 8 hex seconds + 5 hex microseconds)
+/// to the block context when rendering a `core/gallery` block.
+pub fn block_core_gallery_render_context(context: &Value, parsed_block: &Value) -> Value {
+    if block_name(parsed_block).as_deref() == Some(b"core/gallery") {
+        let mut out = match context {
+            Value::Array(c) => c.clone(),
+            _ => PhpArray::new(),
+        };
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default()
+            .as_micros() as u64;
+        static LAST_UNIQID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let mut micros = now;
+        loop {
+            let prev = LAST_UNIQID.load(std::sync::atomic::Ordering::Relaxed);
+            if micros <= prev {
+                micros = prev + 1;
+            }
+            if LAST_UNIQID
+                .compare_exchange(
+                    prev,
+                    micros,
+                    std::sync::atomic::Ordering::Relaxed,
+                    std::sync::atomic::Ordering::Relaxed,
+                )
+                .is_ok()
+            {
+                break;
+            }
+        }
+        let id = format!("{:08x}{:05x}", micros / 1_000_000, micros % 1_000_000);
+        out.insert(key("galleryId"), Value::String(id.into_bytes()));
+        return Value::Array(out);
+    }
+    context.clone()
 }

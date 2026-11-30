@@ -1,0 +1,53 @@
+{
+  "class:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-media-gallery.php:dynamic: \"widget_{$this->id_base}_instance_schema\", $schema, $this ); return $schema; } /** * Render the media on the frontend. * * @since 4.9.0 * * @param array $instance Widget instance props. */ public function render_media( $instance ) { $instance = array_merge( wp_list_pluck( $this->get_instance_schema()": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::__construct": {
+    "rust": "src/media_widget_helpers.rs::construct_media_widget",
+    "cases": [
+      "suite:WP_Widget_Media::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::enqueue_admin_scripts": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::get_instance_schema": {
+    "rust": "wprs-theme::classic::media_widgets::schema (media_gallery)",
+    "cases": [
+      "editor:administrator:widget-media-gallery-get",
+      "editor:administrator:widget-media-gallery-update",
+      "editor:administrator:widget-media-gallery-update-columns",
+      "editor:administrator:widget-type-encode-media-gallery"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::has_content": {
+    "rust": "wprs-theme::classic::media_widgets::widget (gallery ids; content present refuses)",
+    "cases": [
+      "editor:administrator:widget-media-gallery-get"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::render_control_template_scripts": {
+    "rust": "src/media_widget_templates.rs::gallery_control_template",
+    "cases": [
+      "suite:WP_Widget_Media::render_control_template_scripts"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-media-gallery.php:WP_Widget_Media_Gallery::render_media": {
+    "rust": "src/admin/media_hooks_widgets.rs",
+    "cases": [
+      "taxonomy-api:media-widgets-sub"
+    ]
+  }
+}

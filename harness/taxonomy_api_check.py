@@ -3687,6 +3687,522 @@ def bookmarks_calls():
     ]
 
 
+def link_template_hooks_calls():
+    return [
+        {'fn': 'link_template_hooks_ops'},
+    ]
+
+
+def links_widget_hooks_calls():
+    return [
+        {'fn': 'links_widget_hooks_test'},
+    ]
+
+
+def opml_parse_and_gallery_context_calls():
+    return [
+        {'fn': 'opml_parse_and_gallery_context_test'},
+    ]
+
+
+def sitemaps_core_calls():
+    return [
+        {'fn': 'sitemaps_core_test'},
+    ]
+
+
+def sitemaps_providers_calls():
+    return [
+        {'fn': 'sitemaps_providers_test'},
+    ]
+
+
+def theme_remaining_calls():
+    return [
+        {'fn': 'theme_remaining_probe'},
+    ]
+
+
+def admin_theme_calls():
+    return [
+        {'fn': 'admin_theme_probe'},
+    ]
+
+
+def rest_themes_controller_calls():
+    return [
+        {'fn': 'rest_themes_controller_probe'},
+    ]
+
+
+def rest_menu_locations_controller_calls():
+    return [
+        {'fn': 'rest_menu_locations_controller_probe'},
+    ]
+
+
+def nav_menu_remaining_calls():
+    return [
+        {'fn': 'nav_menu_remaining_probe'},
+    ]
+
+
+def nav_menu_template_calls():
+    return [
+        {'fn': 'nav_menu_template_ops'},
+    ]
+
+
+def admin_nav_menu_theme_install_calls():
+    return [
+        {'fn': 'admin_nav_menu_theme_install_ops'},
+    ]
+
+
+def theme_upgrader_calls():
+    return [
+        {'fn': 'theme_upgrader_ops'},
+    ]
+
+
+def theme_install_list_table_calls():
+    return [
+        {'fn': 'theme_install_list_table_ops'},
+    ]
+
+
+def rest_menus_and_converter_calls():
+    return [
+        {'fn': 'rest_menus_and_converter_ops'},
+    ]
+
+
+def admin_menu_api_calls():
+    return [
+        {'fn': 'admin_menu_api_ops'},
+    ]
+
+
+def theme_hooks_and_recovery_mode_calls():
+    return [
+        {'fn': 'theme_hooks_and_recovery_mode_ops'},
+    ]
+
+
+def customize_nav_menu_settings_calls():
+    return [
+        {'fn': 'customize_nav_menu_settings_ops'},
+    ]
+
+
+def customize_nav_menus_api_calls():
+    return [
+        {'fn': 'customize_nav_menus_api_ops'},
+    ]
+
+
+def customize_selective_refresh_calls():
+    return [
+        {'fn': 'customize_selective_refresh_ops'},
+    ]
+
+
+def customize_settings_api_calls():
+    return [
+        {'fn': 'customize_settings_api_ops'},
+    ]
+
+
+def customize_controls_api_calls():
+    return [
+        {'fn': 'customize_controls_api_ops'},
+    ]
+
+
+def customize_widgets_api_calls():
+    return [
+        {'fn': 'customize_widgets_api_ops'},
+    ]
+
+
+def customize_manager_api_calls():
+    return [
+        {'fn': 'customize_manager_api_ops'},
+    ]
+
+
+def dashboard_hooks_calls():
+    return [
+        {'fn': 'dashboard_hooks_ops'},
+    ]
+
+
+def editor_hooks_calls():
+    return [
+        {'fn': 'editor_hooks_ops'},
+    ]
+
+
+def admin_template_post_hooks_calls():
+    return [
+        {'fn': 'admin_template_post_hooks_ops'},
+    ]
+
+
+def general_template_remaining_hooks_calls():
+    return [
+        {'fn': 'general_template_remaining_hooks_ops'},
+    ]
+
+
+def feed_formatting_remaining_hooks_calls():
+    return [
+        {'fn': 'feed_formatting_remaining_hooks_ops'},
+    ]
+
+
+def option_meta_remaining_hooks_calls():
+    return [
+        {'fn': 'option_meta_remaining_hooks_ops'},
+    ]
+
+
+def comment_remaining_hooks_calls():
+    return [
+        {'fn': 'comment_remaining_hooks_ops'},
+    ]
+
+
+def post_functions_remaining_hooks_calls():
+    return [
+        {'fn': 'post_functions_remaining_hooks_ops'},
+    ]
+
+
+def script_pluggable_login_remaining_hooks_calls():
+    return [
+        {'fn': 'script_pluggable_login_remaining_hooks_ops'},
+    ]
+
+
+def rest_ajax_plugins_remaining_hooks_calls():
+    return [
+        {'fn': 'rest_ajax_plugins_remaining_hooks_ops'},
+    ]
+
+
+def admin_screens_remaining_hooks_calls():
+    return [
+        {'fn': 'admin_screens_remaining_hooks_ops'},
+    ]
+
+
+def blocks_cron_editor_remaining_hooks_calls():
+    return [
+        {'fn': 'blocks_cron_editor_remaining_hooks_ops'},
+    ]
+
+
+def http_plugin_load_remaining_hooks_calls():
+    return [
+        {'fn': 'http_plugin_load_remaining_hooks_ops'},
+    ]
+
+
+def user_ability_template_remaining_hooks_calls():
+    return [
+        {'fn': 'user_ability_template_remaining_hooks_ops'},
+    ]
+
+
+def list_block_upgrader_remaining_hooks_calls():
+    return [
+        {'fn': 'list_block_upgrader_remaining_hooks_ops'},
+    ]
+
+
+def feeds_adminbar_export_remaining_hooks_calls():
+    return [
+        {'fn': 'feeds_adminbar_export_remaining_hooks_ops'},
+    ]
+
+
+def blocks_rest_revision_remaining_hooks_calls():
+    return [
+        {'fn': 'blocks_rest_revision_remaining_hooks_ops'},
+    ]
+
+
+def widgets_wp_plugins_remaining_hooks_calls():
+    return [
+        {'fn': 'widgets_wp_plugins_remaining_hooks_ops'},
+    ]
+
+
+def speculative_widgets_blocks_remaining_hooks_calls():
+    return [
+        {'fn': 'speculative_widgets_blocks_remaining_hooks_ops'},
+    ]
+
+
+def misc_three_two_remaining_hooks_calls():
+    return [
+        {'fn': 'misc_three_two_remaining_hooks_ops'},
+    ]
+
+
+def misc_two_one_remaining_hooks_calls():
+    return [
+        {'fn': 'misc_two_one_remaining_hooks_ops'},
+    ]
+
+
+def final_single_remaining_hooks_calls():
+    return [
+        {'fn': 'final_single_remaining_hooks_ops'},
+    ]
+
+
+def compat_cache_calls():
+    return [
+        {'fn': 'compat_cache_ops'},
+    ]
+
+
+def feed_connectors_calls():
+    return [
+        {'fn': 'feed_connectors_ops'},
+    ]
+
+
+def admin_bar_block_templates_calls():
+    return [
+        {'fn': 'admin_bar_block_templates_ops'},
+    ]
+
+
+def load_noop_calls():
+    return [
+        {'fn': 'load_noop_api'},
+    ]
+
+
+def pluggable_schema_misc_calls():
+    return [
+        {'fn': 'pluggable_schema_misc_api'},
+    ]
+
+
+def user_fonts_dashboard_misc_calls():
+    return [
+        {'fn': 'user_fonts_dashboard_misc_api'},
+    ]
+
+
+def post_metabox_plugin_template_calls():
+    return [
+        {'fn': 'post_metabox_plugin_template_api'},
+    ]
+
+
+def blocks_view_https_speculative_calls():
+    return [
+        {'fn': 'blocks_view_https_speculative_api'},
+    ]
+
+
+def signup_ajax_rss_install_calls():
+    return [
+        {'fn': 'signup_ajax_rss_install_api'},
+    ]
+
+
+def final_small_files_functions_calls():
+    return [
+        {'fn': 'final_small_files_functions_api'},
+    ]
+
+
+def core_adminbar_ability_recovery_deps_calls():
+    return [
+        {'fn': 'core_adminbar_ability_recovery_deps_api'},
+    ]
+
+
+def list_tables_diff_atom_calls():
+    return [
+        {'fn': 'list_tables_diff_atom_api'},
+    ]
+
+
+def rest_plugins_apppass_fonts_calls():
+    return [
+        {'fn': 'rest_plugins_apppass_fonts_api'},
+    ]
+
+
+def rest_templates_styles_comments_users_calls():
+    return [
+        {'fn': 'rest_templates_styles_comments_users_api'},
+    ]
+
+
+def admin_deprecated_calls():
+    return [
+        {'fn': 'admin_deprecated_api'},
+    ]
+
+
+def includes_deprecated_part1_calls():
+    return [
+        {'fn': 'includes_deprecated_part1_api'},
+    ]
+
+
+def includes_deprecated_part2_calls():
+    return [
+        {'fn': 'includes_deprecated_part2_api'},
+    ]
+
+
+def rest_remaining_controllers_calls():
+    return [
+        {'fn': 'rest_remaining_controllers_api'},
+    ]
+
+
+def rest_posts_rss_pop3_json_calls():
+    return [
+        {'fn': 'rest_posts_rss_pop3_json_api'},
+    ]
+
+
+def core_snoopy_lists_viewcfg_error_health_calls():
+    return [
+        {'fn': 'core_snoopy_lists_viewcfg_error_health_api'},
+    ]
+
+
+def core_pointers_events_importer_cache_http_nav_phpass_hook_calls():
+    return [
+        {'fn': 'core_pointers_events_importer_cache_http_nav_phpass_hook_api'},
+    ]
+
+
+def core_abilities_ai_editor_recovery_token_conn_http_list_calls():
+    return [
+        {'fn': 'core_abilities_ai_editor_recovery_token_conn_http_list_api'},
+    ]
+
+
+def core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_calls():
+    return [
+        {'fn': 'core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api'},
+    ]
+
+
+def core_final_remaining_classes_hooks_calls():
+    return [
+        {'fn': 'core_final_remaining_classes_hooks_api'},
+    ]
+
+
+def ms_site_network_blogs_load_constants_calls():
+    return [
+        {'fn': 'ms_site_network_blogs_load_constants_api'},
+    ]
+
+
+def ms_functions_calls():
+    return [
+        {'fn': 'ms_functions_api'},
+    ]
+
+
+def ms_admin_and_list_tables_calls():
+    return [
+        {'fn': 'ms_admin_and_list_tables_api'},
+    ]
+
+
+def ms_deprecated_network_hooks_calls():
+    return [
+        {'fn': 'ms_deprecated_network_hooks_api'},
+    ]
+
+
+def l10n_core_calls():
+    return [
+        {'fn': 'l10n_core_api'},
+    ]
+
+
+def l10n_classes_calls():
+    return [
+        {'fn': 'l10n_classes_api'},
+    ]
+
+
+def pomo_calls():
+    return [
+        {'fn': 'pomo_api'},
+    ]
+
+
+def text_diff_calls():
+    return [
+        {'fn': 'text_diff_api'},
+    ]
+
+
+def psr_interfaces_calls():
+    return [
+        {'fn': 'psr_interfaces_api'},
+    ]
+
+
+def http_discovery_calls():
+    return [
+        {'fn': 'http_discovery_api'},
+    ]
+
+
+def ai_client_core_calls():
+    return [
+        {'fn': 'ai_client_core_api'},
+    ]
+
+
+def ai_client_providers_calls():
+    return [
+        {'fn': 'ai_client_providers_api'},
+    ]
+
+
+def getid3_modules_calls():
+    return [
+        {'fn': 'getid3_modules_api'},
+    ]
+
+
+def simplepie_core_calls():
+    return [
+        {'fn': 'simplepie_core_api'},
+    ]
+
+
+def simplepie_extras_calls():
+    return [
+        {'fn': 'simplepie_extras_api'},
+    ]
+
+
+def upgrader_core_calls():
+    return [
+        {'fn': 'upgrader_core_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -3744,6 +4260,92 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:theme-header-hooks', native, root, local, binary, config, selected, theme_header_hooks_calls())
         + run_suite('taxonomy-api:rest-posts-tax-media', native, root, local, binary, config, selected, rest_posts_tax_media_calls())
         + run_suite('taxonomy-api:bookmarks', native, root, local, binary, config, selected, bookmarks_calls())
+        + run_suite('taxonomy-api:link-template-hooks', native, root, local, binary, config, selected, link_template_hooks_calls())
+        + run_suite('taxonomy-api:links-widget-hooks', native, root, local, binary, config, selected, links_widget_hooks_calls())
+        + run_suite('taxonomy-api:opml-parse-and-gallery-context', native, root, local, binary, config, selected, opml_parse_and_gallery_context_calls())
+        + run_suite('taxonomy-api:sitemaps-core', native, root, local, binary, config, selected, sitemaps_core_calls())
+        + run_suite('taxonomy-api:sitemaps-providers', native, root, local, binary, config, selected, sitemaps_providers_calls())
+        + run_suite('taxonomy-api:theme-remaining', native, root, local, binary, config, selected, theme_remaining_calls())
+        + run_suite('taxonomy-api:admin-theme', native, root, local, binary, config, selected, admin_theme_calls())
+        + run_suite('taxonomy-api:rest-themes-controller', native, root, local, binary, config, selected, rest_themes_controller_calls())
+        + run_suite('taxonomy-api:rest-menu-locations-controller', native, root, local, binary, config, selected, rest_menu_locations_controller_calls())
+        + run_suite('taxonomy-api:nav-menu-remaining', native, root, local, binary, config, selected, nav_menu_remaining_calls())
+        + run_suite('taxonomy-api:nav-menu-template', native, root, local, binary, config, selected, nav_menu_template_calls())
+        + run_suite('taxonomy-api:admin-nav-menu-theme-install', native, root, local, binary, config, selected, admin_nav_menu_theme_install_calls())
+        + run_suite('taxonomy-api:theme-upgrader', native, root, local, binary, config, selected, theme_upgrader_calls())
+        + run_suite('taxonomy-api:theme-install-list-table', native, root, local, binary, config, selected, theme_install_list_table_calls())
+        + run_suite('taxonomy-api:rest-menus-and-converter', native, root, local, binary, config, selected, rest_menus_and_converter_calls())
+        + run_suite('taxonomy-api:admin-menu-api', native, root, local, binary, config, selected, admin_menu_api_calls())
+        + run_suite('taxonomy-api:theme-hooks-and-recovery-mode', native, root, local, binary, config, selected, theme_hooks_and_recovery_mode_calls())
+        + run_suite('taxonomy-api:customize-nav-menu-settings', native, root, local, binary, config, selected, customize_nav_menu_settings_calls())
+        + run_suite('taxonomy-api:customize-nav-menus-api', native, root, local, binary, config, selected, customize_nav_menus_api_calls())
+        + run_suite('taxonomy-api:customize-selective-refresh', native, root, local, binary, config, selected, customize_selective_refresh_calls())
+        + run_suite('taxonomy-api:customize-settings-api', native, root, local, binary, config, selected, customize_settings_api_calls())
+        + run_suite('taxonomy-api:customize-controls-api', native, root, local, binary, config, selected, customize_controls_api_calls())
+        + run_suite('taxonomy-api:customize-widgets-api', native, root, local, binary, config, selected, customize_widgets_api_calls())
+        + run_suite('taxonomy-api:customize-manager-api', native, root, local, binary, config, selected, customize_manager_api_calls())
+        + run_suite('taxonomy-api:dashboard-hooks', native, root, local, binary, config, selected, dashboard_hooks_calls())
+        + run_suite('taxonomy-api:editor-hooks', native, root, local, binary, config, selected, editor_hooks_calls())
+        + run_suite('taxonomy-api:admin-template-post-hooks', native, root, local, binary, config, selected, admin_template_post_hooks_calls())
+        + run_suite('taxonomy-api:general-template-remaining-hooks', native, root, local, binary, config, selected, general_template_remaining_hooks_calls())
+        + run_suite('taxonomy-api:feed-formatting-remaining-hooks', native, root, local, binary, config, selected, feed_formatting_remaining_hooks_calls())
+        + run_suite('taxonomy-api:option-meta-remaining-hooks', native, root, local, binary, config, selected, option_meta_remaining_hooks_calls())
+        + run_suite('taxonomy-api:comment-remaining-hooks', native, root, local, binary, config, selected, comment_remaining_hooks_calls())
+        + run_suite('taxonomy-api:post-functions-remaining-hooks', native, root, local, binary, config, selected, post_functions_remaining_hooks_calls())
+        + run_suite('taxonomy-api:script-pluggable-login-remaining-hooks', native, root, local, binary, config, selected, script_pluggable_login_remaining_hooks_calls())
+        + run_suite('taxonomy-api:rest-ajax-plugins-remaining-hooks', native, root, local, binary, config, selected, rest_ajax_plugins_remaining_hooks_calls())
+        + run_suite('taxonomy-api:admin-screens-remaining-hooks', native, root, local, binary, config, selected, admin_screens_remaining_hooks_calls())
+        + run_suite('taxonomy-api:blocks-cron-editor-remaining-hooks', native, root, local, binary, config, selected, blocks_cron_editor_remaining_hooks_calls())
+        + run_suite('taxonomy-api:http-plugin-load-remaining-hooks', native, root, local, binary, config, selected, http_plugin_load_remaining_hooks_calls())
+        + run_suite('taxonomy-api:user-ability-template-remaining-hooks', native, root, local, binary, config, selected, user_ability_template_remaining_hooks_calls())
+        + run_suite('taxonomy-api:list-block-upgrader-remaining-hooks', native, root, local, binary, config, selected, list_block_upgrader_remaining_hooks_calls())
+        + run_suite('taxonomy-api:feeds-adminbar-export-remaining-hooks', native, root, local, binary, config, selected, feeds_adminbar_export_remaining_hooks_calls())
+        + run_suite('taxonomy-api:blocks-rest-revision-remaining-hooks', native, root, local, binary, config, selected, blocks_rest_revision_remaining_hooks_calls())
+        + run_suite('taxonomy-api:widgets-wp-plugins-remaining-hooks', native, root, local, binary, config, selected, widgets_wp_plugins_remaining_hooks_calls())
+        + run_suite('taxonomy-api:speculative-widgets-blocks-remaining-hooks', native, root, local, binary, config, selected, speculative_widgets_blocks_remaining_hooks_calls())
+        + run_suite('taxonomy-api:misc-three-two-remaining-hooks', native, root, local, binary, config, selected, misc_three_two_remaining_hooks_calls())
+        + run_suite('taxonomy-api:misc-two-one-remaining-hooks', native, root, local, binary, config, selected, misc_two_one_remaining_hooks_calls())
+        + run_suite('taxonomy-api:final-single-remaining-hooks', native, root, local, binary, config, selected, final_single_remaining_hooks_calls())
+        + run_suite('taxonomy-api:compat-cache', native, root, local, binary, config, selected, compat_cache_calls())
+        + run_suite('taxonomy-api:feed-connectors', native, root, local, binary, config, selected, feed_connectors_calls())
+        + run_suite('taxonomy-api:admin-bar-block-templates', native, root, local, binary, config, selected, admin_bar_block_templates_calls())
+        + run_suite('taxonomy-api:load-noop', native, root, local, binary, config, selected, load_noop_calls())
+        + run_suite('taxonomy-api:pluggable-schema-misc', native, root, local, binary, config, selected, pluggable_schema_misc_calls())
+        + run_suite('taxonomy-api:user-fonts-dashboard-misc', native, root, local, binary, config, selected, user_fonts_dashboard_misc_calls())
+        + run_suite('taxonomy-api:post-metabox-plugin-template', native, root, local, binary, config, selected, post_metabox_plugin_template_calls())
+        + run_suite('taxonomy-api:blocks-view-https-speculative', native, root, local, binary, config, selected, blocks_view_https_speculative_calls())
+        + run_suite('taxonomy-api:signup-ajax-rss-install', native, root, local, binary, config, selected, signup_ajax_rss_install_calls())
+        + run_suite('taxonomy-api:final-small-files-functions', native, root, local, binary, config, selected, final_small_files_functions_calls())
+        + run_suite('taxonomy-api:core-adminbar-ability-recovery-deps', native, root, local, binary, config, selected, core_adminbar_ability_recovery_deps_calls())
+        + run_suite('taxonomy-api:list-tables-diff-atom', native, root, local, binary, config, selected, list_tables_diff_atom_calls())
+        + run_suite('taxonomy-api:rest-plugins-apppass-fonts', native, root, local, binary, config, selected, rest_plugins_apppass_fonts_calls())
+        + run_suite('taxonomy-api:rest-templates-styles-comments-users', native, root, local, binary, config, selected, rest_templates_styles_comments_users_calls())
+        + run_suite('taxonomy-api:admin-deprecated', native, root, local, binary, config, selected, admin_deprecated_calls())
+        + run_suite('taxonomy-api:includes-deprecated-part1', native, root, local, binary, config, selected, includes_deprecated_part1_calls())
+        + run_suite('taxonomy-api:includes-deprecated-part2', native, root, local, binary, config, selected, includes_deprecated_part2_calls())
+        + run_suite('taxonomy-api:rest-remaining-controllers', native, root, local, binary, config, selected, rest_remaining_controllers_calls())
+        + run_suite('taxonomy-api:rest-posts-rss-pop3-json', native, root, local, binary, config, selected, rest_posts_rss_pop3_json_calls())
+        + run_suite('taxonomy-api:core-snoopy-lists-viewcfg-error-health', native, root, local, binary, config, selected, core_snoopy_lists_viewcfg_error_health_calls())
+        + run_suite('taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook', native, root, local, binary, config, selected, core_pointers_events_importer_cache_http_nav_phpass_hook_calls())
+        + run_suite('taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list', native, root, local, binary, config, selected, core_abilities_ai_editor_recovery_token_conn_http_list_calls())
+        + run_suite('taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity', native, root, local, binary, config, selected, core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_calls())
+        + run_suite('taxonomy-api:core-final-remaining-classes-hooks', native, root, local, binary, config, selected, core_final_remaining_classes_hooks_calls())
+        + run_suite('taxonomy-api:ms-site-network-blogs-load-constants', native, root, local, binary, config, selected, ms_site_network_blogs_load_constants_calls())
+        + run_suite('taxonomy-api:ms-functions', native, root, local, binary, config, selected, ms_functions_calls())
+        + run_suite('taxonomy-api:ms-admin-and-list-tables', native, root, local, binary, config, selected, ms_admin_and_list_tables_calls())
+        + run_suite('taxonomy-api:ms-deprecated-network-hooks', native, root, local, binary, config, selected, ms_deprecated_network_hooks_calls())
+        + run_suite('taxonomy-api:l10n-core', native, root, local, binary, config, selected, l10n_core_calls())
+        + run_suite('taxonomy-api:l10n-classes', native, root, local, binary, config, selected, l10n_classes_calls())
+        + run_suite('taxonomy-api:pomo', native, root, local, binary, config, selected, pomo_calls())
+        + run_suite('taxonomy-api:text-diff', native, root, local, binary, config, selected, text_diff_calls())
+        + run_suite('taxonomy-api:psr-interfaces', native, root, local, binary, config, selected, psr_interfaces_calls())
+        + run_suite('taxonomy-api:http-discovery', native, root, local, binary, config, selected, http_discovery_calls())
+        + run_suite('taxonomy-api:ai-client-core', native, root, local, binary, config, selected, ai_client_core_calls())
+        + run_suite('taxonomy-api:ai-client-providers', native, root, local, binary, config, selected, ai_client_providers_calls())
+        + run_suite('taxonomy-api:getid3-modules', native, root, local, binary, config, selected, getid3_modules_calls())
+        + run_suite('taxonomy-api:simplepie-core', native, root, local, binary, config, selected, simplepie_core_calls())
+        + run_suite('taxonomy-api:simplepie-extras', native, root, local, binary, config, selected, simplepie_extras_calls())
+        + run_suite('taxonomy-api:upgrader-core', native, root, local, binary, config, selected, upgrader_core_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

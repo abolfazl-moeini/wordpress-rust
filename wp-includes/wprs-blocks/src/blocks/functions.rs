@@ -182,3 +182,31 @@ pub fn wp_migrate_old_typography_shape(metadata: &Value) -> (Value, Vec<(String,
     }
     (Value::Array(meta), notices)
 }
+
+/// `blocks.php::register_block_type_from_metadata()`: dispatches
+/// `block_type_metadata` and `block_type_metadata_settings`.
+pub fn apply_block_type_metadata_filters<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    metadata: PhpArray,
+    settings: PhpArray,
+) -> (PhpArray, PhpArray) {
+    let filtered_meta = match wprs_hooks::apply_filters(
+        ctx,
+        "block_type_metadata",
+        Value::Array(metadata.clone()),
+        &[],
+    ) {
+        Value::Array(a) => a,
+        _ => metadata,
+    };
+    let filtered_settings = match wprs_hooks::apply_filters(
+        ctx,
+        "block_type_metadata_settings",
+        Value::Array(settings.clone()),
+        &[Value::Array(filtered_meta.clone())],
+    ) {
+        Value::Array(a) => a,
+        _ => settings,
+    };
+    (filtered_meta, filtered_settings)
+}

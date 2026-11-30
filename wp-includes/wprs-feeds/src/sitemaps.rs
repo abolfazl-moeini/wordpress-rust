@@ -17,6 +17,9 @@ use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
 use wprs_query::wp_query::WpQuery;
 
+pub mod api;
+pub mod providers;
+
 const SITEMAP_XSL: &str = include_str!("sitemaps/sitemap.xsl");
 const INDEX_XSL: &str = include_str!("sitemaps/sitemap-index.xsl");
 const STYLESHEET_CSS: &str = include_str!("sitemaps/sitemap.css");
@@ -671,7 +674,11 @@ fn stylesheet_pi<C: FeedContext>(ctx: &mut C, index: bool) -> Result<Vec<u8>, Fe
         )
     };
     let url = home_url(ctx, path)?;
-    let url = string(apply_filters(ctx, hook, Value::String(url), &[]), hook)?;
+    let url = match apply_filters(ctx, hook, Value::String(url), &[]) {
+        Value::Bool(false) | Value::Null => Vec::new(),
+        Value::Bool(true) => b"1".to_vec(),
+        other => string(other, hook)?,
+    };
     if url.is_empty() || url == b"0" {
         return Ok(Vec::new());
     }

@@ -1,0 +1,42 @@
+{
+  "class:wp-includes/Requests/src/Response/Headers.php:WpOrg\\Requests\\Response\\Headers": {
+    "rust": "wprs_http_client::requests::dictionary",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response\\Headers::offsetGet",
+      "suite:WpOrg\\Requests\\Response\\Headers::offsetSet",
+      "suite:WpOrg\\Requests\\Response\\Headers::getValues",
+      "suite:WpOrg\\Requests\\Response\\Headers::flatten",
+      "suite:WpOrg\\Requests\\Response\\Headers::getIterator"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response/Headers.php:WpOrg\\Requests\\Response\\Headers::flatten": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::flatten",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response\\Headers::flatten"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response/Headers.php:WpOrg\\Requests\\Response\\Headers::getIterator": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::getIterator",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response\\Headers::getIterator"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response/Headers.php:WpOrg\\Requests\\Response\\Headers::getValues": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::getValues",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response\\Headers::getValues"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response/Headers.php:WpOrg\\Requests\\Response\\Headers::offsetGet": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::offsetGet",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response\\Headers::offsetGet"
+    ]
+  },
+  "method:wp-includes/Requests/src/Response/Headers.php:WpOrg\\Requests\\Response\\Headers::offsetSet": {
+    "rust": "wprs_http_client::requests::dictionary::Dictionary::offsetSet",
+    "cases": [
+      "suite:WpOrg\\Requests\\Response\\Headers::offsetSet"
+    ]
+  }
+}

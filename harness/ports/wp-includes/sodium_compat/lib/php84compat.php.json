@@ -1,0 +1,26 @@
+{
+  "function:wp-includes/sodium_compat/lib/php84compat.php:sodium_crypto_aead_aegis128l_decrypt": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_aegis128l_decrypt)",
+    "cases": [
+      "suite:sodium_crypto_aead_aegis128l_decrypt"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/php84compat.php:sodium_crypto_aead_aegis128l_encrypt": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_aegis128l_encrypt)",
+    "cases": [
+      "suite:sodium_crypto_aead_aegis128l_encrypt"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/php84compat.php:sodium_crypto_aead_aegis256_decrypt": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_aegis256_decrypt)",
+    "cases": [
+      "suite:sodium_crypto_aead_aegis256_decrypt"
+    ]
+  },
+  "function:wp-includes/sodium_compat/lib/php84compat.php:sodium_crypto_aead_aegis256_encrypt": {
+    "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_aegis256_encrypt)",
+    "cases": [
+      "suite:sodium_crypto_aead_aegis256_encrypt"
+    ]
+  }
+}

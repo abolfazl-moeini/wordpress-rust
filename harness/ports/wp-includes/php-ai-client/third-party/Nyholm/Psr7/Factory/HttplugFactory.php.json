@@ -1,0 +1,37 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createResponse": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createStream": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createUri": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
+      "taxonomy-api:http-discovery"
+    ]
+  }
+}

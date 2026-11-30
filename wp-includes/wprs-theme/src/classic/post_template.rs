@@ -667,3 +667,19 @@ pub fn get_the_guid<C: ThemeContext>(ctx: &mut C, post: &Value) -> Result<Vec<u8
     take_hook_error(ctx)?;
     Ok(filtered.to_string_bytes())
 }
+
+/// `the_guid( $post )`: `get_the_guid()` through the `the_guid` filter, echoed.
+pub fn the_guid<C: ThemeContext>(ctx: &mut C, post: &Value) -> Result<(), ThemeError> {
+    let row = match post {
+        p if !p.to_bool() => global(ctx),
+        p => wprs_query::cache::get_post(ctx, p.to_int())?,
+    };
+    let id = row.as_ref().map_or(Value::Int(0), |r| {
+        Value::Int(wprs_query::wp_query::post_id(r))
+    });
+    let guid = get_the_guid(ctx, post)?;
+    let filtered = wprs_hooks::apply_filters(ctx, "the_guid", Value::String(guid), &[id]);
+    take_hook_error(ctx)?;
+    echo(ctx, filtered.to_string_bytes());
+    Ok(())
+}

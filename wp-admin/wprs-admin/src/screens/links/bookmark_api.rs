@@ -1441,3 +1441,336 @@ pub(crate) fn wp_link_manager_disabled_message(
         .map_err(|_| QueryError::Unsupported("link_disabled_message failed"))?;
     Ok(Some(msg))
 }
+
+/// Port of `wp-includes/widgets/class-wp-widget-links.php::WP_Widget_Links`.
+pub(crate) struct WpWidgetLinks;
+
+fn replace_id_attr_with_placeholder(before_widget: &str) -> String {
+    // preg_replace( '/ id="[^"]*"/', ' id="%id"', $args['before_widget'] )
+    let mut out = String::with_capacity(before_widget.len());
+    let mut rest = before_widget;
+    while let Some(pos) = rest.find(" id=\"") {
+        out.push_str(&rest[..pos]);
+        let after_start = &rest[pos + 5..];
+        if let Some(end) = after_start.find('"') {
+            out.push_str(" id=\"%id\"");
+            rest = &after_start[end + 1..];
+        } else {
+            out.push_str(" id=\"");
+            rest = after_start;
+            break;
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+fn php_cast_string(v: &Value) -> Vec<u8> {
+    match v {
+        Value::Null | Value::Bool(false) => Vec::new(),
+        Value::Bool(true) => b"1".to_vec(),
+        Value::Int(n) => n.to_string().into_bytes(),
+        Value::Float(f) => format!("{f}").into_bytes(),
+        Value::String(b) => b.clone(),
+        Value::Array(_) => b"Array".to_vec(),
+        Value::Object { .. } => Vec::new(),
+    }
+}
+
+fn wp_selected(helper: &Value, current: &Value) -> &'static str {
+    if php_cast_string(helper) == php_cast_string(current) {
+        " selected='selected'"
+    } else {
+        ""
+    }
+}
+
+fn wp_checked(helper: &Value, current: bool) -> &'static str {
+    if php_cast_string(helper) == php_cast_string(&Value::Bool(current)) {
+        " checked='checked'"
+    } else {
+        ""
+    }
+}
+
+impl WpWidgetLinks {
+    /// `WP_Widget_Links::widget( $args, $instance )`
+    pub(crate) fn widget(
+        ctx: &mut Ctx,
+        reg: &TaxonomyRegistry,
+        args: &Value,
+        instance: &Value,
+    ) -> Result<String, QueryError> {
+        let empty = PhpArray::new();
+        let args_arr = match args {
+            Value::Array(a) => a,
+            _ => &empty,
+        };
+        let inst_arr = match instance {
+            Value::Array(a) => a,
+            _ => &empty,
+        };
+        let coalesce = |k: &str, default: Value| -> Value {
+            inst_arr
+                .get_bytes(k.as_bytes())
+                .filter(|v| !matches!(v, Value::Null))
+                .cloned()
+                .unwrap_or(default)
+        };
+        let show_description = coalesce("description", Value::Bool(false));
+        let show_name = coalesce("name", Value::Bool(false));
+        let show_rating = coalesce("rating", Value::Bool(false));
+        let show_images = coalesce("images", Value::Bool(true));
+        let category = coalesce("category", Value::Bool(false));
+        let orderby = coalesce("orderby", text("name"));
+        let order = if orderby == text("rating") {
+            text("DESC")
+        } else {
+            text("ASC")
+        };
+        let limit = coalesce("limit", Value::Int(-1));
+
+        let before_widget_raw = String::from_utf8_lossy(
+            &args_arr
+                .get_bytes(b"before_widget")
+                .map(Value::to_string_bytes)
+                .unwrap_or_default(),
+        )
+        .into_owned();
+        let before_widget = replace_id_attr_with_placeholder(&before_widget_raw);
+
+        let mut widget_links_args = PhpArray::new();
+        put(
+            &mut widget_links_args,
+            "title_before",
+            args_arr
+                .get_bytes(b"before_title")
+                .cloned()
+                .unwrap_or_else(|| text("")),
+        );
+        put(
+            &mut widget_links_args,
+            "title_after",
+            args_arr
+                .get_bytes(b"after_title")
+                .cloned()
+                .unwrap_or_else(|| text("")),
+        );
+        put(
+            &mut widget_links_args,
+            "category_before",
+            text(&before_widget),
+        );
+        put(
+            &mut widget_links_args,
+            "category_after",
+            args_arr
+                .get_bytes(b"after_widget")
+                .cloned()
+                .unwrap_or_else(|| text("")),
+        );
+        put(&mut widget_links_args, "show_images", show_images);
+        put(&mut widget_links_args, "show_description", show_description);
+        put(&mut widget_links_args, "show_name", show_name);
+        put(&mut widget_links_args, "show_rating", show_rating);
+        put(&mut widget_links_args, "category", category);
+        put(&mut widget_links_args, "class", text("linkcat widget"));
+        put(&mut widget_links_args, "orderby", orderby);
+        put(&mut widget_links_args, "order", order);
+        put(&mut widget_links_args, "limit", limit);
+
+        let filtered = apply_filters_ref_array(
+            ctx,
+            "widget_links_args",
+            &[Value::Array(widget_links_args), instance.clone()],
+        );
+        wp_list_bookmarks(ctx, reg, &filtered)
+    }
+
+    /// `WP_Widget_Links::update( $new_instance, $old_instance )`
+    pub(crate) fn update(new_instance: &Value, _old_instance: &Value) -> Value {
+        let empty = PhpArray::new();
+        let new_arr = match new_instance {
+            Value::Array(a) => a,
+            _ => &empty,
+        };
+        let mut instance = PhpArray::new();
+        for field in ["images", "name", "description", "rating"] {
+            let val = if new_arr
+                .get_bytes(field.as_bytes())
+                .is_some_and(|v| !matches!(v, Value::Null))
+            {
+                1
+            } else {
+                0
+            };
+            put(&mut instance, field, Value::Int(val));
+        }
+        let orderby = match new_arr.get_bytes(b"orderby") {
+            Some(Value::String(b))
+                if matches!(b.as_slice(), b"name" | b"rating" | b"id" | b"rand") =>
+            {
+                Value::String(b.clone())
+            }
+            _ => text("name"),
+        };
+        put(&mut instance, "orderby", orderby);
+        let category = new_arr.get_bytes(b"category").map_or(0, Value::to_int);
+        put(&mut instance, "category", Value::Int(category));
+        let limit = match new_arr.get_bytes(b"limit") {
+            Some(v) if !php_empty(v) => v.to_int(),
+            _ => -1,
+        };
+        put(&mut instance, "limit", Value::Int(limit));
+        Value::Array(instance)
+    }
+
+    /// `WP_Widget_Links::form( $instance )`
+    pub(crate) fn form(
+        ctx: &mut Ctx,
+        reg: &TaxonomyRegistry,
+        number: &str,
+        instance: &Value,
+    ) -> Result<String, QueryError> {
+        let mut parsed = PhpArray::new();
+        put(&mut parsed, "images", Value::Bool(true));
+        put(&mut parsed, "name", Value::Bool(true));
+        put(&mut parsed, "description", Value::Bool(false));
+        put(&mut parsed, "rating", Value::Bool(false));
+        put(&mut parsed, "category", Value::Bool(false));
+        put(&mut parsed, "orderby", text("name"));
+        put(&mut parsed, "limit", Value::Int(-1));
+        if let Value::Array(arr) = instance {
+            for (k, v) in arr.iter() {
+                parsed.insert(k.clone(), v.clone());
+            }
+        }
+        let mut term_args = PhpArray::new();
+        put(&mut term_args, "taxonomy", text("link_category"));
+        let link_cats = tf::get_terms(ctx, reg, &Value::Array(term_args), &text(""))?;
+        let mut limit = get_val(&parsed, "limit").map_or(-1, Value::to_int);
+        if limit == 0 {
+            limit = -1;
+        }
+        let field_id = |f: &str| format!("widget-links-{number}-{f}");
+        let field_name = |f: &str| format!("widget-links[{number}][{f}]");
+
+        let cat_val = get_val(&parsed, "category")
+            .cloned()
+            .unwrap_or(Value::Bool(false));
+        let orderby_val = get_val(&parsed, "orderby")
+            .cloned()
+            .unwrap_or_else(|| text("name"));
+        let images_val = get_val(&parsed, "images")
+            .cloned()
+            .unwrap_or(Value::Bool(true));
+        let name_val = get_val(&parsed, "name")
+            .cloned()
+            .unwrap_or(Value::Bool(true));
+        let desc_val = get_val(&parsed, "description")
+            .cloned()
+            .unwrap_or(Value::Bool(false));
+        let rating_val = get_val(&parsed, "rating")
+            .cloned()
+            .unwrap_or(Value::Bool(false));
+
+        let mut out = String::new();
+        out.push_str("\t\t<p>\n");
+        out.push_str(&format!(
+            "\t\t\t<label for=\"{}\">Select Link Category:</label>\n",
+            field_id("category")
+        ));
+        out.push_str(&format!(
+            "\t\t\t<select class=\"widefat\" id=\"{}\" name=\"{}\">\n",
+            field_id("category"),
+            field_name("category")
+        ));
+        out.push_str("\t\t\t\t<option value=\"\">All Links</option>\n\t\t\t\t");
+        if let Value::Array(cats) = link_cats {
+            for (_, cat) in cats.iter() {
+                let props = match cat {
+                    Value::Array(a) => Some(a),
+                    Value::Object { properties, .. } => Some(properties),
+                    _ => None,
+                };
+                if let Some(p) = props {
+                    let tid = p.get_bytes(b"term_id").map_or(0, Value::to_int);
+                    let raw_name = p
+                        .get_bytes(b"name")
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default();
+                    let esc_name = esc_html(ctx, &raw_name)
+                        .map_err(|_| QueryError::Unsupported("esc_html failed"))?;
+                    let esc_name_str =
+                        String::from_utf8_lossy(&esc_name.to_string_bytes()).into_owned();
+                    let sel = wp_selected(&cat_val, &Value::Int(tid));
+                    out.push_str(&format!(
+                        "\t\t\t\t\t<option value=\"{tid}\" {sel}>\n\t\t\t\t\t\t{esc_name_str}\t\t\t\t\t</option>\n\t\t\t\t"
+                    ));
+                }
+            }
+        }
+        out.push_str("\t\t\t</select>\n");
+        out.push_str(&format!(
+            "\t\t\t<label for=\"{}\">Sort by:</label>\n",
+            field_id("orderby")
+        ));
+        out.push_str(&format!(
+            "\t\t\t<select name=\"{}\" id=\"{}\" class=\"widefat\">\n",
+            field_name("orderby"),
+            field_id("orderby")
+        ));
+        for (val, label) in [
+            ("name", "Link title"),
+            ("rating", "Link rating"),
+            ("id", "Link ID"),
+            ("rand", "Random"),
+        ] {
+            let sel = wp_selected(&orderby_val, &text(val));
+            out.push_str(&format!(
+                "\t\t\t\t<option value=\"{val}\"{sel}>{label}</option>\n"
+            ));
+        }
+        out.push_str("\t\t\t</select>\n\t\t</p>\n\n\t\t<p>\n");
+        for (idx, (field, val, label)) in [
+            ("images", &images_val, "Show Link Image"),
+            ("name", &name_val, "Show Link Name"),
+            ("description", &desc_val, "Show Link Description"),
+            ("rating", &rating_val, "Show Link Rating"),
+        ]
+        .iter()
+        .enumerate()
+        {
+            if idx > 0 {
+                out.push_str("\t\t\t<br />\n\n");
+            }
+            let chk = wp_checked(val, true);
+            out.push_str(&format!(
+                "\t\t\t<input class=\"checkbox\" type=\"checkbox\"{chk} id=\"{}\" name=\"{}\" />\n",
+                field_id(field),
+                field_name(field)
+            ));
+            out.push_str(&format!(
+                "\t\t\t<label for=\"{}\">{label}</label>\n",
+                field_id(field)
+            ));
+        }
+        out.push_str("\t\t</p>\n\n\t\t<p>\n");
+        out.push_str(&format!(
+            "\t\t\t<label for=\"{}\">Number of links to show:</label>\n",
+            field_id("limit")
+        ));
+        let limit_str = if limit != -1 {
+            limit.to_string()
+        } else {
+            String::new()
+        };
+        out.push_str(&format!(
+            "\t\t\t<input id=\"{}\" name=\"{}\" type=\"text\" value=\"{limit_str}\" size=\"3\" />\n",
+            field_id("limit"),
+            field_name("limit")
+        ));
+        out.push_str("\t\t</p>\n\t\t");
+        Ok(out)
+    }
+}

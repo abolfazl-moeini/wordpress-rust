@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/read-more/block.json:core/read-more": {
+    "rust": "wprs-theme::read_more::renderers",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

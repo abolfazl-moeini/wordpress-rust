@@ -1,0 +1,122 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::__clone": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::__construct": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::fromArray": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::fromPsrRequest": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::fromPsrRequest"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getBody": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getBody"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getContentType": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getContentType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getData": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getData"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeader": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeader"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeaderAsString": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeaderAsString"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeaders": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getHeaders"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getMethod": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getMethod"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getOptions": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getOptions"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getUri": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::getUri"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::hasHeader": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::hasHeader"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::toArray": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withData": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withData"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withHeader": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withHeader"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Request.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withOptions": {
+    "rust": "wprs_http_client::ai_client::http::Request",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Request::withOptions"
+    ]
+  }
+}

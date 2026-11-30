@@ -1,0 +1,14 @@
+{
+  "function:wp-includes/blocks/video.php:register_block_core_video": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::register_block_core_video",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  },
+  "function:wp-includes/blocks/video.php:render_block_core_video": {
+    "rust": "wprs-theme::video render callback",
+    "cases": [
+      "theme:media-blocks"
+    ]
+  }
+}

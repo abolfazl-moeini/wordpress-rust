@@ -1,0 +1,16 @@
+{
+  "block:wp-includes/blocks/search/block.json:core/search": {
+    "rust": "wprs-theme::search::renderers",
+    "cases": [
+      "blocks:registry",
+      "http:404",
+      "http:rest-block-renderer-anonymous",
+      "http:rest-block-renderer-default-context",
+      "http:rest-block-renderer-fields",
+      "http:rest-block-renderer-invalid-attributes",
+      "http:rest-block-renderer-invalid-post-id",
+      "http:rest-block-renderer-missing-post",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

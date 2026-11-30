@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/html-api/class-wp-html-processor-state.php:WP_HTML_Processor_State": {
+    "rust": "wprs-html::processor::ProcessorState",
+    "cases": [
+      "suite:WP_HTML_Processor::next_token"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-processor-state.php:WP_HTML_Processor_State::__construct": {
+    "rust": "wprs-html::processor::ProcessorState::__construct",
+    "cases": [
+      "suite:WP_HTML_Processor::next_token"
+    ]
+  }
+}

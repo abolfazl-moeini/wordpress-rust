@@ -8,19 +8,10 @@ use crate::rss2::{
     the_guid, the_permalink_rss,
 };
 use crate::{FeedContext, FeedError, unsupported};
-use wprs_hooks::apply_filters;
+use wprs_hooks::{apply_filters, do_action};
 use wprs_php::{Value, date};
 use wprs_query::Row;
 use wprs_query::wp_query::WpQuery;
-
-fn require_unhooked<C: FeedContext>(ctx: &mut C, hooks: &[&str]) -> Result<(), FeedError> {
-    for hook in hooks {
-        if ctx.hooks().has(hook, None, None).to_bool() {
-            return unsupported(format!("{hook} feed actions"));
-        }
-    }
-    Ok(())
-}
 
 /// wp_title_rss() output.
 fn wp_title_rss<C: FeedContext>(ctx: &mut C, query: &WpQuery) -> Result<Vec<u8>, FeedError> {
@@ -103,14 +94,13 @@ pub fn atom<C: FeedContext>(
     query: &WpQuery,
     charset: &[u8],
 ) -> Result<Vec<u8>, FeedError> {
-    require_unhooked(
-        ctx,
-        &["rss_tag_pre", "atom_ns", "atom_author", "atom_entry"],
-    )?;
     let mut out = xml_declaration(charset);
+    do_action(ctx, "rss_tag_pre", &[text(b"atom")]);
     out.extend_from_slice(b"<feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\txml:lang=\"");
     out.extend(bloginfo_rss(ctx, "language")?);
-    out.extend_from_slice(b"\"\n\t>\n\t<title type=\"text\">");
+    out.extend_from_slice(b"\"\n\t");
+    do_action(ctx, "atom_ns", &[]);
+    out.extend_from_slice(b">\n\t<title type=\"text\">");
     out.extend(wp_title_rss(ctx, query)?);
     out.extend_from_slice(b"</title>\n\t<subtitle type=\"text\">");
     out.extend(bloginfo_rss(ctx, "description")?);
@@ -136,6 +126,8 @@ pub fn atom<C: FeedContext>(
     out.extend(self_link(ctx)?);
     out.extend_from_slice(b"\" />\n\n\t");
     // atom_head: the_generator( 'atom' ), then atom_site_icon().
+    do_action(ctx, "atom_head", &[]);
+    take_error(ctx)?;
     out.extend(the_generator_of(ctx, "atom")?);
     if wprs_options::get(ctx, "site_icon", None)?.to_int() != 0 {
         return unsupported("Atom site icons");
@@ -182,6 +174,8 @@ pub fn atom<C: FeedContext>(
             out.extend(url);
             out.extend_from_slice(b"</uri>\n\t\t\t\t");
         }
+        do_action(ctx, "atom_author", &[]);
+        take_error(ctx)?;
         out.extend_from_slice(b"\t\t</author>\n\n\t\t<title type=\"");
         out.extend_from_slice(type_rss);
         out.extend_from_slice(b"\"><![CDATA[");
@@ -228,6 +222,8 @@ pub fn atom<C: FeedContext>(
         }
         out.extend_from_slice(b"\n\t\t");
         out.extend(crate::rss2::atom_enclosure(ctx, post)?);
+        do_action(ctx, "atom_entry", &[]);
+        take_error(ctx)?;
         let count = comments_number(ctx, post);
         if count != 0 || comments_open(ctx, post)? {
             out.extend_from_slice(b"\t\t\t<link rel=\"replies\" type=\"");
@@ -260,9 +256,11 @@ pub fn rdf<C: FeedContext>(
     query: &WpQuery,
     charset: &[u8],
 ) -> Result<Vec<u8>, FeedError> {
-    require_unhooked(ctx, &["rss_tag_pre", "rdf_ns", "rdf_item"])?;
     let mut out = xml_declaration(charset);
-    out.extend_from_slice(b"<rdf:RDF\n\txmlns=\"http://purl.org/rss/1.0/\"\n\txmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\n\txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\txmlns:admin=\"http://webns.net/mvcb/\"\n\txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\t>\n<channel rdf:about=\"");
+    do_action(ctx, "rss_tag_pre", &[text(b"rdf")]);
+    out.extend_from_slice(b"<rdf:RDF\n\txmlns=\"http://purl.org/rss/1.0/\"\n\txmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\"\n\txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\txmlns:admin=\"http://webns.net/mvcb/\"\n\txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\t");
+    do_action(ctx, "rdf_ns", &[]);
+    out.extend_from_slice(b">\n<channel rdf:about=\"");
     let url = bloginfo_rss(ctx, "url")?;
     out.extend(&url);
     out.extend_from_slice(b"\">\n\t<title>");
@@ -291,6 +289,8 @@ pub fn rdf<C: FeedContext>(
         b"\t</sy:updateFrequency>\n\t<sy:updateBase>2000-01-01T12:00+00:00</sy:updateBase>\n\t",
     );
     // rdf_header: the_generator( 'rdf' ).
+    do_action(ctx, "rdf_header", &[]);
+    take_error(ctx)?;
     out.extend(the_generator_of(ctx, "rdf")?);
     out.extend_from_slice(b"\t<items>\n\t\t<rdf:Seq>\n\t\t");
     out.extend(each_post(ctx, query, |ctx, post| {
@@ -326,6 +326,8 @@ pub fn rdf<C: FeedContext>(
             out.extend(get_the_content_feed(ctx, post, b"rdf")?);
             out.extend_from_slice(b"]]></content:encoded>\n\t");
         }
+        do_action(ctx, "rdf_item", &[]);
+        take_error(ctx)?;
         out.extend_from_slice(b"\n\t</item>\n");
         Ok(out)
     })?);
@@ -339,7 +341,6 @@ pub fn rss<C: FeedContext>(
     query: &WpQuery,
     charset: &[u8],
 ) -> Result<Vec<u8>, FeedError> {
-    require_unhooked(ctx, &["rss_item"])?;
     let mut out = xml_declaration(charset);
     out.extend_from_slice(b"<rss version=\"0.92\">\n<channel>\n\t<title>");
     out.extend(wp_title_rss(ctx, query)?);
@@ -355,6 +356,8 @@ pub fn rss<C: FeedContext>(
     out.extend(bloginfo_rss(ctx, "language")?);
     out.extend_from_slice(b"</language>\n\t");
     // rss_head: the_generator( 'comment' ).
+    do_action(ctx, "rss_head", &[]);
+    take_error(ctx)?;
     out.extend(the_generator_of(ctx, "comment")?);
     out.extend_from_slice(b"\n");
     out.extend(each_post(ctx, query, |ctx, post| {
@@ -364,7 +367,10 @@ pub fn rss<C: FeedContext>(
         out.extend(content::the_excerpt_rss(ctx, post)?);
         out.extend_from_slice(b"]]></description>\n\t\t<link>");
         out.extend(the_permalink_rss(ctx, post)?);
-        out.extend_from_slice(b"</link>\n\t\t\t</item>\n");
+        out.extend_from_slice(b"</link>\n\t\t");
+        do_action(ctx, "rss_item", &[]);
+        take_error(ctx)?;
+        out.extend_from_slice(b"\t</item>\n");
         Ok(out)
     })?);
     out.extend_from_slice(b"</channel>\n</rss>\n");

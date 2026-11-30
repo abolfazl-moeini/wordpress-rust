@@ -1,0 +1,49 @@
+{
+  "class:wp-includes/sodium_compat/src/Core32/ChaCha20.php:ParagonIE_Sodium_Core32_ChaCha20": {
+    "rust": "wprs_auth::sodium::core32_ciphers",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::stream",
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::ietfStream",
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::streamXorIc",
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::ietfStreamXorIc",
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::quarterRound",
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::encryptBytes"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/ChaCha20.php:ParagonIE_Sodium_Core32_ChaCha20::encryptBytes": {
+    "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_ChaCha20::encryptBytes)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::encryptBytes"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/ChaCha20.php:ParagonIE_Sodium_Core32_ChaCha20::ietfStream": {
+    "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_ChaCha20::ietfStream)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::ietfStream"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/ChaCha20.php:ParagonIE_Sodium_Core32_ChaCha20::ietfStreamXorIc": {
+    "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_ChaCha20::ietfStreamXorIc)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::ietfStreamXorIc"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/ChaCha20.php:ParagonIE_Sodium_Core32_ChaCha20::quarterRound": {
+    "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_ChaCha20::quarterRound)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::quarterRound"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/ChaCha20.php:ParagonIE_Sodium_Core32_ChaCha20::stream": {
+    "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_ChaCha20::stream)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::stream"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/ChaCha20.php:ParagonIE_Sodium_Core32_ChaCha20::streamXorIc": {
+    "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_ChaCha20::streamXorIc)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_ChaCha20::streamXorIc"
+    ]
+  }
+}

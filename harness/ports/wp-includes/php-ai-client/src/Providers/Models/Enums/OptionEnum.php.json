@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Models/Enums/OptionEnum.php:WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum::determineClassEnumerations"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/Enums/OptionEnum.php:WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum::determineClassEnumerations": {
+    "rust": "wprs_http_client::ai_client::enums::EnumInstance::determineClassEnumerations",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\Enums\\OptionEnum::determineClassEnumerations"
+    ]
+  }
+}

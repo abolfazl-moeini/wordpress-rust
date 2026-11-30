@@ -1,0 +1,9 @@
+{
+  "block:wp-includes/blocks/tab-panel/block.json:core/tab-panel": {
+    "rust": "wprs-theme::tabs::renderers",
+    "cases": [
+      "blocks:registry",
+      "theme:dynamic-blocks"
+    ]
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::__construct",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::getState",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::init",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::absorb",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::dec",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::decPartial",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::enc",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::finalize",
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::update"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::__construct": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::absorb": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::absorb)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::absorb"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::dec": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::dec)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::dec"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::decPartial": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::decPartial)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::decPartial"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::enc": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::enc)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::enc"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::finalize": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::finalize)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::finalize"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::getState": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::getState)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::getState"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::init": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::init)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::init"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::initForUnitTests"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AEGIS/State128L.php:ParagonIE_Sodium_Core_AEGIS_State128L::update": {
+    "rust": "wprs_auth::sodium::aegis::Aegis128LState (ParagonIE_Sodium_Core_AEGIS_State128L::update)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AEGIS_State128L::update"
+    ]
+  }
+}

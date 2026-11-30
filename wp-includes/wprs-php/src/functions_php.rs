@@ -2838,6 +2838,60 @@ fn htmlspecialchars_php(s: &[u8]) -> Vec<u8> {
     out
 }
 
+/// wp-includes/functions.php::_xmlrpc_wp_die_handler().
+///
+/// Mirrors `_xmlrpc_wp_die_handler( $message, $title = '', $args = array() )`:
+/// processes input via `_wp_die_process_input()`, and when `$wp_xmlrpc_server`
+/// is present (`has_server == true`), outputs `IXR_Server::output( ( new IXR_Error( $parsed_args['response'], $message ) )->getXml() )`.
+#[allow(clippy::too_many_arguments)]
+pub fn _xmlrpc_wp_die_handler(
+    message: &Value,
+    title: &[u8],
+    args: &Value,
+    is_rtl: bool,
+    wp_debug_display: bool,
+    has_server: bool,
+    blog_charset: &[u8],
+    canonical_charset: impl Fn(&[u8]) -> Vec<u8>,
+) -> Vec<u8> {
+    let (msg, _, parsed_args) = _wp_die_process_input(
+        message,
+        title,
+        args,
+        is_rtl,
+        wp_debug_display,
+        canonical_charset,
+    );
+    if !has_server {
+        return Vec::new();
+    }
+    let code_bytes = parsed_args
+        .get(&Key::from_bytes(b"response".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let msg_esc = htmlspecialchars_php(&msg.to_string_bytes());
+    let mut out = Vec::new();
+    if blog_charset.is_empty() || blog_charset == b"0" {
+        out.extend_from_slice(b"<?xml version=\"1.0\"?>\n");
+    } else {
+        out.extend_from_slice(b"<?xml version=\"1.0\" encoding=\"");
+        out.extend_from_slice(blog_charset);
+        out.extend_from_slice(b"\"?>\n");
+    }
+    out.extend_from_slice(
+        b"<methodResponse>\n  <fault>\n    <value>\n      <struct>\n        <member>\n          <name>faultCode</name>\n          <value><int>",
+    );
+    out.extend_from_slice(&code_bytes);
+    out.extend_from_slice(
+        b"</int></value>\n        </member>\n        <member>\n          <name>faultString</name>\n          <value><string>",
+    );
+    out.extend_from_slice(&msg_esc);
+    out.extend_from_slice(
+        b"</string></value>\n        </member>\n      </struct>\n    </value>\n  </fault>\n</methodResponse>\n",
+    );
+    out
+}
+
 /// wp-includes/functions.php::_xml_wp_die_handler().
 pub fn _xml_wp_die_handler(
     message: &Value,

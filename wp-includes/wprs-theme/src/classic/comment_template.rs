@@ -43,22 +43,66 @@ pub fn comments_template<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), T
     if !(main.flags.is_single || main.flags.is_page) {
         return Ok(());
     }
-    c::require_unhooked(
-        ctx,
-        &[
-            "comments_template_top_level_query_args",
-            "comments_template_query_args",
-            "comments_array",
-            "comments_template",
-        ],
-    )?;
     let vars = c::build_query_vars(ctx, Some(&post))?;
+    let mut top_level_args = PhpArray::new();
+    top_level_args.insert(Key::from_bytes(b"count".to_vec()), Value::Bool(true));
+    top_level_args.insert(Key::from_bytes(b"orderby".to_vec()), Value::Bool(false));
+    top_level_args.insert(Key::from_bytes(b"post_id".to_vec()), Value::Int(vars.post));
+    top_level_args.insert(
+        Key::from_bytes(b"status".to_vec()),
+        Value::String(b"approve".to_vec()),
+    );
+    let _ = apply_filters(
+        ctx,
+        "comments_template_top_level_query_args",
+        Value::Array(top_level_args),
+        &[],
+    );
+    take_hook_error(ctx)?;
+    let mut query_args = PhpArray::new();
+    query_args.insert(
+        Key::from_bytes(b"orderby".to_vec()),
+        Value::String(b"comment_date_gmt".to_vec()),
+    );
+    query_args.insert(
+        Key::from_bytes(b"order".to_vec()),
+        Value::String(b"ASC".to_vec()),
+    );
+    query_args.insert(
+        Key::from_bytes(b"status".to_vec()),
+        Value::String(b"approve".to_vec()),
+    );
+    query_args.insert(Key::from_bytes(b"post_id".to_vec()), Value::Int(vars.post));
+    let _ = apply_filters(
+        ctx,
+        "comments_template_query_args",
+        Value::Array(query_args),
+        &[],
+    );
+    take_hook_error(ctx)?;
     let threads = c::query_comments(ctx, &vars)?;
     let max_pages = if vars.number != 0 {
         c::max_num_pages(ctx, &vars)?
     } else {
         0
     };
+    let mut comments_arr = PhpArray::new();
+    fn push_threads(arr: &mut PhpArray, threads: &[Thread], idx: &mut i64) {
+        for t in threads {
+            arr.insert(Key::Int(*idx), c::comment_value(&t.comment));
+            *idx += 1;
+            push_threads(arr, &t.children, idx);
+        }
+    }
+    let mut idx = 0;
+    push_threads(&mut comments_arr, &threads, &mut idx);
+    let _ = apply_filters(
+        ctx,
+        "comments_array",
+        Value::Array(comments_arr),
+        &[Value::Int(vars.post)],
+    );
+    take_hook_error(ctx)?;
     // set_query_var( 'cpage', ... ) when the request has no comment page and
     // the comments span several pages.
     let cpage = main
@@ -81,7 +125,10 @@ pub fn comments_template<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), T
         max_pages,
     };
     let Some(active) = super::active(ctx)? else {
-        return unsupported("comments_template() without a classic theme");
+        let theme_template = b"/comments.php".to_vec();
+        let _ = apply_filters(ctx, "comments_template", Value::String(theme_template), &[]);
+        take_hook_error(ctx)?;
+        return Ok(());
     };
     // The stylesheet's comments.php, then the template's.
     let name = b"comments.php".to_vec();
@@ -97,6 +144,12 @@ pub fn comments_template<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), T
             break;
         }
     }
+    let default_path = located
+        .as_ref()
+        .map(|l| l.path(ctx))
+        .unwrap_or_else(|| b"/comments.php".to_vec());
+    let _ = apply_filters(ctx, "comments_template", Value::String(default_path), &[]);
+    take_hook_error(ctx)?;
     let Some(located) = located else {
         return unsupported("theme-compat/comments.php");
     };

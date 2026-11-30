@@ -1,0 +1,89 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:dynamic: \"site_health_test_rest_capability_{$check}\", $default_capability, $check ); return current_user_can( $capability ); } /** * Checks if background updates work as expected. * * @since 5.6.0 * * @return array */ public function test_background_updates() { $this->load_admin_textdomain(); return $this->site_health->get_test_background_updates(); } /** * Checks that the site can reach the WordPress.org API. * * @since 5.6.0 * * @return array */ public function test_dotorg_communication() { $this->load_admin_textdomain(); return $this->site_health->get_test_dotorg_communication(); } /** * Checks that loopbacks can be performed. * * @since 5.6.0 * * @return array */ public function test_loopback_requests() { $this->load_admin_textdomain(); return $this->site_health->get_test_loopback_requests(); } /** * Checks that the site's frontend can be accessed over HTTPS. * * @since 5.7.0 * * @return array */ public function test_https_status() { $this->load_admin_textdomain(); return $this->site_health->get_test_https_status(); } /** * Checks that the authorization header is valid. * * @since 5.6.0 * * @return array */ public function test_authorization_header() { $this->load_admin_textdomain(); return $this->site_health->get_test_authorization_header(); } /** * Checks that full page cache is active. * * @since 6.1.0 * * @return array The test result. */ public function test_page_cache() { $this->load_admin_textdomain(); return $this->site_health->get_test_page_cache(); } /** * Gets the current directory sizes for this install. * * @since 5.6.0 * * @return array|WP_Error */ public function get_directory_sizes() { if ( ! class_exists( 'WP_Debug_Data'": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "cases": [
+      "taxonomy-api:rest-remaining-controllers"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::get_directory_sizes": {
+    "rust": "wp-includes/wprs-rest/src/site_health.rs",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::get_item_schema": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "cases": [
+      "taxonomy-api:rest-remaining-controllers"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::load_admin_textdomain": {
+    "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
+    "cases": [
+      "taxonomy-api:rest-remaining-controllers"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::register_routes": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::test_authorization_header": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::test_background_updates": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::test_dotorg_communication": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::test_https_status": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::test_loopback_requests": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::test_page_cache": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-site-health-controller.php:WP_REST_Site_Health_Controller::validate_request_permission": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-includes/wprs-rest/src/site_health.rs"
+  }
+}

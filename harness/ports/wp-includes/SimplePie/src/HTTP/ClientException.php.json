@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/SimplePie/src/HTTP/ClientException.php:SimplePie\\HTTP\\ClientException": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  }
+}

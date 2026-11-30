@@ -2055,6 +2055,26 @@ pub fn replay(function: &str, program: Json) -> Result<Json, String> {
                 f::_xml_wp_die_handler(&msg, &title, &args, is_rtl, debug_display, canon_charset);
             transport(&Value::String(out))
         }
+        "_xmlrpc_wp_die_handler" => {
+            let msg = die_message_in(&program["message"])?;
+            let title = hex(&program["title"])?;
+            let args = value_in(&program["args"])?;
+            let is_rtl = program["is_rtl"].as_bool().unwrap_or(false);
+            let debug_display = program["wp_debug_display"].as_bool().unwrap_or(true);
+            let has_server = program["has_server"].as_bool().unwrap_or(true);
+            let charset = hex(&program["blog_charset"]).unwrap_or_else(|_| b"UTF-8".to_vec());
+            let out = f::_xmlrpc_wp_die_handler(
+                &msg,
+                &title,
+                &args,
+                is_rtl,
+                debug_display,
+                has_server,
+                &charset,
+                canon_charset,
+            );
+            transport(&Value::String(out))
+        }
         "_scalar_wp_die_handler" => {
             let msg = die_message_in(&program["message"])?;
             let title = hex(&program["title"])?;

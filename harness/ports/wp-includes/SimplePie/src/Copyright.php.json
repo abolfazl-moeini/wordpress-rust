@@ -1,0 +1,32 @@
+{
+  "class:wp-includes/SimplePie/src/Copyright.php:SimplePie\\Copyright": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object",
+    "cases": [
+      "suite:SimplePie\\Copyright::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Copyright.php:SimplePie\\Copyright::__construct": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::__construct",
+    "cases": [
+      "suite:SimplePie\\Copyright::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Copyright.php:SimplePie\\Copyright::__toString": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::__toString",
+    "cases": [
+      "suite:SimplePie\\Copyright::__toString"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Copyright.php:SimplePie\\Copyright::get_attribution": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_attribution",
+    "cases": [
+      "suite:SimplePie\\Copyright::get_attribution"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Copyright.php:SimplePie\\Copyright::get_url": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_url",
+    "cases": [
+      "suite:SimplePie\\Copyright::get_url"
+    ]
+  }
+}

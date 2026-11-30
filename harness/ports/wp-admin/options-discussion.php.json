@@ -1,0 +1,27 @@
+{
+  "admin-entry:wp-admin/options-discussion.php:wp-admin/options-discussion.php": {
+    "rust": "src/admin/settings.rs (discussion_prepare, discussion_render), src/admin/screens.rs (serve)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "hook:wp-admin/options-discussion.php:avatar_defaults": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-admin/options-discussion.php:default_avatar_select": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  },
+  "hook:wp-admin/options-discussion.php:thread_comments_depth_max": {
+    "cases": [
+      "taxonomy-api:misc-three-two-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+  }
+}

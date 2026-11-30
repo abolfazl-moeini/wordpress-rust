@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category::__construct": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory::new",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category::__sleep": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory::sleep",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category::__wakeup": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory::wakeup",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category::get_description": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory::get_description",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category::get_label": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory::get_label",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category::get_meta": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory::get_meta",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category::get_slug": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory::get_slug",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  },
+  "method:wp-includes/abilities-api/class-wp-ability-category.php:WP_Ability_Category::prepare_properties": {
+    "rust": "wprs-rest::ability_categories::WpAbilityCategory::prepare_properties",
+    "cases": [
+      "taxonomy-api:ability-categories-upgrader"
+    ]
+  }
+}

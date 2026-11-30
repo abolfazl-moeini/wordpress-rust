@@ -1,0 +1,14 @@
+{
+  "function:wp-includes/block-supports/align.php:wp_apply_alignment_support": {
+    "rust": "wprs-theme::blocks::wrapper_attributes (WP_Block_Supports::apply_block_supports order)",
+    "cases": [
+      "theme:block-supports"
+    ]
+  },
+  "function:wp-includes/block-supports/align.php:wp_register_alignment_support": {
+    "rust": "src/block_supports_helpers.rs",
+    "cases": [
+      "suite:wp_register_alignment_support"
+    ]
+  }
+}

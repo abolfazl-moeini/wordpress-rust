@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller": {
+    "rust": "wprs-rest::registries (3 ported method(s))",
+    "cases": [
+      "http:rest-admin-pattern-categories",
+      "http:rest-admin-pattern-categories-fields",
+      "http:rest-pattern-categories-anonymous",
+      "http:rest-subscriber-pattern-categories"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::__construct": {
+    "rust": "wp-includes/wprs-rest/src/block_patterns_controller.rs",
+    "cases": [
+      "suite:WP_REST_Block_Pattern_Categories_Controller::get_item_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_item_schema": {
+    "rust": "wp-includes/wprs-rest/src/block_patterns_controller.rs",
+    "cases": [
+      "suite:WP_REST_Block_Pattern_Categories_Controller::get_item_schema"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_items": {
+    "rust": "wprs-rest::registries::pattern_categories",
+    "cases": [
+      "http:rest-admin-pattern-categories",
+      "http:rest-admin-pattern-categories-fields"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_items_permissions_check": {
+    "rust": "wprs-rest::registries::pattern_categories_permission",
+    "cases": [
+      "http:rest-pattern-categories-anonymous",
+      "http:rest-subscriber-pattern-categories",
+      "http:rest-admin-pattern-categories"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::prepare_item_for_response": {
+    "rust": "wprs-rest::registries::pattern_categories",
+    "cases": [
+      "http:rest-admin-pattern-categories"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::register_routes": {
+    "rust": "wp-includes/wprs-rest/src/block_patterns_controller.rs",
+    "cases": [
+      "suite:WP_REST_Block_Pattern_Categories_Controller::get_item_schema"
+    ]
+  }
+}

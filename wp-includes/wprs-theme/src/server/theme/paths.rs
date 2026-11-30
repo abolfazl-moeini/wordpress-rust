@@ -752,3 +752,325 @@ pub(crate) fn validate_current_theme(ctx: &mut Ctx) -> Result<bool> {
     }
     Err("validate_current_theme of an invalid active theme (switches themes)".into())
 }
+
+/// validate_theme_requirements( $stylesheet ): all compiled themes satisfy
+/// WP and PHP version checks, then pass through `validate_theme_requirements`.
+pub(crate) fn validate_theme_requirements(ctx: &mut Ctx, stylesheet: &str) -> Result<Value> {
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "validate_theme_requirements",
+        Value::Bool(true),
+        &[Value::String(stylesheet.as_bytes().to_vec())],
+    ))
+}
+
+/// search_theme_directories(): dispatches `wp_cache_themes_persistently`
+/// and returns the compiled theme directories.
+pub(crate) fn search_theme_directories(ctx: &mut Ctx) -> Result<PhpArray> {
+    let _cache_expiration = wprs_hooks::apply_filters(
+        ctx,
+        "wp_cache_themes_persistently",
+        Value::Bool(false),
+        &[Value::String(b"search_theme_directories".to_vec())],
+    );
+    let mut out = PhpArray::new();
+    for theme in wprs_theme::bundled::ALL {
+        let slug = theme.stylesheet;
+        let mut entry = PhpArray::new();
+        entry.insert(
+            wprs_php::Key::from_bytes(b"theme_file".to_vec()),
+            Value::String(format!("{slug}/style.css").into_bytes()),
+        );
+        entry.insert(
+            wprs_php::Key::from_bytes(b"theme_root".to_vec()),
+            Value::String(b"/wp-content/themes".to_vec()),
+        );
+        out.insert(
+            wprs_php::Key::from_bytes(slug.as_bytes().to_vec()),
+            Value::Array(entry),
+        );
+    }
+    Ok(out)
+}
+
+fn sql_escape_bytes(bytes: &[u8]) -> String {
+    let s = String::from_utf8_lossy(bytes);
+    s.replace('\\', "\\\\").replace('\'', "\\'")
+}
+
+fn format_unix_mysql(ts: i64) -> Vec<u8> {
+    let days = ts.div_euclid(86_400);
+    let secs = ts.rem_euclid(86_400);
+    let hour = secs / 3600;
+    let minute = (secs % 3600) / 60;
+    let second = secs % 60;
+    // Howard Hinnant's civil_from_days algorithm.
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = (z - era * 146_097) as u64;
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let y = yoe as i64 + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = if m <= 2 { y + 1 } else { y };
+    format!("{year:04}-{m:02}-{d:02} {hour:02}:{minute:02}:{second:02}").into_bytes()
+}
+
+fn now_mysql_pair(ctx: &mut Ctx) -> (Vec<u8>, Vec<u8>) {
+    let ts = wprs_auth::cookie::AuthContext::now(ctx);
+    let gmt = format_unix_mysql(ts);
+    let offset_secs = wprs_options::get(ctx, "gmt_offset", None)
+        .ok()
+        .map_or(0i64, |v| (v.to_float() * 3600.0).round() as i64);
+    let local = format_unix_mysql(ts + offset_secs);
+    (local, gmt)
+}
+
+/// wp_update_custom_css_post( $css, $args = array() ):
+/// Updates (or inserts) the `custom_css` post for a theme, applying
+/// `update_custom_css_data`, updating the `custom_css_post_id` theme mod when
+/// updating the active stylesheet, and ensuring a revision exists.
+pub(crate) fn wp_update_custom_css_post(
+    ctx: &mut Ctx,
+    css: &[u8],
+    args: &PhpArray,
+) -> Result<Value> {
+    use wprs_php::Key;
+    use wprs_query::QueryContext as _;
+
+    let active_stylesheet = get_stylesheet(ctx)?;
+    let preprocessed = args
+        .get(&Key::from_bytes(b"preprocessed".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
+    let stylesheet = args
+        .get(&Key::from_bytes(b"stylesheet".to_vec()))
+        .map(Value::to_string_bytes)
+        .unwrap_or_else(|| active_stylesheet.clone());
+
+    let mut data = PhpArray::new();
+    data.insert(
+        Key::from_bytes(b"css".to_vec()),
+        Value::String(css.to_vec()),
+    );
+    data.insert(
+        Key::from_bytes(b"preprocessed".to_vec()),
+        Value::String(preprocessed.clone()),
+    );
+
+    let mut merged_args = args.clone();
+    merged_args.insert(
+        Key::from_bytes(b"preprocessed".to_vec()),
+        Value::String(preprocessed),
+    );
+    merged_args.insert(
+        Key::from_bytes(b"stylesheet".to_vec()),
+        Value::String(stylesheet.clone()),
+    );
+    merged_args.insert(
+        Key::from_bytes(b"css".to_vec()),
+        Value::String(css.to_vec()),
+    );
+
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "update_custom_css_data",
+        Value::Array(data),
+        &[Value::Array(merged_args)],
+    );
+    let (final_css, final_preprocessed) = match filtered {
+        Value::Array(arr) => (
+            arr.get(&Key::from_bytes(b"css".to_vec()))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default(),
+            arr.get(&Key::from_bytes(b"preprocessed".to_vec()))
+                .map(Value::to_string_bytes)
+                .unwrap_or_default(),
+        ),
+        _ => (Vec::new(), Vec::new()),
+    };
+
+    let post_name = wprs_formatting::slug::sanitize_title_with_dashes::<()>(&stylesheet, true)
+        .unwrap_or_else(|_| stylesheet.clone());
+    let current = active_stylesheet == stylesheet;
+    let stylesheet_str = String::from_utf8_lossy(&stylesheet).into_owned();
+    let existing = wprs_theme::classic::head::wp_get_custom_css_post(ctx, &stylesheet_str, current)
+        .map_err(theme_err)?;
+
+    let prefix = ctx.table_prefix();
+    let (now_local, now_gmt) = now_mysql_pair(ctx);
+    let post_id = if let Some(existing_row) = existing {
+        let id = wprs_query::wp_query::post_id(&existing_row);
+        let old_content = wprs_feeds::content::field(&existing_row, "post_content");
+        let old_title = wprs_feeds::content::field(&existing_row, "post_title");
+        let sql = format!(
+            "UPDATE {prefix}posts SET post_title = '{}', post_name = '{}', post_status = 'publish', \
+             post_content = '{}', post_content_filtered = '{}', post_modified = '{}', post_modified_gmt = '{}' \
+             WHERE ID = {id}",
+            sql_escape_bytes(&stylesheet),
+            sql_escape_bytes(&post_name),
+            sql_escape_bytes(&final_css),
+            sql_escape_bytes(&final_preprocessed),
+            sql_escape_bytes(&now_local),
+            sql_escape_bytes(&now_gmt),
+        );
+        ctx.query_execute(&sql).map_err(|e| e.to_string())?;
+        wprs_query::cache::clean_post_cache(ctx, &[id]);
+        if old_content != final_css || old_title != stylesheet {
+            wprs_rest::revisions_api::wp_save_post_revision_prune(ctx, id, -1)
+                .map_err(|e| e.to_string())?;
+        }
+        id
+    } else {
+        let author = ctx.current_user_id();
+        let id = ctx
+            .query_insert_row(
+                "posts",
+                &[
+                    ("post_author", wprs_db::Field::Int(author as i64)),
+                    ("post_date", wprs_db::Field::text(&now_local)),
+                    ("post_date_gmt", wprs_db::Field::text(&now_gmt)),
+                    ("post_content", wprs_db::Field::text(&final_css)),
+                    ("post_title", wprs_db::Field::text(&stylesheet)),
+                    ("post_excerpt", wprs_db::Field::text(b"")),
+                    ("post_status", wprs_db::Field::text(b"publish")),
+                    ("comment_status", wprs_db::Field::text(b"closed")),
+                    ("ping_status", wprs_db::Field::text(b"closed")),
+                    ("post_password", wprs_db::Field::text(b"")),
+                    ("post_name", wprs_db::Field::text(&post_name)),
+                    ("to_ping", wprs_db::Field::text(b"")),
+                    ("pinged", wprs_db::Field::text(b"")),
+                    ("post_modified", wprs_db::Field::text(&now_local)),
+                    ("post_modified_gmt", wprs_db::Field::text(&now_gmt)),
+                    (
+                        "post_content_filtered",
+                        wprs_db::Field::text(&final_preprocessed),
+                    ),
+                    ("post_parent", wprs_db::Field::Int(0)),
+                    ("guid", wprs_db::Field::text(b"")),
+                    ("menu_order", wprs_db::Field::Int(0)),
+                    ("post_type", wprs_db::Field::text(b"custom_css")),
+                    ("post_mime_type", wprs_db::Field::text(b"")),
+                    ("comment_count", wprs_db::Field::Int(0)),
+                ],
+            )
+            .map_err(|e| e.to_string())? as i64;
+        if current {
+            set_theme_mod(ctx, "custom_css_post_id", Value::Int(id))?;
+        }
+        wprs_query::cache::clean_post_cache(ctx, &[id]);
+        let rev_rows = ctx
+            .query_rows(&format!(
+                "SELECT ID FROM {prefix}posts WHERE post_parent = {id} AND post_type = 'revision' AND post_status = 'inherit'"
+            ))
+            .map_err(|e| e.to_string())?;
+        if rev_rows.is_empty() {
+            wprs_rest::revisions_api::wp_save_post_revision_prune(ctx, id, -1)
+                .map_err(|e| e.to_string())?;
+        }
+        id
+    };
+
+    Ok(wprs_query::cache::get_post(ctx, post_id)
+        .map_err(|e| e.to_string())?
+        .map(|row| wprs_query::post_functions::wp_post_value(&row))
+        .unwrap_or(Value::Null))
+}
+
+/// _wp_keep_alive_customize_changeset_dependent_auto_drafts( $new_status, $old_status, $post )
+pub(crate) fn keep_alive_customize_changeset_dependent_auto_drafts(
+    ctx: &mut Ctx,
+    new_status: &str,
+    _old_status: &str,
+    post: &Value,
+) -> Result<()> {
+    use wprs_php::Key;
+    use wprs_query::QueryContext as _;
+
+    let props = match post {
+        Value::Object { properties, .. } | Value::Array(properties) => properties,
+        _ => return Ok(()),
+    };
+    let field = |name: &str| -> Vec<u8> {
+        props
+            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+            .map(Value::to_string_bytes)
+            .unwrap_or_default()
+    };
+
+    if field("post_type") != b"customize_changeset" || new_status == "publish" {
+        return Ok(());
+    }
+
+    let content = field("post_content");
+    let Ok(json) = serde_json::from_slice::<serde_json::Value>(&content) else {
+        return Ok(());
+    };
+    let Some(created_val) = json
+        .get("nav_menus_created_posts")
+        .and_then(|v| v.get("value"))
+    else {
+        return Ok(());
+    };
+    let post_ids: Vec<i64> = match created_val {
+        serde_json::Value::Array(items) => items
+            .iter()
+            .filter_map(|v| {
+                v.as_i64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok()))
+            })
+            .collect(),
+        serde_json::Value::Object(map) => map
+            .values()
+            .filter_map(|v| {
+                v.as_i64()
+                    .or_else(|| v.as_str().and_then(|s| s.parse::<i64>().ok()))
+            })
+            .collect(),
+        _ => return Ok(()),
+    };
+    if post_ids.is_empty() {
+        return Ok(());
+    }
+
+    let prefix = ctx.table_prefix();
+    let get_status = |ctx: &mut Ctx, pid: i64| -> Result<Option<Vec<u8>>> {
+        let rows = ctx
+            .query_rows(&format!(
+                "SELECT post_status FROM {prefix}posts WHERE ID = {pid} LIMIT 1"
+            ))
+            .map_err(|e| e.to_string())?;
+        Ok(rows
+            .first()
+            .map(|r| wprs_feeds::content::field(r, "post_status")))
+    };
+
+    if new_status == "trash" {
+        for pid in post_ids {
+            if pid > 0 && get_status(ctx, pid)?.as_deref() == Some(b"draft".as_slice()) {
+                wprs_rest::wp_trash_post(ctx, pid).map_err(|e| e.to_string())?;
+            }
+        }
+        return Ok(());
+    }
+
+    let post_date = field("post_date");
+    for pid in post_ids {
+        if pid <= 0 || get_status(ctx, pid)?.as_deref() != Some(b"auto-draft".as_slice()) {
+            continue;
+        }
+        let sql = if new_status == "auto-draft" {
+            format!(
+                "UPDATE {prefix}posts SET post_date = '{}' WHERE ID = {pid}",
+                sql_escape_bytes(&post_date)
+            )
+        } else {
+            format!("UPDATE {prefix}posts SET post_status = 'draft' WHERE ID = {pid}")
+        };
+        ctx.query_execute(&sql).map_err(|e| e.to_string())?;
+        wprs_query::cache::clean_post_cache(ctx, &[pid]);
+    }
+    Ok(())
+}

@@ -1,0 +1,21 @@
+{
+  "class:wp-includes/sodium_compat/src/Core32/Poly1305.php:ParagonIE_Sodium_Core32_Poly1305": {
+    "rust": "wprs_auth::sodium::core32_ciphers",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Poly1305::onetimeauth",
+      "suite:ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Poly1305.php:ParagonIE_Sodium_Core32_Poly1305::onetimeauth": {
+    "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_Poly1305::onetimeauth)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Poly1305::onetimeauth"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core32/Poly1305.php:ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify": {
+    "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify"
+    ]
+  }
+}

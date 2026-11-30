@@ -117,3 +117,8 @@ pub fn serve<C: FeedContext>(ctx: &mut C) -> Result<Response, FeedError> {
         body,
     })
 }
+
+/// `wp-includes/template-loader.php`: `do_action( 'do_favicon' )`.
+pub fn dispatch_do_favicon<C: wprs_hooks::HookContext>(ctx: &mut C) {
+    do_action(ctx, "do_favicon", &[]);
+}

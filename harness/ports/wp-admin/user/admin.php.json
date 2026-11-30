@@ -1,0 +1,14 @@
+{
+  "admin-entry:wp-admin/user/admin.php:wp-admin/user/admin.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/user/admin.php single-site handler)"
+  },
+  "hook:wp-admin/user/admin.php:redirect_user_admin_request": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  }
+}

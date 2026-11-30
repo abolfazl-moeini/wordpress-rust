@@ -1,0 +1,20 @@
+{
+  "function:wp-includes/utf8.php:wp_has_noncharacters": {
+    "rust": "wprs-formatting::utf8::wp_has_noncharacters",
+    "cases": [
+      "suite:wp_has_noncharacters"
+    ]
+  },
+  "function:wp-includes/utf8.php:wp_is_valid_utf8": {
+    "rust": "wprs-formatting::utf8::wp_is_valid_utf8",
+    "cases": [
+      "suite:wp_is_valid_utf8"
+    ]
+  },
+  "function:wp-includes/utf8.php:wp_scrub_utf8": {
+    "rust": "wprs-formatting::utf8::wp_scrub_utf8",
+    "cases": [
+      "suite:wp_scrub_utf8"
+    ]
+  }
+}

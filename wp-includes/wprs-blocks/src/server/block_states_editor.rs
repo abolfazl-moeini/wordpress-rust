@@ -555,6 +555,80 @@ pub fn get_legacy_widget_block_editor_settings<C: HookContext>(ctx: &mut C) -> P
     out
 }
 
+/// `block-editor.php::get_default_block_editor_settings()` `image_size_names_choose` filter.
+pub fn get_default_image_size_names<C: HookContext>(ctx: &mut C) -> PhpArray {
+    let mut defaults = PhpArray::new();
+    for (slug, label) in [
+        ("thumbnail", "Thumbnail"),
+        ("medium", "Medium"),
+        ("large", "Large"),
+        ("full", "Full Size"),
+    ] {
+        defaults.insert(key(slug), s_val(label));
+    }
+    match apply_filters(
+        ctx,
+        "image_size_names_choose",
+        Value::Array(defaults.clone()),
+        &[],
+    ) {
+        Value::Array(a) => a,
+        _ => defaults,
+    }
+}
+
+/// `block-editor.php::get_block_editor_settings()` filter pair:
+/// `block_editor_settings_all` + deprecated `block_editor_settings` when post is set.
+pub fn filter_block_editor_settings<C: HookContext>(
+    ctx: &mut C,
+    settings: Value,
+    editor_context: Value,
+    post: Option<Value>,
+) -> Value {
+    let mut out = apply_filters(
+        ctx,
+        "block_editor_settings_all",
+        settings,
+        &[editor_context],
+    );
+    if let Some(p) = post {
+        out = apply_filters_deprecated(
+            ctx,
+            "block_editor_settings",
+            vec![out, p],
+            "5.8.0",
+            "block_editor_settings_all",
+        );
+    }
+    out
+}
+
+/// `block-editor.php::block_editor_rest_api_preload()` filter pair:
+/// `block_editor_rest_api_preload_paths` + deprecated `block_editor_preload_paths` when post is set.
+pub fn filter_block_editor_preload_paths<C: HookContext>(
+    ctx: &mut C,
+    paths: Value,
+    editor_context: Value,
+    post: Option<Value>,
+) -> Value {
+    let mut out = apply_filters(
+        ctx,
+        "block_editor_rest_api_preload_paths",
+        paths,
+        &[editor_context],
+    );
+    if let Some(p) = post {
+        out = apply_filters_deprecated(
+            ctx,
+            "block_editor_preload_paths",
+            vec![out, p],
+            "5.8.0",
+            "block_editor_rest_api_preload_paths",
+        );
+    }
+    out
+}
+
 /// `block-editor.php::wp_get_first_block`.
 pub fn wp_get_first_block(blocks: &PhpArray, block_name: &Value) -> PhpArray {
     for (_, block) in blocks.iter() {

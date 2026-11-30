@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/sodium_compat/namespaced/File.php:ParagonIE\\Sodium\\File": {
+    "rust": "wprs_auth::sodium::file",
+    "cases": [
+      "suite:ParagonIE_Sodium_File::box"
+    ]
+  }
+}

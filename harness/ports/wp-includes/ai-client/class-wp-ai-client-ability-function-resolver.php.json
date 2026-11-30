@@ -1,0 +1,58 @@
+{
+  "class:wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php:WP_AI_Client_Ability_Function_Resolver": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php:WP_AI_Client_Ability_Function_Resolver::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php:WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php:WP_AI_Client_Ability_Function_Resolver::execute_abilities": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php:WP_AI_Client_Ability_Function_Resolver::execute_ability": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php:WP_AI_Client_Ability_Function_Resolver::function_name_to_ability_name": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php:WP_AI_Client_Ability_Function_Resolver::has_ability_calls": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch5"
+    ]
+  },
+  "method:wp-includes/ai-client/class-wp-ai-client-ability-function-resolver.php:WP_AI_Client_Ability_Function_Resolver::is_ability_call": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch5"
+    ]
+  }
+}

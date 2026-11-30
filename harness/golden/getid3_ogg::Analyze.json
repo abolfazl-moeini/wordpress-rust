@@ -1,0 +1,240 @@
+{
+    "reference_version": "7.1.4",
+    "reference": "wp-includes/ID3/module.audio.ogg.php::getid3_ogg::Analyze",
+    "function": "getid3_ogg::Analyze",
+    "cases": [
+        {
+            "id": "golden:getid3_ogg::Analyze:0000",
+            "input": {
+                "hex": "4f67675300020000000000000000010000000000000000000000011e01766f72626973000000000244ac0000ffffffff00f40100ffffffffb8014f67675300000000000000000000010000000100000000000000016e03766f726269731d000000586970682e4f7267206c6962566f726269732049203230323030373034030000000e0000005449544c453d4f67672054756e650d0000004152544953543d566f726269731a0000005245504c41594741494e5f545241434b5f5045414b3d302e3935014f6767530004a8ba060000000000010000000200000000000000016400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "expected": {
+                "ok": true,
+                "fileformat": "ogg",
+                "mime_type": null,
+                "audio": {
+                    "dataformat": "vorbis",
+                    "lossless": false,
+                    "channels": 2,
+                    "sample_rate": 44100,
+                    "bitrate_mode": "abr",
+                    "bitrate": 0.8,
+                    "encoder": "Xiph.Org libVorbis I 20200704",
+                    "encoder_options": "-b 128"
+                },
+                "ogg": {
+                    "pageheader": {
+                        "0": {
+                            "page_start_offset": 0,
+                            "stream_structver": 0,
+                            "flags_raw": 2,
+                            "flags": {
+                                "fresh": false,
+                                "bos": true,
+                                "eos": false
+                            },
+                            "pcm_abs_position": 0,
+                            "stream_serialno": 1,
+                            "page_seqno": 0,
+                            "page_checksum": 0,
+                            "page_segments": 1,
+                            "page_length": 30,
+                            "segment_table": [
+                                30
+                            ],
+                            "header_end_offset": 28,
+                            "page_end_offset": 58,
+                            "packet_type": 1,
+                            "stream_type": "vorbis"
+                        },
+                        "1": {
+                            "page_start_offset": 58,
+                            "stream_structver": 0,
+                            "flags_raw": 0,
+                            "flags": {
+                                "fresh": false,
+                                "bos": false,
+                                "eos": false
+                            },
+                            "pcm_abs_position": 0,
+                            "stream_serialno": 1,
+                            "page_seqno": 1,
+                            "page_checksum": 0,
+                            "page_segments": 1,
+                            "page_length": 110,
+                            "segment_table": [
+                                110
+                            ],
+                            "header_end_offset": 86,
+                            "page_end_offset": 196,
+                            "packet_type": 3,
+                            "stream_type": "vorbis"
+                        },
+                        "eos": {
+                            "page_start_offset": 196,
+                            "stream_structver": 0,
+                            "flags_raw": 4,
+                            "flags": {
+                                "fresh": false,
+                                "bos": false,
+                                "eos": true
+                            },
+                            "pcm_abs_position": 441000,
+                            "stream_serialno": 1,
+                            "page_seqno": 2,
+                            "page_checksum": 0,
+                            "page_segments": 1,
+                            "page_length": 100,
+                            "segment_table": [
+                                100
+                            ],
+                            "header_end_offset": 224,
+                            "page_end_offset": 324
+                        }
+                    },
+                    "bitstreamversion": 0,
+                    "numberofchannels": 2,
+                    "samplerate": 44100,
+                    "samples": 441000,
+                    "bitrate_average": 0.8,
+                    "bitrate_nominal": 128000,
+                    "blocksize_small": 256,
+                    "blocksize_large": 2048,
+                    "stop_bit": 184,
+                    "vendor": "Xiph.Org libVorbis I 20200704",
+                    "comments_raw": [],
+                    "comments": {
+                        "title": [
+                            "Ogg Tune"
+                        ],
+                        "artist": [
+                            "Vorbis"
+                        ]
+                    }
+                },
+                "opus": null,
+                "playtime_seconds": 10,
+                "replay_gain": {
+                    "track": {
+                        "peak": 0.95
+                    }
+                },
+                "warning": [],
+                "error": []
+            }
+        },
+        {
+            "id": "golden:getid3_ogg::Analyze:0001",
+            "input": {
+                "hex": "4f6767530002000000000000000002000000000000000000000001134f707573486561640102380180bb00000000004f67675300000000000000000000020000000100000000000000012a4f707573546167730b0000006c69626f70757320312e34010000000b0000005449544c453d4f707573314f67675300040053070000000000020000000200000000000000016400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "expected": {
+                "ok": true,
+                "fileformat": "ogg",
+                "mime_type": "audio/ogg; codecs=opus",
+                "audio": {
+                    "dataformat": "opus",
+                    "bitrate_mode": "vbr",
+                    "lossless": false,
+                    "channels": 2,
+                    "sample_rate_input": 48000,
+                    "sample_rate": 48000,
+                    "encoder": "libopus 1.4"
+                },
+                "ogg": {
+                    "pageheader": {
+                        "0": {
+                            "page_start_offset": 0,
+                            "stream_structver": 0,
+                            "flags_raw": 2,
+                            "flags": {
+                                "fresh": false,
+                                "bos": true,
+                                "eos": false
+                            },
+                            "pcm_abs_position": 0,
+                            "stream_serialno": 2,
+                            "page_seqno": 0,
+                            "page_checksum": 0,
+                            "page_segments": 1,
+                            "page_length": 19,
+                            "segment_table": [
+                                19
+                            ],
+                            "header_end_offset": 28,
+                            "page_end_offset": 47
+                        },
+                        "opus": {
+                            "opus_magic": "OpusHead",
+                            "version": 1,
+                            "out_channel_count": 2,
+                            "pre_skip": 312,
+                            "input_sample_rate": 48000
+                        },
+                        "1": {
+                            "page_start_offset": 47,
+                            "stream_structver": 0,
+                            "flags_raw": 0,
+                            "flags": {
+                                "fresh": false,
+                                "bos": false,
+                                "eos": false
+                            },
+                            "pcm_abs_position": 0,
+                            "stream_serialno": 2,
+                            "page_seqno": 1,
+                            "page_checksum": 0,
+                            "page_segments": 1,
+                            "page_length": 42,
+                            "segment_table": [
+                                42
+                            ],
+                            "header_end_offset": 75,
+                            "page_end_offset": 117,
+                            "stream_type": "OpusTags"
+                        },
+                        "eos": {
+                            "page_start_offset": 117,
+                            "stream_structver": 0,
+                            "flags_raw": 4,
+                            "flags": {
+                                "fresh": false,
+                                "bos": false,
+                                "eos": true
+                            },
+                            "pcm_abs_position": 480000,
+                            "stream_serialno": 2,
+                            "page_seqno": 2,
+                            "page_checksum": 0,
+                            "page_segments": 1,
+                            "page_length": 100,
+                            "segment_table": [
+                                100
+                            ],
+                            "header_end_offset": 145,
+                            "page_end_offset": 245
+                        }
+                    },
+                    "vendor": "libopus 1.4",
+                    "comments_raw": [],
+                    "comments": {
+                        "title": [
+                            "Opus1"
+                        ]
+                    },
+                    "samples": 480000,
+                    "bitrate_average": 0
+                },
+                "opus": {
+                    "opus_version": 1,
+                    "sample_rate_input": 48000,
+                    "out_channel_count": 2
+                },
+                "playtime_seconds": null,
+                "replay_gain": null,
+                "warning": [],
+                "error": []
+            }
+        }
+    ]
+}

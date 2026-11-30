@@ -207,19 +207,20 @@ pub(super) fn link_disabled_message(ctx: &mut Ctx) -> Result<String> {
 
 /// get_http_origin() from wp-includes/http.php.
 pub(crate) fn get_http_origin(ctx: &mut Ctx) -> Result<String> {
-    require_unhooked(ctx, "http_origin")?;
-    Ok(ctx
+    let origin = ctx
         .http_origin
         .as_deref()
         .filter(|o| !o.is_empty())
         .map(lossy)
-        .unwrap_or_default())
+        .unwrap_or_default();
+    let filtered =
+        wprs_hooks::apply_filters(ctx, "http_origin", Value::String(origin.into_bytes()), &[]);
+    Ok(lossy(&filtered.to_string_bytes()))
 }
 
 /// get_allowed_http_origins() from wp-includes/http.php: the admin and home
 /// hosts with http and https schemes (without ports), deduplicated in order.
 pub(crate) fn get_allowed_http_origins(ctx: &mut Ctx) -> Result<Vec<String>> {
-    require_unhooked(ctx, "allowed_http_origins")?;
     require_unhooked(ctx, "home_url")?;
     let admin = crate::login::admin_url(ctx, "", "admin")?;
     let home = page::option_bytes(ctx, "home")?;
@@ -240,25 +241,43 @@ pub(crate) fn get_allowed_http_origins(ctx: &mut Ctx) -> Result<Vec<String>> {
             origins.push(candidate);
         }
     }
-    Ok(origins)
+    let mut arr = wprs_php::PhpArray::new();
+    for (i, o) in origins.iter().enumerate() {
+        arr.insert(
+            wprs_php::Key::Int(i as i64),
+            Value::String(o.as_bytes().to_vec()),
+        );
+    }
+    let filtered = wprs_hooks::apply_filters(ctx, "allowed_http_origins", Value::Array(arr), &[]);
+    Ok(match filtered {
+        Value::Array(a) => a.iter().map(|(_, v)| lossy(&v.to_string_bytes())).collect(),
+        _ => Vec::new(),
+    })
 }
 
 /// is_allowed_http_origin() from wp-includes/http.php.
 pub(crate) fn is_allowed_http_origin(ctx: &mut Ctx, origin: Option<&str>) -> Result<String> {
-    require_unhooked(ctx, "allowed_http_origin")?;
-    let origin = match origin {
+    let origin_arg = match origin {
+        Some(value) => Value::String(value.as_bytes().to_vec()),
+        None => Value::Null,
+    };
+    let mut resolved = match origin {
         Some(value) => value.to_string(),
         None => get_http_origin(ctx)?,
     };
-    if origin.is_empty() {
-        return Ok(String::new());
+    if !resolved.is_empty() {
+        let allowed = get_allowed_http_origins(ctx)?;
+        if !allowed.iter().any(|candidate| candidate == &resolved) {
+            resolved.clear();
+        }
     }
-    let allowed = get_allowed_http_origins(ctx)?;
-    if allowed.iter().any(|candidate| candidate == &origin) {
-        Ok(origin)
-    } else {
-        Ok(String::new())
-    }
+    let filtered = wprs_hooks::apply_filters(
+        ctx,
+        "allowed_http_origin",
+        Value::String(resolved.into_bytes()),
+        &[origin_arg],
+    );
+    Ok(lossy(&filtered.to_string_bytes()))
 }
 
 enum OriginOutcome {

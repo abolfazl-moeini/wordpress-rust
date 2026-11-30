@@ -4,11 +4,13 @@
 //! documents its scope and unported branches fail explicitly.
 #[path = "comment.rs"]
 pub mod comment_api;
+pub mod comment_hooks;
 #[path = "wp_comment.rs"]
 pub mod comment_object;
 #[path = "wp_comment_query.rs"]
 pub mod comment_query;
 pub mod core_widgets;
+pub mod customize;
 #[path = "wp_customize_manager.rs"]
 pub mod customize_manager;
 #[path = "wp_customize_widgets.rs"]
@@ -48,6 +50,7 @@ pub mod user_save;
 pub mod widget_class;
 #[path = "wp_widget_factory.rs"]
 pub mod widget_factory;
+pub mod widget_hooks;
 #[path = "widgets/runtime.rs"]
 pub mod widget_runtime;
 #[path = "widgets/registry.rs"]

@@ -4,7 +4,7 @@
 use crate::rewrite::{Rewrite, match_rule, wp_rewrite_rules};
 use crate::wp_query::{WpQuery, post_field, queried_term_exists};
 use crate::{QueryContext, QueryError, empty, get, int, key, php_string, text};
-use wprs_hooks::{apply_filters, do_action};
+use wprs_hooks::{apply_filters, apply_filters_deprecated, do_action};
 use wprs_model::registry;
 use wprs_php::{Key, PhpArray, Value};
 
@@ -525,6 +525,35 @@ impl Wp {
             self.status = 200;
         }
         Ok(())
+    }
+
+    /// `WP::build_query_string()` deprecated `query_string` filter (`class-wp.php:633`).
+    pub fn build_query_string_filtered<C: QueryContext>(&self, ctx: &mut C, raw: &str) -> String {
+        let v = apply_filters_deprecated(
+            ctx,
+            "query_string",
+            &[Value::String(raw.as_bytes().to_vec())],
+            b"2.1.0",
+            b"query_vars",
+            b"",
+            false,
+        );
+        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+    }
+
+    /// `WP::send_headers()` `wp_headers` filter and `send_headers` action (`class-wp.php:563,598`).
+    pub fn send_headers_hooks<C: QueryContext>(&self, ctx: &mut C, headers: PhpArray) -> PhpArray {
+        let filtered = apply_filters(ctx, "wp_headers", Value::Array(headers), &[]);
+        do_action(ctx, "send_headers", &[]);
+        match filtered {
+            Value::Array(a) => a,
+            _ => PhpArray::new(),
+        }
+    }
+
+    /// `WP::main()` `wp` action (`class-wp.php:839`).
+    pub fn dispatch_wp_action<C: QueryContext>(&self, ctx: &mut C) {
+        do_action(ctx, "wp", &[]);
     }
 }
 

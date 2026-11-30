@@ -1,0 +1,134 @@
+{
+  "function:wp-includes/shortcodes.php:_filter_do_shortcode_context": {
+    "rust": "wprs-feeds::content::shortcodes::filter_do_shortcode_context",
+    "cases": [
+      "suite:_filter_do_shortcode_context"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:add_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::add_shortcode / ShortcodeRegistry::add (doing_it_wrong_run on invalid names)",
+    "cases": [
+      "suite:add_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:apply_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::apply_shortcodes / apply_shortcodes_tagged",
+    "cases": [
+      "suite:apply_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:do_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcode / do_shortcode_tagged (registered callbacks through ShortcodeHost)",
+    "cases": [
+      "suite:do_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:do_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcode_tag_matches",
+    "cases": [
+      "suite:do_shortcode_tag"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:do_shortcodes_in_html_tags": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcodes_in_html_tags (callbacks and wp_kses_one_attr through ShortcodeHost)",
+    "cases": [
+      "suite:do_shortcodes_in_html_tags"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_atts_regex": {
+    "rust": "wprs-feeds::content::shortcodes::SHORTCODE_ATTS_REGEX",
+    "cases": [
+      "suite:get_shortcode_atts_regex"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_regex": {
+    "rust": "wprs-feeds::content::shortcodes::get_shortcode_regex_source",
+    "cases": [
+      "suite:get_shortcode_regex"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:get_shortcode_tags_in_content": {
+    "rust": "wprs-feeds::content::shortcodes::get_shortcode_tags_in_content (registered tags passed in)",
+    "cases": [
+      "suite:get_shortcode_tags_in_content"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:has_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::has_shortcode (registered tags passed in)",
+    "cases": [
+      "suite:has_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:remove_all_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::remove_all",
+    "cases": [
+      "suite:remove_all_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:remove_shortcode": {
+    "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::remove",
+    "cases": [
+      "suite:remove_shortcode"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:shortcode_atts": {
+    "rust": "wprs-feeds::content::shortcodes::shortcode_atts (shortcode_atts_{$shortcode} filter)",
+    "cases": [
+      "suite:shortcode_atts"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:shortcode_exists": {
+    "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::exists",
+    "cases": [
+      "suite:shortcode_exists"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:shortcode_parse_atts": {
+    "rust": "wprs-feeds::content::shortcodes::shortcode_parse_atts",
+    "cases": [
+      "suite:shortcode_parse_atts"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:strip_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::strip_shortcode_tag",
+    "cases": [
+      "suite:strip_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:strip_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::strip_shortcodes / strip_shortcodes_tagged",
+    "cases": [
+      "suite:strip_shortcodes"
+    ]
+  },
+  "function:wp-includes/shortcodes.php:unescape_invalid_shortcodes": {
+    "rust": "wprs-feeds::content::shortcodes::unescape_invalid_shortcodes",
+    "cases": [
+      "suite:unescape_invalid_shortcodes"
+    ]
+  },
+  "hook:wp-includes/shortcodes.php:do_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcode_tag_matches",
+    "cases": [
+      "suite:do_shortcode_tag"
+    ]
+  },
+  "hook:wp-includes/shortcodes.php:dynamic: \"shortcode_atts_{$shortcode}\", $out, $pairs, $atts, $shortcode ); } return $out; } /** * Removes all shortcode tags from the given content. * * @since 2.5.0 * * @global array $shortcode_tags * * @param string $content Content to remove shortcode tags. * @return string Content without shortcode tags. */ function strip_shortcodes( $content ) { global $shortcode_tags; if ( ! str_contains( $content, '[' ) ) { return $content; } if ( empty( $shortcode_tags ) || ! is_array( $shortcode_tags ) ) { return $content; } // Find all registered tag names in $content. preg_match_all( '@\\[([^<>&/\\[\\]\\x00-\\x20=]++)@', $content, $matches ); $tags_to_remove = array_keys( $shortcode_tags ); /** * Filters the list of shortcode tags to remove from the content. * * @since 4.7.0 * * @param array $tags_to_remove Array of shortcode tags to remove. * @param string $content Content shortcodes are being removed from. */ $tags_to_remove = apply_filters( 'strip_shortcodes_tagnames', $tags_to_remove, $content ); $tagnames = array_intersect( $tags_to_remove, $matches[1] ); if ( empty( $tagnames ) ) { return $content; } $content = do_shortcodes_in_html_tags( $content, true, $tagnames ); $pattern = get_shortcode_regex( $tagnames ); $content = preg_replace_callback( \"/$pattern/\", 'strip_shortcode_tag', $content ); // Always restore square braces so we don't break things like <!--[if IE ]>. $content = unescape_invalid_shortcodes( $content ); return $content; } /** * Strips a shortcode tag based on RegEx matches against post content. * * @since 3.3.0 * * @param array $m RegEx matches against post content. * @return string|false The content stripped of the tag, otherwise false. */ function strip_shortcode_tag( $m ) { // Allow [[foo]] syntax for escaping a tag. if ( '[' === $m[1] && ']' === $m[6] ) { return substr( $m[0], 1, -1 ); } return $m[1] . $m[6]; }": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-includes/shortcodes.php:pre_do_shortcode_tag": {
+    "rust": "wprs-feeds::content::shortcodes::do_shortcode_tag_matches",
+    "cases": [
+      "suite:do_shortcode_tag"
+    ]
+  },
+  "hook:wp-includes/shortcodes.php:strip_shortcodes_tagnames": {
+    "rust": "wprs-feeds::content::shortcodes::strip_shortcodes",
+    "cases": [
+      "suite:strip_shortcodes"
+    ]
+  }
+}

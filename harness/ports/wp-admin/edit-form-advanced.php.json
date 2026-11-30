@@ -1,0 +1,86 @@
+{
+  "admin-entry:wp-admin/edit-form-advanced.php:wp-admin/edit-form-advanced.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "hook:wp-admin/edit-form-advanced.php:dbx_post_sidebar": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:edit_form_advanced": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:edit_form_after_editor": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:edit_form_after_title": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:edit_form_before_permalink": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:edit_form_top": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:edit_page_form": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:enter_title_here": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:post_edit_form_tag": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:post_updated_messages": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:submitpage_box": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:submitpost_box": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  },
+  "hook:wp-admin/edit-form-advanced.php:wp_editor_expand": {
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_edit_form_advanced_remaining_hooks"
+  }
+}

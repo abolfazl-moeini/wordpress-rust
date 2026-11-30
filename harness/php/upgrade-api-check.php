@@ -1,0 +1,941 @@
+<?php
+// Differential oracle for wp-admin/includes/upgrade.php helpers.
+// Invoked via `wp eval-file harness/php/upgrade-api-check.php <input.json>`.
+
+require_once __DIR__ . '/golden-output.php';
+require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+require_once ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php';
+
+class Wprs_Test_Upgrader extends WP_Upgrader {
+    public function call_flatten(array $nested, string $path = ''): array {
+        return $this->flatten_dirlist($nested, $path);
+    }
+    public function call_schedule_cleanup(): void {
+        $this->schedule_temp_backup_cleanup();
+    }
+}
+
+class Wprs_Test_Automatic_Updater extends WP_Automatic_Updater {
+    public function set_results(array $results): void {
+        $this->update_results = $results;
+    }
+    public function call_send_core_notif($item) {
+        return $this->send_core_update_notification_email($item);
+    }
+    public function call_after_core($update_result): void {
+        $this->after_core_update($update_result);
+    }
+    public function call_send_email(string $type, $core_update, $result = null): void {
+        $this->send_email($type, $core_update, $result);
+    }
+    public function call_after_plugin_theme(array $results): void {
+        $this->after_plugin_theme_update($results);
+    }
+    public function call_send_debug(): void {
+        $this->send_debug_email();
+    }
+    public function call_has_fatal_error(): bool {
+        return $this->has_fatal_error();
+    }
+}
+
+function wprs_upg_transport($v) {
+    return wprs_url_transport($v);
+}
+
+global $wpdb, $wp_current_db_version;
+
+$input_path = $args[0];
+$input = json_decode(file_get_contents($input_path), true);
+$prefix = $wpdb->prefix;
+
+foreach ($input['setup'] ?? [] as $raw) {
+    if (strpos($raw, '-- rust:') === 0) continue;
+    $raw = preg_replace('/^-- (php|both):/', '', $raw);
+    $sql = str_replace('{prefix}', $prefix, $raw);
+    $wpdb->query($sql);
+}
+
+$results = [];
+try {
+    foreach ($input['calls'] ?? [] as $call) {
+        $fn = $call['fn'];
+        $cargs = $call['args'] ?? [];
+        switch ($fn) {
+            case 'deslash':
+                $val = deslash($cargs[0] ?? '');
+                break;
+            case 'translate_level_to_role':
+                $val = translate_level_to_role($cargs[0] ?? null);
+                break;
+            case '__get_option':
+                $val = __get_option($cargs[0] ?? '');
+                break;
+            case 'wp_should_upgrade_global_tables':
+                $mode = $cargs[0] ?? 'default';
+                $observed = [];
+                $cb = null;
+                if ($mode === 'observe_true') {
+                    $cb = function ($cur) use (&$observed) {
+                        $observed[] = (bool) $cur;
+                        return $cur;
+                    };
+                    add_filter('wp_should_upgrade_global_tables', $cb, 10, 1);
+                } elseif ($mode === 'force_false') {
+                    $cb = function ($cur) use (&$observed) {
+                        $observed[] = (bool) $cur;
+                        return false;
+                    };
+                    add_filter('wp_should_upgrade_global_tables', $cb, 10, 1);
+                }
+                $res = (bool) wp_should_upgrade_global_tables();
+                if ($cb !== null) {
+                    remove_filter('wp_should_upgrade_global_tables', $cb, 10);
+                }
+                $val = ['result' => $res, 'observed' => $observed];
+                break;
+            case 'maybe_create_table':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $ddl = str_replace('{prefix}', $prefix, $cargs[1] ?? '');
+                $val = (bool) maybe_create_table($tbl, $ddl);
+                break;
+            case 'maybe_add_column':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $col = $cargs[1] ?? '';
+                $ddl = str_replace('{prefix}', $prefix, $cargs[2] ?? '');
+                $val = (bool) maybe_add_column($tbl, $col, $ddl);
+                break;
+            case 'add_clean_index':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $idx = $cargs[1] ?? '';
+                $val = (bool) add_clean_index($tbl, $idx);
+                break;
+            case 'drop_index':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $idx = $cargs[1] ?? '';
+                $val = (bool) drop_index($tbl, $idx);
+                break;
+            case 'show_index_names':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $rows = $wpdb->get_results("SHOW INDEX FROM `$tbl`");
+                $names = [];
+                foreach ($rows as $row) {
+                    if (!in_array($row->Key_name, $names, true)) {
+                        $names[] = $row->Key_name;
+                    }
+                }
+                sort($names);
+                $val = $names;
+                break;
+            case 'maybe_convert_table_to_utf8mb4':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $val = (bool) maybe_convert_table_to_utf8mb4($tbl);
+                break;
+            case 'table_charset':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $row = $wpdb->get_row("SHOW TABLE STATUS LIKE '$tbl'");
+                $parts = explode('_', $row ? (string) $row->Collation : '');
+                $val = strtolower($parts[0]);
+                break;
+            case 'maybe_disable_link_manager':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                maybe_disable_link_manager();
+                $val = get_option('link_manager_enabled');
+                break;
+            case 'maybe_disable_automattic_widgets':
+                maybe_disable_automattic_widgets();
+                $val = __get_option('active_plugins');
+                break;
+            case 'update_option':
+                update_option($cargs[0] ?? '', $cargs[1] ?? null);
+                $val = true;
+                break;
+            case 'get_alloptions_110_keys':
+                $all = get_alloptions_110();
+                $out = [];
+                foreach ($cargs as $k) {
+                    $out[$k] = property_exists($all, $k) ? $all->{$k} : null;
+                }
+                $val = $out;
+                break;
+            case 'wp_check_mysql_version':
+                wp_check_mysql_version();
+                $val = true;
+                break;
+            case 'dbDelta':
+                $queries = $cargs[0] ?? '';
+                if (is_string($queries)) {
+                    $queries = str_replace('{prefix}', $prefix, $queries);
+                } elseif (is_array($queries)) {
+                    $queries = array_map(
+                        static fn($q) => is_string($q) ? str_replace('{prefix}', $prefix, $q) : $q,
+                        $queries
+                    );
+                }
+                $execute = isset($cargs[1]) ? (bool) $cargs[1] : true;
+                $hook_mode = $cargs[2] ?? 'none';
+                $observed = [];
+                $callbacks = [];
+                $add_hook = function (string $tag, callable $fn) use (&$callbacks) {
+                    add_filter($tag, $fn, 10, 1);
+                    $callbacks[] = [$tag, $fn];
+                };
+                if ($hook_mode === 'observe_all') {
+                    foreach (['dbdelta_queries', 'dbdelta_create_queries', 'dbdelta_insert_queries'] as $tag) {
+                        $add_hook($tag, function ($arr) use (&$observed, $tag) {
+                            $observed[$tag] = is_array($arr) ? count($arr) : -1;
+                            return $arr;
+                        });
+                    }
+                } elseif ($hook_mode === 'filter_insert') {
+                    $add_hook('dbdelta_insert_queries', function ($arr) use (&$observed) {
+                        $observed['before'] = count($arr);
+                        return [];
+                    });
+                } elseif ($hook_mode === 'filter_create_drop') {
+                    $add_hook('dbdelta_create_queries', function ($arr) use (&$observed) {
+                        $observed['keys'] = array_keys($arr);
+                        return [];
+                    });
+                } elseif ($hook_mode === 'no_global') {
+                    $add_hook('wp_should_upgrade_global_tables', function ($cur) use (&$observed) {
+                        $observed[] = (bool) $cur;
+                        return false;
+                    });
+                }
+                $res = dbDelta($queries, $execute);
+                foreach ($callbacks as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                if ($hook_mode === 'none') {
+                    $val = $res;
+                } else {
+                    $val = ['result' => $res, 'observed' => $observed];
+                }
+                break;
+            case 'make_db_current':
+                $tables = $cargs[0] ?? 'all';
+                ob_start();
+                make_db_current($tables);
+                $val = ob_get_clean();
+                break;
+            case 'make_db_current_silent':
+                $tables = $cargs[0] ?? 'all';
+                make_db_current_silent($tables);
+                $val = true;
+                break;
+            case 'describe_table':
+                $tbl = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $rows = $wpdb->get_results("DESCRIBE `$tbl`", ARRAY_A);
+                $out = [];
+                foreach ($rows ?: [] as $r) {
+                    $out[] = [
+                        'Field' => $r['Field'],
+                        'Type' => $r['Type'],
+                        'Default' => $r['Default'],
+                    ];
+                }
+                $val = $out;
+                break;
+            case 'select_scalar':
+                $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $val = $wpdb->get_var($sql);
+                break;
+            case 'get_option':
+                $val = get_option($cargs[0] ?? '', $cargs[1] ?? false);
+                break;
+            case 'get_option_autoload':
+                $opt = $cargs[0] ?? '';
+                $val = $wpdb->get_var($wpdb->prepare("SELECT autoload FROM $wpdb->options WHERE option_name = %s", $opt));
+                break;
+            case 'set_transient':
+                $val = (bool) set_transient($cargs[0] ?? '', $cargs[1] ?? '', (int) ($cargs[2] ?? 0));
+                break;
+            case 'get_transient':
+                $val = get_transient($cargs[0] ?? '');
+                break;
+            case 'set_current_user':
+                wp_set_current_user((int) ($cargs[0] ?? 0));
+                $val = (int) get_current_user_id();
+                break;
+            case 'pre_schema_upgrade':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                pre_schema_upgrade();
+                $val = true;
+                break;
+            case 'upgrade_420':
+                upgrade_420();
+                $val = true;
+                break;
+            case 'upgrade_431':
+                upgrade_431();
+                $val = true;
+                break;
+            case 'upgrade_500':
+                upgrade_500();
+                $val = true;
+                break;
+            case 'upgrade_510':
+                upgrade_510();
+                $val = true;
+                break;
+            case 'upgrade_530':
+                upgrade_530();
+                $val = true;
+                break;
+            case 'upgrade_550':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_550();
+                $val = true;
+                break;
+            case 'upgrade_560':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_560();
+                $val = true;
+                break;
+            case 'upgrade_590':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_590();
+                $val = true;
+                break;
+            case 'upgrade_600':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_600();
+                $val = true;
+                break;
+            case 'upgrade_630':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_630();
+                $val = true;
+                break;
+            case 'upgrade_640':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_640();
+                $val = true;
+                break;
+            case 'upgrade_650':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_650();
+                $val = true;
+                break;
+            case 'upgrade_670':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_670();
+                $val = true;
+                break;
+            case 'upgrade_682':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_682();
+                $val = true;
+                break;
+            case 'upgrade_700':
+                $wp_current_db_version = (int) ($cargs[0] ?? 0);
+                upgrade_700();
+                $val = true;
+                break;
+            case 'upgrade_all':
+                upgrade_all();
+                $val = true;
+                break;
+            case 'wp_upgrade':
+                $observed = [];
+                $cb = function ($new_ver, $old_ver) use (&$observed) {
+                    $observed[] = [(int) $new_ver, (int) $old_ver];
+                };
+                add_action('wp_upgrade', $cb, 10, 2);
+                wp_upgrade();
+                remove_action('wp_upgrade', $cb, 10);
+                $val = ['observed' => $observed];
+                break;
+            case 'wp_new_blog_notification':
+                $title = (string) ($cargs[0] ?? '');
+                $url = (string) ($cargs[1] ?? '');
+                $uid = (int) ($cargs[2] ?? 1);
+                $pw = (string) ($cargs[3] ?? '');
+                $captured = [];
+                $email_cb = function ($email, $user, $btitle, $burl, $bpw) use (&$captured) {
+                    $captured['hook_args'] = [
+                        'orig_subject' => $email['subject'],
+                        'user_id' => (int) $user->ID,
+                        'title' => $btitle,
+                        'url' => $burl,
+                        'password' => $bpw,
+                    ];
+                    $email['subject'] = 'Filtered: ' . $email['subject'];
+                    return $email;
+                };
+                $mail_cb = function ($null, $atts) use (&$captured) {
+                    $captured['sent'] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                        'headers' => $atts['headers'],
+                    ];
+                    return true;
+                };
+                add_filter('wp_installed_email', $email_cb, 10, 5);
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                wp_new_blog_notification($title, $url, $uid, $pw);
+                remove_filter('wp_installed_email', $email_cb, 10);
+                remove_filter('pre_wp_mail', $mail_cb, 10);
+                $val = $captured;
+                break;
+            case 'cron_has_hook':
+                $hook = (string) ($cargs[0] ?? '');
+                $crons = _get_cron_array();
+                $found = false;
+                if (is_array($crons)) {
+                    foreach ($crons as $ts => $hooks) {
+                        if (is_array($hooks) && isset($hooks[$hook])) {
+                            $found = true;
+                            break;
+                        }
+                    }
+                }
+                $val = $found;
+                break;
+            case 'set_update_core_transient':
+                $updates_raw = $cargs[0] ?? null;
+                if ($updates_raw === null) {
+                    delete_site_transient('update_core');
+                } else {
+                    $obj = new stdClass();
+                    $obj->updates = array_map(static fn($u) => (object) $u, $updates_raw);
+                    set_site_transient('update_core', $obj);
+                }
+                $val = true;
+                break;
+            case 'set_update_plugins_transient':
+                $resp_raw = $cargs[0] ?? null;
+                if ($resp_raw === null) {
+                    delete_site_transient('update_plugins');
+                } else {
+                    $obj = new stdClass();
+                    $obj->response = [];
+                    foreach ($resp_raw as $k => $v) {
+                        $obj->response[$k] = (object) $v;
+                    }
+                    set_site_transient('update_plugins', $obj);
+                }
+                $val = true;
+                break;
+            case 'set_update_themes_transient':
+                $resp_raw = $cargs[0] ?? null;
+                if ($resp_raw === null) {
+                    delete_site_transient('update_themes');
+                } else {
+                    $obj = new stdClass();
+                    $obj->response = $resp_raw;
+                    set_site_transient('update_themes', $obj);
+                }
+                $val = true;
+                break;
+            case 'get_core_updates':
+                $opts = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+                $res = get_core_updates($opts);
+                $val = is_array($res) ? array_map(static fn($u) => (array) $u, $res) : $res;
+                break;
+            case 'get_preferred_from_update_core':
+                $res = get_preferred_from_update_core();
+                $val = is_object($res) ? (array) $res : $res;
+                break;
+            case 'dismiss_core_update':
+                $u = (object) ($cargs[0] ?? []);
+                $val = (bool) dismiss_core_update($u);
+                break;
+            case 'undismiss_core_update':
+                $val = (bool) undismiss_core_update((string) ($cargs[0] ?? ''), (string) ($cargs[1] ?? ''));
+                break;
+            case 'find_core_update':
+                $res = find_core_update((string) ($cargs[0] ?? ''), (string) ($cargs[1] ?? ''));
+                $val = is_object($res) ? (array) $res : $res;
+                break;
+            case 'core_update_footer':
+                $val = core_update_footer();
+                break;
+            case 'update_nag':
+                global $pagenow;
+                $old_pagenow = $pagenow;
+                $pagenow = (string) ($cargs[0] ?? 'index.php');
+                ob_start();
+                $ret = update_nag();
+                $html = ob_get_clean();
+                $pagenow = $old_pagenow;
+                $val = ['ret' => $ret, 'html' => $html];
+                break;
+            case 'update_right_now_message':
+                $filter_mode = (string) ($cargs[0] ?? 'none');
+                $cb = null;
+                if ($filter_mode === 'custom') {
+                    $cb = static fn($t) => 'Custom WP %1$s / %2$s';
+                    add_filter('update_right_now_text', $cb, 10, 1);
+                }
+                ob_start();
+                update_right_now_message();
+                $html = ob_get_clean();
+                if ($cb !== null) {
+                    remove_filter('update_right_now_text', $cb, 10);
+                }
+                $val = $html;
+                break;
+            case 'get_plugin_updates':
+                $res = get_plugin_updates();
+                $out = [];
+                foreach ($res as $k => $obj) {
+                    $arr = (array) $obj;
+                    if (isset($arr['update']) && is_object($arr['update'])) {
+                        $arr['update'] = (array) $arr['update'];
+                    }
+                    $out[$k] = $arr;
+                }
+                $val = $out;
+                break;
+            case 'get_theme_updates':
+                $res = get_theme_updates();
+                $out = [];
+                foreach ($res as $slug => $theme_obj) {
+                    $out[$slug] = $theme_obj->update ?? null;
+                }
+                $val = $out;
+                break;
+            case 'wp_plugin_update_rows':
+                $current_trans = get_site_transient('update_plugins');
+                $keys = (isset($current_trans->response) && is_array($current_trans->response)) ? array_keys($current_trans->response) : [];
+                foreach ($keys as $f) {
+                    remove_action("after_plugin_row_{$f}", 'wp_plugin_update_row', 10);
+                }
+                wp_plugin_update_rows();
+                $registered = [];
+                foreach ($keys as $f) {
+                    if (has_action("after_plugin_row_{$f}", 'wp_plugin_update_row') !== false) {
+                        $registered[] = "after_plugin_row_{$f}";
+                        remove_action("after_plugin_row_{$f}", 'wp_plugin_update_row', 10);
+                    }
+                }
+                $val = $registered;
+                break;
+            case 'wp_theme_update_rows':
+                $current_trans = get_site_transient('update_themes');
+                $keys = (isset($current_trans->response) && is_array($current_trans->response)) ? array_keys($current_trans->response) : [];
+                foreach ($keys as $t) {
+                    remove_action("after_theme_row_{$t}", 'wp_theme_update_row', 10);
+                }
+                wp_theme_update_rows();
+                $registered = [];
+                foreach ($keys as $t) {
+                    if (has_action("after_theme_row_{$t}", 'wp_theme_update_row') !== false) {
+                        $registered[] = "after_theme_row_{$t}";
+                        remove_action("after_theme_row_{$t}", 'wp_theme_update_row', 10);
+                    }
+                }
+                $val = $registered;
+                break;
+            case 'maintenance_nag':
+                $had = isset($GLOBALS['upgrading']);
+                $prev = $GLOBALS['upgrading'] ?? null;
+                if (!empty($cargs[0])) {
+                    $GLOBALS['upgrading'] = time();
+                } else {
+                    unset($GLOBALS['upgrading']);
+                }
+                ob_start();
+                $ret = maintenance_nag();
+                $html = ob_get_clean();
+                if ($had) {
+                    $GLOBALS['upgrading'] = $prev;
+                } else {
+                    unset($GLOBALS['upgrading']);
+                }
+                $val = ['ret' => $ret, 'html' => $html];
+                break;
+            case 'wp_print_admin_notice_templates':
+                ob_start();
+                wp_print_admin_notice_templates();
+                $val = ob_get_clean();
+                break;
+            case 'wp_print_update_row_templates':
+                ob_start();
+                wp_print_update_row_templates();
+                $val = ob_get_clean();
+                break;
+            case 'wp_recovery_mode_nag':
+                ob_start();
+                wp_recovery_mode_nag();
+                $val = ob_get_clean();
+                break;
+            case 'wp_is_file_mod_allowed':
+                $context = (string) ($cargs[0] ?? 'automatic_updater');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cb = null;
+                if ($mode === 'deny') {
+                    $cb = static fn($allowed, $ctx) => false;
+                    add_filter('file_mod_allowed', $cb, 10, 2);
+                }
+                $res = (bool) wp_is_file_mod_allowed($context);
+                if ($cb !== null) {
+                    remove_filter('file_mod_allowed', $cb, 10);
+                }
+                $val = $res;
+                break;
+            case 'wp_is_auto_update_enabled_for_type':
+                $kind = (string) ($cargs[0] ?? 'plugin');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cbs = [];
+                if ($mode === 'enable_updater') {
+                    $cb = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb];
+                } elseif ($mode === 'disable_updater') {
+                    $cb = static fn() => true;
+                    add_filter('automatic_updater_disabled', $cb, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb];
+                } elseif ($mode === 'disable_plugin') {
+                    $cb1 = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb1, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb1];
+                    $cb2 = static fn() => false;
+                    add_filter('plugins_auto_update_enabled', $cb2, 10, 1);
+                    $cbs[] = ['plugins_auto_update_enabled', $cb2];
+                } elseif ($mode === 'disable_theme') {
+                    $cb1 = static fn() => false;
+                    add_filter('automatic_updater_disabled', $cb1, 10, 1);
+                    $cbs[] = ['automatic_updater_disabled', $cb1];
+                    $cb2 = static fn() => false;
+                    add_filter('themes_auto_update_enabled', $cb2, 10, 1);
+                    $cbs[] = ['themes_auto_update_enabled', $cb2];
+                }
+                $res = (bool) wp_is_auto_update_enabled_for_type($kind);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = $res;
+                break;
+            case 'wp_is_auto_update_forced_for_item':
+                $kind = (string) ($cargs[0] ?? 'plugin');
+                $upd = $cargs[1] ?? null;
+                $item = (object) ($cargs[2] ?? []);
+                $mode = (string) ($cargs[3] ?? 'none');
+                $cb = null;
+                if ($mode === 'force_true') {
+                    $cb = static fn($u, $it) => true;
+                    add_filter("auto_update_{$kind}", $cb, 10, 2);
+                } elseif ($mode === 'force_false') {
+                    $cb = static fn($u, $it) => false;
+                    add_filter("auto_update_{$kind}", $cb, 10, 2);
+                }
+                $res = wp_is_auto_update_forced_for_item($kind, $upd, $item);
+                if ($cb !== null) {
+                    remove_filter("auto_update_{$kind}", $cb, 10);
+                }
+                $val = $res;
+                break;
+            case 'au_is_allowed_dir':
+                $au = new Wprs_Test_Automatic_Updater();
+                $val = (bool) $au->is_allowed_dir($cargs[0] ?? '');
+                break;
+            case 'au_is_vcs_checkout':
+                $au = new Wprs_Test_Automatic_Updater();
+                $context = (string) ($cargs[0] ?? '/tmp');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $had_mu = remove_filter('automatic_updates_is_vcs_checkout', '__return_false', 10);
+                $cb = null;
+                if ($mode === 'force_false') {
+                    $cb = static fn() => false;
+                    add_filter('automatic_updates_is_vcs_checkout', $cb, 10, 2);
+                } elseif ($mode === 'force_true') {
+                    $cb = static fn() => true;
+                    add_filter('automatic_updates_is_vcs_checkout', $cb, 10, 2);
+                }
+                $res = (bool) $au->is_vcs_checkout($context);
+                if ($cb !== null) {
+                    remove_filter('automatic_updates_is_vcs_checkout', $cb, 10);
+                }
+                if ($had_mu) {
+                    add_filter('automatic_updates_is_vcs_checkout', '__return_false', 10);
+                }
+                $val = $res;
+                break;
+            case 'au_has_fatal_error':
+                $au = new Wprs_Test_Automatic_Updater();
+                $val = $au->call_has_fatal_error();
+                break;
+            case 'au_send_core_notif':
+                $au = new Wprs_Test_Automatic_Updater();
+                $item = (object) ($cargs[0] ?? []);
+                $mode = (string) ($cargs[1] ?? 'none');
+                $sent = [];
+                $cbs = [];
+                $mail_cb = function ($null, $atts) use (&$sent) {
+                    $sent[] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                    ];
+                    return true;
+                };
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                $cbs[] = ['pre_wp_mail', $mail_cb];
+                if ($mode === 'force_true') {
+                    $cb = static fn() => true;
+                    add_filter('send_core_update_notification_email', $cb, 10, 2);
+                    $cbs[] = ['send_core_update_notification_email', $cb];
+                } elseif ($mode === 'force_false') {
+                    $cb = static fn() => false;
+                    add_filter('send_core_update_notification_email', $cb, 10, 2);
+                    $cbs[] = ['send_core_update_notification_email', $cb];
+                }
+                $ret = (bool) $au->call_send_core_notif($item);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = ['ret' => $ret, 'sent' => $sent];
+                break;
+            case 'au_after_core_update':
+                $au = new Wprs_Test_Automatic_Updater();
+                $item = (object) ($cargs[0] ?? []);
+                $err_spec = $cargs[1] ?? null;
+                $mode = (string) ($cargs[2] ?? 'none');
+                $res_obj = new stdClass();
+                $res_obj->item = $item;
+                $res_obj->result = $err_spec === null
+                    ? '7.2.0'
+                    : new WP_Error($err_spec['code'], $err_spec['message'] ?? '', $err_spec['data'] ?? '');
+                $sent = [];
+                $cbs = [];
+                $mail_cb = function ($null, $atts) use (&$sent) {
+                    $sent[] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                    ];
+                    return true;
+                };
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                $cbs[] = ['pre_wp_mail', $mail_cb];
+                if ($mode === 'block_send') {
+                    $cb = static fn() => false;
+                    add_filter('auto_core_update_send_email', $cb, 10, 4);
+                    $cbs[] = ['auto_core_update_send_email', $cb];
+                } elseif ($mode === 'tag_subject') {
+                    $cb = static function ($email) {
+                        $email['subject'] = 'TAG: ' . $email['subject'];
+                        return $email;
+                    };
+                    add_filter('auto_core_update_email', $cb, 10, 4);
+                    $cbs[] = ['auto_core_update_email', $cb];
+                }
+                $au->call_after_core($res_obj);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = ['sent' => $sent];
+                break;
+            case 'au_after_plugin_theme':
+                $au = new Wprs_Test_Automatic_Updater();
+                $raw = $cargs[0] ?? [];
+                $mode = (string) ($cargs[1] ?? 'none');
+                $results_arr = [];
+                foreach (['plugin', 'theme'] as $k) {
+                    if (!empty($raw[$k])) {
+                        $results_arr[$k] = [];
+                        foreach ($raw[$k] as $entry) {
+                            $o = new stdClass();
+                            $o->name = $entry['name'];
+                            $o->item = (object) ($entry['item'] ?? []);
+                            $o->result = !empty($entry['ok']) ? true : new WP_Error('upd_fail', 'Failed');
+                            $o->messages = $entry['messages'] ?? [];
+                            $results_arr[$k][] = $o;
+                        }
+                    }
+                }
+                $sent = [];
+                $cbs = [];
+                $mail_cb = function ($null, $atts) use (&$sent) {
+                    $sent[] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                    ];
+                    return true;
+                };
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                $cbs[] = ['pre_wp_mail', $mail_cb];
+                if ($mode === 'block_plugin') {
+                    $cb = static fn() => false;
+                    add_filter('auto_plugin_update_send_email', $cb, 10, 2);
+                    $cbs[] = ['auto_plugin_update_send_email', $cb];
+                } elseif ($mode === 'block_theme') {
+                    $cb = static fn() => false;
+                    add_filter('auto_theme_update_send_email', $cb, 10, 2);
+                    $cbs[] = ['auto_theme_update_send_email', $cb];
+                } elseif ($mode === 'tag_email') {
+                    $cb = static function ($email) {
+                        $email['subject'] = 'PT: ' . $email['subject'];
+                        return $email;
+                    };
+                    add_filter('auto_plugin_theme_update_email', $cb, 10, 4);
+                    $cbs[] = ['auto_plugin_theme_update_email', $cb];
+                }
+                $au->call_after_plugin_theme($results_arr);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = ['sent' => $sent];
+                break;
+            case 'au_send_debug_email':
+                $au = new Wprs_Test_Automatic_Updater();
+                $raw = $cargs[0] ?? [];
+                $mode = (string) ($cargs[1] ?? 'none');
+                $results_arr = [];
+                foreach (['core', 'plugin', 'theme', 'translation'] as $k) {
+                    if (!empty($raw[$k])) {
+                        $results_arr[$k] = [];
+                        foreach ($raw[$k] as $entry) {
+                            $o = new stdClass();
+                            $o->name = $entry['name'];
+                            $o->item = (object) ($entry['item'] ?? []);
+                            $o->messages = $entry['messages'] ?? [];
+                            if (!empty($entry['err'])) {
+                                $o->result = new WP_Error($entry['err']['code'], $entry['err']['message'] ?? '');
+                            } else {
+                                $o->result = !empty($entry['ok']);
+                            }
+                            $results_arr[$k][] = $o;
+                        }
+                    }
+                }
+                $au->set_results($results_arr);
+                $sent = [];
+                $cbs = [];
+                $mail_cb = function ($null, $atts) use (&$sent) {
+                    $sent[] = [
+                        'to' => $atts['to'],
+                        'subject' => $atts['subject'],
+                        'message' => $atts['message'],
+                    ];
+                    return true;
+                };
+                add_filter('pre_wp_mail', $mail_cb, 10, 2);
+                $cbs[] = ['pre_wp_mail', $mail_cb];
+                if ($mode === 'tag_debug') {
+                    $cb = static function ($email, $failures) {
+                        $email['subject'] = "DBG($failures): " . $email['subject'];
+                        return $email;
+                    };
+                    add_filter('automatic_updates_debug_email', $cb, 10, 3);
+                    $cbs[] = ['automatic_updates_debug_email', $cb];
+                }
+                $au->call_send_debug();
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = ['sent' => $sent];
+                break;
+            case 'upg_generic_strings':
+                $u = new Wprs_Test_Upgrader();
+                $u->generic_strings();
+                $val = $u->strings;
+                break;
+            case 'upg_core_strings':
+                $cu = new Core_Upgrader();
+                $cu->upgrade_strings();
+                $val = $cu->strings;
+                break;
+            case 'upg_create_lock':
+                $name = (string) ($cargs[0] ?? 'test');
+                $timeout = isset($cargs[1]) && $cargs[1] !== null ? (int) $cargs[1] : null;
+                $val = (bool) WP_Upgrader::create_lock($name, $timeout);
+                break;
+            case 'upg_release_lock':
+                $name = (string) ($cargs[0] ?? 'test');
+                $val = (bool) WP_Upgrader::release_lock($name);
+                break;
+            case 'upg_flatten_dirlist':
+                $u = new Wprs_Test_Upgrader();
+                $nested = is_array($cargs[0] ?? null) ? $cargs[0] : [];
+                $path = (string) ($cargs[1] ?? '');
+                $val = $u->call_flatten($nested, $path);
+                break;
+            case 'upg_working_dir_name':
+                $u = new Wprs_Test_Upgrader();
+                $ref = new ReflectionMethod(WP_Upgrader::class, 'get_working_dir_name');
+                $ref->setAccessible(true);
+                $raw = (string) $ref->invoke($u, (string) ($cargs[0] ?? ''));
+                $pos = strrpos($raw, '-');
+                $pref = $pos !== false ? substr($raw, 0, $pos) : $raw;
+                $suf = $pos !== false ? substr($raw, $pos + 1) : '';
+                $val = ['prefix' => $pref, 'suffix_len' => strlen($suf), 'alnum' => ctype_alnum($suf)];
+                break;
+            case 'upg_download_package':
+                $u = new Wprs_Test_Upgrader();
+                $u->generic_strings();
+                $pkg = (string) ($cargs[0] ?? '');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cb = null;
+                if ($mode === 'pre_string') {
+                    $cb = static fn($reply, $p) => '/shortcircuit/' . basename($p);
+                    add_filter('upgrader_pre_download', $cb, 10, 4);
+                }
+                $res = $u->download_package($pkg, false, []);
+                if ($cb !== null) {
+                    remove_filter('upgrader_pre_download', $cb, 10);
+                }
+                if (is_wp_error($res)) {
+                    $val = ['error_code' => $res->get_error_code(), 'error_message' => $res->get_error_message()];
+                } else {
+                    $val = $res;
+                }
+                break;
+            case 'upg_schedule_temp_backup_cleanup':
+                $u = new Wprs_Test_Upgrader();
+                $u->call_schedule_cleanup();
+                $val = true;
+                break;
+            case 'core_should_update_to_version':
+                $offered = (string) ($cargs[0] ?? '');
+                $mode = (string) ($cargs[1] ?? 'none');
+                $cbs = [];
+                if ($mode === 'allow_minor') {
+                    $cb = static fn() => true;
+                    add_filter('allow_minor_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_minor_auto_core_updates', $cb];
+                } elseif ($mode === 'block_minor') {
+                    $cb = static fn() => false;
+                    add_filter('allow_minor_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_minor_auto_core_updates', $cb];
+                } elseif ($mode === 'allow_major') {
+                    $cb = static fn() => true;
+                    add_filter('allow_major_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_major_auto_core_updates', $cb];
+                } elseif ($mode === 'block_major') {
+                    $cb = static fn() => false;
+                    add_filter('allow_major_auto_core_updates', $cb, 10, 1);
+                    $cbs[] = ['allow_major_auto_core_updates', $cb];
+                }
+                $res = (bool) Core_Upgrader::should_update_to_version($offered);
+                foreach ($cbs as [$tag, $cb]) {
+                    remove_filter($tag, $cb, 10);
+                }
+                $val = $res;
+                break;
+            case 'sql':
+                $sql = str_replace('{prefix}', $prefix, $cargs[0] ?? '');
+                $wpdb->query($sql);
+                wp_cache_flush();
+                $val = true;
+                break;
+            default:
+                fwrite(STDERR, "unknown upgrade-api-check call: $fn\n");
+                exit(1);
+        }
+        $results[] = wprs_upg_transport($val);
+    }
+} finally {
+    foreach ($input['teardown'] ?? [] as $raw) {
+        $sql = str_replace('{prefix}', $prefix, $raw);
+        $wpdb->query($sql);
+    }
+}
+
+echo json_encode($results) . "\n";

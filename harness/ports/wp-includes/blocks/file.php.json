@@ -1,0 +1,17 @@
+{
+  "function:wp-includes/blocks/file.php:register_block_core_file": {
+    "rust": "wprs-blocks::registry (core block.json registration of file)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/file.php:render_block_core_file": {
+    "rust": "wprs-theme::blocks::render (core/file arm) render callback",
+    "cases": [
+      "theme:dynamic-blocks",
+      "theme:media-blocks"
+    ]
+  }
+}

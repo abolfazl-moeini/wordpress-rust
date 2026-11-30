@@ -1,0 +1,14 @@
+{
+  "admin-entry:wp-admin/import.php:wp-admin/import.php": {
+    "rust": "src/admin/importers.rs::serve",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "hook:wp-admin/import.php:import_filters": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  }
+}

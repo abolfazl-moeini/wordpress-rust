@@ -15,8 +15,8 @@ use crate::{ThemeContext, ThemeError};
 use std::sync::Arc;
 use wprs_feeds::content;
 use wprs_formatting::strings::{Mt19937, antispambot_seeded};
-use wprs_hooks::{Callback, Registry};
-use wprs_php::Value;
+use wprs_hooks::{Callback, Registry, apply_filters};
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{Row, wp_query::post_id};
 
 /// The generator `antispambot()` draws from (`mt_rand()`), seeded on first use
@@ -82,6 +82,46 @@ fn replace_all(haystack: &[u8], needle: &[u8], with: &[u8]) -> Vec<u8> {
 
 fn id_arg(comment: &Row) -> Value {
     text(&field(comment, "comment_ID"))
+}
+
+/// get_comment_excerpt( $comment ).
+pub fn get_comment_excerpt<C: ThemeContext>(
+    ctx: &mut C,
+    comment: &Row,
+) -> Result<Vec<u8>, ThemeError> {
+    let post_id_val = c::int(&field(comment, "comment_post_ID"));
+    let protected = match c::get_post(ctx, post_id_val)? {
+        Some(post) => content::post_password_required(ctx, &post),
+        None => false,
+    };
+    let text_value = if protected {
+        b"Password protected".to_vec()
+    } else {
+        let raw = replace_all(
+            &replace_all(&field(comment, "comment_content"), b"\n", b" "),
+            b"\r",
+            b" ",
+        );
+        wprs_php::tags::strip_tags(&raw)
+    };
+    let length = apply_filters(ctx, "comment_excerpt_length", Value::Int(20), &[]).to_int();
+    let excerpt =
+        wprs_formatting::chars::wp_trim_words(ctx, &text_value, length, Some(b"&hellip;"))
+            .map_err(|e| ThemeError::Unsupported(format!("wp_trim_words: {e:?}")))?;
+    filter_string(
+        ctx,
+        "get_comment_excerpt",
+        &excerpt,
+        &[id_arg(comment), comment_value(comment)],
+    )
+}
+
+/// comment_excerpt( $comment ).
+pub fn comment_excerpt<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<(), ThemeError> {
+    let excerpt = get_comment_excerpt(ctx, comment)?;
+    let filtered = filter_string(ctx, "comment_excerpt", &excerpt, &[id_arg(comment)])?;
+    echo(ctx, filtered);
+    Ok(())
 }
 
 /// get_comment_ID().
@@ -264,16 +304,32 @@ pub fn get_comment_author_link<C: ThemeContext>(
     let link = if empty(&url) || url == b"http://" {
         author.clone()
     } else {
-        let mut rel: Vec<&[u8]> = vec![b"ugc"];
+        let mut rel_arr = PhpArray::new();
+        rel_arr.insert(Key::Int(0), text(b"ugc"));
         if !wprs_feeds::clickable::is_internal_link(ctx, &url)? {
-            rel.extend([&b"external"[..], b"nofollow"]);
+            rel_arr.insert(Key::Int(1), text(b"external"));
+            rel_arr.insert(Key::Int(2), text(b"nofollow"));
         }
-        let rel = content::esc_attr(ctx, &rel.join(&b' '))?;
+        let filtered_rel = apply_filters(
+            ctx,
+            "comment_author_link_rel",
+            Value::Array(rel_arr),
+            &[comment_value(comment)],
+        );
+        let rel_parts: Vec<Vec<u8>> = match filtered_rel {
+            Value::Array(arr) => arr.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+            other => vec![other.to_string_bytes()],
+        };
+        let rel = content::esc_attr(ctx, &rel_parts.join(&b' '))?;
         let mut link = b"<a href=\"".to_vec();
         link.extend_from_slice(&url);
-        link.extend_from_slice(b"\" class=\"url\" rel=\"");
-        link.extend_from_slice(&rel);
-        link.extend_from_slice(b"\">");
+        link.extend_from_slice(b"\" class=\"url\"");
+        if !rel.is_empty() && rel != b"0" {
+            link.extend_from_slice(b" rel=\"");
+            link.extend_from_slice(&rel);
+            link.push(b'"');
+        }
+        link.push(b'>');
         link.extend_from_slice(&author);
         link.extend_from_slice(b"</a>");
         link

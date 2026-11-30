@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer": {
+    "cases": [
+      "http:home"
+    ],
+    "rust": "wp-includes/wprs-theme/src/page.rs (WP_URL_Pattern_Prefixer)"
+  },
+  "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::__construct": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
+  "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::escape_pattern_string": {
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+  },
+  "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::__construct": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_url_pattern_prefixer.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::escape_pattern_string": {
+    "rust": "wp-includes/wprs-hooks/src/class_wp_url_pattern_prefixer.rs",
+    "cases": [
+      "theme:tags-core-classes-batch6"
+    ]
+  },
+  "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::get_default_contexts": {
+    "cases": [
+      "http:home"
+    ],
+    "rust": "wp-includes/wprs-theme/src/page.rs::context_path"
+  },
+  "method:wp-includes/class-wp-url-pattern-prefixer.php:WP_URL_Pattern_Prefixer::prefix_path_pattern": {
+    "cases": [
+      "http:home"
+    ],
+    "rust": "wp-includes/wprs-theme/src/page.rs::prefix_path_pattern"
+  }
+}

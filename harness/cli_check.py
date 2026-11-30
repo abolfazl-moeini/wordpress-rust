@@ -11,16 +11,19 @@ a case whose databases differ re-transfers the reference before the next.
 All mutation is restricted to the named disposable fixture databases.
 """
 
+import base64
 import contextlib
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 import tempfile
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fixed_clock  # noqa: E402
+import media_upload_check  # noqa: E402
 
 # A 21x15 PNG in this checkout, read in place by both programs.
 # A scratch directory for wp export's files, shared by both programs.
@@ -44,6 +47,32 @@ IMPORT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-import-'))
     'harness_csv_f,csv-f@example.test,"author,bogus",x,,,\n'
     ',csv-g@example.test,,x,,,\n'
     'harness_csv_b,csv-b2@example.test,0,y,http://b.test,,\n')
+
+# Media files for wp media import and wp media fix-orientation.
+_TINY_JPEG = base64.b64decode(
+    '/9j/4AAQSkZJRgABAQEAYABgAAD//gA7Q1JFQVRPUjogZ2QtanBlZyB2MS4wICh1c2luZyBJSkcgSlBFRyB2NjIpLCBxdWFsaXR5ID0gNzUK'
+    '/9sAQwAIBgYHBgUIBwcHCQkICgwUDQwLCwwZEhMPFB0aHx4dGhwcICQuJyAiLCMcHCg3KSwwMTQ0NB8nOT04MjwuMzQy'
+    '/9sAQwEJCQkMCwwYDQ0YMiEcITIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIy'
+    '/8AAEQgADAAQAwEiAAIRAQMRAf/EAB8AAAEFAQEBAQEBAAAAAAAAAAABAgMEBQYHCAkKC/'
+    '/EALUQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+v'
+    '/EAB8BAAMBAQEBAQEBAQEAAAAAAAABAgMEBQYHCAkKC/'
+    '/EALURAAIBAgQEAwQHBQQEAAECdwABAgMRBAUhMQYSQVEHYXETIjKBCBRCkaGxwQkjM1LwFWJy0QoWJDThJfEXGBkaJicoKSo1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoKDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uLj5OXm5+jp6vLz9PX29/j5+v'
+    '/aAAwDAQACEQMRAD8AyKKKK+vPlT//2Q=='
+)
+shutil.copyfile(SMALL_IMAGE, IMPORT_DIR / 'sample.png')
+os.utime(IMPORT_DIR / 'sample.png', (1700000000, 1700000000))
+(IMPORT_DIR / 'empty.png').write_bytes(b'')
+(IMPORT_DIR / 'bad.php').write_bytes(b'<?php echo 1;')
+(IMPORT_DIR / 'note.txt').write_text('Hello world from CLI import.\n')
+(IMPORT_DIR / 'exif-meta.jpg').write_bytes(
+    media_upload_check.with_exif(
+        media_upload_check.with_iptc(_TINY_JPEG, [(5, 'Alpine Lake')]),
+        [(0x010E, 2, 'Lakeside sunset')],
+    )
+)
+(IMPORT_DIR / 'orient6.jpg').write_bytes(
+    media_upload_check.with_exif(_TINY_JPEG, [(0x0112, 3, 6)])
+)
 
 # (case name, [invocation]); an invocation is an argv list or
 # {'argv': [...], 'stdin': text, 'clock': True}; 'clock' runs both programs
@@ -1310,6 +1339,56 @@ CASES = [
         ['media', 'regenerate', '35', '28', '--skip-delete'],
         ['media', 'regenerate', '35', '35', '--image_size=medium', '--only-missing'],
     ]),
+    ('media:import', [
+        ['media', 'import'],
+        ['media', 'import', SMALL_IMAGE, '--porcelain=bogus'],
+        {'argv': ['media', 'import', SMALL_IMAGE, '--no-porcelain'], 'clock': True},
+        ['media', 'import', str(IMPORT_DIR / 'missing.png')],
+        ['media', 'import', str(IMPORT_DIR / 'missing.png'), '--porcelain'],
+        ['media', 'import', str(IMPORT_DIR / 'missing.png'), '--alt=Alt text'],
+        ['media', 'import', str(IMPORT_DIR / 'empty.png')],
+        ['media', 'import', str(IMPORT_DIR / 'bad.php')],
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png')], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--file_name=renamed',
+                  '--title=Custom <b>Title</b>', '--caption=My caption',
+                  '--desc=My description & more', '--alt=Alt text',
+                  '--post_name=my-custom-slug'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--post_id=1',
+                  '--featured_image'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--post_id=999999',
+                  '--file_name=fallback'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--post_id=1',
+                  '--file_name=both-flags'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--preserve-filetime'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--porcelain'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--porcelain=url'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--quiet'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'note.txt'), '--porcelain=url'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'exif-meta.jpg')], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'orient6.jpg'), '--porcelain=url'], 'clock': True},
+        {'argv': ['media', 'import', SMALL_IMAGE, '--skip-copy', '--title=In Place',
+                  '--post_id=1'], 'clock': True},
+        {'argv': ['media', 'import', SMALL_IMAGE, '--skip-copy', '--porcelain=url'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'), '--skip-copy',
+                  '--preserve-filetime'], 'clock': True},
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png'),
+                  str(IMPORT_DIR / 'missing.png')], 'clock': True},
+    ]),
+    ('media:fix-orientation', [
+        ['media', 'fix-orientation', '1'],
+        ['media', 'fix-orientation', '999999'],
+        ['media', 'fix-orientation'],
+        ['media', 'fix-orientation', '--dry-run'],
+        ['media', 'fix-orientation', '28', '--quiet'],
+        ['post', 'meta', 'add', '35', '_wp_attached_file', SMALL_IMAGE],
+        ['media', 'fix-orientation', '35'],
+        ['media', 'fix-orientation', '35', '--dry-run'],
+        ['media', 'fix-orientation', '35', '28'],
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'orient6.jpg'), '--title=Rotated Six'], 'clock': True},
+        ['media', 'fix-orientation', '59'],
+        ['media', 'fix-orientation', '59', '--dry-run'],
+        ['media', 'fix-orientation', '--dry-run'],
+    ]),
     # wp export: the WXR on stdout, the argument checks and the split-file
     # writer's log lines (files land in a scratch directory both share).
     ('export', [
@@ -1691,6 +1770,314 @@ CASES = [
         ['term', 'get', 'category', '1', '--format=json'],
         ['term', 'get', 'post_tag', 'uncategorized', '--by=slug', '--format=json'],
     ]),
+    ('db:size', [
+        ['db', 'size', 'extra'],
+        ['db', 'size', '--size_format=bogus'],
+        ['db', 'size', '--format=bogus'],
+        ['db', 'size', '--order=bogus'],
+        ['db', 'size', '--orderby=bogus'],
+        ['db', 'size', '--size_format=kb', '--human-readable'],
+        ['db', 'size', '--size_format=mb'],
+        ['db', 'size', '--size_format=gb'],
+        ['db', 'size', '--size_format=TB'],
+        ['db', 'size', '--tables', '--scope=global'],
+        ['db', 'size', '--tables', '--scope=global', '--format=csv'],
+        ['db', 'size', '--tables', '--scope=global', '--format=json'],
+        ['db', 'size', '--tables', '--scope=global', '--format=yaml'],
+        ['db', 'size', '--tables', '--scope=global', '--size_format=b'],
+        ['db', 'size', '--tables', '--scope=global', '--size_format=kb'],
+        ['db', 'size', '--tables', '--scope=global', '--size_format=KB', '--decimals=2'],
+        ['db', 'size', '--tables', '--scope=global', '--size_format=KiB', '--decimals=2'],
+        ['db', 'size', '--tables', '--scope=global', '--size_format=mb', '--decimals=3'],
+        ['db', 'size', '--tables', '--scope=global', '--size_format=MiB', '--decimals=2'],
+        ['db', 'size', '--tables', '--scope=global', '--size_format=GB', '--decimals=4'],
+        ['db', 'size', '--tables', '--scope=global', '--human-readable'],
+        ['db', 'size', '--tables', '--scope=global', '--human-readable', '--decimals=1'],
+        ['db', 'size', '--tables', '--scope=global', '--orderby=size', '--order=asc'],
+        ['db', 'size', '--tables', '--scope=global', '--orderby=size', '--order=desc'],
+        ['db', 'size', '--tables', '--scope=global', '--orderby=name', '--order=desc'],
+        ['db', 'size', '--tables', '--scope=old'],
+        ['db', 'size', '--tables', '--scope=ms_global'],
+        ['db', 'size', '--tables', '--scope=bogus'],
+    ]),
+    ('db:search', [
+        ['db', 'search'],
+        ['db', 'search', 'Hello', 'wp_nope'],
+        ['db', 'search', 'Hello', '--format=ids'],
+        ['db', 'search', 'Hello', '--format=count'],
+        ['db', 'search', 'Hello', 'wp_posts', '--format=bogus'],
+        ['db', 'search', '[unclosed', 'wp_posts', '--regex'],
+        ['db', 'search', '[unclosed', 'wp_posts', '--regex', '--regex-flags=i'],
+        ['db', 'search', 'a/b', 'wp_posts', '--regex', '--regex-delimiter=/'],
+        ['db', 'search', 'Hello', 'wp_posts'],
+        ['db', 'search', 'Hello', 'wp_posts', '--one_line'],
+        ['db', 'search', 'Hello', 'wp_posts', '--table_column_once'],
+        ['db', 'search', 'Hello', 'wp_posts', '--matches_only'],
+        ['db', 'search', 'Hello', 'wp_posts', '--before_context=3', '--after_context=4'],
+        ['db', 'search', 'Hello', 'wp_posts', '--before_context=0', '--after_context=0'],
+        ['db', 'search', 'Hello', 'wp_posts', '--before_context=', '--after_context='],
+        ['db', 'search', 'Hello', 'wp_posts', '--format=table'],
+        ['db', 'search', 'Hello', 'wp_posts', '--format=csv'],
+        ['db', 'search', 'Hello', 'wp_posts', '--format=json'],
+        ['db', 'search', 'Hello', 'wp_posts', '--format=yaml'],
+        ['db', 'search', 'Hello', 'wp_posts', '--format=ids'],
+        ['db', 'search', 'Hello', 'wp_posts', '--format=count'],
+        ['db', 'search', 'Hello', 'wp_posts', '--format=json', '--fields=match,table,bogus'],
+        ['db', 'search', 'Hello', 'wp_posts', '--table_column_color=%Z', '--id_color=%Y', '--match_color=%3%k'],
+        ['db', 'search', 'Hello', 'wp_posts', '--quiet'],
+        ['db', 'search', 'Hello', 'wp_post*'],
+        ['db', 'search', 'Hello', 'wp_term_relationships'],
+        ['db', 'search', 'wprs_no_such_match_xyz', 'wp_posts'],
+        ['db', 'search', 'wprs_no_such_match_xyz', 'wp_posts', '--format=json'],
+        ['db', 'search', 'wprs_no_such_match_xyz', 'wp_posts', '--format=count'],
+        {'argv': ['post', 'create', '--post_title=Search café needle one', '--post_status=publish',
+                  '--post_content=Prefix café NEEDLE close needle gap ' + ('x' * 60) + ' far Needle suffix',
+                  '--porcelain'], 'clock': True},
+        {'argv': ['post', 'create', '--post_title=Second needle post', '--post_status=publish',
+                  '--post_content=Another needle here', '--porcelain'], 'clock': True},
+        ['db', 'search', 'needle', 'wp_posts', '--before_context=8', '--after_context=8'],
+        ['db', 'search', 'needle', 'wp_posts', '--table_column_once', '--before_context=8', '--after_context=8'],
+        ['db', 'search', 'needle', 'wp_posts', '--one_line', '--before_context=8', '--after_context=8'],
+        ['db', 'search', 'needle', 'wp_posts', '--matches_only', '--before_context=8', '--after_context=8'],
+        ['db', 'search', 'needle', 'wp_posts', '--format=json', '--before_context=8', '--after_context=8'],
+        ['db', 'search', 'needle', 'wp_posts', '--format=ids'],
+        ['db', 'search', 'needle', 'wp_posts', '--format=count'],
+        ['db', 'search', 'NEEDLE|Needle', 'wp_posts', '--regex', '--before_context=5', '--after_context=5'],
+        ['db', 'search', '^Second needle', 'wp_posts', '--regex', '--regex-flags=i', '--regex-delimiter=/'],
+        ['db', 'search', 'Second needle post', '--all-tables-with-prefix', '--format=json'],
+    ]),
+    ('db:query', [
+        ['db', 'query', 'SELECT option_name, option_value FROM wp_options WHERE option_name="blogname"'],
+        ['db', 'query', 'SELECT option_name, option_value FROM wp_options WHERE option_name="blogname"',
+         '--skip-column-names'],
+        ['db', 'query', 'SELECT ID, post_title FROM wp_posts WHERE ID = 1', '--table'],
+        ['db', 'query', 'SELECT ID, post_title FROM wp_posts WHERE ID = 1', '--vertical'],
+        {'argv': ['db', 'query'], 'stdin': 'SELECT 1 AS a, 2 AS b;\n'},
+        {'argv': ['db', 'query', '--skip-column-names'], 'stdin': 'SELECT COUNT(*) FROM wp_users;\n'},
+        ['db', 'query', 'SELECT 1', '--no-defaults'],
+        ['db', 'query', 'SELECT 1', '--defaults'],
+        ['db', 'query', 'SELECT FROM'],
+        ['db', 'query', 'SELECT 1', '--dbuser=wprs_bogus_user'],
+        ['db', 'query',
+         "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('wprs_cli_db_query_test', 'hello_sql', 'no')"],
+        ['option', 'get', 'wprs_cli_db_query_test'],
+        ['db', 'query', "DELETE FROM wp_options WHERE option_name = 'wprs_cli_db_query_test'"],
+    ]),
+    ('db:maintenance', [
+        ['db', 'check', '--silent'],
+        ['db', 'check', '--silent', '--quiet'],
+        ['db', 'check', '--silent', '--defaults'],
+        ['db', 'check', '--version'],
+        ['db', 'check', '--dbuser=wprs_bogus_user'],
+        ['db', 'check', 'extra'],
+        ['db', 'optimize', '--version'],
+        ['db', 'optimize', '--version', '--quiet'],
+        ['db', 'optimize', '--dbuser=wprs_bogus_user'],
+        ['db', 'optimize', 'extra'],
+        ['db', 'repair', '--version'],
+        ['db', 'repair', '--version', '--quiet'],
+        ['db', 'repair', '--dbuser=wprs_bogus_user'],
+        ['db', 'repair', 'extra'],
+    ]),
+    ('theme:auto-updates', [
+        ['theme', 'auto-updates'],
+        ['theme', 'auto-updates', 'bogus'],
+        ['theme', 'auto-updates', 'enble'],
+        ['theme', 'auto-updates', 'enable'],
+        ['theme', 'auto-updates', 'disable'],
+        ['theme', 'auto-updates', 'status'],
+        ['theme', 'auto-updates', 'status', '--all'],
+        ['theme', 'auto-updates', 'status', '--all', '--format=json'],
+        ['theme', 'auto-updates', 'status', '--all', '--format=csv'],
+        ['theme', 'auto-updates', 'status', '--all', '--format=yaml'],
+        ['theme', 'auto-updates', 'status', '--all', '--format=count'],
+        ['theme', 'auto-updates', 'status', '--all', '--enabled-only', '--disabled-only'],
+        ['theme', 'auto-updates', 'status', '--all', '--format=xml'],
+        ['theme', 'auto-updates', 'enable', 'twentytwentyfour'],
+        ['option', 'get', 'auto_update_themes', '--format=json'],
+        ['theme', 'auto-updates', 'enable', 'twentytwentyfour'],
+        ['theme', 'auto-updates', 'enable', 'twentytwentyfour', '--disabled-only'],
+        ['theme', 'auto-updates', 'enable', 'twentytwentyfour', 'twentytwentyfive'],
+        ['theme', 'auto-updates', 'enable', 'twentytwentyfour', 'twentytwentyfive', '--disabled-only'],
+        ['theme', 'auto-updates', 'status', '--all', '--enabled-only', '--field=name'],
+        ['theme', 'auto-updates', 'status', '--all', '--disabled-only', '--format=json'],
+        ['theme', 'auto-updates', 'status', 'twentytwentyfour', 'nope'],
+        ['theme', 'auto-updates', 'enable', 'twentytwentyfiv', 'nope'],
+        ['theme', 'auto-updates', 'disable', 'twentytwentyfour'],
+        ['option', 'get', 'auto_update_themes', '--format=json'],
+        ['theme', 'auto-updates', 'enable', 'twentytwentythree'],
+        ['option', 'get', 'auto_update_themes', '--format=json'],
+        ['theme', 'auto-updates', 'disable', '--all', '--enabled-only'],
+        ['option', 'get', 'auto_update_themes'],
+        ['theme', 'auto-updates', 'disable', 'twentytwentyfive'],
+        ['theme', 'auto-updates', 'disable', '--all', '--enabled-only'],
+        ['theme', 'auto-updates', 'enable', '--all'],
+        ['theme', 'list', '--fields=name,auto_update', '--skip-update-check'],
+        ['theme', 'auto-updates', 'disable', '--all'],
+        ['option', 'get', 'auto_update_themes'],
+        ['theme', 'enable'],
+        ['theme', 'enable', 'twentytwentyfour'],
+        ['theme', 'enable', 'twentytwentyfour', '--network', '--activate'],
+        ['theme', 'disable'],
+        ['theme', 'disable', 'twentytwentyfour'],
+        ['theme', 'disable', 'twentytwentyfour', '--network'],
+    ]),
+    ('plugin:auto-updates', [
+        ['plugin', 'auto-updates'],
+        ['plugin', 'auto-updates', 'bogus'],
+        ['plugin', 'auto-updates', 'enble'],
+        ['plugin', 'auto-updates', 'enable'],
+        ['plugin', 'auto-updates', 'enable', '--all'],
+        ['plugin', 'auto-updates', 'enable', 'hello'],
+        ['plugin', 'auto-updates', 'enable', 'hello', 'akismet', '--disabled-only'],
+        ['plugin', 'auto-updates', 'disable'],
+        ['plugin', 'auto-updates', 'disable', '--all'],
+        ['plugin', 'auto-updates', 'disable', 'hello'],
+        ['plugin', 'auto-updates', 'disable', 'hello', '--enabled-only'],
+        ['plugin', 'auto-updates', 'status'],
+        ['plugin', 'auto-updates', 'status', '--all'],
+        ['plugin', 'auto-updates', 'status', '--all', '--enabled-only', '--disabled-only'],
+        ['plugin', 'auto-updates', 'status', 'hello'],
+        ['plugin', 'auto-updates', 'status', 'hello', '--format=json'],
+        ['plugin', 'auto-updates', 'status', 'hello', '--format=count'],
+        ['plugin', 'auto-updates', 'status', 'hello', '--format=xml'],
+    ]),
+    ('plugin:list', [{'argv': a, 'clock': True} for a in [
+        ['plugin', 'list', '--status=active', '--skip-update-check'],
+        ['option', 'get', '_site_transient_update_plugins'],
+        ['plugin', 'list', '--status=active'],
+        ['option', 'get', '_site_transient_update_plugins', '--format=json'],
+        ['plugin', 'list', '--status=inactive', '--format=json'],
+        ['plugin', 'list', '--status=active-network', '--format=csv'],
+        ['plugin', 'list', '--status=dropin', '--format=yaml'],
+        ['plugin', 'list', '--status=active', '--format=count'],
+        ['plugin', 'list', '--status=active', '--field=name'],
+        ['plugin', 'list', '--status=active', '--fields=name,status,version'],
+        ['plugin', 'list', '--recently-active', '--format=json'],
+        ['plugin', 'list', '--status=bogus'],
+        ['plugin', 'list', '--status', '--recently-active'],
+        ['plugin', 'list', '--format=xml'],
+        ['plugin', 'list', 'extra'],
+        ['option', 'delete', '_site_transient_update_plugins'],
+    ]]),
+    ('cli:commands', [
+        ['cli'],
+        ['cli', 'bogus'],
+        ['cli', 'versin'],
+        ['cli', 'version'],
+        ['cli', 'version', '--quiet'],
+        ['cli', 'version', 'extra'],
+        ['cli', 'param-dump'],
+        ['cli', 'param-dump', '--format=json'],
+        ['cli', 'param-dump', '--format=var_export'],
+        ['cli', 'param-dump', '--format=xml'],
+        ['cli', 'param-dump', 'extra'],
+        ['cli', 'has-command'],
+        ['cli', 'has-command', 'option'],
+        ['cli', 'has-command', 'option', 'get'],
+        ['cli', 'has-command', 'option get'],
+        ['cli', 'has-command', 'option', 'set'],
+        ['cli', 'has-command', 'option', 'get', 'extra'],
+        ['cli', 'has-command', 'db', 'dump'],
+        ['cli', 'has-command', 'eval'],
+        ['cli', 'has-command', 'theme', 'auto-updates', 'enable'],
+        ['cli', 'has-command', 'foo'],
+        ['cli', 'has-command', 'option', 'bogus'],
+        ['cli', 'has-command', 'option  get'],
+        ['cli', 'has-command', ''],
+        ['cli', 'completions'],
+        ['cli', 'completions', '--line=wp ', '--point=3'],
+        ['cli', 'completions', '--line=wp op', '--point=5'],
+        ['cli', 'completions', '--line=wp option ', '--point=10'],
+        ['cli', 'completions', '--line=wp option g', '--point=11'],
+        ['cli', 'completions', '--line=wp option get ', '--point=14'],
+        ['cli', 'completions', '--line=wp option get --for', '--point=19'],
+        ['cli', 'completions', '--line=wp option get --format=json --', '--point=30'],
+        ['cli', 'completions', '--line=wp db import ', '--point=13'],
+        ['cli', 'completions', '--line=wp help op', '--point=10'],
+        ['cli', 'completions', '--line=wp theme auto-updates ', '--point=22'],
+        ['cli', 'completions', '--line=wp unknown ', '--point=11'],
+        ['cli', 'completions', '--line=', '--point=0'],
+        ['cli', 'alias'],
+        ['cli', 'alias', 'bogus'],
+        ['cli', 'alias', 'lst'],
+        ['cli', 'alias', 'list'],
+        ['cli', 'alias', 'list', '--format=yaml'],
+        ['cli', 'alias', 'list', '--format=json'],
+        ['cli', 'alias', 'list', '--format=var_export'],
+        ['cli', 'alias', 'list', '--format=csv'],
+        ['cli', 'alias', 'get'],
+        ['cli', 'alias', 'get', '@all'],
+        ['cli', 'alias', 'get', '@nope'],
+        ['cli', 'alias', 'is-group'],
+        ['cli', 'alias', 'is-group', '@all'],
+        ['cli', 'alias', 'is-group', '@nope'],
+        ['cli', 'cache'],
+        ['cli', 'cache', 'bogus'],
+        ['cli', 'cache', 'cler'],
+    ]),
+    ('db:export-import', [
+        ['db', 'export', '-', '--porcelain'],
+        ['db', 'export', '-', '--tables=wp_terms', '--no-create-info', '--skip-comments', '--skip-dump-date'],
+        ['db', 'dump', f'{EXPORT_DIR}/db-dump.sql'],
+        ['db', 'export', f'{EXPORT_DIR}/db-porcelain.sql', '--porcelain'],
+        ['db', 'export', f'{EXPORT_DIR}/db-subset.sql', '--tables=wp_terms,wp_term_taxonomy', '--exclude_tables=wp_term_taxonomy'],
+        ['db', 'export', f'{EXPORT_DIR}/db-quiet.sql', '--quiet'],
+        ['db', 'import', f'{EXPORT_DIR}/does-not-exist.sql'],
+        {'argv': ['db', 'import', '-'], 'stdin': "INSERT INTO wp_options (option_name, option_value, autoload) VALUES ('wprs_cli_db_imp', 'from_stdin', 'no');\n"},
+        ['option', 'get', 'wprs_cli_db_imp'],
+        ['db', 'clean', '--yes'],
+        ['db', 'query', 'SHOW TABLES', '--skip-column-names'],
+        ['db', 'import', f'{EXPORT_DIR}/db-dump.sql'],
+        ['option', 'get', 'wprs_cli_db_imp'],
+        ['db', 'reset', '--yes'],
+        ['db', 'query', 'SHOW TABLES', '--skip-column-names'],
+        ['db', 'import', f'{EXPORT_DIR}/db-dump.sql', '--skip-optimization'],
+        ['db', 'drop', '--yes'],
+        ['db', 'create'],
+        ['db', 'import', f'{EXPORT_DIR}/db-dump.sql'],
+        ['db', 'export', f'{EXPORT_DIR}/db-fail.sql', '--dbuser=wprs_bogus_user'],
+        ['db', 'import', f'{EXPORT_DIR}/db-dump.sql', '--dbuser=wprs_bogus_user'],
+    ]),
+    ('core:update-db', [
+        ['core', 'update-db'],
+        ['core', 'update-db', '--dry-run'],
+        ['core', 'update-db', '--network'],
+        ['core', 'update-db', '--network', '--dry-run'],
+        ['core', 'update-db', '--quiet'],
+        ['core', 'update-db', 'extra'],
+    ]),
+    ('language:commands', [
+        ['language'],
+        ['language', 'bogus'],
+        ['language', 'cor'],
+        ['language', 'core'],
+        ['language', 'core', 'bogus'],
+        ['language', 'core', 'is-installed'],
+        ['language', 'core', 'is-installed', 'en_US'],
+        ['language', 'core', 'is-installed', 'fr_FR'],
+        ['language', 'core', 'activate'],
+        ['language', 'core', 'activate', 'en_US'],
+        ['language', 'core', 'activate', 'fr_FR'],
+        ['site', 'switch-language'],
+        ['site', 'switch-language', 'en_US'],
+        ['site', 'switch-language', 'fr_FR'],
+        ['option', 'get', 'WPLANG'],
+        ['language', 'plugin'],
+        ['language', 'plugin', 'bogus'],
+        ['language', 'plugin', 'is-installed'],
+        ['language', 'plugin', 'is-installed', 'akismet'],
+        ['language', 'plugin', 'is-installed', 'akismet', 'en_US'],
+        ['language', 'plugin', 'is-installed', 'akismet', 'fr_FR'],
+        ['language', 'plugin', 'is-installed', 'akismet', 'en_US', 'fr_FR'],
+        ['language', 'theme'],
+        ['language', 'theme', 'bogus'],
+        ['language', 'theme', 'is-installed'],
+        ['language', 'theme', 'is-installed', 'twentytwentyfive'],
+        ['language', 'theme', 'is-installed', 'twentytwentyfive', 'en_US'],
+        ['language', 'theme', 'is-installed', 'twentytwentyfive', 'fr_FR'],
+        ['language', 'theme', 'is-installed', 'twentytwentyfive', 'en_US', 'fr_FR'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -1701,12 +2088,42 @@ MIRROR_PATTERN_CACHES = {'theme:activate'}
 
 # Cases run with the reference site's stock PHP plugins moved aside
 # (admin_core_check.no_php_plugins).
-PHP_PLUGINS_ASIDE = {'plugin:manage'}
+PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'term:generate', 'comment:generate',
-                 'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate'}
+RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:import',
+                 'media:fix-orientation', 'term:generate', 'comment:generate',
+                 'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search'}
+
+# Cases that write uploaded files into wp-content/uploads: newly created files
+# are removed on both sides after the case so repeated runs stay deterministic.
+CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation'}
+
+# Cases whose steps share a local SQL dump file between export and import:
+# reference stores PHP-serialized options while target stores JSON (ADR 0004),
+# so each side runs its full sequence against its own dump before comparing.
+PER_SIDE_RUN = {'db:export-import'}
+
+
+@contextlib.contextmanager
+def clean_uploads(roots):
+    def list_files(base):
+        return {p for p in base.rglob('*') if p.is_file()} if base.exists() else set()
+    before = {base: list_files(base) for base in roots}
+    try:
+        yield
+    finally:
+        for base in roots:
+            if not base.exists():
+                continue
+            for p in list_files(base) - before[base]:
+                p.unlink(missing_ok=True)
+            for d in sorted((p for p in base.rglob('*') if p.is_dir()), reverse=True):
+                try:
+                    d.rmdir()
+                except OSError:
+                    pass
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -1752,26 +2169,37 @@ def cases(native, root, local, binary, config, selected, fetch):
             if name in PHP_PLUGINS_ASIDE:
                 import admin_core_check
                 aside = admin_core_check.no_php_plugins(local)
-            with aside:
-                for step in steps:
-                    if isinstance(step, dict) and step.get('clock'):
-                        # Both programs stamp the same second (harness/fixed_clock.py).
-                        fixed_clock.step()
-                    want, got = invoke(reference, step), invoke(target, step)
-                    if want != got:
-                        differences.append({'invocation': step, 'reference': want, 'wprs': got})
-                    if name in MIRROR_PATTERN_CACHES:
-                        import admin_core_check
-                        admin_core_check.mirror_pattern_caches(native)
-            database = snapshot('compare')
-            if not database['passed']:
-                differences.append({'database': database})
-                snapshot('transfer')
-            if name in RESTORE_AFTER:
-                # The restore consumes the checkpoint: save it again.
-                native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
-                native.wp('eval-file', checkpoint_php, 'save', str(pristine))
-                snapshot('transfer')
+            uploads_guard = (
+                clean_uploads([native.SITE / 'wp-content/uploads', root / 'wp-content/uploads'])
+                if name in CLEAN_UPLOADS_AFTER else contextlib.nullcontext()
+            )
+            with aside, uploads_guard:
+                if name in PER_SIDE_RUN:
+                    ref_outs = [invoke(reference, step) for step in steps]
+                    tgt_outs = [invoke(target, step) for step in steps]
+                    for step, want, got in zip(steps, ref_outs, tgt_outs):
+                        if want != got:
+                            differences.append({'invocation': step, 'reference': want, 'wprs': got})
+                else:
+                    for step in steps:
+                        if isinstance(step, dict) and step.get('clock'):
+                            # Both programs stamp the same second (harness/fixed_clock.py).
+                            fixed_clock.step()
+                        want, got = invoke(reference, step), invoke(target, step)
+                        if want != got:
+                            differences.append({'invocation': step, 'reference': want, 'wprs': got})
+                        if name in MIRROR_PATTERN_CACHES:
+                            import admin_core_check
+                            admin_core_check.mirror_pattern_caches(native)
+                database = snapshot('compare')
+                if not database['passed']:
+                    differences.append({'database': database})
+                    snapshot('transfer')
+                if name in RESTORE_AFTER:
+                    # The restore consumes the checkpoint: save it again.
+                    native.wp('eval-file', checkpoint_php, 'restore', str(pristine))
+                    native.wp('eval-file', checkpoint_php, 'save', str(pristine))
+                    snapshot('transfer')
             rows.append({'id': prefix + name, 'kind': 'cli', 'passed': not differences,
                          'programs': len(steps), 'differences': differences})
     finally:

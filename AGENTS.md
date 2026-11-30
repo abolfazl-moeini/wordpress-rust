@@ -183,8 +183,25 @@ module, never as a new arm, field or branch in a central file:
   like): `ENTRY_POINTS` in `src/main.rs`, with the body in its own module.
   The index.php front controller lives in `src/entry_points/index.rs`.
 - Tooling subcommands: a function in `src/checks/tooling.rs`, with a single-call
-  arm in main.rs. `wprs vectors` functions: one line in `src/vectors.rs`
-  `VECTORS`.
+  arm in main.rs.
+- Golden vectors (ADR 0018), with no edit to any central file:
+  - Rust adapter: a new `src/vectors/<name>_vectors.rs` whose first lines
+    include `//! wprs: auto-vector`, with `pub const NAMES: &[&str]` and
+    `pub fn replay(function: &str, input: serde_json::Value) ->
+    Result<serde_json::Value, Box<dyn std::error::Error>>`. build.rs declares
+    and registers it. Do not add it to main.rs or `VECTORS`.
+  - Corpus: a new `harness/<name>_corpus.py` that sets
+    `GOLDEN_SCRIPT = 'harness/php/<name>-golden.php'` next to `GOLDENS`.
+    runner.py discovers it. Do not edit runner.py's imports, `GOLDEN_MODULES`
+    or `GOLDENS`.
+- Port ledger entries: the per-source file under `harness/ports/` (entries for
+  `wp-includes/class-wp-query.php` live in
+  `harness/ports/wp-includes/class-wp-query.php.json`). There is no
+  `harness/ports.json` any more. `python3 harness/ports_store.py check` validates
+  the ledger. If `git merge origin/main` stops on a conflict over
+  `harness/ports.json` (your branch edited the old single file), run
+  `python3 harness/ports_store.py migrate-merge` before you commit the merge:
+  it moves only your changed entries into `harness/ports/`.
 - Per-request theme or block-render state (a PHP static or global): a
   `#[derive(Debug, Default)]` type in your module, reached with
   `ctx.theme_state().features.get_mut::<T>()` or

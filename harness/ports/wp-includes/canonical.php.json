@@ -1,0 +1,69 @@
+{
+  "function:wp-includes/canonical.php:_remove_qs_args_if_not_in_url": {
+    "rust": "wprs-theme::redirect::remove_if_not_in_url",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "function:wp-includes/canonical.php:lowercase_octets": {
+    "rust": "wprs-theme::redirect::lowercase_octets",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "function:wp-includes/canonical.php:redirect_canonical": {
+    "rust": "wprs-feeds::canonical::plain_front_page (plain-permalink, no-query, ordinary front-page paths; other canonicalization branches explicit gaps)",
+    "cases": [
+      "http:robots",
+      "http:unknown-route"
+    ]
+  },
+  "function:wp-includes/canonical.php:redirect_guess_404_permalink": {
+    "rust": "wprs-theme::redirect::redirect_guess_404_permalink",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "function:wp-includes/canonical.php:strip_fragment_from_url": {
+    "rust": "wprs-theme::redirect::strip_fragment_from_url",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "function:wp-includes/canonical.php:wp_redirect_admin_locations": {
+    "rust": "wprs-theme::redirect::wp_redirect_admin_locations",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "hook:wp-includes/canonical.php:do_redirect_guess_404_permalink": {
+    "rust": "wprs-theme::redirect::redirect_guess_404_permalink",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "hook:wp-includes/canonical.php:pre_redirect_guess_404_permalink": {
+    "rust": "wprs-theme::redirect::redirect_guess_404_permalink",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "hook:wp-includes/canonical.php:redirect_canonical": {
+    "rust": "wprs-theme::redirect::canonical_url",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "hook:wp-includes/canonical.php:strict_redirect_guess_404_permalink": {
+    "rust": "wprs-theme::redirect::redirect_guess_404_permalink",
+    "cases": [
+      "taxonomy-api:canonical-api"
+    ]
+  },
+  "hook:wp-includes/canonical.php:wp_signup_location": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  }
+}

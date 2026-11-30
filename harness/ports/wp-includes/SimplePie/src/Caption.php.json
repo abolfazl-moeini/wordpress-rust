@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/SimplePie/src/Caption.php:SimplePie\\Caption": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object",
+    "cases": [
+      "suite:SimplePie\\Caption::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Caption.php:SimplePie\\Caption::__construct": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::__construct",
+    "cases": [
+      "suite:SimplePie\\Caption::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Caption.php:SimplePie\\Caption::__toString": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::__toString",
+    "cases": [
+      "suite:SimplePie\\Caption::__toString"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Caption.php:SimplePie\\Caption::get_endtime": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_endtime",
+    "cases": [
+      "suite:SimplePie\\Caption::get_endtime"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Caption.php:SimplePie\\Caption::get_language": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_language",
+    "cases": [
+      "suite:SimplePie\\Caption::get_language"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Caption.php:SimplePie\\Caption::get_starttime": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_starttime",
+    "cases": [
+      "suite:SimplePie\\Caption::get_starttime"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Caption.php:SimplePie\\Caption::get_text": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_text",
+    "cases": [
+      "suite:SimplePie\\Caption::get_text"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/Caption.php:SimplePie\\Caption::get_type": {
+    "rust": "wprs_http_client::simplepie::value_classes::Object::get_type",
+    "cases": [
+      "suite:SimplePie\\Caption::get_type"
+    ]
+  }
+}

@@ -1,0 +1,68 @@
+{
+  "class:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::__construct": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::get_body_content": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::get_body_content"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::get_final_requested_uri": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::get_final_requested_uri"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::get_header": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::get_header"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::get_header_line": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::get_header_line"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::get_headers": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::get_headers"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::get_permanent_uri": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::get_permanent_uri"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::get_status_code": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::get_status_code"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::has_header": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::has_header"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr7Response.php:SimplePie\\HTTP\\Psr7Response::with_header": {
+    "rust": "wprs_http_client::simplepie::http_response::Psr7Response",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr7Response::with_header"
+    ]
+  }
+}

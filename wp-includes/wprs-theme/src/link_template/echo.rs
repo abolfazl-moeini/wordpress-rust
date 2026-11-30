@@ -51,19 +51,8 @@ pub fn permalink_anchor<C: ThemeContext>(ctx: &mut C, mode: &str) -> Result<(), 
 
 /// wp_get_shortlink( $post->ID ) in the `post` context.
 fn shortlink<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
-    crate::comments::require_unhooked(ctx, &["get_shortlink"])?;
     let id = post_id(post);
-    let post_type = content::field(post, "post_type");
-    if post_type == b"page"
-        && crate::page::option(ctx, "show_on_front")? == b"page"
-        && Value::String(crate::page::option(ctx, "page_on_front")?).to_int() == id
-    {
-        return Ok(content::home_url(ctx, b"/")?);
-    }
-    if wprs_model::registry::post_type(&post_type).is_some_and(|t| t.public) {
-        return Ok(content::home_url(ctx, format!("?p={id}").as_bytes())?);
-    }
-    Ok(Vec::new())
+    crate::page::wp_get_shortlink(ctx, id, "post", true, Some(post))
 }
 
 /// the_shortlink( $text, $title, $before, $after ).
@@ -73,7 +62,17 @@ pub fn the_shortlink<C: ThemeContext>(
     before: &str,
     after: &str,
 ) -> Result<(), ThemeError> {
-    crate::comments::require_unhooked(ctx, &["the_shortlink"])?;
+    the_shortlink_with_title(ctx, text, "", before, after)
+}
+
+/// the_shortlink( $text, $title, $before, $after ) with explicit `$title`.
+pub fn the_shortlink_with_title<C: ThemeContext>(
+    ctx: &mut C,
+    text: &str,
+    title: &str,
+    before: &str,
+    after: &str,
+) -> Result<(), ThemeError> {
     let post = global_post(ctx)?;
     let text = if empty(text.as_bytes()) {
         "This is the short link."
@@ -81,7 +80,7 @@ pub fn the_shortlink<C: ThemeContext>(
         text
     };
     let shortlink = shortlink(ctx, &post)?;
-    if !shortlink.is_empty() {
+    if !empty(&shortlink) {
         let href = content::esc_url(ctx, &shortlink)?;
         let link = [
             b"<a rel=\"shortlink\" href=\"".as_slice(),
@@ -91,6 +90,21 @@ pub fn the_shortlink<C: ThemeContext>(
             b"</a>",
         ]
         .concat();
+        let filtered = wprs_hooks::apply_filters(
+            ctx,
+            "the_shortlink",
+            Value::String(link),
+            &[
+                Value::String(shortlink),
+                Value::String(text.as_bytes().to_vec()),
+                Value::String(title.as_bytes().to_vec()),
+            ],
+        );
+        let link = match filtered {
+            Value::String(s) => s,
+            Value::Null | Value::Bool(false) => Vec::new(),
+            other => other.to_string_bytes(),
+        };
         echo(ctx, [before.as_bytes(), &link, after.as_bytes()].concat());
     }
     Ok(())

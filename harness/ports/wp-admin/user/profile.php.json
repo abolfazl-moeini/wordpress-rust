@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/user/profile.php:wp-admin/user/profile.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/user/profile.php single-site handler)"
+  }
+}

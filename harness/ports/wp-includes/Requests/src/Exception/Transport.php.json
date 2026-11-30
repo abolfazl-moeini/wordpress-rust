@@ -1,0 +1,9 @@
+{
+  "class:wp-includes/Requests/src/Exception/Transport.php:WpOrg\\Requests\\Exception\\Transport": {
+    "rust": "wprs_http_client::requests::response::transport_curl",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Transport\\Curl::__construct",
+      "suite:WpOrg\\Requests\\Exception\\Transport\\Curl::getReason"
+    ]
+  }
+}

@@ -5,4 +5,8 @@
 pub mod class_ftp;
 pub mod class_ftp_transports;
 pub mod install;
+pub mod update;
 pub mod upgrade;
+pub mod upgrade_helpers;
+pub mod wp_automatic_updater;
+pub mod wp_upgrader;
