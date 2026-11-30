@@ -6,16 +6,21 @@
 //! serialization-safe PHP path (`--precise`, or any column holding
 //! serialized rows), `--dry-run`, `--skip-tables`, `--skip-columns`,
 //! `--include-columns`, `--[no-]recurse-objects`, `--verbose`, `--report`,
-//! `--report-changed-only` and `--format=table|count`.
+//! `--report-changed-only`, `--format=table|count`, `--regex` (`--regex-flags`,
+//! `--regex-delimiter`, `--regex-limit`), and `--log` (`--before_context`,
+//! `--after_context`, `WP_CLI_SEARCH_REPLACE_LOG_PREFIXES`).
 //!
-//! Refused explicitly: `--regex`/`--regex-flags`, `--export`, `--log`,
+//! Refused explicitly: `--export`,
 //! `--all-tables` with a table outside the site prefix, serialized objects
 //! of classes other than stdClass while recursing into objects, and
 //! serialized data that wprs cannot round-trip byte for byte (custom
 //! `C:`/`E:` payloads, references, trailing bytes after the value).
 
 use super::format::{arg_string, show_table, truthy};
-use super::{Assoc, Cli, Command, Halt, Param, unsupported};
+use super::{Arg, Assoc, Cli, Command, Halt, Param, unsupported};
+use std::cell::RefCell;
+use std::fs::File;
+use std::io::Write;
 use std::time::Instant;
 use wprs_db::Field;
 use wprs_php::{Key, PhpArray, Value};
@@ -115,13 +120,15 @@ fn str_replace(from: &[u8], to: &[u8], subject: &[u8]) -> Vec<u8> {
     out
 }
 
-/// WP_CLI\SearchReplacer with optional PCRE `--regex` support.
+/// WP_CLI\SearchReplacer with optional PCRE `--regex` and `--log` support.
 struct Replacer<'a> {
     from: &'a [u8],
     to: &'a [u8],
     recurse_objects: bool,
     regex_pattern: Option<&'a [u8]>,
     regex_limit: Option<usize>,
+    logging: bool,
+    log_data: RefCell<Vec<Vec<u8>>>,
 }
 
 impl Replacer<'_> {
@@ -195,6 +202,11 @@ impl Replacer<'_> {
                     self.run_values(properties, true)?;
                 }
                 Value::String(bytes) => {
+                    let old_data = if self.logging {
+                        Some(bytes.clone())
+                    } else {
+                        None
+                    };
                     if let Some(pattern) = self.regex_pattern {
                         if let Ok((replaced, _)) =
                             wprs_php::pcre::preg_replace(pattern, self.to, bytes, self.regex_limit)
@@ -203,6 +215,11 @@ impl Replacer<'_> {
                         }
                     } else {
                         *bytes = str_replace(self.from, self.to, bytes);
+                    }
+                    if let Some(orig) = old_data
+                        && orig != *bytes
+                    {
+                        self.log_data.borrow_mut().push(orig);
                     }
                 }
                 _ => {}
@@ -233,6 +250,33 @@ impl Replacer<'_> {
     }
 }
 
+enum LogTarget {
+    Stdout,
+    File(File),
+}
+
+struct LogConfig {
+    target: RefCell<LogTarget>,
+    before_context: usize,
+    after_context: usize,
+    prefixes: (String, String),
+}
+
+impl LogConfig {
+    fn write_bytes(&self, bytes: &[u8]) {
+        match &mut *self.target.borrow_mut() {
+            LogTarget::Stdout => {
+                let mut out = std::io::stdout().lock();
+                let _ = out.write_all(bytes);
+                let _ = out.flush();
+            }
+            LogTarget::File(f) => {
+                let _ = f.write_all(bytes);
+            }
+        }
+    }
+}
+
 struct Run<'a> {
     old: &'a [u8],
     new: &'a [u8],
@@ -242,7 +286,323 @@ struct Run<'a> {
     recurse_objects: bool,
     regex_pattern: Option<Vec<u8>>,
     regex_limit: Option<usize>,
+    log: Option<LogConfig>,
     started: Instant,
+}
+
+fn safe_substr_tail(bytes: &[u8], chars: usize) -> Vec<u8> {
+    if chars == 0 || bytes.is_empty() {
+        return Vec::new();
+    }
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        let count = s.chars().count();
+        if count <= chars {
+            return bytes.to_vec();
+        }
+        let start = s
+            .char_indices()
+            .nth(count - chars)
+            .map(|(idx, _)| idx)
+            .unwrap_or(0);
+        return bytes[start..].to_vec();
+    }
+    let start = bytes.len().saturating_sub(chars);
+    bytes[start..].to_vec()
+}
+
+fn safe_substr_head(bytes: &[u8], chars: usize) -> Vec<u8> {
+    if chars == 0 || bytes.is_empty() {
+        return Vec::new();
+    }
+    if let Ok(s) = std::str::from_utf8(bytes) {
+        let end = s
+            .char_indices()
+            .nth(chars)
+            .map(|(idx, _)| idx)
+            .unwrap_or(bytes.len());
+        return bytes[..end].to_vec();
+    }
+    let end = bytes.len().min(chars);
+    bytes[..end].to_vec()
+}
+
+fn log_bits(run: &Run, log: &LogConfig, old_data: &[u8]) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+    let mut old_matches: Vec<(Vec<u8>, usize)> = Vec::new();
+    let mut new_matches: Vec<(Vec<u8>, usize)> = Vec::new();
+    let new_data: Vec<u8>;
+
+    if let Some(pattern) = run.regex_pattern.as_deref() {
+        let mut diff: isize = 0;
+        let replaced = wprs_php::pcre::preg_replace_callback(
+            pattern,
+            old_data,
+            run.regex_limit,
+            |subject, groups, out| {
+                let (start, end) = groups[0].unwrap_or((0, 0));
+                let old_m = subject[start..end].to_vec();
+                let before_len = out.len();
+                expand_regex_replacement(run.new, subject, groups, out);
+                let new_m = out[before_len..].to_vec();
+                let new_off = (start as isize + diff) as usize;
+                diff += new_m.len() as isize - old_m.len() as isize;
+                old_matches.push((old_m, start));
+                new_matches.push((new_m, new_off));
+            },
+        );
+        new_data = match replaced {
+            Ok((d, _)) => d,
+            Err(_) => return (Vec::new(), Vec::new()),
+        };
+    } else {
+        if run.old.is_empty() {
+            return (Vec::new(), Vec::new());
+        }
+        let mut out = Vec::with_capacity(old_data.len());
+        let mut i = 0;
+        let mut diff: isize = 0;
+        while i < old_data.len() {
+            if old_data[i..].starts_with(run.old) {
+                let new_off = (i as isize + diff) as usize;
+                old_matches.push((run.old.to_vec(), i));
+                new_matches.push((run.new.to_vec(), new_off));
+                diff += run.new.len() as isize - run.old.len() as isize;
+                out.extend_from_slice(run.new);
+                i += run.old.len();
+            } else {
+                out.push(old_data[i]);
+                i += 1;
+            }
+        }
+        new_data = out;
+    }
+
+    let match_cnt = old_matches.len();
+    if match_cnt == 0 {
+        return (Vec::new(), Vec::new());
+    }
+    let mut old_bits: Vec<Vec<u8>> = Vec::new();
+    let mut new_bits: Vec<Vec<u8>> = Vec::new();
+    let mut append_next = false;
+    let mut last_old_offset = 0usize;
+    let mut last_new_offset = 0usize;
+
+    for i in 0..match_cnt {
+        let (old_match, old_offset) = &old_matches[i];
+        let (new_match, new_offset) = &new_matches[i];
+        let old_offset = *old_offset;
+        let new_offset = *new_offset;
+
+        let mut old_before = Vec::new();
+        let mut new_before = Vec::new();
+        let mut old_after = Vec::new();
+        let mut new_after = Vec::new();
+        let mut after_shortened = false;
+
+        if log.before_context > 0 && old_offset > 0 && !append_next {
+            old_before =
+                safe_substr_tail(&old_data[last_old_offset..old_offset], log.before_context);
+            new_before =
+                safe_substr_tail(&new_data[last_new_offset..new_offset], log.before_context);
+        }
+        if log.after_context > 0 {
+            let old_end = old_offset + old_match.len();
+            let new_end = new_offset + new_match.len();
+            old_after = safe_substr_head(&old_data[old_end..], log.after_context);
+            new_after = safe_substr_head(&new_data[new_end..], log.after_context);
+            if i + 1 < match_cnt && old_end + old_after.len() > old_matches[i + 1].1 {
+                let old_cut = old_matches[i + 1].1.saturating_sub(old_end);
+                let new_cut = new_matches[i + 1].1.saturating_sub(new_end);
+                old_after.truncate(old_cut);
+                new_after.truncate(new_cut);
+                after_shortened = true;
+            }
+        }
+
+        if append_next {
+            if let Some(last) = old_bits.last_mut() {
+                last.extend_from_slice(old_match);
+                last.extend_from_slice(&old_after);
+            }
+            if let Some(last) = new_bits.last_mut() {
+                last.extend_from_slice(new_match);
+                last.extend_from_slice(&new_after);
+            }
+        } else {
+            let mut ob = old_before;
+            ob.extend_from_slice(old_match);
+            ob.extend_from_slice(&old_after);
+            old_bits.push(ob);
+
+            let mut nb = new_before;
+            nb.extend_from_slice(new_match);
+            nb.extend_from_slice(&new_after);
+            new_bits.push(nb);
+        }
+        append_next = after_shortened;
+        last_old_offset = old_offset;
+        last_new_offset = new_offset;
+    }
+
+    (old_bits, new_bits)
+}
+
+/// Expand PHP preg_replace backreferences (`\0`..`\99`, `$0`..`$99`, `${0}`..`${99}`, `\\`).
+fn expand_regex_replacement(
+    replacement: &[u8],
+    subject: &[u8],
+    groups: &[Option<(usize, usize)>],
+    out: &mut Vec<u8>,
+) {
+    let mut i = 0;
+    while i < replacement.len() {
+        let c = replacement[i];
+        if (c == b'\\' || c == b'$') && i + 1 < replacement.len() {
+            let next = replacement[i + 1];
+            let braced = c == b'$' && next == b'{';
+            let start = i + 1 + usize::from(braced);
+            let mut j = start;
+            while j < replacement.len() && j < start + 2 && replacement[j].is_ascii_digit() {
+                j += 1;
+            }
+            if j > start && (!braced || replacement.get(j) == Some(&b'}')) {
+                let n: usize = std::str::from_utf8(&replacement[start..j])
+                    .unwrap_or("0")
+                    .parse()
+                    .unwrap_or(0);
+                if let Some(Some((s, e))) = groups.get(n) {
+                    out.extend_from_slice(&subject[*s..*e]);
+                }
+                i = j + usize::from(braced);
+                continue;
+            }
+            if c == b'\\' && next == b'\\' {
+                out.push(b'\\');
+                i += 2;
+                continue;
+            }
+        }
+        out.push(c);
+        i += 1;
+    }
+}
+
+fn flatten_log_bits(bits: &[Vec<u8>]) -> Vec<u8> {
+    let mut joined = Vec::new();
+    for (idx, bit) in bits.iter().enumerate() {
+        if idx > 0 {
+            joined.extend_from_slice(b" [...] ");
+        }
+        let mut i = 0;
+        while i < bit.len() {
+            if bit[i] == b'\r' && bit.get(i + 1) == Some(&b'\n') {
+                joined.push(b' ');
+                i += 2;
+            } else if bit[i] == b'\n' {
+                joined.push(b' ');
+                i += 1;
+            } else {
+                joined.push(bit[i]);
+                i += 1;
+            }
+        }
+    }
+    joined
+}
+
+fn log_write(
+    log: &LogConfig,
+    table: &str,
+    col: &str,
+    keys_joined: Option<&str>,
+    old_bits: &[Vec<u8>],
+    new_bits: &[Vec<u8>],
+) {
+    let id_log = match keys_joined {
+        Some(k) if !k.is_empty() => format!(":{k}"),
+        _ => String::new(),
+    };
+    let mut out = Vec::new();
+    out.extend_from_slice(format!("{table}.{col}{id_log}\n").as_bytes());
+    if !log.prefixes.0.is_empty() {
+        out.extend_from_slice(log.prefixes.0.as_bytes());
+    }
+    out.extend_from_slice(&flatten_log_bits(old_bits));
+    out.push(b'\n');
+    if !log.prefixes.1.is_empty() {
+        out.extend_from_slice(log.prefixes.1.as_bytes());
+    }
+    out.extend_from_slice(&flatten_log_bits(new_bits));
+    out.push(b'\n');
+    log.write_bytes(&out);
+}
+
+fn log_php_diff(
+    run: &Run,
+    log: &LogConfig,
+    table: &str,
+    col: &str,
+    keys: &[(String, Option<Vec<u8>>)],
+    log_data: &[Vec<u8>],
+) {
+    let mut all_old = Vec::new();
+    let mut all_new = Vec::new();
+    for data in log_data {
+        let (ob, nb) = log_bits(run, log, data);
+        all_old.extend(ob);
+        all_new.extend(nb);
+    }
+    if !all_old.is_empty() {
+        let keys_joined: Vec<String> = keys
+            .iter()
+            .map(|(_, v)| String::from_utf8_lossy(v.as_deref().unwrap_or_default()).into_owned())
+            .collect();
+        let joined = keys_joined.join(",");
+        log_write(
+            log,
+            table,
+            col,
+            if keys.is_empty() { None } else { Some(&joined) },
+            &all_old,
+            &all_new,
+        );
+    }
+}
+
+fn log_sql_diff(
+    cli: &mut Cli,
+    run: &Run,
+    log: &LogConfig,
+    primary_keys: &[String],
+    table: &str,
+    col: &str,
+) -> Result<i64, Halt> {
+    let (table_sql, col_sql) = (ident(table), ident(col));
+    let pk_select = if primary_keys.is_empty() {
+        String::new()
+    } else if primary_keys.len() == 1 {
+        format!("{} AS __wprs_pk, ", ident(&primary_keys[0]))
+    } else {
+        let parts: Vec<String> = primary_keys.iter().map(|k| ident(k)).collect();
+        format!("CONCAT_WS(',', {}) AS __wprs_pk, ", parts.join(", "))
+    };
+    let sql = format!(
+        "SELECT {pk_select}{col_sql} AS __wprs_val FROM {table_sql} WHERE {col_sql} LIKE BINARY {};",
+        like_pattern(run.old)?
+    );
+    let matched = rows(cli, &sql)?;
+    for row in &matched {
+        let pk_str = if primary_keys.is_empty() {
+            None
+        } else {
+            Some(String::from_utf8_lossy(cell(row, "__wprs_pk")).into_owned())
+        };
+        let data = cell(row, "__wprs_val");
+        let (old_bits, new_bits) = log_bits(run, log, data);
+        if !old_bits.is_empty() {
+            log_write(log, table, col, pk_str.as_deref(), &old_bits, &new_bits);
+        }
+    }
+    Ok(matched.len() as i64)
 }
 
 fn format_preg_error(err: &wprs_php::pcre::PcreError) -> String {
@@ -319,16 +679,29 @@ fn seconds(started: Instant) -> String {
 }
 
 /// Search_Replace_Command::sql_handle_col.
-fn sql_handle_col(cli: &mut Cli, run: &Run, table: &str, col: &str) -> Result<i64, Halt> {
+fn sql_handle_col(
+    cli: &mut Cli,
+    run: &Run,
+    primary_keys: &[String],
+    table: &str,
+    col: &str,
+) -> Result<i64, Halt> {
     let (table_sql, col_sql) = (ident(table), ident(col));
     let count = if run.dry_run {
-        let sql = format!(
-            "SELECT COUNT({col_sql}) FROM {table_sql} WHERE {col_sql} LIKE BINARY {};",
-            like_pattern(run.old)?
-        );
-        let value = column(cli, &sql)?.into_iter().next().unwrap_or_default();
-        Value::String(value).to_int()
+        if let Some(log) = &run.log {
+            log_sql_diff(cli, run, log, primary_keys, table, col)?
+        } else {
+            let sql = format!(
+                "SELECT COUNT({col_sql}) FROM {table_sql} WHERE {col_sql} LIKE BINARY {};",
+                like_pattern(run.old)?
+            );
+            let value = column(cli, &sql)?.into_iter().next().unwrap_or_default();
+            Value::String(value).to_int()
+        }
     } else {
+        if let Some(log) = &run.log {
+            let _ = log_sql_diff(cli, run, log, primary_keys, table, col)?;
+        }
         let sql = format!(
             "UPDATE {table_sql} SET {col_sql} = REPLACE({col_sql}, {}, {});",
             quote(run.old)?,
@@ -419,6 +792,8 @@ fn php_handle_col(
         recurse_objects: run.recurse_objects,
         regex_pattern: run.regex_pattern.as_deref(),
         regex_limit: run.regex_limit,
+        logging: run.log.is_some(),
+        log_data: RefCell::new(Vec::new()),
     };
     let (table_sql, col_sql) = (ident(table), ident(col));
     let base_key_condition = if run.regex_pattern.is_some() {
@@ -467,6 +842,7 @@ fn php_handle_col(
             if col_value.is_empty() {
                 continue;
             }
+            replacer.log_data.borrow_mut().clear();
             let value = if stored {
                 // maybe_unserialize() and maybe_serialize() in wprs storage
                 // (SPEC 5.3): the decoded value is what PHP unserializes.
@@ -484,6 +860,10 @@ fn php_handle_col(
                     _ => continue,
                 }
             };
+            if let Some(log) = &run.log {
+                let logged = replacer.log_data.borrow();
+                log_php_diff(run, log, table, col, keys, &logged);
+            }
             count += 1;
             if !run.dry_run {
                 let short = short_name(cli, table)?;
@@ -712,11 +1092,64 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
         }
         return Err(unsupported("search-replace --export"));
     }
-    if assoc.get("log").is_some() {
-        return Err(unsupported("search-replace --log"));
-    }
+    let log = if let Some(log_arg) = assoc.get("log") {
+        let target = match log_arg {
+            Arg::Bool(true) => Some(LogTarget::Stdout),
+            Arg::Bool(false) => None,
+            Arg::Str(s) if s == "-" => Some(LogTarget::Stdout),
+            Arg::Str(path) => match File::create(path) {
+                Ok(file) => Some(LogTarget::File(file)),
+                Err(e) => {
+                    let reason = match e.kind() {
+                        std::io::ErrorKind::NotFound => "No such file or directory".to_string(),
+                        std::io::ErrorKind::PermissionDenied => "Permission denied".to_string(),
+                        std::io::ErrorKind::IsADirectory => "Is a directory".to_string(),
+                        _ => e.to_string(),
+                    };
+                    return Err(cli.error(&format!(
+                        "Unable to open log file \"{path}\" for writing: fopen({path}): Failed to open stream: {reason}."
+                    )));
+                }
+            },
+        };
+        target.map(|t| {
+            let before_context = assoc
+                .get("before_context")
+                .map(arg_string)
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(40);
+            let after_context = assoc
+                .get("after_context")
+                .map(arg_string)
+                .filter(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()))
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(40);
+            let prefixes = std::env::var("WP_CLI_SEARCH_REPLACE_LOG_PREFIXES")
+                .ok()
+                .and_then(|v| {
+                    let mut parts = v.split(',');
+                    let a = parts.next()?.to_string();
+                    let b = parts.next()?.to_string();
+                    if parts.next().is_none() {
+                        Some((a, b))
+                    } else {
+                        None
+                    }
+                })
+                .unwrap_or_else(|| ("< ".to_string(), "> ".to_string()));
+            LogConfig {
+                target: RefCell::new(t),
+                before_context,
+                after_context,
+                prefixes,
+            }
+        })
+    } else {
+        None
+    };
     let report_on = flag(assoc, "report", true);
-    let report_changed_only = flag(assoc, "report-changed-only", false);
+    let report_changed_only = flag(assoc, "report-changed-only", log.is_some());
     if assoc
         .get("regex-flags")
         .is_some_and(|f| truthy(&arg_string(f)))
@@ -734,6 +1167,7 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
         recurse_objects,
         regex_pattern,
         regex_limit,
+        log,
         started: Instant::now(),
     };
     let mut report: Vec<[Value; 4]> = Vec::new();
@@ -785,7 +1219,7 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
             let count = if kind == "PHP" || is_stored(cli, table, col) {
                 php_handle_col(cli, &run, &primary_keys, table, col, kind)?
             } else {
-                sql_handle_col(cli, &run, table, col)?
+                sql_handle_col(cli, &run, &primary_keys, table, col)?
             };
             if report_on && (count != 0 || !report_changed_only) {
                 report.push([
@@ -848,6 +1282,8 @@ mod tests {
             recurse_objects: true,
             regex_pattern: None,
             regex_limit: None,
+            logging: false,
+            log_data: RefCell::new(Vec::new()),
         };
         match replacer.run(Value::String(data.to_vec()), false) {
             Ok(Value::String(bytes)) => bytes,

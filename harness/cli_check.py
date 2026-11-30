@@ -2575,6 +2575,17 @@ CASES = [
         # Identical search/replace is allowed under --regex (does not skip).
         ['search-replace', 'z+', 'z+', 'wp_options', '--regex', '--dry-run', '--report-changed-only'],
     ]),
+    ('search-replace:log', [
+        ['option', 'add', 'wprs_sr_log_a', 'prefix foo middle foo suffix and then far away enough to split context foo end'],
+        ['option', 'add', 'wprs_sr_log_arr', '{"x":"line1\\nfoo line2","y":"bar foo"}', '--format=json'],
+        ['search-replace', 'foo', 'BAR', 'wp_options', '--log', '--dry-run', '--before_context=6', '--after_context=6'],
+        ['search-replace', 'foo', 'BAR', 'wp_options', '--log=-', '--dry-run', '--before_context=12', '--after_context=12'],
+        {'argv': ['search-replace', 'foo', 'BAR', 'wp_options', '--log', '--dry-run', '--before_context=5', '--after_context=5'],
+         'env': {'WP_CLI_SEARCH_REPLACE_LOG_PREFIXES': 'OLD:,NEW:'}},
+        ['search-replace', '(foo)', '[$1]', 'wp_options', '--regex', '--log', '--dry-run', '--before_context=8', '--after_context=8'],
+        ['search-replace', 'Harness', 'WPRS_LOG', 'wp_posts', '--include-columns=post_title', '--log', '--dry-run', '--before_context=10', '--after_context=10'],
+        ['search-replace', 'foo', 'BAR', 'wp_options', '--log=/nonexistent-wprs-log-dir/out.log', '--dry-run'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2594,7 +2605,7 @@ SAME_PATH_CASES = {'theme:path', 'offline:cli-batch2', 'core:multisite'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'search-replace:regex', 'media:regenerate', 'media:import',
+RESTORE_AFTER = {'site:empty', 'search-replace', 'search-replace:regex', 'search-replace:log', 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
                  'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2',
