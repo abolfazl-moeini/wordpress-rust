@@ -1,0 +1,205 @@
+{
+    "reference_version": "7.1.4",
+    "reference": "wp-admin/includes/upgrade.php::upgrade_100",
+    "function": "upgrade_100",
+    "cases": [
+        {
+            "id": "golden:upgrade_100:0000",
+            "input": {
+                "step": "100",
+                "titles": [
+                    "Hello World!",
+                    "A & B Test"
+                ],
+                "rating_image": "wp-links/links-images/star.gif"
+            },
+            "expected": {
+                "slugs": [
+                    "hello-world",
+                    "a-b-test"
+                ],
+                "rating_image": "wp-images/links/star.gif"
+            }
+        },
+        {
+            "id": "golden:upgrade_100:0001",
+            "input": {
+                "step": "101"
+            },
+            "expected": {
+                "indexes": [
+                    [
+                        "posts",
+                        "post_name"
+                    ],
+                    [
+                        "posts",
+                        "post_status"
+                    ],
+                    [
+                        "categories",
+                        "category_nicename"
+                    ],
+                    [
+                        "comments",
+                        "comment_approved"
+                    ],
+                    [
+                        "comments",
+                        "comment_post_ID"
+                    ],
+                    [
+                        "links",
+                        "link_category"
+                    ],
+                    [
+                        "links",
+                        "link_visible"
+                    ]
+                ]
+            }
+        },
+        {
+            "id": "golden:upgrade_100:0002",
+            "input": {
+                "step": "110",
+                "time_difference": 2.5,
+                "server_tz_offset": 0
+            },
+            "expected": {
+                "gmt_offset": 2.5,
+                "add_hours": -2,
+                "add_minutes": -30
+            }
+        },
+        {
+            "id": "golden:upgrade_100:0003",
+            "input": {
+                "step": "130",
+                "active_plugins_raw": "hello.php\nakismet/akismet.php\n",
+                "slashed": "It\\'s a \\\"test\\\""
+            },
+            "expected": {
+                "active_plugins": [
+                    "hello.php",
+                    "akismet/akismet.php"
+                ],
+                "transformed": "It\\'s a \\\"test\\\"",
+                "obsolete_tables": [
+                    "optionvalues",
+                    "optiontypes",
+                    "optiongroups",
+                    "optiongroup_options"
+                ]
+            }
+        },
+        {
+            "id": "golden:upgrade_100:0004",
+            "input": {
+                "step": "160"
+            },
+            "expected": {
+                "display_names": {
+                    "nickname": "nick",
+                    "login": "jdoe",
+                    "firstname": "Jane",
+                    "lastname": "Doe",
+                    "namefl": "Jane Doe",
+                    "namelf": "Doe Jane",
+                    "": "nick"
+                },
+                "old_user_fields": [
+                    "user_firstname",
+                    "user_lastname",
+                    "user_icq",
+                    "user_aim",
+                    "user_msn",
+                    "user_yim",
+                    "user_idmode",
+                    "user_ip",
+                    "user_domain",
+                    "user_browser",
+                    "user_description",
+                    "user_nickname",
+                    "user_level"
+                ]
+            }
+        },
+        {
+            "id": "golden:upgrade_100:0005",
+            "input": {
+                "step": "210"
+            },
+            "expected": {
+                "mapped": {
+                    "static": {
+                        "status": "publish",
+                        "type": "page"
+                    },
+                    "attachment": {
+                        "status": "inherit",
+                        "type": "attachment"
+                    },
+                    "publish": {
+                        "status": "publish",
+                        "type": "post"
+                    },
+                    "draft": {
+                        "status": "draft",
+                        "type": "post"
+                    }
+                }
+            }
+        },
+        {
+            "id": "golden:upgrade_100:0006",
+            "input": {
+                "step": "230",
+                "slugs": [
+                    "news",
+                    "tech",
+                    "news",
+                    "news",
+                    "tech"
+                ]
+            },
+            "expected": {
+                "deduped": [
+                    {
+                        "slug": "news",
+                        "term_group": 1
+                    },
+                    {
+                        "slug": "tech",
+                        "term_group": 2
+                    },
+                    {
+                        "slug": "news-2",
+                        "term_group": 1
+                    },
+                    {
+                        "slug": "news-3",
+                        "term_group": 1
+                    },
+                    {
+                        "slug": "tech-2",
+                        "term_group": 2
+                    }
+                ],
+                "dropped_option_cols": [
+                    "option_can_override",
+                    "option_type",
+                    "option_width",
+                    "option_height",
+                    "option_description",
+                    "option_admin_level"
+                ],
+                "dropped_tables": [
+                    "categories",
+                    "link2cat",
+                    "post2cat"
+                ]
+            }
+        }
+    ]
+}

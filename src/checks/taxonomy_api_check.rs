@@ -32744,7 +32744,7 @@ fn dispatch(
             let anon_status = i64::from(anon_resp.status);
 
             let _ = crate::login::INSTALL_ROOT.set(std::path::PathBuf::from("reference/wordpress"));
-            let (theme_name, zip_bytes) = wprs_rest::edit_site_export::export_theme_zip(ctx)
+            let (theme_name, zip_bytes) = wprs_rest::edit_site_export::export_theme_zip(ctx, None)
                 .map_err(|_| QueryError::Unsupported("edit_site_export zip"))?;
             // Parse ZIP central directory entries (signature 0x02014b50).
             let mut entries = Vec::new();

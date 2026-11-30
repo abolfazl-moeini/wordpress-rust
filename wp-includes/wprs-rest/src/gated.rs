@@ -60,9 +60,7 @@ fn rule(route: &str, method: &str) -> Option<Rule> {
     })
 }
 
-/// The handlers of the routes whose permission callback is ported but whose
-/// success path is not, so that a logged-in request reaches the permission
-/// check (and its WP_Error) before the Unsupported handler.
+/// Every gated route whose handler was previously stubbed has now been ported.
 pub(crate) fn handlers<C: RestContext + 'static>() -> Vec<crate::handlers::Handler<C>> {
     Vec::new()
 }

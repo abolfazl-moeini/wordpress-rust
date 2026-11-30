@@ -228,9 +228,10 @@
     ]
   },
   "method:wp-includes/SimplePie/src/Misc.php:SimplePie\\Misc::xml_encoding": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
+      "suite:SimplePie\\Misc::xml_encoding",
       "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    ]
   }
 }

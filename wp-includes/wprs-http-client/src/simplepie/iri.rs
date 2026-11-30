@@ -164,6 +164,11 @@ impl Iri {
         true
     }
 
+    /// `SimplePie\IRI::__destruct()` clears three static parse caches.
+    /// Parsing in this port is stateless, so an explicit destructor call
+    /// preserves the IRI just as it does in PHP.
+    pub fn destruct(&self) {}
+
     /// `set_iri( $iri )`.
     pub fn set_iri(&mut self, iri: Option<&[u8]>, clear_cache: bool) -> bool {
         if clear_cache {

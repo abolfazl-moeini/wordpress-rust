@@ -165,6 +165,7 @@ pub struct Hooks<C> {
     stack: Vec<String>,
     action_counts: HashMap<String, u64>,
     filter_counts: HashMap<String, u64>,
+    features: StateMap,
     aborted: bool,
 }
 impl<C> Default for Hooks<C> {
@@ -181,6 +182,7 @@ impl<C> Hooks<C> {
             stack: Vec::new(),
             action_counts: HashMap::new(),
             filter_counts: HashMap::new(),
+            features: StateMap::default(),
             aborted: false,
         }
     }

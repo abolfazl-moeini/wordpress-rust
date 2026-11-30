@@ -13,3 +13,4 @@ wprs-db = { path = "../../wp-includes/wprs-db" }
 wprs-auth = { path = "../../wp-includes/wprs-auth" }
 wprs-model = { path = "../../wp-includes/wprs-model" }
 wprs-mail = { path = "../../wp-includes/wprs-mail" }
+serde_json.workspace = true

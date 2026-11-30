@@ -1306,6 +1306,18 @@ pub fn theme_raw_data(theme: &'static Bundled) -> Result<Value, ThemeError> {
     normalize(raw, "theme", c, &partials)
 }
 
+/// `WP_Theme_JSON_Resolver::get_theme_data( array(), array( 'with_supports' => false ) )`
+/// including migrated schema and injected block style variation files, without
+/// classic theme supports.
+pub fn theme_data_without_supports(theme: &'static Bundled) -> Result<Value, ThemeError> {
+    let c = constants();
+    let partials = partials(theme);
+    let mut raw: Value = serde_json::from_str(theme.theme_json).expect("pinned theme.json");
+    raw = migrate(raw, "theme")?;
+    raw = inject_variations_from_block_style_variation_files(raw, &partials)?;
+    normalize(raw, "theme", c, &partials)
+}
+
 /// Normalize an arbitrary theme.json document for the given origin.
 pub fn normalize_for_origin(
     tree: Value,
