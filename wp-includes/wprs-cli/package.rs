@@ -60,7 +60,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "",
         params: &[],
-        run: None,
+        run: Some(unreachable_after_load),
     },
 ];
 
@@ -83,8 +83,28 @@ pub(super) fn try_run_before_wp_load(
         "package path" => Some(cmd_path(args)),
         "package list" => Some(cmd_list(assoc)),
         "package uninstall" => Some(cmd_uninstall(args)),
+        "package update" => Some(cmd_update()),
         _ => None,
     }
+}
+
+/// `Package_Command::update` (validates composer directory creation offline).
+fn cmd_update() -> Result<(), Halt> {
+    let dir = packages_dir_path();
+    let composer_dir = dir.trim_end_matches('/');
+    if !PathBuf::from(composer_dir).is_dir()
+        && let Err(e) = std::fs::create_dir_all(composer_dir)
+    {
+        let reason = match e.kind() {
+            std::io::ErrorKind::AlreadyExists => "File exists".to_string(),
+            std::io::ErrorKind::PermissionDenied => "Permission denied".to_string(),
+            _ => e.to_string(),
+        };
+        return Err(error(&format!(
+            "Composer directory '{composer_dir}' for packages couldn't be created: mkdir(): {reason}"
+        )));
+    }
+    Err(super::unsupported("updating WP-CLI packages via Composer"))
 }
 
 /// `Package_Command::install` (offline validation of shortened identifiers).

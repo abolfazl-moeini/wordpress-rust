@@ -131,7 +131,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[--include-root] [--version=<version>] [--locale=<locale>] [--insecure]",
         params: &[],
-        run: None,
+        run: Some(verify_checksums_unreachable),
     },
     Command {
         path: "core version",
@@ -243,10 +243,38 @@ pub(super) fn try_run_before_wp_load(
     args: &[String],
     assoc: &Assoc,
 ) -> Option<Result<(), Halt>> {
-    if path == "core download" {
-        return Some(download(globals, args, assoc));
+    match path {
+        "core download" => Some(download(globals, args, assoc)),
+        "core verify-checksums" => Some(verify_checksums(globals, assoc)),
+        _ => None,
     }
-    None
+}
+
+fn verify_checksums_unreachable(_: &mut Cli, _: &[String], _: &Assoc) -> Result<(), Halt> {
+    unreachable!("wp core verify-checksums runs before_wp_load")
+}
+
+/// Checksum_Core_Command::__invoke (offline install check; network fetch refuses explicitly).
+fn verify_checksums(globals: &Globals, assoc: &Assoc) -> Result<(), Halt> {
+    let has_version = assoc
+        .get("version")
+        .map(arg_string)
+        .is_some_and(|v| !v.is_empty());
+    if !has_version {
+        let root = globals
+            .path
+            .clone()
+            .or_else(|| std::env::current_dir().ok())
+            .unwrap_or_else(|| std::path::PathBuf::from("."));
+        if !root.join("wp-includes/version.php").is_file() {
+            return Err(super::error(
+                "This does not seem to be a WordPress install.\nPass --path=`path/to/wordpress` or run `wp core download`.",
+            ));
+        }
+    }
+    Err(super::unsupported(
+        "fetching core checksums from api.wordpress.org",
+    ))
 }
 
 /// Core_Command::download (offline validation & existing-files checks).

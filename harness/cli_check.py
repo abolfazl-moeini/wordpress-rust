@@ -43,6 +43,9 @@ CLI_NO_CFG_HOME = Path(tempfile.mkdtemp(prefix='wprs-cli-nocfg-'))
 # Scratch directories for wp package, wp scaffold, and wp post edit.
 PACKAGE_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-pkg-'))
 (PACKAGE_DIR / 'vendor' / 'demo' / 'pkg').mkdir(parents=True, exist_ok=True)
+PACKAGE_NOT_A_DIR = PACKAGE_DIR / 'not-a-dir'
+PACKAGE_NOT_A_DIR.write_text('x')
+EMPTY_WP_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-empty-wp-'))
 SCAFFOLD_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-scaffold-'))
 POST_EDIT_SCRIPT = Path(tempfile.mkdtemp(prefix='wprs-cli-editor-')) / 'edit.sh'
 POST_EDIT_SCRIPT.write_text('#!/bin/sh\nprintf " edited" >> "$1"\n')
@@ -2542,6 +2545,17 @@ CASES = [
          'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}, 'no_php_deprecated': True},
         {'argv': ['package', 'install', '/nonexistent-dir-pkg'],
          'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}, 'no_php_deprecated': True},
+    ]),
+    ('offline:cli-batch4', [
+        {'argv': ['server', '--bogus'], 'no_php_deprecated': True},
+        {'argv': ['server', 'extra-arg'], 'no_php_deprecated': True},
+        {'argv': ['cli', 'update', '--bogus'], 'no_php_deprecated': True},
+        {'argv': ['cli', 'update', 'extra-arg'], 'no_php_deprecated': True},
+        {'argv': ['core', 'verify-checksums', '--bogus'], 'no_php_deprecated': True},
+        {'argv': ['core', 'verify-checksums', 'extra-arg'], 'no_php_deprecated': True},
+        {'argv': ['core', 'verify-checksums', f'--path={EMPTY_WP_DIR}'], 'no_php_deprecated': True},
+        {'argv': ['package', 'update'],
+         'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_NOT_A_DIR)}, 'no_php_deprecated': True},
     ]),
 ]
 

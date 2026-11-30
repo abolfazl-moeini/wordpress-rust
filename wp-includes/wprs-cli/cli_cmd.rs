@@ -179,7 +179,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[--patch] [--minor] [--major] [--stable] [--nightly] [--yes] [--insecure]",
         params: &[],
-        run: None,
+        run: Some(update_cli),
     },
     Command {
         path: "cli version",
@@ -752,6 +752,9 @@ pub(super) fn try_run_before_wp_load(
         "cli check-update" => Some(Err(super::unsupported(
             "checking GitHub for WP-CLI updates",
         ))),
+        "cli update" => Some(Err(super::unsupported(
+            "self-updating wprs via `wp cli update`",
+        ))),
         _ => None,
     }
 }
@@ -762,6 +765,10 @@ fn info_cli(_: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
 
 fn check_update_cli(_: &mut Cli, _: &[String], _: &Assoc) -> Result<(), Halt> {
     Err(super::unsupported("checking GitHub for WP-CLI updates"))
+}
+
+fn update_cli(_: &mut Cli, _: &[String], _: &Assoc) -> Result<(), Halt> {
+    Err(super::unsupported("self-updating wprs via `wp cli update`"))
 }
 
 fn info_direct(assoc: &Assoc) -> Result<(), Halt> {

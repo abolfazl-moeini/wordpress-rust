@@ -208,6 +208,12 @@
     ],
     "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::param_dump)"
   },
+  "cli-command:WP-CLI:wp cli update": {
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs",
+    "cases": [
+      "cli:offline:cli-batch4"
+    ]
+  },
   "cli-command:WP-CLI:wp cli version": {
     "cases": [
       "cli:cli:commands"
@@ -483,6 +489,12 @@
       "cli:core:update-db"
     ],
     "rust": "wp-includes/wprs-cli/core.rs (Core_Command::update_db)"
+  },
+  "cli-command:WP-CLI:wp core verify-checksums": {
+    "rust": "wp-includes/wprs-cli/core.rs",
+    "cases": [
+      "cli:offline:cli-batch4"
+    ]
   },
   "cli-command:WP-CLI:wp core version": {
     "cases": [
@@ -1226,6 +1238,12 @@
     ],
     "rust": "wp-includes/wprs-cli/package.rs::cmd_uninstall"
   },
+  "cli-command:WP-CLI:wp package update": {
+    "rust": "wp-includes/wprs-cli/package.rs",
+    "cases": [
+      "cli:offline:cli-batch4"
+    ]
+  },
   "cli-command:WP-CLI:wp plugin": {
     "cases": [
       "cli:plugin:manage"
@@ -1633,6 +1651,12 @@
       "cli:search-replace"
     ],
     "rust": "src/cli/search_replace.rs (Search_Replace_Command, SearchReplacer; wprs JSON storage columns value-aware)"
+  },
+  "cli-command:WP-CLI:wp server": {
+    "rust": "wp-includes/wprs-cli/eval_import.rs",
+    "cases": [
+      "cli:offline:cli-batch4"
+    ]
   },
   "cli-command:WP-CLI:wp shell": {
     "cases": [
