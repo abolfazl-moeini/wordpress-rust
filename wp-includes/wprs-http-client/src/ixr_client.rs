@@ -85,6 +85,18 @@ fn error_prop(error: &Value, name: &str) -> Value {
     }
 }
 
+const IXR_USER_AGENT: &str = "The Incutio XML-RPC PHP Library";
+const IXR_MULTICALL_USER_AGENT: &str = "The Incutio XML-RPC PHP Library (multicall client)";
+
+fn client_endpoint(server: &str, path: &Value, port: Value) -> (String, Value, String) {
+    if is_falsy_path(path) {
+        let (_, host, url_port, url_path) = parse_server_url(server);
+        (host, url_port.unwrap_or(Value::Int(80)), url_path)
+    } else {
+        (server.to_owned(), port, php_str(path))
+    }
+}
+
 /// `IXR_Client` (`wp-includes/IXR/class-IXR-client.php`).
 #[derive(Debug, Clone)]
 pub struct IxrClient {
@@ -105,17 +117,12 @@ pub struct IxrClient {
 impl IxrClient {
     /// `IXR_Client::__construct( $server, $path = false, $port = 80, $timeout = 15 )`.
     pub fn new(server: &str, path: Value, port: Value, timeout: Value) -> Self {
-        let (host, resolved_port, resolved_path) = if is_falsy_path(&path) {
-            let (_, host, url_port, url_path) = parse_server_url(server);
-            (host, url_port.unwrap_or(Value::Int(80)), url_path)
-        } else {
-            (server.to_owned(), port, php_str(&path))
-        };
+        let (host, resolved_port, resolved_path) = client_endpoint(server, &path, port);
         Self {
             server: host,
             port: resolved_port,
             path: resolved_path,
-            useragent: "The Incutio XML-RPC PHP Library".to_owned(),
+            useragent: IXR_USER_AGENT.to_owned(),
             response: Value::Null,
             message: None,
             debug: false,
@@ -129,7 +136,9 @@ impl IxrClient {
     /// PHP4 constructor `IXR_Client::IXR_Client( $server, $path = false, $port = 80, $timeout = 15 )`.
     #[allow(non_snake_case)]
     pub fn IXR_Client(&mut self, server: &str, path: Value, port: Value, timeout: Value) {
-        *self = Self::new(server, path, port, timeout);
+        (self.server, self.port, self.path) = client_endpoint(server, &path, port);
+        self.useragent = IXR_USER_AGENT.to_owned();
+        self.timeout = timeout;
     }
 
     /// `IXR_Client::query( ...$args )`.
@@ -327,7 +336,7 @@ impl IxrClientMulticall {
     /// `IXR_ClientMulticall::__construct( $server, $path = false, $port = 80 )`.
     pub fn new(server: &str, path: Value, port: Value) -> Self {
         let mut base = IxrClient::new(server, path, port, Value::Int(15));
-        base.useragent = "The Incutio XML-RPC PHP Library (multicall client)".to_owned();
+        base.useragent = IXR_MULTICALL_USER_AGENT.to_owned();
         Self {
             base,
             calls: Vec::new(),
@@ -337,7 +346,8 @@ impl IxrClientMulticall {
     /// PHP4 constructor `IXR_ClientMulticall::IXR_ClientMulticall`.
     #[allow(non_snake_case)]
     pub fn IXR_ClientMulticall(&mut self, server: &str, path: Value, port: Value) {
-        *self = Self::new(server, path, port);
+        self.base.IXR_Client(server, path, port, Value::Int(15));
+        self.base.useragent = IXR_MULTICALL_USER_AGENT.to_owned();
     }
 
     /// `IXR_ClientMulticall::addCall( ...$args )`.
@@ -397,7 +407,7 @@ impl WpHttpIxrClient {
             server: host,
             port: resolved_port,
             path: resolved_path,
-            useragent: "The Incutio XML-RPC PHP Library".to_owned(),
+            useragent: IXR_USER_AGENT.to_owned(),
             response: Value::Null,
             message: None,
             debug: false,

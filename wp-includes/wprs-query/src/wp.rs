@@ -305,9 +305,6 @@ impl Wp {
         self.matched_query = None;
         self.did_permalink = false;
         let rw = Rewrite::load(ctx)?;
-        if !rw.using_permalinks() {
-            return Ok((None, None, false));
-        }
         let rewrite = wp_rewrite_rules(ctx, &rw)?;
         if rewrite.0.is_empty() {
             return Ok((None, None, false));

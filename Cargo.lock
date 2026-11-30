@@ -2219,6 +2219,7 @@ dependencies = [
 name = "wprs-admin"
 version = "0.1.0"
 dependencies = [
+ "serde_json",
  "wprs-auth",
  "wprs-db",
  "wprs-formatting",
