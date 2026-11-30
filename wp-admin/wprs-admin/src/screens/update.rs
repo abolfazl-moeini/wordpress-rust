@@ -25,12 +25,31 @@ pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("update.php", |ctx, _, 
     serve(ctx, query)
 })];
 
+/// wp_update_plugins() and wp_update_themes() on load-update.php and
+/// load-update-core.php. The theme scan also refreshes expired theme roots.
+pub(super) fn check_for_updates(ctx: &mut Ctx, timeout: i64) -> Result<()> {
+    require_unhooked(ctx, "plugins_update_check_locales")?;
+    super::themes::offline_update_check(ctx, "update_plugins", timeout, &[])?;
+    require_unhooked(ctx, "themes_update_check_locales")?;
+    let checked: Vec<(String, String)> = super::themes::installed(ctx)?
+        .iter()
+        .map(|theme| {
+            (
+                theme.stylesheet.to_string(),
+                super::themes::file_header(theme, "Version"),
+            )
+        })
+        .collect();
+    super::themes::offline_update_check(ctx, "update_themes", timeout, &checked)
+}
+
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;
     let mut admin = match super::screens::bootstrap(ctx, "update.php", "")? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
+    check_for_updates(ctx, 3600)?;
     let empty = |ctx: &mut Ctx, admin: &super::page::Admin| -> Result<Response> {
         let headers = page::response_headers(ctx, admin)?;
         Ok(Response {

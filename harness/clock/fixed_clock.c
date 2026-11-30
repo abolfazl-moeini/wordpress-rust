@@ -12,7 +12,9 @@
  * both servers, anchor the real time at which it was set, and divisor slows
  * the clock so a step does not cross a second while it runs. Each process
  * also returns strictly increasing microseconds, as microtime() callers
- * (cache last_changed) expect. With no file, or a record whose divisor is 0,
+ * (cache last_changed) expect. For comparisons at millisecond precision,
+ * a divisor of -1 holds both processes within the first millisecond.
+ * With no file, or a record whose divisor is 0,
  * the real clock is returned. Monotonic clocks are left alone.
  */
 #define _GNU_SOURCE
@@ -34,7 +36,7 @@ struct record {
     volatile int64_t seq;      /* odd while the harness writes */
     volatile int64_t base_ns;  /* fake time at anchor */
     volatile int64_t anchor_ns;/* real time at which base was set */
-    volatile int64_t divisor;  /* 0: real clock */
+    volatile int64_t divisor;  /* 0: real clock; -1: first millisecond */
 };
 
 static const struct record *shared;
@@ -84,13 +86,16 @@ static int64_t fake_ns(void) {
         divisor = shared->divisor;
         atomic_thread_fence(memory_order_acquire);
     } while ((seq & 1) || seq != shared->seq);
-    if (divisor <= 0) return -1;
-    int64_t now = real_ns();
-    int64_t elapsed = now > anchor ? (now - anchor) / divisor : 0;
-    int64_t us = (base + elapsed) / 1000;
+    if (divisor == 0) return -1;
+    int64_t us = base / 1000;
+    if (divisor > 0) {
+        int64_t now = real_ns();
+        if (now > anchor) us += (now - anchor) / divisor / 1000;
+    }
     int64_t prev = atomic_load(&last_us);
     for (;;) {
         int64_t next = us > prev ? us : prev + 1;
+        if (divisor < 0 && next > us + 999) return (us + 999) * 1000;
         if (atomic_compare_exchange_weak(&last_us, &prev, next)) { us = next; break; }
     }
     return us * 1000;

@@ -534,7 +534,7 @@ def send(fetch, base, path, headers, method='GET', body=None, dump=None, distinc
     whose only time-stamped state is aligned before the comparison)."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     responses = {}
-    fixed_clock.step(distinct)
+    fixed_clock.step(distinct, same_millisecond=path.partition('?')[0] == '/wp-admin/customize.php')
     started = int(time.time())
 
     def run(side):

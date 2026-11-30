@@ -33,6 +33,7 @@ import instance
 SOURCE = Path(__file__).resolve().parent / 'clock/fixed_clock.c'
 RECORD = struct.Struct('<qqqq')  # seq, base_ns, anchor_ns, divisor
 DIVISOR = 1000
+FIXED_MILLISECOND = -1
 DARWIN = sys.platform == 'darwin'
 PRELOAD = 'DYLD_INSERT_LIBRARIES' if DARWIN else 'LD_PRELOAD'
 # Recorded by harness/native when it starts the reference server with the shim.
@@ -142,12 +143,15 @@ def _base():
         return RECORD.unpack(handle.read(RECORD.size))[1]
 
 
-def step(distinct=True):
+def step(distinct=True, same_millisecond=False):
     """Start a comparison step: both servers read the same whole second, and
     a later step than any before it (as waiting for a second boundary did:
     MySQL orders rows with equal dates arbitrarily). distinct=False lets a
     step that writes nothing dated share the previous step's second instead
-    of waiting for the next one. The clock never runs ahead of real time."""
+    of waiting for the next one. same_millisecond=True starts on a fresh
+    second and holds both servers within its first millisecond so millisecond
+    timestamps (such as Customizer's initialServerTimestamp) match even when
+    one server takes over a real second. The clock never runs ahead of real time."""
     global _stepped
     if not active():
         time.sleep(1.05 - time.time() % 1)
@@ -155,10 +159,11 @@ def step(distinct=True):
     now = time.time_ns()
     second = 1_000_000_000
     previous = _base()
-    if distinct and now - now % second <= previous:
+    if (distinct or same_millisecond) and now - now % second <= previous:
         time.sleep((previous + second - now) / second)
         now = max(time.time_ns(), previous + second)
-    _write(now - now % second, now, DIVISOR)
+    divisor = FIXED_MILLISECOND if same_millisecond else DIVISOR
+    _write(now - now % second, now, divisor)
     if not _stepped:
         _stepped = True
         atexit.register(release)
