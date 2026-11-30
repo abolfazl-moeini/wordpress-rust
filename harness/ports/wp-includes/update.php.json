@@ -86,13 +86,15 @@
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "hook:wp-includes/update.php:core_version_check_query_args": {
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "hook:wp-includes/update.php:dynamic: \"update_plugins_{$hostname}\", false, $plugin_data, $plugin_file, $locales ); if ( ! $update ) { continue; } $update = (object) $update; // Is it valid? We require at least a version. if ( ! isset( $update->version": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
@@ -110,25 +112,29 @@
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "hook:wp-includes/update.php:themes_update_check_locales": {
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "hook:wp-includes/update.php:wp_get_update_data": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "upgrade-api:update-misc"
-    ]
+    ],
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "hook:wp-includes/update.php:wp_maybe_auto_update": {
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   }
 }

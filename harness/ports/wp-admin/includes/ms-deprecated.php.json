@@ -4,76 +4,87 @@
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:deactivate_sitewide_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:get_site_allowed_themes": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:install_global_terms": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:is_wpmu_sitewide_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:ms_deprecated_blogs_file": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:mu_options": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:sync_category_tag_slugs": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:wpmu_checkAvailableSpace": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:wpmu_get_blog_allowedthemes": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-admin/includes/ms-deprecated.php:wpmu_menu": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks",
       "upgrade-api:ms-admin"
-    ]
+    ],
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   }
 }

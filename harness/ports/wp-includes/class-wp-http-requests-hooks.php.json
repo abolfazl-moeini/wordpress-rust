@@ -4,7 +4,8 @@
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch3"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/class-wp-http-requests-hooks.php:dynamic: \"requests-{$hook}\", $parameters, $this->request, $this->url ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores return $result; } }": {
     "cases": [
@@ -24,13 +25,15 @@
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch3"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-http-requests-hooks.php:WP_HTTP_Requests_Hooks::dispatch": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-classes-batch3"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

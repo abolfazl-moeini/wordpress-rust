@@ -13,7 +13,7 @@
 //!
 //! Refused explicitly:
 //! `--all-tables` with a table outside the site prefix, serialized objects
-//! of classes other than stdClass while recursing into objects, and
+//! of classes other than stdClass and WP_Error while recursing into objects, and
 //! serialized data that wprs cannot round-trip byte for byte (custom
 //! `C:`/`E:` payloads, references, trailing bytes after the value).
 
@@ -181,7 +181,7 @@ impl Replacer<'_> {
                 Value::Array(array) if stored_object(array).is_some() => {
                     if self.recurse_objects {
                         let class = stored_object(array).unwrap_or_default();
-                        if !class.eq_ignore_ascii_case(b"stdClass") {
+                        if !supports_object(&class) {
                             return Err(unsupported(format_args!(
                                 "search-replace inside serialized {} objects",
                                 String::from_utf8_lossy(&class)
@@ -189,18 +189,18 @@ impl Replacer<'_> {
                         }
                         let key = Key::String(b"__php_properties".to_vec());
                         if let Some(Value::Array(properties)) = array.get_mut(&key) {
-                            self.run_values(properties, true)?;
+                            self.run_values(properties, Some(&class))?;
                         }
                     }
                 }
-                Value::Array(array) => self.run_values(array, false)?,
+                Value::Array(array) => self.run_values(array, None)?,
                 Value::Object { class, properties } if self.recurse_objects => {
-                    if !class.eq_ignore_ascii_case("stdClass") {
+                    if !supports_object(class.as_bytes()) {
                         return Err(unsupported(format_args!(
                             "search-replace inside serialized {class} objects"
                         )));
                     }
-                    self.run_values(properties, true)?;
+                    self.run_values(properties, Some(class.as_bytes()))?;
                 }
                 Value::String(bytes) => {
                     let old_data = if self.logging {
@@ -236,10 +236,14 @@ impl Replacer<'_> {
 
     /// The array loop, or `foreach ( $object as $key => $value )`, which
     /// sees only public (unmangled) properties.
-    fn run_values(&self, array: &mut PhpArray, public_only: bool) -> Result<(), Halt> {
+    fn run_values(&self, array: &mut PhpArray, object_class: Option<&[u8]>) -> Result<(), Halt> {
         let keys: Vec<Key> = array.iter().map(|(k, _)| k.clone()).collect();
         for key in keys {
-            if public_only && matches!(&key, Key::String(name) if name.first() == Some(&0)) {
+            if let (Some(class), Key::String(name)) = (object_class, &key)
+                && (name.first() == Some(&0)
+                    // Older pattern-directory caches stored this protected property without mangling.
+                    || (class.eq_ignore_ascii_case(b"WP_Error") && name == b"additional_data"))
+            {
                 continue;
             }
             if let Some(slot) = array.get_mut(&key) {
@@ -298,6 +302,10 @@ impl LogConfig {
     fn write_bytes(&self, bytes: &[u8]) {
         self.target.borrow_mut().write_bytes(bytes);
     }
+}
+
+fn supports_object(class: &[u8]) -> bool {
+    class.eq_ignore_ascii_case(b"stdClass") || class.eq_ignore_ascii_case(b"WP_Error")
 }
 
 struct Run<'a> {
@@ -1552,6 +1560,35 @@ mod tests {
             br#"s:14:"a:1:{i:0;i:1;}";"#
         );
         assert_eq!(replace(b"b:0;"), b"b:0;");
+    }
+
+    #[test]
+    fn search_replace_walks_public_wp_error_properties() {
+        let serialized = b"O:8:\"WP_Error\":3:{\
+            s:6:\"errors\";a:1:{s:3:\"foo\";a:1:{i:0;s:3:\"foo\";}}\
+            s:10:\"error_data\";a:1:{s:3:\"foo\";s:3:\"foo\";}\
+            s:18:\"\0*\0additional_data\";a:1:{s:3:\"foo\";a:1:{i:0;s:3:\"foo\";}}}";
+        let expected = b"O:8:\"WP_Error\":3:{\
+            s:6:\"errors\";a:1:{s:3:\"foo\";a:1:{i:0;s:6:\"barbaz\";}}\
+            s:10:\"error_data\";a:1:{s:3:\"foo\";s:6:\"barbaz\";}\
+            s:18:\"\0*\0additional_data\";a:1:{s:3:\"foo\";a:1:{i:0;s:3:\"foo\";}}}";
+        assert_eq!(replace(serialized), expected);
+
+        let stored = wprs_php::decode_stored(
+            br#"{"__php_class":"WP_Error","__php_properties":{"errors":{"foo":"foo"},"additional_data":["foo"]}}"#,
+        );
+        let replacer = Replacer {
+            from: b"foo",
+            to: b"barbaz",
+            recurse_objects: true,
+        };
+        let actual = replacer.run(stored, false).unwrap();
+        assert_eq!(
+            actual,
+            wprs_php::decode_stored(
+                br#"{"__php_class":"WP_Error","__php_properties":{"errors":{"foo":"barbaz"},"additional_data":["foo"]}}"#,
+            ),
+        );
     }
 
     #[test]

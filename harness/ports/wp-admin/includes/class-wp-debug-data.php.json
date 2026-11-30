@@ -31,7 +31,8 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::debug_data": {
     "rust": "src/admin/site_health.rs::info_tab",
@@ -94,7 +95,8 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_filesystem": {
     "rust": "src/admin/site_health.rs::wp_filesystem",
@@ -113,7 +115,8 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_parent_theme": {
     "rust": "src/admin/site_health.rs::wp_themes",
@@ -132,21 +135,24 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_inactive": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_raw_data": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "upgrade-api:menu-debug-data"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_server": {
     "rust": "src/admin/site_health.rs::wp_server",

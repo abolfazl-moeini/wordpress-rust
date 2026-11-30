@@ -5,6 +5,7 @@
       "suite:SimplePie\\HTTP\\FileClient::request",
       "suite:SimplePie\\HTTP\\Psr18Client::request",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

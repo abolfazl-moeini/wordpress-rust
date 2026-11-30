@@ -27,7 +27,8 @@
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_default": {
     "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_column_default",
@@ -63,7 +64,8 @@
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_admin_url": {
     "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_get_admin_url",

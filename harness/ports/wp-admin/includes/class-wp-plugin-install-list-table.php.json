@@ -4,7 +4,8 @@
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:dynamic: \"install_plugins_table_api_args_{$tab}\", $args ); if ( ! $args ) { return; } $api = plugins_api( 'query_plugins', $args ); if ( is_wp_error( $api": {
     "cases": [
@@ -58,104 +59,119 @@
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::display": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::display_rows": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::display_tablenav": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_columns": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_dependencies_notice": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_installed_plugin_slugs": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_installed_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_more_details_link": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_table_classes": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::get_views": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::no_items": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::order_callback": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::prepare_items": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::views": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The cited PHP probe checks existence or other symbols."
   }
 }

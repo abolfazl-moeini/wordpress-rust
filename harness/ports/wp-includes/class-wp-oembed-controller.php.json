@@ -1,6 +1,5 @@
 {
   "class:wp-includes/class-wp-oembed-controller.php:WP_oEmbed_Controller": {
-    "rust": "wprs-rest::oembed (GET /oembed/1.0/embed and /oembed/1.0/proxy)",
     "cases": [
       "http:rest-oembed-embed-local-post",
       "http:rest-oembed-proxy-post",
@@ -19,58 +18,59 @@
       "editor:administrator:oembed-proxy-external-not-found",
       "media:upload",
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "rust": "wprs-rest::oembed (GET /oembed/1.0/embed and /oembed/1.0/proxy)"
   },
   "hook:wp-includes/class-wp-oembed-controller.php:oembed_default_width": {
-    "rust": "wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::register_routes",
     "cases": [
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "rust": "wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::register_routes"
   },
   "hook:wp-includes/class-wp-oembed-controller.php:oembed_request_post_id": {
-    "rust": "wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_item",
     "cases": [
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "rust": "wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_item"
   },
   "hook:wp-includes/class-wp-oembed-controller.php:oembed_result": {
-    "rust": "wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_proxy_item",
     "cases": [
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "rust": "wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_proxy_item"
   },
   "hook:wp-includes/class-wp-oembed-controller.php:rest_oembed_ttl": {
-    "rust": "wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_proxy_item",
     "cases": [
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "rust": "wp-includes/wprs-rest/src/oembed.rs::WpOEmbedController::get_proxy_item"
   },
   "method:wp-includes/class-wp-oembed-controller.php:WP_oEmbed_Controller::get_item": {
-    "rust": "wprs-rest::oembed::get_embed",
     "cases": [
       "media:upload",
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "rust": "wprs-rest::oembed::get_embed"
   },
   "method:wp-includes/class-wp-oembed-controller.php:WP_oEmbed_Controller::get_proxy_item": {
-    "rust": "wprs-rest::oembed::get_proxy",
     "cases": [
       "http:rest-oembed-proxy-post",
       "http:rest-oembed-proxy-page-xml-format"
-    ]
+    ],
+    "rust": "wprs-rest::oembed::get_proxy"
   },
   "method:wp-includes/class-wp-oembed-controller.php:WP_oEmbed_Controller::get_proxy_item_permissions_check": {
-    "rust": "wprs-rest::permissions::oembed_proxy_permissions_check",
     "cases": [
       "http:rest-oembed-proxy-post"
-    ]
+    ],
+    "rust": "wprs-rest::permissions::oembed_proxy_permissions_check"
   },
   "method:wp-includes/class-wp-oembed-controller.php:WP_oEmbed_Controller::register_routes": {
-    "rust": "wprs-rest::oembed::handlers",
     "cases": [
       "media:upload",
       "http:rest-oembed-proxy-post",
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "rust": "wprs-rest::oembed::handlers"
   }
 }

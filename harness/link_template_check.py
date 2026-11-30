@@ -214,9 +214,26 @@ def canonical_calls():
     return out
 
 
+def preview_calls():
+    cases = [
+        ({'preview_id': 19, 'preview_nonce': 'abc123'}, ''),
+        ({'preview': 'false', 'first': 'x', 'remove': False},
+         'https://preview.example.test/view?remove=1&preview=old#part'),
+        ({'flag': '', 'preview': False, 'category': [2, 5]}, '/preview?search=a%20b#fragment'),
+        ({'keep': 'two', 'preview': 'no'}, '0'),
+        ({}, '//preview.example.test/path'),
+    ]
+    return [
+        {'fn': 'get_preview_post_link_with', 'id': pid, 'query_args': args, 'preview_link': link}
+        for pid in [*range(1, 81), 99999]
+        for args, link in cases
+    ]
+
 def cases(native, root, local, binary, config, selected):
     return (run_suite(native, root, local, binary, config, selected, 'link-template:urls',
                       [{'permalink_structure': s, 'calls': calls()} for s in STRUCTURES])
+            + run_suite(native, root, local, binary, config, selected, 'link-template:preview-links',
+                        [{'permalink_structure': s, 'calls': preview_calls()} for s in STRUCTURES[:2]])
             + run_suite(native, root, local, binary, config, selected, 'link-template:site-urls',
                         [{'permalink_structure': '', 'calls': site_calls()}])
             + run_suite(native, root, local, binary, config, selected, 'link-template:users',

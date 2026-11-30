@@ -87,6 +87,9 @@ foreach ($programs as $program) {
             case 'get_preview_post_link':
                 $r = get_post($id) ? get_preview_post_link($id) : false;
                 break;
+            case 'get_preview_post_link_with':
+                $r = get_preview_post_link($id, $c['query_args'], $c['preview_link']);
+                break;
             case 'get_author_feed_link':
                 $r = get_author_feed_link($id);
                 break;

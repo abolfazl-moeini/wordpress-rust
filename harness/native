@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import secrets
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -164,7 +165,8 @@ def start_http():
                **fixed_clock.env()}
         fixed_clock.MARKER.unlink(missing_ok=True)
         fixed_clock.reset()
-        child = subprocess.Popen([fixed_clock.php(PHP), '-d', 'opcache.enable_cli=1', '-S',
+        child = subprocess.Popen([fixed_clock.php(PHP), '-d', 'opcache.enable_cli=1',
+                                  '-d', 'max_execution_time=0', '-S',
                                   f'127.0.0.1:{port}', '-t', str(SITE),
                                   str(ROOT / 'harness/native-router.php')],
                                  stdin=subprocess.DEVNULL, stdout=log, stderr=log,
@@ -321,19 +323,35 @@ def check():
     print('Native reference environment ready:', instance.reference_base(), f'(Host: {instance.HOST})')
 
 
+def http_processes(group):
+    """The PHP parent and workers from this checkout's dedicated session."""
+    router = str(ROOT / 'harness/native-router.php')
+    processes = run(['ps', '-axo', 'pid=,pgid=,command='])
+    pids = []
+    for line in processes.splitlines():
+        if line.endswith(router):
+            pid, pgid, _ = line.split(None, 2)
+            if int(pgid) == group:
+                pids.append(int(pid))
+    return pids
+
+
 def stop_http():
     pidfile = LOCAL / 'php.pid'
     fixed_clock.MARKER.unlink(missing_ok=True)
     if pidfile.exists():
         pid = int(pidfile.read_text())
-        command = subprocess.run(['ps', '-p', str(pid), '-o', 'command='],
-                                 text=True, capture_output=True).stdout
-        if str(ROOT / 'harness/native-router.php') in command:
-            os.kill(pid, 15)
-            for _ in range(50):
-                if subprocess.run(['ps', '-p', str(pid)], capture_output=True).returncode:
-                    break
-                time.sleep(0.1)
+        # PHP's multi-worker server can leave the workers listening after
+        # the parent exits. Signal each verified member of its own session.
+        for member in http_processes(pid):
+            try:
+                os.kill(member, signal.SIGTERM)
+            except ProcessLookupError:
+                pass
+        for _ in range(50):
+            if not http_processes(pid):
+                break
+            time.sleep(0.1)
         pidfile.unlink()
 
 

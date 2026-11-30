@@ -347,7 +347,8 @@
   "function:wp-includes/link-template.php:get_preview_post_link": {
     "rust": "wprs-feeds::permalinks::get_preview_post_link",
     "cases": [
-      "link-template:urls"
+      "link-template:urls",
+      "link-template:preview-links"
     ]
   },
   "function:wp-includes/link-template.php:get_previous_comments_link": {

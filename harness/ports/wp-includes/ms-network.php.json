@@ -3,42 +3,49 @@
     "cases": [
       "taxonomy-api:ms-site-network-blogs-load-constants"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-includes/ms-network.php:clean_network_cache": {
     "cases": [
       "taxonomy-api:ms-site-network-blogs-load-constants"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-includes/ms-network.php:get_network": {
     "cases": [
       "taxonomy-api:ms-site-network-blogs-load-constants"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-includes/ms-network.php:get_networks": {
     "cases": [
       "taxonomy-api:ms-site-network-blogs-load-constants"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "function:wp-includes/ms-network.php:update_network_cache": {
     "cases": [
       "taxonomy-api:ms-site-network-blogs-load-constants"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-includes/ms-network.php:clean_network_cache": {
     "cases": [
       "taxonomy-api:ms-site-network-blogs-load-constants"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
   "hook:wp-includes/ms-network.php:get_network": {
     "cases": [
       "taxonomy-api:ms-site-network-blogs-load-constants"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
+    "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   }
 }

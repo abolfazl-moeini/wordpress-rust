@@ -4,7 +4,8 @@
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks",
       "theme:tags-core-widgets"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/widgets/class-wp-widget-block.php:widget_block_content": {
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",

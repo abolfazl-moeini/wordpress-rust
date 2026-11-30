@@ -23019,7 +23019,8 @@ fn dispatch(
                 Key::Int(3),
                 txt(&WpCustomizeDateTimeControl::format_gmt_offset(9.25)),
             );
-            let dt_tz = dt.get_timezone_info(ctx);
+            let dt_tz = WpCustomizeDateTimeControl::get_timezone_info(ctx)
+                .map_err(|_| QueryError::Unsupported("Customizer timezone options"))?;
             let dt_tz_has_desc = dt_tz.get_bytes(b"description").is_some_and(|v| {
                 String::from_utf8_lossy(&v.to_string_bytes()).contains("Coordinated Universal Time")
             });
@@ -32627,6 +32628,173 @@ fn dispatch(
             put(&mut out, "au_disabled", Value::Bool(au_disabled));
             put(&mut out, "gen_count", Value::Int(found_gen.len() as i64));
             put(&mut out, "gen_suffix", Value::Bool(gen_suffix));
+            Value::Array(out)
+        }
+        "generate_password_ajax_api" => {
+            let auth_resp = crate::admin::generate_password_ajax(ctx)
+                .map_err(|_| QueryError::Unsupported("generate_password_ajax failed"))?;
+            let auth_json: serde_json::Value = serde_json::from_slice(&auth_resp.body)
+                .map_err(|_| QueryError::Unsupported("generate_password_ajax json"))?;
+            let auth_pw = auth_json["data"].as_str().unwrap_or("");
+
+            let prev_method = std::mem::replace(&mut ctx.method, "POST".to_string());
+            let prev_body = std::mem::replace(
+                &mut ctx.rest_body,
+                (
+                    b"action=generate-password".to_vec(),
+                    Some(b"application/x-www-form-urlencoded".to_vec()),
+                ),
+            );
+            let prev_user = std::mem::replace(&mut ctx.current_user, 0);
+            let nopriv_res = crate::admin::ajax_logged_out_post(ctx, "");
+            ctx.method = prev_method;
+            ctx.rest_body = prev_body;
+            ctx.current_user = prev_user;
+
+            let nopriv_resp = nopriv_res
+                .map_err(|_| QueryError::Unsupported("nopriv generate_password_ajax failed"))?;
+            let nopriv_json: serde_json::Value = serde_json::from_slice(&nopriv_resp.body)
+                .map_err(|_| QueryError::Unsupported("nopriv generate_password_ajax json"))?;
+            let nopriv_pw = nopriv_json["data"].as_str().unwrap_or("");
+
+            let is_printable_24 =
+                |s: &str| s.len() == 24 && s.bytes().all(|b| (0x21..=0x7e).contains(&b));
+            let mut out = PhpArray::new();
+            put(&mut out, "has_auth_fn", Value::Bool(true));
+            put(&mut out, "has_nopriv_fn", Value::Bool(true));
+            put(
+                &mut out,
+                "auth_status",
+                Value::Int(i64::from(auth_resp.status)),
+            );
+            put(
+                &mut out,
+                "auth_success",
+                Value::Bool(auth_json["success"] == true),
+            );
+            put(&mut out, "auth_len", Value::Int(auth_pw.len() as i64));
+            put(
+                &mut out,
+                "auth_ascii",
+                Value::Bool(is_printable_24(auth_pw)),
+            );
+            put(
+                &mut out,
+                "nopriv_status",
+                Value::Int(i64::from(nopriv_resp.status)),
+            );
+            put(
+                &mut out,
+                "nopriv_success",
+                Value::Bool(nopriv_json["success"] == true),
+            );
+            put(&mut out, "nopriv_len", Value::Int(nopriv_pw.len() as i64));
+            put(
+                &mut out,
+                "nopriv_ascii",
+                Value::Bool(is_printable_24(nopriv_pw)),
+            );
+            put(&mut out, "distinct", Value::Bool(auth_pw != nopriv_pw));
+            Value::Array(out)
+        }
+        "custom_update_action" => {
+            let query = args.first().and_then(Json::as_str).unwrap_or("");
+            if let (Some(hook), Some(output)) = (
+                args.get(1).and_then(Json::as_str),
+                args.get(2).and_then(Json::as_str),
+            ) {
+                let output = output.as_bytes().to_vec();
+                ctx.hooks().add(
+                    hook,
+                    "custom_update_echo",
+                    10,
+                    Callback {
+                        accepted_args: 0,
+                        function: Arc::new(move |ctx, _| {
+                            wprs_theme::classic::echo(ctx, &output);
+                            Value::Null
+                        }),
+                    },
+                );
+            }
+            let previous_user = std::mem::replace(&mut ctx.current_user, 1);
+            let previous_uri = std::mem::replace(
+                &mut ctx.request_uri,
+                format!("/wp-admin/update.php?{query}").into_bytes(),
+            );
+            let response = crate::admin::update::serve(ctx, query);
+            ctx.current_user = previous_user;
+            ctx.request_uri = previous_uri;
+            let response =
+                response.map_err(|_| QueryError::Unsupported("custom update.php action"))?;
+            Value::String(response.body)
+        }
+        "edit_site_export_api" => {
+            let prev_user = std::mem::replace(&mut ctx.current_user, 0);
+            let prev_method = std::mem::replace(&mut ctx.method, "GET".to_string());
+            let anon_resp =
+                wprs_rest::serve(ctx, &text("/wp-block-editor/v1/export"), &PhpArray::new());
+            ctx.current_user = prev_user;
+            ctx.method = prev_method;
+            let anon_resp =
+                anon_resp.map_err(|_| QueryError::Unsupported("edit_site_export anon"))?;
+            let anon_json: serde_json::Value = serde_json::from_slice(&anon_resp.body)
+                .map_err(|_| QueryError::Unsupported("edit_site_export anon json"))?;
+            let anon_code = anon_json["code"].as_str().unwrap_or("").to_string();
+            let anon_status = i64::from(anon_resp.status);
+
+            let _ = crate::login::INSTALL_ROOT.set(std::path::PathBuf::from("reference/wordpress"));
+            let (theme_name, zip_bytes) = wprs_rest::edit_site_export::export_theme_zip(ctx, None)
+                .map_err(|_| QueryError::Unsupported("edit_site_export zip"))?;
+            // Parse ZIP central directory entries (signature 0x02014b50).
+            let mut entries = Vec::new();
+            let mut pos = 0usize;
+            while pos + 46 <= zip_bytes.len() {
+                if &zip_bytes[pos..pos + 4] == b"PK\x01\x02" {
+                    let name_len =
+                        u16::from_le_bytes([zip_bytes[pos + 28], zip_bytes[pos + 29]]) as usize;
+                    let extra_len =
+                        u16::from_le_bytes([zip_bytes[pos + 30], zip_bytes[pos + 31]]) as usize;
+                    let comment_len =
+                        u16::from_le_bytes([zip_bytes[pos + 32], zip_bytes[pos + 33]]) as usize;
+                    if pos + 46 + name_len <= zip_bytes.len() {
+                        let name =
+                            String::from_utf8_lossy(&zip_bytes[pos + 46..pos + 46 + name_len])
+                                .into_owned();
+                        entries.push(name);
+                        pos += 46 + name_len + extra_len + comment_len;
+                        continue;
+                    }
+                }
+                pos += 1;
+            }
+            entries.sort();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "anon_code", text(&anon_code));
+            put(&mut out, "anon_status", Value::Int(anon_status));
+            put(&mut out, "theme_name", text(&theme_name));
+            put(
+                &mut out,
+                "has_templates_dir",
+                Value::Bool(entries.iter().any(|e| e == "templates/")),
+            );
+            put(
+                &mut out,
+                "has_parts_dir",
+                Value::Bool(entries.iter().any(|e| e == "parts/")),
+            );
+            put(
+                &mut out,
+                "has_theme_json",
+                Value::Bool(entries.iter().any(|e| e == "theme.json")),
+            );
+            put(
+                &mut out,
+                "has_style_css",
+                Value::Bool(entries.iter().any(|e| e == "style.css")),
+            );
+            put(&mut out, "entry_count", Value::Int(entries.len() as i64));
             Value::Array(out)
         }
         _ => {

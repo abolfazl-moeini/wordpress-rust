@@ -28,11 +28,11 @@
     ]
   },
   "function:wp-admin/includes/user.php:default_password_nag_handler": {
-    "rust": "src/admin/ajax.rs::default_password_nag",
     "cases": [
-      "site-editor:administrator:heartbeat-post-lock",
-      "site-editor:anonymous:heartbeat"
-    ]
+      "site-editor:check"
+    ],
+    "rust": "src/admin/ajax.rs::default_password_nag",
+    "unverified": "The cited case does not exist and the heartbeat fixture does not exercise the nag state change."
   },
   "function:wp-admin/includes/user.php:edit_user": {
     "rust": "src/admin/user_edit.rs::edit_user",

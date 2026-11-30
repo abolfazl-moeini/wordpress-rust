@@ -25,12 +25,31 @@ pub(crate) const SCREENS: &[Screen] = &[Screen::get_post("update.php", |ctx, _, 
     serve(ctx, query)
 })];
 
+/// wp_update_plugins() and wp_update_themes() on load-update.php and
+/// load-update-core.php. The theme scan also refreshes expired theme roots.
+pub(super) fn check_for_updates(ctx: &mut Ctx, timeout: i64) -> Result<()> {
+    require_unhooked(ctx, "plugins_update_check_locales")?;
+    super::themes::offline_update_check(ctx, "update_plugins", timeout, &[])?;
+    require_unhooked(ctx, "themes_update_check_locales")?;
+    let checked: Vec<(String, String)> = super::themes::installed(ctx)?
+        .iter()
+        .map(|theme| {
+            (
+                theme.stylesheet.to_string(),
+                super::themes::file_header(theme, "Version"),
+            )
+        })
+        .collect();
+    super::themes::offline_update_check(ctx, "update_themes", timeout, &checked)
+}
+
 pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;
     let mut admin = match super::screens::bootstrap(ctx, "update.php", "")? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
+    check_for_updates(ctx, 3600)?;
     let empty = |ctx: &mut Ctx, admin: &super::page::Admin| -> Result<Response> {
         let headers = page::response_headers(ctx, admin)?;
         Ok(Response {
@@ -46,9 +65,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     {
         return empty(ctx, &admin);
     }
-    let action =
-        String::from_utf8_lossy(&text(request.request_value_slashed("action"))?).into_owned();
-    match action.as_str() {
+    // update.php uses the slashed request value in the dynamic action name.
+    let action = request.request_slashed("action").unwrap_or_default();
+    let action = String::from_utf8_lossy(&action);
+    match action.as_ref() {
         "install-plugin" | "install-theme" => {
             let plugin = action == "install-plugin";
             let (cap, message) = if plugin {
@@ -376,8 +396,13 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             bulk_update(ctx, &mut admin, &request, action == "update-selected")
         }
         other => {
-            require_unhooked(ctx, &format!("update-custom_{other}"))?;
-            empty(ctx, &admin)
+            wprs_theme::classic::ob_start(ctx);
+            wprs_hooks::do_action(ctx, &format!("update-custom_{other}"), &[]);
+            let body = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            wprs_theme::classic::take_hook_error(ctx).map_err(|error| error.to_string())?;
+            let mut response = empty(ctx, &admin)?;
+            response.body = body;
+            Ok(response)
         }
     }
 }

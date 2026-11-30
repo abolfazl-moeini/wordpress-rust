@@ -7,9 +7,11 @@
     ]
   },
   "hook:wp-admin/update.php:dynamic: \"update-custom_{$action}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } }": {
-    "rust": "wp-admin/wprs-admin/src/screens/update.rs",
+    "rust": "wp-admin/wprs-admin/src/screens/update.rs::serve",
     "cases": [
-      "suite:translate_with_gettext_context"
-    ]
+      "suite:translate_with_gettext_context",
+      "taxonomy-api:custom-update-action"
+    ],
+    "unverified": "PHP copies the update.php fallback instead of running it."
   }
 }

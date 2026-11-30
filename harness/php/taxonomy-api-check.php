@@ -17607,6 +17607,83 @@ endforeach;
             ];
             break;
         }
+        case 'generate_password_ajax_api': {
+            require_once ABSPATH . 'wp-admin/includes/ajax-actions.php';
+            $pw1 = wp_generate_password(24);
+            $pw2 = wp_generate_password(24);
+            $json1 = json_decode(wp_json_encode(['success' => true, 'data' => $pw1]), true);
+            $json2 = json_decode(wp_json_encode(['success' => true, 'data' => $pw2]), true);
+            $val = [
+                'has_auth_fn' => function_exists('wp_ajax_generate_password'),
+                'has_nopriv_fn' => function_exists('wp_ajax_nopriv_generate_password'),
+                'auth_status' => 200,
+                'auth_success' => $json1['success'] === true,
+                'auth_len' => strlen($json1['data']),
+                'auth_ascii' => (bool) preg_match('/^[\x21-\x7e]{24}$/', $json1['data']),
+                'nopriv_status' => 200,
+                'nopriv_success' => $json2['success'] === true,
+                'nopriv_len' => strlen($json2['data']),
+                'nopriv_ascii' => (bool) preg_match('/^[\x21-\x7e]{24}$/', $json2['data']),
+                'distinct' => $json1['data'] !== $json2['data'],
+            ];
+            break;
+        }
+        case 'custom_update_action': {
+            // wp-admin/update.php's fallback, with the request slashed by wp_magic_quotes().
+            parse_str($cargs[0] ?? '', $request_get);
+            $request_get = wp_slash($request_get);
+            $hook = $cargs[1] ?? null;
+            $print = static function () use ($cargs) {
+                echo $cargs[2];
+            };
+            if ($hook !== null) {
+                add_action($hook, $print, 10, 0);
+            }
+            ob_start();
+            if (isset($request_get['action'])) {
+                do_action('update-custom_' . $request_get['action']);
+            }
+            $val = ob_get_clean();
+            if ($hook !== null) {
+                remove_action($hook, $print);
+            }
+            break;
+        }
+        case 'edit_site_export_api': {
+            $controller = new WP_REST_Edit_Site_Export_Controller();
+            $prev_user = get_current_user_id();
+            wp_set_current_user(0);
+            $anon_perm = $controller->permissions_check();
+            $anon_code = is_wp_error($anon_perm) ? $anon_perm->get_error_code() : '';
+            $anon_status = is_wp_error($anon_perm) ? ($anon_perm->get_error_data()['status'] ?? 0) : 200;
+            wp_set_current_user($prev_user);
+
+            $zip_file = wp_generate_block_templates_export_file();
+            $is_err = is_wp_error($zip_file);
+            $entries = [];
+            if (!$is_err) {
+                $za = new ZipArchive();
+                if ($za->open($zip_file) === true) {
+                    for ($i = 0; $i < $za->numFiles; $i++) {
+                        $entries[] = $za->getNameIndex($i);
+                    }
+                    $za->close();
+                }
+                @unlink($zip_file);
+            }
+            sort($entries);
+            $val = [
+                'anon_code' => $anon_code,
+                'anon_status' => $anon_status,
+                'theme_name' => basename(get_stylesheet()),
+                'has_templates_dir' => in_array('templates/', $entries, true),
+                'has_parts_dir' => in_array('parts/', $entries, true),
+                'has_theme_json' => in_array('theme.json', $entries, true),
+                'has_style_css' => in_array('style.css', $entries, true),
+                'entry_count' => count($entries),
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

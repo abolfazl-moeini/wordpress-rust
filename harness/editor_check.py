@@ -1804,6 +1804,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                     fixed_clock.step()
                     if ':note-mention-' in case_id:
                         mail_capture.reset()
+                else:
+                    # Read requests can still lazily populate timed transients
+                    # (e.g. _site_transient_theme_roots on /wp/v2/themes), so
+                    # keep both servers on the same whole second without
+                    # waiting for a new one.
+                    fixed_clock.step(distinct=False)
                 try:
                     if method == 'FLOW':
                         diffs, responses = flow(fetch, origins, data, user, body)

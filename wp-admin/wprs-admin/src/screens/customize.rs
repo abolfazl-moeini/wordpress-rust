@@ -1,6 +1,7 @@
 //! wp-admin/customize.php and WP_Customize_Manager: the Customizer screen,
 //! its core panels/sections/settings/controls, WP_Customize_Nav_Menus, and
 //! JavaScript settings/templates.
+use super::customize_controls_api::{WpCustomizeDateTimeControl, render_date_time_fields};
 use super::page::{
     self, Admin, esc_attr, esc_html, esc_url, lossy, nonce, option, option_bytes,
     sanitize_html_class,
@@ -950,22 +951,8 @@ impl CustomizeManager {
         let time_format = lossy(&option_bytes(ctx, "time_format")?);
         let can_install = admin.can(ctx, "install_themes")?;
         let nonces = self.get_nonces(ctx)?;
-        // WP_Customize_Manager::customize_pane_settings() offers the current
-        // user's latest undismissed auto-draft when starting a new changeset.
         let latest_auto_draft_uuid = if self.changeset_date.is_none() && !self.autosaved {
-            let prefix = ctx.table_prefix();
-            let user_id = admin.user_id;
-            let drafts = ctx
-                .query_rows(&format!(
-                    "SELECT p.post_name FROM {prefix}posts p \
-                     WHERE p.post_type = 'customize_changeset' AND p.post_status = 'auto-draft' \
-                     AND p.post_author = {user_id} AND NOT EXISTS (\
-                         SELECT 1 FROM {prefix}postmeta m WHERE m.post_id = p.ID \
-                         AND m.meta_key = '_customize_restore_dismissed'\
-                     ) ORDER BY p.post_date DESC LIMIT 1"
-                ))
-                .map_err(|e| e.to_string())?;
-            drafts.first().map(|draft| row_string(draft, "post_name"))
+            latest_auto_draft_uuid(ctx, admin.user_id)?
         } else {
             None
         };
@@ -1619,6 +1606,22 @@ fn extract_host(url: &str) -> Option<String> {
     Some(host.to_ascii_lowercase())
 }
 
+/// WP_Customize_Manager::get_changeset_posts() for the restore prompt.
+fn latest_auto_draft_uuid(ctx: &mut Ctx, user_id: u64) -> Result<Option<String>> {
+    let p = ctx.table_prefix();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT changeset.post_name FROM {p}posts AS changeset \
+             WHERE changeset.post_type = 'customize_changeset' \
+               AND changeset.post_status = 'auto-draft' AND changeset.post_author = {user_id} \
+               AND NOT EXISTS (SELECT 1 FROM {p}postmeta AS meta \
+                 WHERE meta.post_id = changeset.ID AND meta.meta_key = '_customize_restore_dismissed') \
+             ORDER BY changeset.post_date DESC LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    Ok(rows.first().map(|row| row_string(row, "post_name")))
+}
+
 fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {
     for hook in [
         "customize_loaded_components",
@@ -1923,13 +1926,21 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
         "Previewing theme"
     };
     let screen_option_nonce = nonce(ctx, "screen-options-nonce")?;
+    let date_fields = render_date_time_fields(&option_bytes(ctx, "date_format")?)?;
+    let timezone_info = WpCustomizeDateTimeControl::get_timezone_info(ctx)?;
+    let timezone_description = timezone_info
+        .get_bytes(b"description")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
     out.push_str(
         &CUSTOMIZE_TEMPLATES
             .replace("{UPDATE_CORE_URL}", &update_core_url)
             .replace("{THEME_ACTION_LABEL}", theme_action_label)
             .replace("{LOCKED_ALLOW_OVERRIDE}", locked_allow)
             .replace("{LOCKED}", locked)
-            .replace("{SCREEN_OPTION_NONCE}", &screen_option_nonce),
+            .replace("{SCREEN_OPTION_NONCE}", &screen_option_nonce)
+            .replace("{DATE_TIME_FIELDS}", &date_fields)
+            .replace("{DATE_TIME_TIMEZONE}", &lossy(&timezone_description)),
     );
 
     // 2. #available-menu-items markup (WP_Customize_Nav_Menus::available_items_template)

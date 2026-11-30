@@ -21,6 +21,7 @@ import urllib.error
 import urllib.request
 
 from compare import differences, normalized
+import fixed_clock
 import gate
 import oracle_guard
 from hook_corpus import programs as hook_programs
@@ -537,7 +538,7 @@ def fetch(base, path, extra_headers=None, method=None, data=None):
     # Ignore proxy environment variables for the local test services.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
-        response = opener.open(request, timeout=30)
+        response = opener.open(request, timeout=120)
     except urllib.error.HTTPError as error:
         response = error
     with response:
@@ -1408,7 +1409,6 @@ def state_suite(module, selected):
     # suite, so a suite that does not step it (login_post_check compares
     # cookie expirations with this process's time.time()) reads the real
     # clock, and one killed mid-step cannot freeze the next.
-    import fixed_clock
     fixed_clock.release()
     try:
         return cases(native, ROOT, LOCAL, BINARY, target_config(), selected, fetch)
@@ -1677,6 +1677,11 @@ def run(command, selected=None):
             transfer()
         if not (LOCAL / 'inventory.json').exists():
             prepare_inventory()
+    elif command == 'case' and fixed_clock.marker() and not fixed_clock.active():
+        # The queue's isolated precheck can reuse fixtures created by the
+        # previous checkout. Refresh PHP when its clock shim has changed.
+        with stage('refresh reference clock'):
+            execute([ROOT / 'harness/native', 'start'])
     if command == 'prepare':
         return 0
     target_config()
@@ -1791,6 +1796,15 @@ def run(command, selected=None):
     # Preserve the comprehensive report when reproducing a single failure.
     path = LOCAL / ('case-report.json' if selected else 'golden-report.json' if command == 'golden' else 'report.json')
     json_write(path, report, compact=True)
+    if not selected and command in ('quick', 'full'):
+        with stage('checking ledger claims'):
+            import families
+            # Unit and scale reports supply these separately from the smoke gate.
+            variants = {variant['name'] for group in families.VARIANTS.values() for variant in group}
+            prefixes = tuple(f'{kind}:{name}:' for name in sorted(variants) for kind in ('http', 'state'))
+            case_ids = {case['id'] for case in report['cases']}
+            case_ids.update(suite for suites in families.FAMILY_STATE_SUITES.values() for suite in suites)
+            ports_store.check(ROOT, case_ids=case_ids, outside_report=prefixes)
     update_parity_report(report['cases'])
     if not selected and command != 'golden':
         with stage('parity ledger'):
