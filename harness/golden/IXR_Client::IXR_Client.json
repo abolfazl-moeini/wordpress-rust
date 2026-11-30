@@ -1,0 +1,6 @@
+{"reference_version":"7.1.4","reference":"wp-includes/IXR/class-IXR-client.php::IXR_Client::IXR_Client","function":"IXR_Client::IXR_Client",
+"cases":[
+{"id":"golden:IXR_Client::IXR_Client:0000","input":{"server":"http://example.test:8123?count=2","path":false,"port":90,"timeout":3},"expected":{"headers":{"X-Example":"keep"},"debug":true,"response":["stored"],"value":"previous","is_error":true,"error_code":42,"error_message":"old &amp; error","server":"example.test","path":"/?count=2","port":8123,"timeout":3,"agent":"The Incutio XML-RPC PHP Library"}},
+{"id":"golden:IXR_Client::IXR_Client:0001","input":{"server":"example.test","path":"/rpc","port":8080,"timeout":false},"expected":{"headers":{"X-Example":"keep"},"debug":true,"response":["stored"],"value":"previous","is_error":true,"error_code":42,"error_message":"old &amp; error","server":"example.test","path":"/rpc","port":8080,"timeout":false,"agent":"The Incutio XML-RPC PHP Library"}},
+{"id":"golden:IXR_Client::IXR_Client:0002","input":{"server":"//example.test/path?0","path":"0","port":78,"timeout":12},"expected":{"headers":{"X-Example":"keep"},"debug":true,"response":["stored"],"value":"previous","is_error":true,"error_code":42,"error_message":"old &amp; error","server":"example.test","path":"/path","port":80,"timeout":12,"agent":"The Incutio XML-RPC PHP Library"}}
+]}
