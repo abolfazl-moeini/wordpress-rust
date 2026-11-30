@@ -186,7 +186,7 @@ GOLDENS = {
 }
 
 
-def cases(function):
+def programs_for(function):
     return {
         'find_core_auto_update': FIND_CORE_CASES,
         'get_core_checksums': CHECKSUMS_CASES,

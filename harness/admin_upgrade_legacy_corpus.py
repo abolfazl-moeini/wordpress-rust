@@ -94,7 +94,7 @@ GOLDENS = {
 }
 
 
-def cases(function):
+def programs_for(function):
     return {
         'wp_install_maybe_enable_pretty_permalinks': PERMALINK_CASES,
         'make_site_theme': SITE_THEME_CASES,

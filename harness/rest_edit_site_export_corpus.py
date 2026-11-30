@@ -70,6 +70,6 @@ GOLDENS = {
 }
 
 
-def cases(function):
+def programs_for(function):
     assert function == 'WP_REST_Edit_Site_Export_Controller::export'
     return CASES
