@@ -1076,6 +1076,10 @@
     "rust": "wprs-rest::pattern_directory::get_items (site transient lookup, edit_posts permission, query param normalization, blocked wordpress.org http_request_not_executed 500 response)",
     "cases": [
       "suite:WP_REST_Pattern_Directory_Controller::get_items",
+      "http:rest-pattern-directory-admin",
+      "http:rest-pattern-directory-admin-search",
+      "http:rest-pattern-directory-cached-error",
+      "http:rest-pattern-directory-cached-pattern",
       "editor:subscriber:matrix-pattern-directory",
       "editor:anonymous:matrix-pattern-directory"
     ]

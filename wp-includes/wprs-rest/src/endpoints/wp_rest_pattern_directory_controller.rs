@@ -148,12 +148,31 @@ pub fn build_api_url(query_args: &PhpArray) -> Result<String, RestError> {
     Ok(String::from_utf8_lossy(&url).into_owned())
 }
 
-fn obj_or_arr_get<'a>(v: &'a Value, field: &str) -> Option<&'a Value> {
-    match v {
-        Value::Array(a) => a.get(&k(field)),
-        Value::Object { properties, .. } => properties.get(&k(field)),
+fn cached_object(value: &Value) -> Option<(&[u8], &PhpArray)> {
+    match value {
+        Value::Object { class, properties } => Some((class.as_bytes(), properties)),
+        // Structured options store PHP objects as class and property maps.
+        Value::Array(map) => {
+            let Value::String(class) = map.get_bytes(b"__php_class")? else {
+                return None;
+            };
+            let Value::Array(properties) = map.get_bytes(b"__php_properties")? else {
+                return None;
+            };
+            (map.iter().count() == 2).then_some((class, properties))
+        }
         _ => None,
     }
+}
+
+fn obj_or_arr_get<'a>(value: &'a Value, field: &str) -> Option<&'a Value> {
+    if let Some((_, properties)) = cached_object(value) {
+        return properties.get_bytes(field.as_bytes());
+    }
+    let Value::Array(array) = value else {
+        return None;
+    };
+    array.get_bytes(field.as_bytes())
 }
 
 fn prepare_item_for_response<C: RestContext>(
@@ -251,6 +270,9 @@ fn get_items<C: RestContext>(ctx: &mut C, c: &crate::handlers::Call<'_>) -> Outc
     let transient_key = get_transient_key(&query_args);
 
     let cached = wprs_options::site_transients::get(ctx, &transient_key)?;
+    if let Some((b"WP_Error", properties)) = cached_object(&cached) {
+        return Ok(Ok(wp_error_object_to_response(properties)));
+    }
     if let Value::Array(ref raw_patterns) = cached
         && raw_patterns.iter().next().is_some()
     {
@@ -262,12 +284,6 @@ fn get_items<C: RestContext>(ctx: &mut C, c: &crate::handlers::Call<'_>) -> Outc
             out.push(prepare_item_for_response(ctx, item)?);
         }
         return Ok(Ok(RestResponse::new(list(out))));
-    }
-
-    if let Value::Object { class, properties } = cached
-        && class == "WP_Error"
-    {
-        return Ok(Ok(wp_error_object_to_response(&properties)));
     }
 
     let api_url = build_api_url(&query_args)?;
