@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/network/themes.php:wp-admin/network/themes.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/themes.php single-site handler)"
+  }
+}

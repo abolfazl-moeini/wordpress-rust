@@ -1,4 +1,10 @@
 {
+  "admin-entry:wp-admin/network/sites.php:wp-admin/network/sites.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/sites.php single-site handler)"
+  },
   "hook:wp-admin/network/sites.php:activate_blog": {
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks"

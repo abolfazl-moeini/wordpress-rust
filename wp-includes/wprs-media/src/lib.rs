@@ -16,8 +16,10 @@ pub mod embed;
 #[path = "admin_includes/image.rs"]
 pub mod exif;
 pub mod filename;
-pub mod getid3_audio_analyzers;
+pub mod getid3_av;
+pub mod getid3_containers;
 pub mod getid3_core;
+mod getid3_ebml_ids;
 pub mod getid3_extra;
 pub mod getid3_flv;
 pub mod getid3_handler;

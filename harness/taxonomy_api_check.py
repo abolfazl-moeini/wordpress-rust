@@ -4190,6 +4190,18 @@ def simplepie_core_calls():
     ]
 
 
+def simplepie_extras_calls():
+    return [
+        {'fn': 'simplepie_extras_api'},
+    ]
+
+
+def upgrader_core_calls():
+    return [
+        {'fn': 'upgrader_core_api'},
+    ]
+
+
 def _cases(native, root, local, binary, config, selected, file_calls, fixture=None):
     return (
         run_suite('taxonomy-api:term-class', native, root, local, binary, config, selected, term_class_calls())
@@ -4331,6 +4343,8 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:ai-client-providers', native, root, local, binary, config, selected, ai_client_providers_calls())
         + run_suite('taxonomy-api:getid3-modules', native, root, local, binary, config, selected, getid3_modules_calls())
         + run_suite('taxonomy-api:simplepie-core', native, root, local, binary, config, selected, simplepie_core_calls())
+        + run_suite('taxonomy-api:simplepie-extras', native, root, local, binary, config, selected, simplepie_extras_calls())
+        + run_suite('taxonomy-api:upgrader-core', native, root, local, binary, config, selected, upgrader_core_calls())
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())
         + run_suite('taxonomy-api:numeric-slugs', native, root, local, binary, config, selected, numeric_slug_calls())

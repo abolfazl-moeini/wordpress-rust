@@ -44,8 +44,10 @@ const ENTRIES: &[Entry] = &[
     guarded("/wp-admin/link-parse-opml.php"),
     guarded("/wp-admin/menu-header.php"),
     guarded("/wp-admin/menu.php"),
+    guarded("/wp-admin/network/menu.php"),
     guarded("/wp-admin/options-head.php"),
     guarded("/wp-admin/site-health-info.php"),
+    guarded("/wp-admin/user/menu.php"),
     guarded("/wp-admin/widgets-form-blocks.php"),
     guarded("/wp-admin/widgets-form.php"),
     // install-helper.php loads wp-load.php and only defines functions.

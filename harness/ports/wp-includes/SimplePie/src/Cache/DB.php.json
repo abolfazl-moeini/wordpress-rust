@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/SimplePie/src/Cache/DB.php:SimplePie\\Cache\\DB": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/DB.php:SimplePie\\Cache\\DB::prepare_simplepie_object_for_cache": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  }
+}

@@ -17528,6 +17528,85 @@ endforeach;
             ];
             break;
         }
+        case 'simplepie_extras_api': {
+            require_once ABSPATH . WPINC . '/class-simplepie.php';
+
+            $reg = new \SimplePie\Registry();
+            $enc_utf8 = \SimplePie\Misc::xml_encoding("\xEF\xBB\xBF<rss/>", $reg);
+            $enc_16be = \SimplePie\Misc::xml_encoding("\xFE\xFF<rss/>", $reg);
+            $enc_32be = \SimplePie\Misc::xml_encoding("\x00\x00\xFE\xFF<rss/>", $reg);
+
+            $ua = \SimplePie\Misc::get_default_useragent();
+            $ua_ok = str_starts_with($ua, 'SimplePie/1.9.0');
+
+            $aliases_ok = class_exists('SimplePie')
+                && class_exists('SimplePie_Item')
+                && class_exists('SimplePie_Locator')
+                && class_exists('SimplePie_Misc')
+                && class_exists('SimplePie_Sanitize')
+                && class_exists('SimplePie_IRI')
+                && class_exists('SimplePie_Registry')
+                && interface_exists(\SimplePie\Cache\Base::class)
+                && interface_exists(\SimplePie\Cache\DataCache::class)
+                && interface_exists(\SimplePie\Cache\NameFilter::class)
+                && interface_exists(\SimplePie\HTTP\Client::class)
+                && interface_exists(\SimplePie\RegistryAware::class);
+
+            $nf = new \SimplePie\Cache\BaseDataCache(new \SimplePie\Cache\File(sys_get_temp_dir(), 'test', \SimplePie\Cache\Base::TYPE_FEED));
+            $nf_ok = $nf instanceof \SimplePie\Cache\DataCache;
+
+            $val = [
+                'enc_utf8' => $enc_utf8[0] ?? '',
+                'enc_16be' => $enc_16be[0] ?? '',
+                'enc_32be' => $enc_32be[0] ?? '',
+                'ua_ok' => $ua_ok,
+                'aliases_ok' => $aliases_ok,
+                'nf_ok' => $nf_ok,
+            ];
+            break;
+        }
+        case 'upgrader_core_api': {
+            require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
+            require_once ABSPATH . 'wp-admin/includes/class-plugin-upgrader.php';
+            require_once ABSPATH . 'wp-admin/includes/class-language-pack-upgrader.php';
+            require_once ABSPATH . 'wp-admin/includes/class-core-upgrader.php';
+            require_once ABSPATH . 'wp-admin/includes/class-wp-automatic-updater.php';
+            require_once ABSPATH . 'wp-admin/includes/update-core.php';
+
+            $pu = new Plugin_Upgrader(new Automatic_Upgrader_Skin());
+            $pu->upgrade_strings();
+            $pu_up = $pu->strings['up_to_date'] ?? '';
+            $pu->install_strings();
+            $pu_in = $pu->strings['installing_package'] ?? '';
+
+            $lpu = new Language_Pack_Upgrader(new Automatic_Upgrader_Skin());
+            $lpu->upgrade_strings();
+            $lpu_up = $lpu->strings['up_to_date'] ?? '';
+            $lpu_name = $lpu->get_name_for_update((object) ['type' => 'core', 'slug' => 'default']);
+
+            $au = new WP_Automatic_Updater();
+            $au_disabled = $au->is_disabled();
+
+            // Test _upgrade_422_find_genericons_files_in_folder on a temp directory
+            $tmp_gen = sys_get_temp_dir() . '/wprs_gen_' . getmypid();
+            @mkdir($tmp_gen . '/sub', 0777, true);
+            file_put_contents($tmp_gen . '/sub/example.html', '<html><head><title>Genericons</title></head></html>');
+            $found_gen = _upgrade_422_find_genericons_files_in_folder($tmp_gen);
+            @unlink($tmp_gen . '/sub/example.html');
+            @rmdir($tmp_gen . '/sub');
+            @rmdir($tmp_gen);
+
+            $val = [
+                'pu_up' => $pu_up,
+                'pu_in' => $pu_in,
+                'lpu_up' => $lpu_up,
+                'lpu_name' => $lpu_name,
+                'au_disabled' => $au_disabled,
+                'gen_count' => count($found_gen),
+                'gen_suffix' => !empty($found_gen) ? str_ends_with($found_gen[0], '/sub/example.html') : false,
+            ];
+            break;
+        }
         default:
             fwrite(STDERR, "Unknown op: $fn\n");
             exit(1);

@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::__construct": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::load": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::mtime": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::save": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::touch": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::unlink": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  }
+}

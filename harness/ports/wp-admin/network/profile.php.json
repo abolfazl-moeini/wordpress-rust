@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/network/profile.php:wp-admin/network/profile.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/profile.php single-site handler)"
+  }
+}

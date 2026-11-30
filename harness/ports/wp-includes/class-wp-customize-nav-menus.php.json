@@ -9,19 +9,19 @@
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_available_item_types": {
     "rust": "src/admin/customize_ajax.rs (handle_load_available_menu_items)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_available_items": {
     "rust": "src/admin/customize_ajax.rs (handle_load_available_menu_items)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "hook:wp-includes/class-wp-customize-nav-menus.php:customize_nav_menu_searched_items": {
     "rust": "src/admin/customize_ajax.rs (handle_search_available_menu_items)",
     "cases": [
-      "admin_customize_ajax_check"
+      "admin:core-writes"
     ]
   },
   "method:wp-includes/class-wp-customize-nav-menus.php:WP_Customize_Nav_Menus::__construct": {

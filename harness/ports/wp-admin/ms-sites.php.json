@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/ms-sites.php:wp-admin/ms-sites.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/ms-sites.php single-site handler)"
+  }
+}

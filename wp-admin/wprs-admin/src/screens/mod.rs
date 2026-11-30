@@ -118,6 +118,7 @@ pub(crate) mod ms_admin_and_list_tables_api;
 pub(crate) mod ms_deprecated_network_hooks_api;
 pub(crate) mod ms_functions_api;
 pub(crate) mod ms_site_network_blogs_load_constants_api;
+mod multisite_entries;
 pub(crate) mod nav_menu_api;
 mod nav_menus;
 pub(crate) mod option_meta_hooks_api;
@@ -155,7 +156,7 @@ mod routes;
 #[path = "includes/wp_screen/state.rs"]
 pub(crate) mod screen;
 #[path = "includes/ajax_actions/screen.rs"]
-mod screen_ajax;
+pub mod screen_ajax;
 pub(crate) mod screen_post_api;
 mod screens;
 pub(crate) mod script_pluggable_login_hooks_api;
@@ -163,6 +164,7 @@ pub(crate) mod script_pluggable_login_hooks_api;
 mod settings;
 pub(crate) mod signup_ajax_rss_install_api;
 pub(crate) mod simplepie_core_api;
+pub(crate) mod simplepie_extras_api;
 mod site_editor;
 mod site_health;
 #[path = "includes/wp_site_icon.rs"]
@@ -181,6 +183,7 @@ mod theme_editor;
 mod theme_install;
 pub(crate) mod theme_switch;
 pub(crate) mod themes;
+pub(crate) mod upgrader_core_api;
 pub(crate) mod upgrader_skins_api;
 pub(crate) mod upgrader_skins_extra_api;
 pub(crate) mod user_fonts_dashboard_misc_api;
@@ -188,6 +191,8 @@ pub(crate) mod widgets_wp_plugins_hooks_api;
 pub(crate) use themes::human_time_diff;
 mod update;
 mod update_core;
+#[path = "includes/ajax_actions/updates.rs"]
+pub(crate) mod updates_ajax;
 pub(crate) mod upload;
 pub(crate) mod user_ability_template_hooks_api;
 pub(crate) mod user_edit;
@@ -354,6 +359,9 @@ pub fn ajax(ctx: &mut Ctx, query: &str) -> Result<Response> {
         return Ok(response);
     }
     if let Some(response) = utility_ajax::serve(ctx, query)? {
+        return Ok(response);
+    }
+    if let Some(response) = updates_ajax::serve(ctx, query)? {
         return Ok(response);
     }
     if let Some(response) = comment_ajax::serve(ctx, query)? {

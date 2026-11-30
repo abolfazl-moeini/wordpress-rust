@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/SimplePie/src/HTTP/Client.php:SimplePie\\HTTP\\Client": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Client.php:SimplePie\\HTTP\\Client::request": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  }
+}

@@ -1074,6 +1074,14 @@
       "editor:administrator:page-revision-missing"
     ]
   },
+  "rest-route:wp-includes/rest-api/:GET /wp/v2/pattern-directory/patterns": {
+    "rust": "wprs-rest::pattern_directory::get_items (site transient lookup, edit_posts permission, query param normalization, blocked wordpress.org http_request_not_executed 500 response)",
+    "cases": [
+      "suite:WP_REST_Pattern_Directory_Controller::get_items",
+      "editor:subscriber:matrix-pattern-directory",
+      "editor:anonymous:matrix-pattern-directory"
+    ]
+  },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/plugins": {
     "rust": "wprs-rest::plugins::get_items (empty compiled-in catalog)",
     "cases": [

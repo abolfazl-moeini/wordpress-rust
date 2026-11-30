@@ -1,4 +1,10 @@
 {
+  "admin-entry:wp-admin/ms-delete-site.php:wp-admin/ms-delete-site.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/ms-delete-site.php single-site handler)"
+  },
   "hook:wp-admin/ms-delete-site.php:delete_site_email_content": {
     "cases": [
       "taxonomy-api:ms-deprecated-network-hooks"

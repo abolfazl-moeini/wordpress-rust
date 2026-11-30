@@ -653,6 +653,68 @@ impl WpXmlrpcServer {
         out.insert(Key::Int(0), Value::Array(blog));
         CallOutcome::Value(Value::Array(out))
     }
+
+    /// `wp_xmlrpc_server::_multisite_getUsersBlogs( $args )` blog-filtering logic
+    /// (lines 4920–4941 of `wp-includes/class-wp-xmlrpc-server.php`).
+    pub fn filter_multisite_users_blogs(
+        domain: &str,
+        site_path: &str,
+        http_host: &str,
+        request_uri: &str,
+        blogs: Value,
+    ) -> Value {
+        let expected_path = format!("{site_path}xmlrpc.php");
+        if http_host == domain && request_uri == expected_path {
+            return blogs;
+        }
+        let mut out = PhpArray::new();
+        if let Value::Array(arr) = blogs {
+            for (_, blog) in arr.iter() {
+                if let Value::Array(map) = blog
+                    && let Some(url) = map.get(&key("url"))
+                    && String::from_utf8_lossy(&url.to_string_bytes()).contains(http_host)
+                {
+                    out.insert(Key::Int(0), blog.clone());
+                    return Value::Array(out);
+                }
+            }
+        }
+        Value::Array(out)
+    }
+
+    /// `wp_xmlrpc_server::_multisite_getUsersBlogs( $args )`.
+    #[allow(dead_code)]
+    pub fn multisite_get_users_blogs(
+        &mut self,
+        ctx: &mut Ctx,
+        args: Value,
+        domain: &str,
+        site_path: &str,
+        http_host: &str,
+        request_uri: &str,
+    ) -> CallOutcome {
+        let mut inner_args = PhpArray::new();
+        if let Value::Array(ref arr) = args {
+            inner_args.insert(
+                Key::Int(0),
+                arr.get(&Key::Int(1)).cloned().unwrap_or(Value::Null),
+            );
+            inner_args.insert(
+                Key::Int(1),
+                arr.get(&Key::Int(2)).cloned().unwrap_or(Value::Null),
+            );
+        }
+        match self.wp_get_users_blogs(ctx, Value::Array(inner_args)) {
+            CallOutcome::Value(blogs) => CallOutcome::Value(Self::filter_multisite_users_blogs(
+                domain,
+                site_path,
+                http_host,
+                request_uri,
+                blogs,
+            )),
+            other => other,
+        }
+    }
 }
 
 pub enum LoginFailure {
