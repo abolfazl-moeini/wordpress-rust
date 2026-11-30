@@ -189,7 +189,7 @@ pub(crate) mod upgrader_skins_extra_api;
 pub(crate) mod user_fonts_dashboard_misc_api;
 pub(crate) mod widgets_wp_plugins_hooks_api;
 pub(crate) use themes::human_time_diff;
-mod update;
+pub(crate) mod update;
 mod update_core;
 #[path = "includes/ajax_actions/updates.rs"]
 pub(crate) mod updates_ajax;

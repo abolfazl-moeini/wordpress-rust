@@ -32697,6 +32697,38 @@ fn dispatch(
             put(&mut out, "distinct", Value::Bool(auth_pw != nopriv_pw));
             Value::Array(out)
         }
+        "custom_update_action" => {
+            let query = args.first().and_then(Json::as_str).unwrap_or("");
+            if let (Some(hook), Some(output)) = (
+                args.get(1).and_then(Json::as_str),
+                args.get(2).and_then(Json::as_str),
+            ) {
+                let output = output.as_bytes().to_vec();
+                ctx.hooks().add(
+                    hook,
+                    "custom_update_echo",
+                    10,
+                    Callback {
+                        accepted_args: 0,
+                        function: Arc::new(move |ctx, _| {
+                            wprs_theme::classic::echo(ctx, &output);
+                            Value::Null
+                        }),
+                    },
+                );
+            }
+            let previous_user = std::mem::replace(&mut ctx.current_user, 1);
+            let previous_uri = std::mem::replace(
+                &mut ctx.request_uri,
+                format!("/wp-admin/update.php?{query}").into_bytes(),
+            );
+            let response = crate::admin::update::serve(ctx, query);
+            ctx.current_user = previous_user;
+            ctx.request_uri = previous_uri;
+            let response =
+                response.map_err(|_| QueryError::Unsupported("custom update.php action"))?;
+            Value::String(response.body)
+        }
         "edit_site_export_api" => {
             let prev_user = std::mem::replace(&mut ctx.current_user, 0);
             let prev_method = std::mem::replace(&mut ctx.method, "GET".to_string());

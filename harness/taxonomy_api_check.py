@@ -4346,6 +4346,15 @@ def _cases(native, root, local, binary, config, selected, file_calls, fixture=No
         + run_suite('taxonomy-api:simplepie-extras', native, root, local, binary, config, selected, simplepie_extras_calls())
         + run_suite('taxonomy-api:upgrader-core', native, root, local, binary, config, selected, upgrader_core_calls())
         + run_suite('taxonomy-api:generate-password-ajax', native, root, local, binary, config, selected, [{'id': 'generate-password-ajax', 'fn': 'generate_password_ajax_api'}])
+        + run_suite('taxonomy-api:custom-update-action', native, root, local, binary, config, selected, [
+            {'fn': 'custom_update_action',
+             'args': ['action=wprs-custom', 'update-custom_wprs-custom', '<p>Custom update</p>'],
+             'record_hooks': ['update-custom_wprs-custom']},
+            {'fn': 'custom_update_action', 'args': ['action=slash%5Cquote%27'],
+             'record_hooks': [r"update-custom_slash\\quote\'"]},
+            {'fn': 'custom_update_action', 'args': [''],
+             'record_hooks': ['update-custom_']},
+        ])
         + run_suite('taxonomy-api:edit-site-export', native, root, local, binary, config, selected, [{'id': 'edit-site-export', 'fn': 'edit_site_export_api'}])
         + run_suite('taxonomy-api:ancestors-count', native, root, local, binary, config, selected, ancestor_calls())
         + run_suite('taxonomy-api:rewrite-functions', native, root, local, binary, config, selected, rewrite_function_calls())

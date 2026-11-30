@@ -17628,6 +17628,27 @@ endforeach;
             ];
             break;
         }
+        case 'custom_update_action': {
+            // wp-admin/update.php's fallback, with the request slashed by wp_magic_quotes().
+            parse_str($cargs[0] ?? '', $request_get);
+            $request_get = wp_slash($request_get);
+            $hook = $cargs[1] ?? null;
+            $print = static function () use ($cargs) {
+                echo $cargs[2];
+            };
+            if ($hook !== null) {
+                add_action($hook, $print, 10, 0);
+            }
+            ob_start();
+            if (isset($request_get['action'])) {
+                do_action('update-custom_' . $request_get['action']);
+            }
+            $val = ob_get_clean();
+            if ($hook !== null) {
+                remove_action($hook, $print);
+            }
+            break;
+        }
         case 'edit_site_export_api': {
             $controller = new WP_REST_Edit_Site_Export_Controller();
             $prev_user = get_current_user_id();
