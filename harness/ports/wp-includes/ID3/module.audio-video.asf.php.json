@@ -1,8 +1,8 @@
 {
   "class:wp-includes/ID3/module.audio-video.asf.php:getid3_asf": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_asf::Analyze"
+      "suite:getid3_asf::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Asf"
   },
@@ -14,15 +14,15 @@
   },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::ASF_WMpicture": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_asf::Analyze"
+      "suite:getid3_asf::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Asf"
   },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::Analyze": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_asf::Analyze"
+      "suite:getid3_asf::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Asf"
   },
@@ -52,8 +52,8 @@
   },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::HeaderExtensionObjectDataParse": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_asf::Analyze"
+      "suite:getid3_asf::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Asf"
   },
@@ -65,8 +65,8 @@
   },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::TrimConvert": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_asf::Analyze"
+      "suite:getid3_asf::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Asf"
   },
@@ -84,8 +84,8 @@
   },
   "method:wp-includes/ID3/module.audio-video.asf.php:getid3_asf::__construct": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_asf::Analyze"
+      "suite:getid3_asf::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Asf"
   },

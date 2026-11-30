@@ -2228,12 +2228,9 @@ fn spobj_program(input: &Json) -> Result<Json, String> {
             for op in &ops {
                 let result: Result<Value, Thrown> = match method_of(op).as_str() {
                     "parse" => g.parse().map(Value::Bool),
-                    "set_undefined" => Err(Thrown {
-                        class: "SimplePie\\Exception",
-                        message: gzdecode::Gzdecode::set_undefined(
-                            &arg_of(op, 0).to_string_bytes(),
-                        ),
-                    }),
+                    "set_undefined" => Err(gzdecode::Gzdecode::set_undefined(
+                        &arg_of(op, 0).to_string_bytes(),
+                    )),
                     other => return Err(format!("unknown gzdecode op {other}")),
                 };
                 results.push(reply(result));

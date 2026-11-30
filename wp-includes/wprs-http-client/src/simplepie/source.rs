@@ -5,6 +5,7 @@ use crate::simplepie::misc::{
     self, absolutize_url, atom_03_construct_type, atom_10_construct_type, is_isegment_nz_nc,
 };
 use crate::simplepie::registry::{CLASS as REGISTRY_CLASS, Registry};
+use crate::simplepie::registry_aware::RegistryAware;
 use crate::simplepie::value_classes;
 use wprs_php::{Key, PhpArray, Value};
 
@@ -251,10 +252,10 @@ impl Source {
     pub fn set_registry(&mut self, args: &[Value]) -> Result<(), Thrown> {
         let f = format!("{SOURCE_CLASS}::set_registry");
         let a0 = args.first().unwrap_or(&Value::Null);
-        if Registry::from_value(a0).is_none() {
+        let Some(registry) = Registry::from_value(a0) else {
             return Err(type_err(&f, 1, "registry", REGISTRY_CLASS, a0));
-        }
-        self.registry = Some(a0.clone());
+        };
+        RegistryAware::set_registry(self, &registry);
         Ok(())
     }
 
@@ -899,4 +900,10 @@ impl Source {
 #[allow(dead_code)]
 fn _use_misc() {
     let _ = misc::is_remote_uri;
+}
+
+impl RegistryAware for Source {
+    fn set_registry(&mut self, registry: &Registry) {
+        self.registry = Some(registry.to_value());
+    }
 }

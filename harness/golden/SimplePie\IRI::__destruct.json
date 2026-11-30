@@ -1,0 +1,10 @@
+{"reference_version":"7.1.4","reference":"wp-includes/SimplePie/src/IRI.php::SimplePie\\IRI::__destruct","function":"SimplePie\\IRI::__destruct",
+"cases":[
+{"id":"golden:SimplePie\\IRI::__destruct:0000","input":{"iri":null},"expected":{"before":{"bytes":""},"after":{"bytes":""}}},
+{"id":"golden:SimplePie\\IRI::__destruct:0001","input":{"iri":"HTTP://user@example.org:80/a/../b?query#fragment"},"expected":{"before":{"bytes":"687474703a2f2f75736572406578616d706c652e6f72672f623f717565727923667261676d656e74"},"after":{"bytes":"687474703a2f2f75736572406578616d706c652e6f72672f623f717565727923667261676d656e74"}}},
+{"id":"golden:SimplePie\\IRI::__destruct:0002","input":{"iri":"https://example.org"},"expected":{"before":{"bytes":"68747470733a2f2f6578616d706c652e6f72672f"},"after":{"bytes":"68747470733a2f2f6578616d706c652e6f72672f"}}},
+{"id":"golden:SimplePie\\IRI::__destruct:0003","input":{"iri":"https://例え.test/é"},"expected":{"before":{"bytes":"68747470733a2f2fe4be8be381882e746573742fc3a9"},"after":{"bytes":"68747470733a2f2fe4be8be381882e746573742fc3a9"}}},
+{"id":"golden:SimplePie\\IRI::__destruct:0004","input":{"iri":"../feed.xml?"},"expected":{"before":{"bytes":"2e2e2f666565642e786d6c3f"},"after":{"bytes":"2e2e2f666565642e786d6c3f"}}},
+{"id":"golden:SimplePie\\IRI::__destruct:0005","input":{"iri":"file:///tmp/feed.xml"},"expected":{"before":{"bytes":"66696c653a2f2f2f746d702f666565642e786d6c"},"after":{"bytes":"66696c653a2f2f2f746d702f666565642e786d6c"}}},
+{"id":"golden:SimplePie\\IRI::__destruct:0006","input":{"iri":"//[2001:db8::1]:8080/items"},"expected":{"before":{"bytes":"2f2f5b323030313a6462383a3a315d3a383038302f6974656d73"},"after":{"bytes":"2f2f5b323030313a6462383a3a315d3a383038302f6974656d73"}}}
+]}

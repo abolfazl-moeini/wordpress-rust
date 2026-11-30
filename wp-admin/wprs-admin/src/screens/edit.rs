@@ -6,6 +6,7 @@ use super::page::{
 use super::profile::nonce_field;
 use super::{Result, require_unhooked, text, unsupported};
 use crate::Ctx;
+use std::collections::HashMap;
 use wprs_auth::cookie::AuthContext as _;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
@@ -2501,14 +2502,17 @@ fn authors_dropdown(ctx: &mut Ctx, bulk: bool, cap: &str, selected: i64) -> Resu
             "SELECT ID, user_login, display_name FROM {p}users ORDER BY display_name ASC"
         ))
         .map_err(|e| e.to_string())?;
+    // Prime the request-local user and metadata caches before per-user
+    // capability checks. user_can still applies the capability hooks.
+    let user_ids: Vec<_> = users.iter().map(|user| int(&field(user, "ID"))).collect();
+    wprs_query::cache::cache_users(ctx, &user_ids).map_err(|e| e.to_string())?;
     let mut out = String::from(
         "<label class=\"inline-edit-author\"><span class=\"title\">Author</span><select name='post_author' class='authors'>\n",
     );
     if bulk {
         out.push_str("\t<option value='-1'>&mdash; No Change &mdash;</option>\n");
     }
-    for user in users {
-        let id = int(&field(&user, "ID"));
+    for (user, id) in users.into_iter().zip(user_ids) {
         if !wprs_auth::capabilities::user_can(ctx, id, cap.as_bytes(), &[])
             .map_err(|e| e.to_string())?
         {
@@ -2782,10 +2786,18 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
     let popular_ids: Vec<i64> = popular.iter().map(|(_, id)| *id).collect();
     let mut checklist = String::new();
     let parent_of = |row: &Row| int(&field(row, "parent"));
-    let root = if cats.iter().any(|c| parent_of(c) == 0) || cats.is_empty() {
+    // Keep query order within each parent, including the top-level terms.
+    let mut children_by_parent = HashMap::<i64, Vec<usize>>::new();
+    for (index, cat) in cats.iter().enumerate() {
+        children_by_parent
+            .entry(parent_of(cat))
+            .or_default()
+            .push(index);
+    }
+    let root = if children_by_parent.contains_key(&0) {
         0
     } else {
-        parent_of(&cats[0])
+        cats.first().map_or(0, parent_of)
     };
     let mut used = vec![false; cats.len()];
     #[allow(clippy::too_many_arguments)]
@@ -2796,7 +2808,7 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         index: usize,
         popular: &[i64],
         depth: usize,
-        nest: bool,
+        children_by_parent: Option<&HashMap<i64, Vec<usize>>>,
         out: &mut String,
     ) -> Result<()> {
         used[index] = true;
@@ -2809,25 +2821,32 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
         };
         let name = esc_html(ctx, &field(cat, "name"))?;
         out.push_str(&format!("\n<li id='in-category-{id}-1'{class}><label class=\"selectit\"><input value=\"{id}\" type=\"checkbox\" name=\"post_category[]\" id=\"in-category-{id}-2\" /> {name}</label>"));
-        if nest {
-            let children: Vec<usize> = (0..cats.len())
-                .filter(|i| !used[*i] && int(&field(&cats[*i], "parent")) == id)
-                .collect();
-            if !children.is_empty() {
-                out.push_str(&format!("{}<ul class='children'>\n", "\t".repeat(depth)));
-                for child in children {
-                    if !used[child] {
-                        checklist_el(ctx, cats, used, child, popular, depth + 1, true, out)?;
-                    }
+        if let Some(child_index) = children_by_parent
+            && let Some(children) = child_index.get(&id)
+            && children.iter().any(|&child| !used[child])
+        {
+            out.push_str(&format!("{}<ul class='children'>\n", "\t".repeat(depth)));
+            for &child in children {
+                if !used[child] {
+                    checklist_el(
+                        ctx,
+                        cats,
+                        used,
+                        child,
+                        popular,
+                        depth + 1,
+                        children_by_parent,
+                        out,
+                    )?;
                 }
-                out.push_str(&format!("{}</ul>\n", "\t".repeat(depth)));
             }
+            out.push_str(&format!("{}</ul>\n", "\t".repeat(depth)));
         }
         out.push_str("</li>\n");
         Ok(())
     }
-    for i in 0..cats.len() {
-        if !used[i] && parent_of(&cats[i]) == root {
+    for &i in children_by_parent.get(&root).into_iter().flatten() {
+        if !used[i] {
             checklist_el(
                 ctx,
                 &cats,
@@ -2835,7 +2854,7 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
                 i,
                 &popular_ids,
                 0,
-                true,
+                Some(&children_by_parent),
                 &mut checklist,
             )?;
         }
@@ -2849,7 +2868,7 @@ fn inline_edit(ctx: &mut Ctx, admin: &mut Admin, table: &ListTable) -> Result<St
                 i,
                 &popular_ids,
                 0,
-                false,
+                None,
                 &mut checklist,
             )?;
         }

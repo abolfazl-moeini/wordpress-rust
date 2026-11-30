@@ -1,14 +1,16 @@
 {
   "class:wp-includes/SimplePie/src/HTTP/Client.php:SimplePie\\HTTP\\Client": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
+      "suite:SimplePie\\SimplePie::fetch_data",
       "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    ]
   },
   "method:wp-includes/SimplePie/src/HTTP/Client.php:SimplePie\\HTTP\\Client::request": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
+      "suite:SimplePie\\SimplePie::fetch_data",
       "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    ]
   }
 }

@@ -1,9 +1,19 @@
 //! Port of `wp-includes/class-wp-view-config-data.php` (`WP_View_Config_Data`).
 
 use serde_json::{Map, Value as Json};
+use std::collections::HashMap;
 
 use crate::{HookContext, apply_filters};
 use wprs_php::{Key, PhpArray, Value};
+
+const CLASS: &str = "WP_View_Config_Data";
+const HANDLE: &[u8] = b"\0WP_View_Config_Data\0wprs_handle";
+
+#[derive(Default)]
+struct ActiveConfigurations {
+    next_handle: i64,
+    data: HashMap<i64, WpViewConfigData>,
+}
 
 /// WordPress `WP_View_Config_Data` class.
 #[derive(Debug, Clone)]
@@ -37,7 +47,12 @@ impl WpViewConfigData {
         kind: &str,
         name: &str,
     ) -> Map<String, Json> {
-        let hook = format!("get_entity_view_config_{kind}_{name}").to_ascii_lowercase();
+        let hook = crate::core_apis_compat::wp_get_entity_view_config_hook_name(kind, name);
+        if !ctx.hooks().observes_filter(&hook) {
+            ctx.hooks().record_unobserved_filter(&hook);
+            return self.filtered_data();
+        }
+
         let mut entity = PhpArray::new();
         entity.insert(
             Key::String(b"kind".to_vec()),
@@ -47,8 +62,58 @@ impl WpViewConfigData {
             Key::String(b"name".to_vec()),
             Value::String(name.as_bytes().to_vec()),
         );
-        let _ = apply_filters(ctx, &hook, Value::Null, &[Value::Array(entity)]);
+        // Value::Object stores a copy of its properties. Keep the editable
+        // container in the request so each callback sees the same object.
+        let active = ctx.hooks().features.get_mut::<ActiveConfigurations>();
+        active.next_handle += 1;
+        let handle = active.next_handle;
+        active.data.insert(
+            handle,
+            Self {
+                config: std::mem::take(&mut self.config),
+                defaults: std::mem::take(&mut self.defaults),
+            },
+        );
+        let mut properties = PhpArray::new();
+        properties.insert(Key::from_bytes(HANDLE.to_vec()), Value::Int(handle));
+        let argument = Value::Object {
+            class: CLASS.into(),
+            properties,
+        };
+        // WordPress discards the filter's final return value.
+        apply_filters(ctx, &hook, argument, &[Value::Array(entity)]);
+        *self = ctx
+            .hooks()
+            .features
+            .get_mut::<ActiveConfigurations>()
+            .data
+            .remove(&handle)
+            .expect("the view configuration is active until its filter returns");
+        self.filtered_data()
+    }
 
+    /// Borrows the shared configuration from a view-config filter argument.
+    pub fn from_filter_arg<'ctx, C: HookContext>(
+        ctx: &'ctx mut C,
+        argument: &Value,
+    ) -> Option<&'ctx mut Self> {
+        let Value::Object { class, properties } = argument else {
+            return None;
+        };
+        if class != CLASS {
+            return None;
+        }
+        let Value::Int(handle) = properties.get(&Key::from_bytes(HANDLE.to_vec()))? else {
+            return None;
+        };
+        ctx.hooks()
+            .features
+            .get_mut::<ActiveConfigurations>()
+            .data
+            .get_mut(handle)
+    }
+
+    fn filtered_data(&self) -> Map<String, Json> {
         let mut filtered = Map::new();
         for (k, v) in self.get_data() {
             if Self::CONFIG_KEYS.contains(&k.as_str()) {

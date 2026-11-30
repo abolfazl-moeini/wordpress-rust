@@ -15,7 +15,8 @@
   "method:wp-includes/class-wp-http-ixr-client.php:WP_HTTP_IXR_Client::__construct": {
     "rust": "wprs_http_client::ixr_client::WpHttpIxrClient::new",
     "cases": [
-      "theme:tags-pings"
+      "theme:tags-pings",
+      "suite:WP_HTTP_IXR_Client::__construct"
     ]
   },
   "method:wp-includes/class-wp-http-ixr-client.php:WP_HTTP_IXR_Client::query": {

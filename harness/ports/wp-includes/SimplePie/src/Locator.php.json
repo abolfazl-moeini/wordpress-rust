@@ -1,9 +1,9 @@
 {
   "class:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    ]
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::__construct": {
     "cases": [
@@ -60,10 +60,11 @@
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::is_feed": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
+      "suite:SimplePie\\Locator::is_feed",
       "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    ]
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::search_elements_by_tag": {
     "cases": [

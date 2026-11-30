@@ -8,7 +8,8 @@
   "method:wp-includes/IXR/class-IXR-clientmulticall.php:IXR_ClientMulticall::IXR_ClientMulticall": {
     "rust": "wprs_http_client::ixr_client::IxrClientMulticall::IXR_ClientMulticall",
     "cases": [
-      "theme:tags-pings"
+      "theme:tags-pings",
+      "suite:IXR_ClientMulticall::IXR_ClientMulticall"
     ]
   },
   "method:wp-includes/IXR/class-IXR-clientmulticall.php:IXR_ClientMulticall::__construct": {
