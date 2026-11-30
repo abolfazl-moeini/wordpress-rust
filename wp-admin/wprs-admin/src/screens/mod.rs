@@ -189,7 +189,7 @@ pub(crate) mod upgrader_skins_extra_api;
 pub(crate) mod user_fonts_dashboard_misc_api;
 pub(crate) mod widgets_wp_plugins_hooks_api;
 pub(crate) use themes::human_time_diff;
-mod update;
+pub(crate) mod update;
 mod update_core;
 #[path = "includes/ajax_actions/updates.rs"]
 pub(crate) mod updates_ajax;
@@ -215,6 +215,7 @@ pub use site_health::directory_sizes as site_health_sizes;
 pub use site_health::wp_cron_scheduled_check as site_health_scheduled_check;
 pub use theme_switch::check_theme_switched;
 pub(crate) use themes::INSTALLED_CLASSIC_THEMES;
+pub(crate) use utility_ajax::generate_password_ajax;
 
 pub(crate) type Result<T> = std::result::Result<T, String>;
 

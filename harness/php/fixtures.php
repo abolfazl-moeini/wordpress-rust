@@ -596,6 +596,42 @@ foreach ([
     $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
 }
 $add('rest-block-directory-anonymous', $base . '/?rest_route=/wp/v2/block-directory/search&term=wprs');
+// /wp/v2/pattern-directory/patterns: edit_posts permission, then blocked
+// wordpress.org lookup (http_request_not_executed, status 500).
+foreach ([
+    'rest-pattern-directory-admin' => ['', $logged_in_cookie, 1],
+    'rest-pattern-directory-admin-search' => ['&search=hero&per_page=10&page=2&category=3', $logged_in_cookie, 1],
+    'rest-pattern-directory-subscriber' => ['', $subscriber_cookie, $subscriber->ID],
+] as $case => [$query, $cookie, $user]) {
+    $add($case, $base . '/?rest_route=/wp/v2/pattern-directory/patterns' . $query);
+    $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $cookie], 'wp_nonce_user' => $user, 'wp_nonce_user_action' => 'wp_rest'];
+}
+// Use distinct search keys to cover persisted errors and successful pattern objects.
+$pattern_cache_entries = [
+    'cached-error' => new WP_Error('fixture_pattern_error', 'Previously cached lookup error.'),
+    'cached-pattern' => [(object) [
+        'id' => 37,
+        'title' => (object) ['rendered' => '<b>Cached Pattern</b>'],
+        'pattern_content' => '<p>A cached paragraph.</p>',
+        'category_slugs' => ['Block Theme'],
+        'meta' => (object) [
+            'wpop_keywords' => 'header, archive',
+            'wpop_description' => 'Saved on the site',
+            'wpop_viewport_width' => 720,
+            'wpop_block_types' => ['core/paragraph'],
+        ],
+    ]],
+];
+foreach ($pattern_cache_entries as $search => $cached_value) {
+    $query = [
+        'page' => 1, 'per_page' => 100, 'order' => 'desc', 'orderby' => 'date', 'search' => $search,
+        'locale' => get_user_locale(1), 'wp-version' => wp_get_wp_version(),
+    ];
+    set_site_transient('wp_remote_block_patterns_' . md5(serialize($query)), $cached_value);
+    $add('rest-pattern-directory-' . $search, $base . '/?rest_route=/wp/v2/pattern-directory/patterns&search=' . $search);
+    $corpus[array_key_last($corpus)] += ['headers' => ['Cookie' => $logged_in_cookie], 'wp_nonce_user' => 1, 'wp_nonce_user_action' => 'wp_rest'];
+}
+$add('rest-pattern-directory-anonymous', $base . '/?rest_route=/wp/v2/pattern-directory/patterns');
 $add('rest-url-details-anonymous', $base . '/?rest_route=/wp-block-editor/v1/url-details&url=' . rawurlencode('https://example.com/'));
 $add('rest-anon-bad-nonce', $base . '/?rest_route=/wp/v2/posts/' . $ids['published']);
 $corpus[array_key_last($corpus)]['headers'] = ['X-WP-Nonce' => 'deadbeef00'];

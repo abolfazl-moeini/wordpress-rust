@@ -1,6 +1,7 @@
 //! wp-admin/customize.php and WP_Customize_Manager: the Customizer screen,
 //! its core panels/sections/settings/controls, WP_Customize_Nav_Menus, and
 //! JavaScript settings/templates.
+use super::customize_controls_api::{WpCustomizeDateTimeControl, render_date_time_fields};
 use super::page::{
     self, Admin, esc_attr, esc_html, esc_url, lossy, nonce, option, option_bytes,
     sanitize_html_class,
@@ -1925,13 +1926,21 @@ fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> 
         "Previewing theme"
     };
     let screen_option_nonce = nonce(ctx, "screen-options-nonce")?;
+    let date_fields = render_date_time_fields(&option_bytes(ctx, "date_format")?)?;
+    let timezone_info = WpCustomizeDateTimeControl::get_timezone_info(ctx)?;
+    let timezone_description = timezone_info
+        .get_bytes(b"description")
+        .map(Value::to_string_bytes)
+        .unwrap_or_default();
     out.push_str(
         &CUSTOMIZE_TEMPLATES
             .replace("{UPDATE_CORE_URL}", &update_core_url)
             .replace("{THEME_ACTION_LABEL}", theme_action_label)
             .replace("{LOCKED_ALLOW_OVERRIDE}", locked_allow)
             .replace("{LOCKED}", locked)
-            .replace("{SCREEN_OPTION_NONCE}", &screen_option_nonce),
+            .replace("{SCREEN_OPTION_NONCE}", &screen_option_nonce)
+            .replace("{DATE_TIME_FIELDS}", &date_fields)
+            .replace("{DATE_TIME_TIMEZONE}", &lossy(&timezone_description)),
     );
 
     // 2. #available-menu-items markup (WP_Customize_Nav_Menus::available_items_template)

@@ -65,9 +65,10 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     {
         return empty(ctx, &admin);
     }
-    let action =
-        String::from_utf8_lossy(&text(request.request_value_slashed("action"))?).into_owned();
-    match action.as_str() {
+    // update.php uses the slashed request value in the dynamic action name.
+    let action = request.request_slashed("action").unwrap_or_default();
+    let action = String::from_utf8_lossy(&action);
+    match action.as_ref() {
         "install-plugin" | "install-theme" => {
             let plugin = action == "install-plugin";
             let (cap, message) = if plugin {
@@ -395,8 +396,13 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
             bulk_update(ctx, &mut admin, &request, action == "update-selected")
         }
         other => {
-            require_unhooked(ctx, &format!("update-custom_{other}"))?;
-            empty(ctx, &admin)
+            wprs_theme::classic::ob_start(ctx);
+            wprs_hooks::do_action(ctx, &format!("update-custom_{other}"), &[]);
+            let body = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            wprs_theme::classic::take_hook_error(ctx).map_err(|error| error.to_string())?;
+            let mut response = empty(ctx, &admin)?;
+            response.body = body;
+            Ok(response)
         }
     }
 }

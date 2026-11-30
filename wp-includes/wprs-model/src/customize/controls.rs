@@ -10,8 +10,9 @@
 //! - `WP_Customize_Nav_Menu_Item_Control` (`wp-includes/customize/class-wp-customize-nav-menu-item-control.php`)
 //! - `WP_Customize_Nav_Menus_Panel::wp_nav_menu_manage_columns` (`wp-includes/customize/class-wp-customize-nav-menus-panel.php`)
 
-use chrono::{Offset, TimeZone};
+use chrono::Offset;
 use wprs_formatting::escaping::{EscapeContext, esc_attr, esc_html};
+use wprs_formatting::time::SiteZone;
 use wprs_hooks::{HookContext, deprecated_function, do_action};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -111,14 +112,31 @@ impl DateTimeControl {
     pub fn get_timezone_info(tz_string: &str, gmt_offset: i64, now_ts: i64) -> PhpArray {
         let mut info = PhpArray::new();
         if !tz_string.is_empty() && tz_string != "0" {
-            if let Ok(tz) = tz_string.parse::<chrono_tz::Tz>()
-                && let Some(instant) = chrono::DateTime::from_timestamp(now_ts, 0)
-            {
-                let dt = tz.from_utc_datetime(&instant.naive_utc());
-                let offset_hours = f64::from(dt.offset().fix().local_minus_utc()) / 3600.0;
-                let formatted_offset = Self::format_gmt_offset(offset_hours);
-                let tz_name = tz_string.replace('_', " ");
-                let abbr = dt.format("%Z").to_string();
+            let timezone = match SiteZone::from_wp_options(tz_string, 0.0) {
+                Some(SiteZone::Named(zone)) => {
+                    chrono::DateTime::from_timestamp(now_ts, 0).map(|instant| {
+                        let local = instant.with_timezone(&zone);
+                        (
+                            tz_string.replace('_', " "),
+                            local.format("%Z").to_string(),
+                            local.offset().fix().local_minus_utc(),
+                        )
+                    })
+                }
+                Some(SiteZone::Fixed(seconds)) => {
+                    let sign = if seconds < 0 { '-' } else { '+' };
+                    let minutes = seconds.unsigned_abs() / 60;
+                    let (hours, minutes) = (minutes / 60, minutes % 60);
+                    Some((
+                        format!("{sign}{hours:02}:{minutes:02}"),
+                        format!("GMT{sign}{hours:02}{minutes:02}"),
+                        seconds,
+                    ))
+                }
+                None => None,
+            };
+            if let Some((tz_name, abbr, offset)) = timezone {
+                let formatted_offset = Self::format_gmt_offset(f64::from(offset) / 3600.0);
                 info.insert(key("abbr"), text(&abbr));
                 let desc = format!(
                     "Your timezone is set to {tz_name} (<abbr>{abbr}</abbr>), currently <abbr>UTC</abbr>{formatted_offset} (Coordinated Universal Time {formatted_offset})."

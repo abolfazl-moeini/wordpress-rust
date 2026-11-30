@@ -8,6 +8,8 @@
 #![allow(dead_code)]
 
 use crate::Ctx;
+use wprs_auth::cookie::AuthContext as _;
+use wprs_model::customize::controls::DateTimeControl;
 use wprs_php::{Key, PhpArray, Value};
 
 fn key(s: &str) -> Key {
@@ -123,38 +125,76 @@ impl WpCustomizeDateTimeControl {
     }
 
     /// `WP_Customize_Date_Time_Control::get_timezone_info()`.
-    pub fn get_timezone_info(&self, ctx: &mut Ctx) -> PhpArray {
-        let tz_string = wprs_options::get(ctx, "timezone_string", None)
-            .map(|v| lossy(&v.to_string_bytes()))
-            .unwrap_or_default();
-        let mut out = PhpArray::new();
-        if !tz_string.is_empty() {
-            let tz_name = tz_string.replace('_', " ");
-            let abbr = if tz_string == "UTC" { "UTC" } else { &tz_name };
-            let formatted = Self::format_gmt_offset(0.0);
-            put(&mut out, "abbr", text(abbr));
-            put(
-                &mut out,
-                "description",
-                text(&format!(
-                    "Your timezone is set to {tz_name} (<abbr>{abbr}</abbr>), currently <abbr>UTC</abbr>{formatted} (Coordinated Universal Time {formatted})."
-                )),
-            );
+    pub fn get_timezone_info(ctx: &mut Ctx) -> super::Result<PhpArray> {
+        let timezone = super::page::option(ctx, "timezone_string")?;
+        let gmt_offset = if timezone.to_bool() {
+            0
         } else {
-            let gmt_offset = wprs_options::get(ctx, "gmt_offset", None)
-                .map(|v| v.to_int())
-                .unwrap_or(0) as f64;
-            let formatted = Self::format_gmt_offset(gmt_offset);
-            put(
-                &mut out,
-                "description",
-                text(&format!(
-                    "Your timezone is set to <abbr>UTC</abbr>{formatted} (Coordinated Universal Time {formatted})."
-                )),
-            );
-        }
-        out
+            super::page::option(ctx, "gmt_offset")?.to_int()
+        };
+        Ok(DateTimeControl::get_timezone_info(
+            &lossy(&timezone.to_string_bytes()),
+            gmt_offset,
+            ctx.now(),
+        ))
     }
+}
+
+const MONTH_FIELD: &str = r#"<label for="{{ idPrefix }}date-time-month" class="screen-reader-text">
+						Month					</label>
+					<select id="{{ idPrefix }}date-time-month" class="date-input month" data-component="month">
+						<# _.each( data.month_choices, function( choice ) {
+							if ( _.isObject( choice ) && ! _.isUndefined( choice.text ) && ! _.isUndefined( choice.value ) ) {
+								text = choice.text;
+								value = choice.value;
+							}
+							#>
+							<option value="{{ value }}" >
+								{{ text }}
+							</option>
+						<# } ); #>
+					</select>"#;
+const DAY_FIELD: &str = r#"<label for="{{ idPrefix }}date-time-day" class="screen-reader-text">
+						Day					</label>
+					<input id="{{ idPrefix }}date-time-day" type="number" size="2" autocomplete="off" class="date-input day tiny-text" data-component="day" min="1" max="31" />"#;
+const YEAR_FIELD: &str = r#"<label for="{{ idPrefix }}date-time-year" class="screen-reader-text">
+						Year					</label>
+					<input id="{{ idPrefix }}date-time-year" type="number" size="4" autocomplete="off" class="date-input year tiny-text" data-component="year" min="{{ data.minYear }}" max="{{ data.maxYear }}">"#;
+
+/// The three form fields in WP_Customize_Date_Time_Control::content_template().
+pub(crate) fn render_date_time_fields(format: &[u8]) -> super::Result<String> {
+    const YEAR: &[u8] = b"%1$s";
+    const MONTH: &[u8] = b"%2$s";
+    const DAY: &[u8] = b"%3$s";
+
+    let mut format_pattern = Vec::new();
+    let mut escaped = false;
+    for token in format {
+        let fragment = match token {
+            b'Y' | b'y' | b'o' if !escaped => YEAR,
+            b'F' | b'm' | b'M' | b'n' if !escaped => MONTH,
+            b'j' | b'd' if !escaped => DAY,
+            _ => std::slice::from_ref(token),
+        };
+        format_pattern.extend_from_slice(fragment);
+        escaped = *token == b'\\';
+    }
+    if [YEAR, MONTH, DAY].iter().any(|part| {
+        format_pattern
+            .windows(part.len())
+            .filter(|window| window == part)
+            .count()
+            != 1
+    }) {
+        format_pattern = b"%1$s-%2$s-%3$s".to_vec();
+    }
+
+    let markup = wprs_php::sprintf::vsprintf(
+        &format_pattern,
+        &[text(YEAR_FIELD), text(MONTH_FIELD), text(DAY_FIELD)],
+    )
+    .map_err(|error| format!("Customizer date format: {error:?}"))?;
+    String::from_utf8(markup).map_err(|error| error.to_string())
 }
 
 // ============================================================================
