@@ -58,6 +58,20 @@ foreach ($files as $relative => $file) {
             }
         }
         if ($token[0] === T_STRING && in_array(strtolower($token[1]), $source_hooks, true)) {
+            // Only global dispatch calls name hooks. Method calls use a WP_Hook
+            // instance whose arguments are values, and declarations name parameters.
+            $previous = $i - 1;
+            while ($previous >= 0 && is_array($tokens[$previous]) && in_array($tokens[$previous][0], [
+                T_WHITESPACE, T_COMMENT, T_DOC_COMMENT, T_AMPERSAND_NOT_FOLLOWED_BY_VAR_OR_VARARG,
+                T_AMPERSAND_FOLLOWED_BY_VAR_OR_VARARG,
+            ], true)) {
+                $previous--;
+            }
+            if ($previous >= 0 && is_array($tokens[$previous]) && in_array($tokens[$previous][0], [
+                T_FUNCTION, T_OBJECT_OPERATOR, T_NULLSAFE_OBJECT_OPERATOR, T_DOUBLE_COLON,
+            ], true)) {
+                continue;
+            }
             $j = $i + 1;
             while (isset($tokens[$j]) && is_array($tokens[$j]) && $tokens[$j][0] === T_WHITESPACE) { $j++; }
             if (($tokens[$j] ?? null) !== '(') { continue; }
