@@ -302,7 +302,7 @@ fn get_items<C: RestContext>(ctx: &mut C, c: &crate::handlers::Call<'_>) -> Outc
     let mut err_props = PhpArray::new();
     err_props.insert(k("errors"), Value::Array(errors));
     err_props.insert(k("error_data"), Value::Array(PhpArray::new()));
-    err_props.insert(k("additional_data"), Value::Array(PhpArray::new()));
+    err_props.insert(k("\0*\0additional_data"), Value::Array(PhpArray::new()));
     let wp_err_val = Value::Object {
         class: "WP_Error".to_string(),
         properties: err_props,
