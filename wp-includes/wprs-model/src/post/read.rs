@@ -569,7 +569,7 @@ pub fn get_pung<C: PostApiContext>(ctx: &mut C, post: &Value) -> PostResult<C, V
 }
 
 /// `is_post_type_viewable( $post_type )` for a post type name.
-fn post_type_viewable<C: HookContext>(ctx: &mut C, post_type: &Value) -> bool {
+pub fn post_type_viewable<C: HookContext>(ctx: &mut C, post_type: &Value) -> bool {
     let Some(object) = get_post_type_object(post_type) else {
         return false;
     };

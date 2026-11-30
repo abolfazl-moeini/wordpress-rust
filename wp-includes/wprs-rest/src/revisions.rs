@@ -7,7 +7,7 @@ use crate::{
     Links, Matched, Outcome, RestContext, RestError, RestErrorResponse, RestResponse, add_link,
     assoc, for_collection, list, require_unhooked, text, unsupported,
 };
-use wprs_feeds::content;
+use wprs_feeds::{content, permalinks};
 use wprs_hooks::apply_filters;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::Row;
@@ -145,7 +145,6 @@ fn session_token<C: RestContext>(ctx: &mut C) -> Result<Vec<u8>, RestError> {
 /// get_preview_post_link( $parent, preview_id + preview_nonce ) for a
 /// viewable post or page.
 fn preview_link<C: RestContext>(ctx: &mut C, parent: i64) -> Result<Value, RestError> {
-    require_unhooked(ctx, "preview_post_link")?;
     let Some(post) = get_post(ctx, parent)? else {
         return unsupported("preview link of a missing parent");
     };
@@ -154,17 +153,11 @@ fn preview_link<C: RestContext>(ctx: &mut C, parent: i64) -> Result<Value, RestE
     let action = text(format!("post_preview_{parent}").as_bytes());
     let nonce = wprs_auth::cookie::wp_create_nonce(ctx, &action, user, &token)
         .map_err(|e| RestError::Unsupported(e.to_string()))?;
-    // set_url_scheme( get_permalink( $post ) ) keeps the site URL's scheme.
-    let link = content::get_permalink(ctx, &post)?;
-    let link = add_query_arg(
-        ctx,
-        &[
-            (b"preview_id".to_vec(), Value::Int(parent)),
-            (b"preview_nonce".to_vec(), text(&nonce)),
-            (b"preview".to_vec(), text(b"true")),
-        ],
-        &link,
-    )?;
+    let args = [
+        (b"preview_id".to_vec(), Value::Int(parent)),
+        (b"preview_nonce".to_vec(), text(&nonce)),
+    ];
+    let link = permalinks::get_preview_post_link_with(ctx, &post, &args, b"")?;
     Ok(text(&link))
 }
 
@@ -326,9 +319,7 @@ fn prepare_revision<C: RestContext + 'static>(
             fields.push(("preview_link", preview_link(ctx, parent)?));
         } else {
             // The draft updated in place: get_preview_post_link( $post ).
-            require_unhooked(ctx, "preview_post_link")?;
-            let link = content::get_permalink(ctx, revision)?;
-            let link = add_query_arg(ctx, &[(b"preview".to_vec(), text(b"true"))], &link)?;
+            let link = permalinks::get_preview_post_link(ctx, revision)?;
             fields.push(("preview_link", text(&link)));
         }
     }

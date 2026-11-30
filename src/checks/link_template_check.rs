@@ -576,6 +576,24 @@ fn call(ctx: &mut Ctx, call: &Json) -> Json {
             &feed_arg(&s("feed")),
         )),
         Some("get_preview_post_link") => with_post(ctx, call, p::get_preview_post_link),
+        Some("get_preview_post_link_with") => {
+            let args = call["query_args"]
+                .as_object()
+                .into_iter()
+                .flatten()
+                .map(|(key, value)| (key.as_bytes().to_vec(), Value::from_json(value.clone())))
+                .collect::<Vec<_>>();
+            match p::post_row(ctx, id) {
+                Ok(Some(post)) => finish(p::get_preview_post_link_with(
+                    ctx,
+                    &post,
+                    &args,
+                    s("preview_link").as_bytes(),
+                )),
+                Ok(None) => Json::Null,
+                Err(error) => json!({"error": error.to_string()}),
+            }
+        }
         Some("get_author_feed_link") => finish(p::get_author_feed_link(
             ctx,
             call["id"].as_i64().unwrap_or(0),

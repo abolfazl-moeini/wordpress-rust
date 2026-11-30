@@ -1162,30 +1162,44 @@ pub fn get_preview_post_link<C: FeedContext>(
     ctx: &mut C,
     post: &Row,
 ) -> Result<Vec<u8>, FeedError> {
-    let mut link = Vec::new();
-    let viewable = wprs_model::registry::post_type(&s(post, "post_type"))
-        .is_some_and(wprs_model::registry::is_post_type_viewable);
-    if viewable {
-        let permalink = get_permalink(ctx, post)?;
-        let scheme_free = wprs_formatting::protocols::trim(&permalink);
-        let base = match scheme_free.windows(3).position(|w| w == b"://") {
-            // set_url_scheme( $url ) on a plain-HTTP request.
-            Some(end) => [b"http".as_slice(), &scheme_free[end..]].concat(),
-            None => scheme_free.to_vec(),
-        };
-        link = wprs_formatting::query_arg::add_query_arg(
-            ctx,
-            &[(b"preview".to_vec(), text(b"true"))],
-            &base,
-        )
-        .map_err(|error| FeedError::Unsupported(error.to_string()))?;
+    get_preview_post_link_with(ctx, post, &[], b"")
+}
+
+/// get_preview_post_link( $post, $query_args, $preview_link ) for a resolved post.
+pub fn get_preview_post_link_with<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    query_args: &[(Vec<u8>, Value)],
+    preview_link: &[u8],
+) -> Result<Vec<u8>, FeedError> {
+    let mut link = preview_link.to_vec();
+    if wprs_model::post_read::post_type_viewable(ctx, &text(&s(post, "post_type"))) {
+        if link.is_empty() || link == b"0" {
+            let permalink = get_permalink(ctx, post)?;
+            let url = wprs_formatting::protocols::trim(&permalink);
+            // set_url_scheme( $url ) on the server's plain-HTTP request.
+            link = if url.starts_with(b"//") {
+                [b"http:".as_slice(), url].concat()
+            } else {
+                let scheme_end = url
+                    .iter()
+                    .position(|b| !(b.is_ascii_alphanumeric() || *b == b'_'))
+                    .filter(|i| *i > 0 && url[*i..].starts_with(b"://"));
+                match scheme_end {
+                    Some(end) => [b"http".as_slice(), &url[end..]].concat(),
+                    None => url.to_vec(),
+                }
+            };
+            link = filter(ctx, "set_url_scheme", link, &[text(b"http"), Value::Null])?;
+        }
+        let mut args = query_args.to_vec();
+        args.push((b"preview".to_vec(), text(b"true")));
+        link = wprs_formatting::query_arg::add_query_arg(ctx, &args, &link)
+            .map_err(|error| FeedError::Unsupported(error.to_string()))?;
     }
-    filter(
-        ctx,
-        "preview_post_link",
-        link,
-        &[crate::content::post_value(post)],
-    )
+    filter_lazy(ctx, "preview_post_link", link, || {
+        [crate::content::post_value(post)]
+    })
 }
 
 fn admin(ctx: &mut impl FeedContext, path: &str) -> Result<Vec<u8>, FeedError> {
