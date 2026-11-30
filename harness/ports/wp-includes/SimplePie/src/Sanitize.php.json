@@ -24,10 +24,11 @@
     ]
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::do_strip_htmltags": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
+      "suite:SimplePie\\Sanitize::preprocess",
       "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    ]
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::encode_instead_of_strip": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -72,10 +73,11 @@
     ]
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::preprocess": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
+      "suite:SimplePie\\Sanitize::preprocess",
       "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    ]
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::remove_div": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -102,10 +104,10 @@
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::sanitize": {
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    ]
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::set_http_client": {
     "cases": [

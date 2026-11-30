@@ -1,0 +1,38 @@
+{
+    "reference_version": "7.1.4",
+    "reference": "wp-admin/includes/update.php::get_core_checksums",
+    "function": "get_core_checksums",
+    "cases": [
+        {
+            "id": "golden:get_core_checksums:0000",
+            "input": {
+                "version": "7.1.4",
+                "locale": "en_US",
+                "mock_status": 200,
+                "mock_body": "{\"checksums\":{\"index.php\":\"abc123\",\"wp-load.php\":\"def456\"}}"
+            },
+            "expected": {
+                "offline": false,
+                "url": "https://api.wordpress.org/core/checksums/1.0/?version=7.1.4&locale=en_US",
+                "parsed": {
+                    "index.php": "abc123",
+                    "wp-load.php": "def456"
+                }
+            }
+        },
+        {
+            "id": "golden:get_core_checksums:0001",
+            "input": {
+                "version": "7.1.4",
+                "locale": "fr_FR",
+                "mock_status": 404,
+                "mock_body": "not found"
+            },
+            "expected": {
+                "offline": false,
+                "url": "https://api.wordpress.org/core/checksums/1.0/?version=7.1.4&locale=fr_FR",
+                "parsed": false
+            }
+        }
+    ]
+}

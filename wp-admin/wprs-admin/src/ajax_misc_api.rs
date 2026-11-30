@@ -834,37 +834,7 @@ pub fn update_core<C: UpgradeDbContext>(
 // =========================================================================
 
 /// `wp-admin/includes/update.php::get_core_checksums()` (parses offline/fixture HTTP response JSON).
-pub fn get_core_checksums(http_status: i64, body_json: &str) -> Value {
-    if http_status != 200 {
-        return Value::Bool(false);
-    }
-    let trimmed = body_json.trim();
-    // Minimal JSON parser for {"checksums": {"path": "md5", ...}}
-    let Some(idx) = trimmed.find("\"checksums\"") else {
-        return Value::Bool(false);
-    };
-    let rest = &trimmed[idx + "\"checksums\"".len()..];
-    let Some(open) = rest.find('{') else {
-        return Value::Bool(false);
-    };
-    let Some(close) = rest[open..].find('}') else {
-        return Value::Bool(false);
-    };
-    let inner = rest[open + 1..open + close].trim();
-    let mut out = PhpArray::new();
-    if inner.is_empty() {
-        return Value::Array(out);
-    }
-    for pair in inner.split(',') {
-        let Some((k_raw, v_raw)) = pair.split_once(':') else {
-            return Value::Bool(false);
-        };
-        let k_s = k_raw.trim().trim_matches('"').replace("\\/", "/");
-        let v_s = v_raw.trim().trim_matches('"');
-        out.insert(key(&k_s), str_val(v_s));
-    }
-    Value::Array(out)
-}
+pub use crate::update::parse_core_checksums_response as get_core_checksums;
 
 /// `wp-admin/includes/update.php::wp_plugin_update_row()`.
 pub fn wp_plugin_update_row<C: UpgradeDbContext>(
@@ -876,74 +846,24 @@ pub fn wp_plugin_update_row<C: UpgradeDbContext>(
     is_active: bool,
 ) -> Result<Value, ModelError> {
     let current = site_transients::get(ctx, "update_plugins")?;
-    let Some(props) = obj_or_arr_props(&current) else {
-        return Ok(Value::Bool(false));
+    let admin_base_url = admin_url_str(ctx, "")?;
+    let update_url = format!("{admin_base_url}update.php?action=upgrade-plugin&plugin={file}");
+    let args = crate::update::PluginUpdateRowArgs {
+        file,
+        plugin_name,
+        plugin_uri,
+        admin_base_url: &admin_base_url,
+        active: is_active,
+        colspan: usize::try_from(col_count).unwrap_or_default(),
+        can_update_plugins: ctx.upgrade_current_user_can("update_plugins"),
+        compatible_php: true,
+        update_php_url: "",
+        update_nonce_url: &esc_url_display(ctx, &update_url),
     };
-    let Some(Value::Array(resp_map)) = props.get(&key("response")) else {
-        return Ok(Value::Bool(false));
-    };
-    let Some(resp_val) = resp_map.get(&key(file)) else {
-        return Ok(Value::Bool(false));
-    };
-    let Some(resp) = obj_or_arr_props(resp_val) else {
-        return Ok(Value::Bool(false));
-    };
-    let slug = {
-        let s = prop_str(resp, "slug");
-        if s.is_empty() {
-            prop_str(resp, "id")
-        } else {
-            s
-        }
-    };
-    let new_version = prop_str(resp, "new_version");
-    let package = prop_str(resp, "package");
-    let details_base = if !prop_str(resp, "slug").is_empty() {
-        admin_url_str(
-            ctx,
-            &format!("plugin-install.php?tab=plugin-information&plugin={slug}&section=changelog"),
-        )?
-    } else if !prop_str(resp, "url").is_empty() {
-        prop_str(resp, "url")
-    } else {
-        plugin_uri.to_owned()
-    };
-    let sep = if details_base.contains('?') { "&" } else { "?" };
-    let details_url = esc_url_display(
-        ctx,
-        &format!("{details_base}{sep}TB_iframe=true&width=600&height=800"),
-    );
-    let active_cls = if is_active { " active" } else { "" };
-    let can_upd = ctx.upgrade_current_user_can("update_plugins");
-    let details_link = format!(
-        "<a href=\"{details_url}\" class=\"thickbox open-plugin-details-modal\" aria-label=\"{}\">View version {} details</a>",
-        esc_attr_basic(&format!("View {plugin_name} version {new_version} details")),
-        esc_attr_basic(&new_version),
-    );
-    let msg = if !can_upd {
-        format!("There is a new version of {plugin_name} available. {details_link}.")
-    } else if package.is_empty() {
-        format!(
-            "There is a new version of {plugin_name} available. {details_link}. <em>Automatic update is unavailable for this plugin.</em>"
-        )
-    } else {
-        let upd_raw = admin_url_str(
-            ctx,
-            &format!("update.php?action=upgrade-plugin&plugin={file}"),
-        )?;
-        let upd_url = esc_url_display(ctx, &upd_raw);
-        format!(
-            "There is a new version of {plugin_name} available. {details_link} or <a href=\"{upd_url}\" class=\"update-link\" aria-label=\"{}\">update now</a>.",
-            esc_attr_basic(&format!("Update {plugin_name} now")),
-        )
-    };
-    let html = format!(
-        "<tr class=\"plugin-update-tr{active_cls}\" id=\"{}-update\" data-slug=\"{}\" data-plugin=\"{}\"><td colspan=\"{col_count}\" class=\"plugin-update colspanchange\"><div class=\"update-message notice inline notice-warning notice-alt\"><p>{msg}</p></div></td></tr>",
-        esc_attr_basic(&slug),
-        esc_attr_basic(&slug),
-        esc_attr_basic(file),
-    );
-    Ok(str_val(&html))
+    Ok(
+        crate::update::plugin_update_row_html(&current, &args, |url| esc_url_display(ctx, url))
+            .map_or(Value::Bool(false), |html| str_val(&html)),
+    )
 }
 
 /// `wp-admin/includes/update.php::wp_theme_update_row()`.
@@ -955,55 +875,27 @@ pub fn wp_theme_update_row<C: UpgradeDbContext>(
     is_allowed: bool,
 ) -> Result<Value, ModelError> {
     let current = site_transients::get(ctx, "update_themes")?;
-    let Some(props) = obj_or_arr_props(&current) else {
-        return Ok(Value::Bool(false));
+    let admin_base_url = admin_url_str(ctx, "")?;
+    let update_url = format!("{admin_base_url}update.php?action=upgrade-theme&theme={theme_key}");
+    let args = crate::update::ThemeUpdateRowArgs {
+        theme_key,
+        stylesheet: theme_key,
+        theme_name,
+        admin_base_url: &admin_base_url,
+        network_allowed: is_allowed,
+        colspan: usize::try_from(col_count).unwrap_or_default(),
+        can_update_themes: ctx.upgrade_current_user_can("update_themes"),
+        can_update_core: false,
+        can_update_php: false,
+        compatible_wp: true,
+        compatible_php: true,
+        update_php_url: "",
+        update_nonce_url: &esc_url_display(ctx, &update_url),
     };
-    let Some(Value::Array(resp_map)) = props.get(&key("response")) else {
-        return Ok(Value::Bool(false));
-    };
-    let Some(resp_val) = resp_map.get(&key(theme_key)) else {
-        return Ok(Value::Bool(false));
-    };
-    let Some(resp) = obj_or_arr_props(resp_val) else {
-        return Ok(Value::Bool(false));
-    };
-    let new_version = prop_str(resp, "new_version");
-    let package = prop_str(resp, "package");
-    let raw_url = prop_str(resp, "url");
-    let sep = if raw_url.contains('?') { "&" } else { "?" };
-    let details_url = esc_url_display(
-        ctx,
-        &format!("{raw_url}{sep}TB_iframe=true&width=1024&height=800"),
-    );
-    let active_cls = if is_allowed { " active" } else { "" };
-    let can_upd = ctx.upgrade_current_user_can("update_themes");
-    let details_link = format!(
-        "<a href=\"{details_url}\" class=\"thickbox open-plugin-details-modal\" aria-label=\"{}\">View version {new_version} details</a>",
-        esc_attr_basic(&format!("View {theme_name} version {new_version} details")),
-    );
-    let msg = if !can_upd {
-        format!("There is a new version of {theme_name} available. {details_link}.")
-    } else if package.is_empty() {
-        format!(
-            "There is a new version of {theme_name} available. {details_link}. <em>Automatic update is unavailable for this theme.</em>"
-        )
-    } else {
-        let upd_raw = admin_url_str(
-            ctx,
-            &format!("update.php?action=upgrade-theme&theme={theme_key}"),
-        )?;
-        let upd_url = esc_url_display(ctx, &upd_raw);
-        format!(
-            "There is a new version of {theme_name} available. {details_link} or <a href=\"{upd_url}\" class=\"update-link\" aria-label=\"{}\">update now</a>.",
-            esc_attr_basic(&format!("Update {theme_name} now")),
-        )
-    };
-    let html = format!(
-        "<tr class=\"plugin-update-tr{active_cls}\" id=\"{}-update\" data-slug=\"{}\"><td colspan=\"{col_count}\" class=\"plugin-update colspanchange\"><div class=\"update-message notice inline notice-warning notice-alt\"><p>{msg}</p></div></td></tr>",
-        esc_attr_basic(theme_key),
-        esc_attr_basic(theme_key),
-    );
-    Ok(str_val(&html))
+    Ok(
+        crate::update::theme_update_row_html(&current, &args, |url| esc_url_display(ctx, url))
+            .map_or(Value::Bool(false), |html| str_val(&html)),
+    )
 }
 
 // =========================================================================

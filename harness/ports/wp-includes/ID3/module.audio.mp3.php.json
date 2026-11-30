@@ -1,15 +1,15 @@
 {
   "class:wp-includes/ID3/module.audio.mp3.php:getid3_mp3": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_mp3::Analyze"
+      "suite:getid3_mp3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Mp3"
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::Analyze": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_mp3::Analyze"
+      "suite:getid3_mp3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Mp3"
   },
@@ -21,15 +21,15 @@
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::FreeFormatFrameLength": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_mp3::Analyze"
+      "suite:getid3_mp3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Mp3"
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::GuessEncoderOptions": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_mp3::Analyze"
+      "suite:getid3_mp3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Mp3"
   },
@@ -131,8 +131,8 @@
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::RecursiveFrameScanning": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_mp3::Analyze"
+      "suite:getid3_mp3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Mp3"
   },
@@ -144,22 +144,22 @@
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::decodeMPEGaudioHeader": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_mp3::Analyze"
+      "suite:getid3_mp3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Mp3"
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::getOnlyMPEGaudioInfo": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_mp3::Analyze"
+      "suite:getid3_mp3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Mp3"
   },
   "method:wp-includes/ID3/module.audio.mp3.php:getid3_mp3::getOnlyMPEGaudioInfoBruteForce": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_mp3::Analyze"
+      "suite:getid3_mp3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Mp3"
   }

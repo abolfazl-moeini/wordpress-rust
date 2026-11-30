@@ -1,15 +1,15 @@
 {
   "class:wp-includes/ID3/module.audio.ac3.php:getid3_ac3": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_ac3::Analyze"
+      "suite:getid3_ac3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Ac3"
   },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::Analyze": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_ac3::Analyze"
+      "suite:getid3_ac3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Ac3"
   },
@@ -63,8 +63,8 @@
   },
   "method:wp-includes/ID3/module.audio.ac3.php:getid3_ac3::readHeaderBSI": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_ac3::Analyze"
+      "suite:getid3_ac3::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Ac3"
   },

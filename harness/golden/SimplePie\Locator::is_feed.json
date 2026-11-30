@@ -1,0 +1,21 @@
+{"reference_version":"7.1.4","reference":"wp-includes/SimplePie/src/Locator.php::SimplePie\\Locator::is_feed","function":"SimplePie\\Locator::is_feed",
+"cases":[
+{"id":"golden:SimplePie\\Locator::is_feed:0000","input":{"uri":"remote","content_type":null,"body":"<html><title>Home</title></html>"},"expected":{"default":false,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0001","input":{"uri":"remote","content_type":"application/rss+xml","body":"<html><title>Home</title></html>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0002","input":{"uri":"remote","content_type":"application/atom+xml","body":"<html><title>Home</title></html>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0003","input":{"uri":"remote","content_type":"text/rdf","body":"<html><title>Home</title></html>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0004","input":{"uri":"remote","content_type":"application/rdf+xml","body":"<html><title>Home</title></html>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0005","input":{"uri":"remote","content_type":"application/x-rss+xml","body":"<html><title>Home</title></html>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0006","input":{"uri":"remote","content_type":"text/xml","body":"<html><title>Home</title></html>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0007","input":{"uri":"remote","content_type":"application/xml","body":"<html><title>Home</title></html>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0008","input":{"uri":"remote","content_type":"application/other+xml","body":"<html><title>Home</title></html>"},"expected":{"default":false,"include_html":false}},
+{"id":"golden:SimplePie\\Locator::is_feed:0009","input":{"uri":"remote","content_type":"application/json","body":"<html><title>Home</title></html>"},"expected":{"default":false,"include_html":false}},
+{"id":"golden:SimplePie\\Locator::is_feed:0010","input":{"uri":"remote","content_type":"application/octet-stream","body":"<html><title>Home</title></html>"},"expected":{"default":false,"include_html":false}},
+{"id":"golden:SimplePie\\Locator::is_feed:0011","input":{"uri":"remote","content_type":"text/html","body":"<html><title>Home</title></html>"},"expected":{"default":false,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0012","input":{"uri":"remote","content_type":"text/html","body":"<!-- comment --><rss/>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0013","input":{"uri":"remote","content_type":"text/html","body":"<?xml version=\"1.0\"?><feed/>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0014","input":{"uri":"remote","content_type":"text/html","body":"<html/>"},"expected":{"default":false,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0015","input":{"uri":"file","content_type":"text/html","body":"<html/>"},"expected":{"default":true,"include_html":true}},
+{"id":"golden:SimplePie\\Locator::is_feed:0016","input":{"uri":"directory","content_type":"text/html","body":"<html/>"},"expected":{"default":false,"include_html":false}},
+{"id":"golden:SimplePie\\Locator::is_feed:0017","input":{"uri":"missing","content_type":"text/html","body":"<html/>"},"expected":{"default":false,"include_html":false}}
+]}

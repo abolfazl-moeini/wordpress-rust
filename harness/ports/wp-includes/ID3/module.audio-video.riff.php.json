@@ -1,22 +1,22 @@
 {
   "class:wp-includes/ID3/module.audio-video.riff.php:getid3_riff": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_riff::Analyze"
+      "suite:getid3_riff::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::Analyze": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_riff::Analyze"
+      "suite:getid3_riff::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::EitherEndian2Int": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_riff::Analyze"
+      "suite:getid3_riff::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Riff"
   },
@@ -34,22 +34,22 @@
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFF": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_riff::Analyze"
+      "suite:getid3_riff::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFFAMV": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_riff::Analyze"
+      "suite:getid3_riff::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFFdata": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_riff::Analyze"
+      "suite:getid3_riff::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Riff"
   },
@@ -73,8 +73,8 @@
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::parseWavPackHeader": {
     "cases": [
-      "taxonomy-api:getid3-modules",
-      "suite:getid3_riff::Analyze"
+      "suite:getid3_riff::Analyze",
+      "taxonomy-api:getid3-modules"
     ],
     "rust": "wprs_media::getid3_av::GetId3Riff"
   },

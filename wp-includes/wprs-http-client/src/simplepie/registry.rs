@@ -5,6 +5,10 @@
 //! PHP's `class_exists()` and `is_subclass_of()` need a class table: it holds the SimplePie
 //! classes the registry knows and the `Wprs_Sp_Sub_*` subclasses the oracle defines for them.
 use crate::requests::{Thrown, zend_type};
+use crate::simplepie::item::Item;
+use crate::simplepie::parser::Parser;
+use crate::simplepie::registry_aware::RegistryAware;
+use crate::simplepie::source::Source;
 use crate::simplepie::value_classes::{CLASSES, Object};
 use wprs_php::{Key, PhpArray, Value};
 
@@ -259,8 +263,23 @@ impl Registry {
         }
         if name == "SimplePie\\Sanitize" {
             let mut sanitize = crate::simplepie::sanitize::Sanitize::new();
-            sanitize.registry = self.to_value();
+            RegistryAware::set_registry(&mut sanitize, self);
             return Ok(sanitize.to_value());
+        }
+        if name == Parser::CLASS {
+            let mut parser = Parser::new();
+            RegistryAware::set_registry(&mut parser, self);
+            return Ok(parser.to_value());
+        }
+        if name == Item::CLASS {
+            let mut item = Item::new(&values)?;
+            RegistryAware::set_registry(&mut item, self);
+            return Ok(item.to_value());
+        }
+        if name == Source::CLASS {
+            let mut source = Source::new(&values)?;
+            RegistryAware::set_registry(&mut source, self);
+            return Ok(source.to_value());
         }
         if name == "SimplePie\\File" {
             return crate::simplepie::file::File::new(&values).map(|f| f.to_value());
