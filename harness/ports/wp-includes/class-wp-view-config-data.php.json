@@ -6,6 +6,12 @@
       "theme:tags-core-classes-batch2"
     ]
   },
+  "hook:wp-includes/class-wp-view-config-data.php:dynamic: wp_get_entity_view_config_hook_name( $kind, $name )": {
+    "rust": "wprs_hooks::class_wp_view_config_data::WpViewConfigData::apply_filters",
+    "cases": [
+      "suite:WP_View_Config_Data::apply_filters"
+    ]
+  },
   "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "cases": [
@@ -21,10 +27,11 @@
     ]
   },
   "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::apply_filters": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
+    "rust": "wprs_hooks::class_wp_view_config_data::WpViewConfigData::apply_filters",
     "cases": [
       "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
-      "theme:tags-core-classes-batch2"
+      "theme:tags-core-classes-batch2",
+      "suite:WP_View_Config_Data::apply_filters"
     ]
   },
   "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::get_data": {
