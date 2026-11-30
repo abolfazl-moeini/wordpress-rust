@@ -428,7 +428,7 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {
         return result;
     }
-    let (ctx, db_config) = boot(&globals)?;
+    let (ctx, db_config) = boot(&globals, command.path)?;
     let mut cli = Cli {
         ctx,
         db_config,
@@ -460,7 +460,7 @@ pub(super) fn read_db_config(globals: &Globals) -> Result<wprs_db::DatabaseConfi
 }
 
 /// The booted site's request context (ADR 0016: a logged-out GET of `/`).
-fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
+fn boot(globals: &Globals, command: &str) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
     let root = globals.path.clone().unwrap_or_else(|| PathBuf::from("."));
     let config = match (&globals.config, &globals.path) {
         (Some(config), _) => config.clone(),
@@ -496,7 +496,13 @@ fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
             .get_mut::<wprs_rest::KsesFiltersRemoved>()
             .0 = true;
     }
-    init::core_cron_events(&mut ctx)?;
+    // WP_CLI::Runner defines WP_INSTALLING for these commands. In that mode
+    // WP_Recovery_Mode::initialize does not schedule its cleanup event.
+    let installing = matches!(
+        command,
+        "core is-installed" | "core update-db" | "core install" | "core multisite-install"
+    );
+    init::core_cron_events(&mut ctx, installing)?;
     init::core_block_css_files(&mut ctx, &root)?;
     init::check_theme_switched(&mut ctx)?;
     Ok((ctx, db_config))

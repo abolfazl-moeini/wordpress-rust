@@ -950,6 +950,25 @@ impl CustomizeManager {
         let time_format = lossy(&option_bytes(ctx, "time_format")?);
         let can_install = admin.can(ctx, "install_themes")?;
         let nonces = self.get_nonces(ctx)?;
+        // WP_Customize_Manager::customize_pane_settings() offers the current
+        // user's latest undismissed auto-draft when starting a new changeset.
+        let latest_auto_draft_uuid = if self.changeset_date.is_none() && !self.autosaved {
+            let prefix = ctx.table_prefix();
+            let user_id = admin.user_id;
+            let drafts = ctx
+                .query_rows(&format!(
+                    "SELECT p.post_name FROM {prefix}posts p \
+                     WHERE p.post_type = 'customize_changeset' AND p.post_status = 'auto-draft' \
+                     AND p.post_author = {user_id} AND NOT EXISTS (\
+                         SELECT 1 FROM {prefix}postmeta m WHERE m.post_id = p.ID \
+                         AND m.meta_key = '_customize_restore_dismissed'\
+                     ) ORDER BY p.post_date DESC LIMIT 1"
+                ))
+                .map_err(|e| e.to_string())?;
+            drafts.first().map(|draft| row_string(draft, "post_name"))
+        } else {
+            None
+        };
 
         let settings_obj = json!({
             "changeset": {
@@ -957,7 +976,7 @@ impl CustomizeManager {
                 "branching": self.branching,
                 "autosaved": self.autosaved,
                 "hasAutosaveRevision": false,
-                "latestAutoDraftUuid": Json::Null,
+                "latestAutoDraftUuid": latest_auto_draft_uuid,
                 "status": self.changeset_status,
                 "currentUserCanPublish": current_user_can_publish,
                 "publishDate": initial_date,

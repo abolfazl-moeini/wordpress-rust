@@ -1971,6 +1971,25 @@ PROGRAMS = [
      None,
      lambda native, users=None: native.wp(
          'eval', "wp_update_custom_css_post('body { color: #123456; }', array('stylesheet' => 'twentytwentyfive'));")),
+    ('customize-restore-autodraft', 'administrator', 'GET',
+     '/wp-admin/customize.php?changeset_uuid=44444444-4444-4444-8444-444444444444',
+     None,
+     lambda native, users: native.wp('eval', f"""
+         $admin = {int(users['administrator']['id'])};
+         $other = {int(users['editor']['id'])};
+         $base = array('post_type' => 'customize_changeset',
+             'post_status' => 'auto-draft', 'post_content' => '{{}}');
+         wp_insert_post($base + array('post_author' => $admin,
+             'post_date' => '2025-01-01 12:00:00',
+             'post_name' => '11111111-1111-4111-8111-111111111111'));
+         $dismissed = wp_insert_post($base + array('post_author' => $admin,
+             'post_date' => '2025-01-02 12:00:00',
+             'post_name' => '22222222-2222-4222-8222-222222222222'));
+         update_post_meta($dismissed, '_customize_restore_dismissed', true);
+         wp_insert_post($base + array('post_author' => $other,
+             'post_date' => '2025-01-03 12:00:00',
+             'post_name' => '33333333-3333-4333-8333-333333333333'));
+     """)),
     ('customize-changeset-published', 'administrator', 'GET',
      '/wp-admin/customize.php?changeset_uuid=66666666-6666-4666-8666-666666666666',
      None,

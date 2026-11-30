@@ -1,8 +1,8 @@
 {
   "function:wp-admin/includes/schema.php:install_network": {
-    "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::install_network",
+    "rust": "wp-admin/wprs-admin/src/upgrade_schema_extra.rs::install_network",
     "cases": [
-      "taxonomy-api:pluggable-schema-misc",
+      "cli:core:multisite",
       "upgrade-api:upgrade-schema-extra"
     ]
   },

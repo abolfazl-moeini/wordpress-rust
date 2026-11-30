@@ -2531,9 +2531,11 @@ CASES = [
         {'argv': ['core', 'multisite-install', '--title=Demo', '--admin_email=a@example.test', '--skip-config'], 'clock': True},
         {'argv': ['db', 'query', 'SELECT id, domain, path FROM wp_site;']},
         {'argv': ['db', 'query', 'DROP TABLE IF EXISTS wp_blogs, wp_blogmeta, wp_site, wp_sitemeta, wp_signups, wp_registration_log;']},
-        # Re-schedule recovery_mode_clean_expired_keys on both sides at the
-        # same fixed-clock second so snapshot.php's WordPress boot on ref is a no-op.
+        # is-installed boots with WP_INSTALLING, so recovery mode leaves
+        # its cleanup event unscheduled. A normal boot restores the event at
+        # the same fixed-clock second before the snapshot.
         {'argv': ['core', 'is-installed'], 'clock': True},
+        {'argv': ['option', 'get', 'db_version'], 'clock': True},
     ]),
     ('offline:cli-batch3', [
         {'argv': ['eval', '']},
@@ -2717,6 +2719,25 @@ def clean_scaffold(paths):
             shutil.rmtree(p, ignore_errors=True)
 
 
+@contextlib.contextmanager
+def restore_network_user_columns(native):
+    # install_network() adds spam and deleted to wp_users. Keep them in both
+    # schemas through the comparison, then undo the additions before transfer.
+    def columns():
+        rows = native.wp('db', 'query', 'SHOW COLUMNS FROM wp_users;', '--skip-column-names')
+        return {row.split('\t', 1)[0] for row in rows.splitlines()}
+
+    before = columns()
+    try:
+        yield
+    finally:
+        added = sorted((columns() - before) & {'spam', 'deleted'})
+        if added:
+            drops = ', '.join(f'DROP COLUMN `{name}`' for name in added)
+            # wp_users has the pinned schema's zero-date default.
+            native.wp('db', 'query', f"SET SESSION sql_mode = ''; ALTER TABLE wp_users {drops};")
+
+
 def cases(native, root, local, binary, config, selected, fetch):
     prefix = 'cli:'
     wanted = [(name, steps) for name, steps in CASES
@@ -2790,7 +2811,9 @@ def cases(native, root, local, binary, config, selected, fetch):
                 [binary, 'wp', f'--config={config}', f'--path={native.SITE}']
                 if name in SAME_PATH_CASES else target
             )
-            with aside, uploads_guard, scaffold_guard, lang_dirs_guard:
+            with aside, uploads_guard, scaffold_guard, lang_dirs_guard, contextlib.ExitStack() as schema:
+                if name == 'core:multisite':
+                    schema.enter_context(restore_network_user_columns(native))
                 if name == 'language:manage':
                     for d in (
                         native.SITE / 'wp-content/languages/themes',
@@ -2826,6 +2849,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 if not database['passed']:
                     differences.append({'database': database})
                     snapshot('transfer')
+                schema.close()
                 if name in RESTORE_AFTER:
                     # The restore consumes the checkpoint: save it again.
                     native.wp('eval-file', checkpoint_php, 'restore', str(pristine))

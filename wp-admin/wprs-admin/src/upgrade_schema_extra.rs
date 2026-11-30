@@ -1202,87 +1202,11 @@ fn last_insert_id<C: UpgradeDbContext>(ctx: &mut C) -> Result<i64, ModelError> {
 // 4. Schema network installation & population (`schema.php` + `upgrade_network`)
 // =========================================================================
 
-fn ms_global_schema_sql(prefix: &str, charset_collate: &str) -> String {
-    let max_idx = 191;
-    let cc = charset_collate;
-    format!(
-        "CREATE TABLE {prefix}blogs (\n\
-\tblog_id bigint(20) unsigned NOT NULL auto_increment,\n\
-\tsite_id bigint(20) unsigned NOT NULL default '0',\n\
-\tdomain varchar(200) NOT NULL default '',\n\
-\tpath varchar(100) NOT NULL default '',\n\
-\tregistered datetime NOT NULL default '0000-00-00 00:00:00',\n\
-\tlast_updated datetime NOT NULL default '0000-00-00 00:00:00',\n\
-\tpublic tinyint(2) NOT NULL default '1',\n\
-\tarchived tinyint(2) NOT NULL default '0',\n\
-\tmature tinyint(2) NOT NULL default '0',\n\
-\tspam tinyint(2) NOT NULL default '0',\n\
-\tdeleted tinyint(2) NOT NULL default '0',\n\
-\tlang_id int(11) NOT NULL default '0',\n\
-\tPRIMARY KEY  (blog_id),\n\
-\tKEY domain (domain(50),path(5)),\n\
-\tKEY lang_id (lang_id)\n\
-) {cc};\n\
-CREATE TABLE {prefix}blogmeta (\n\
-\tmeta_id bigint(20) unsigned NOT NULL auto_increment,\n\
-\tblog_id bigint(20) unsigned NOT NULL default '0',\n\
-\tmeta_key varchar(255) default NULL,\n\
-\tmeta_value longtext,\n\
-\tPRIMARY KEY  (meta_id),\n\
-\tKEY meta_key (meta_key({max_idx})),\n\
-\tKEY blog_id (blog_id)\n\
-) {cc};\n\
-CREATE TABLE {prefix}registration_log (\n\
-\tID bigint(20) unsigned NOT NULL auto_increment,\n\
-\temail varchar(255) NOT NULL default '',\n\
-\tIP varchar(30) NOT NULL default '',\n\
-\tblog_id bigint(20) unsigned NOT NULL default '0',\n\
-\tdate_registered datetime NOT NULL default '0000-00-00 00:00:00',\n\
-\tPRIMARY KEY  (ID),\n\
-\tKEY IP (IP)\n\
-) {cc};\n\
-CREATE TABLE {prefix}site (\n\
-\tid bigint(20) unsigned NOT NULL auto_increment,\n\
-\tdomain varchar(200) NOT NULL default '',\n\
-\tpath varchar(100) NOT NULL default '',\n\
-\tPRIMARY KEY  (id),\n\
-\tKEY domain (domain(140),path(51))\n\
-) {cc};\n\
-CREATE TABLE {prefix}sitemeta (\n\
-\tmeta_id bigint(20) unsigned NOT NULL auto_increment,\n\
-\tsite_id bigint(20) unsigned NOT NULL default '0',\n\
-\tmeta_key varchar(255) default NULL,\n\
-\tmeta_value longtext,\n\
-\tPRIMARY KEY  (meta_id),\n\
-\tKEY meta_key (meta_key({max_idx})),\n\
-\tKEY site_id (site_id)\n\
-) {cc};\n\
-CREATE TABLE {prefix}signups (\n\
-\tsignup_id bigint(20) unsigned NOT NULL auto_increment,\n\
-\tdomain varchar(200) NOT NULL default '',\n\
-\tpath varchar(100) NOT NULL default '',\n\
-\ttitle longtext NOT NULL,\n\
-\tuser_login varchar(60) NOT NULL default '',\n\
-\tuser_email varchar(100) NOT NULL default '',\n\
-\tregistered datetime NOT NULL default '0000-00-00 00:00:00',\n\
-\tactivated datetime NOT NULL default '0000-00-00 00:00:00',\n\
-\tactive tinyint(1) NOT NULL default '0',\n\
-\tactivation_key varchar(50) NOT NULL default '',\n\
-\tmeta longtext,\n\
-\tPRIMARY KEY  (signup_id),\n\
-\tKEY activation_key (activation_key),\n\
-\tKEY user_email (user_email),\n\
-\tKEY user_login_email (user_login,user_email),\n\
-\tKEY domain_path (domain(140),path(51))\n\
-) {cc};"
-    )
-}
-
 /// `wp-admin/includes/schema.php::install_network()`.
 pub fn install_network<C: UpgradeDbContext>(ctx: &mut C) -> Result<PhpArray, ModelError> {
     let prefix = ctx.upgrade_prefix().to_owned();
     let cc = ctx.upgrade_charset_collate();
-    let sql = ms_global_schema_sql(&prefix, &cc);
+    let sql = crate::upgrade_helpers::network_install_schema(&prefix, &cc);
     db_delta(ctx, &sv(&sql), true)
 }
 
