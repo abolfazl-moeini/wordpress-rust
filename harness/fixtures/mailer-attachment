@@ -1,0 +1,3 @@
+WordPress Rust differential test attachment.
+This line is long enough to exercise quoted-printable wrapping and line endings in the attachment.
+Equals: =. UTF-8: café.

@@ -11308,7 +11308,7 @@ function wprs_core_classes_batch10($sc) {
 
             $logo_empty = _wp_connectors_resolve_ai_provider_logo_url('');
             $logo_missing = _wp_connectors_resolve_ai_provider_logo_url('/no/such/file.svg');
-            $logo_outside = _wp_connectors_resolve_ai_provider_logo_url('/etc/hosts');
+            $logo_outside = _wp_connectors_resolve_ai_provider_logo_url(dirname(__DIR__) . '/fixtures/mailer-attachment');
 
             $mask_short = _wp_connectors_mask_api_key('1234');
             $mask_long = _wp_connectors_mask_api_key('sk-1234567890abcdef');

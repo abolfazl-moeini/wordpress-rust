@@ -712,7 +712,7 @@ def golden_cases(selected):
             # JSON-lines test transport; the Rust replayer never invokes PHP.
             process = subprocess.run([str(BINARY), 'vectors', function],
                                      input=''.join(json.dumps(c['input']) + '\n' for c in cases),
-                                     text=True, capture_output=True)
+                                     cwd=ROOT, text=True, capture_output=True)
             if process.returncode:
                 raise RuntimeError('Rust golden replayer failed: ' + process.stderr)
             actuals = [json.loads(line) for line in process.stdout.splitlines()]
