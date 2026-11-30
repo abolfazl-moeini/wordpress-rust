@@ -4,21 +4,21 @@
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::Analyze": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::EitherEndian2Int": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseBITMAPINFOHEADER": {
     "rust": "wprs_media::getid3_modules::riff_parse_bitmapinfoheader",
@@ -37,21 +37,21 @@
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFFAMV": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFFdata": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::fourccLookup": {
     "rust": "wprs_media::getid3_modules::riff_fourcc_lookup",
@@ -76,7 +76,7 @@
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Riff"
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::wFormatTagLookup": {
     "rust": "wprs_media::getid3_modules::riff_wformat_tag_lookup",

@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/network/update-core.php:wp-admin/network/update-core.php": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/update-core.php single-site handler)"
+  }
+}

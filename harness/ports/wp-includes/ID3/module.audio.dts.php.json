@@ -4,14 +4,14 @@
       "suite:getid3_dts::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Dts"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::Analyze": {
     "cases": [
       "suite:getid3_dts::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Dts"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::bitPerSampleLookup": {
     "rust": "wprs_media::getid3_modules::dts_bit_per_sample_lookup",
@@ -48,7 +48,7 @@
       "suite:getid3_dts::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Dts"
   },
   "method:wp-includes/ID3/module.audio.dts.php:getid3_dts::sampleRateLookup": {
     "rust": "wprs_media::getid3_modules::dts_sample_rate_lookup",

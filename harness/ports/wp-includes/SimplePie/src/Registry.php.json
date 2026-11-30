@@ -11,6 +11,12 @@
       "suite:SimplePie\\Registry::__construct"
     ]
   },
+  "method:wp-includes/SimplePie/src/Registry.php:SimplePie\\Registry::call": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  },
   "method:wp-includes/SimplePie/src/Registry.php:SimplePie\\Registry::create": {
     "rust": "wprs_http_client::simplepie::registry::Registry",
     "cases": [

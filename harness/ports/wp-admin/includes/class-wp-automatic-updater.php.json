@@ -125,6 +125,12 @@
       "upgrade-api:auto-updater"
     ]
   },
+  "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::run": {
+    "cases": [
+      "taxonomy-api:upgrader-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs"
+  },
   "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::send_core_update_notification_email": {
     "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::send_core_update_notification_email",
     "cases": [
@@ -148,5 +154,17 @@
     "cases": [
       "upgrade-api:auto-updater"
     ]
+  },
+  "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::should_update": {
+    "cases": [
+      "taxonomy-api:upgrader-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::update": {
+    "cases": [
+      "taxonomy-api:upgrader-core"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs"
   }
 }

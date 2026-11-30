@@ -54,7 +54,7 @@
       "suite:getid3_flv::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Flv"
   },
   "method:wp-includes/ID3/module.audio-video.flv.php:AMFReader::__construct": {
     "rust": "wprs_media::getid3_flv::AmfReader::new",
@@ -271,7 +271,7 @@
       "suite:getid3_flv::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/getid3_modules_api.rs"
+    "rust": "wprs_media::getid3_av::GetId3Flv"
   },
   "method:wp-includes/ID3/module.audio-video.flv.php:getid3_flv::audioBitDepthLookup": {
     "rust": "wprs_media::getid3_modules::flv_audio_bit_depth_lookup",

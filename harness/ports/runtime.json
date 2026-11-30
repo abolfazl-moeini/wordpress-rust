@@ -1,4 +1,10 @@
 {
+  "ajax-callback:runtime:wp_ajax_activate_plugin": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_activate_plugin"
+  },
   "ajax-callback:runtime:wp_ajax_add_link_category": {
     "cases": [
       "admin:core-writes"
@@ -97,6 +103,12 @@
       "admin:core-writes"
     ]
   },
+  "ajax-callback:runtime:wp_ajax_delete_plugin": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_delete_plugin"
+  },
   "ajax-callback:runtime:wp_ajax_delete_post": {
     "cases": [
       "media:upload"
@@ -109,6 +121,12 @@
       "admin:term-writes",
       "admin:edit-tags"
     ]
+  },
+  "ajax-callback:runtime:wp_ajax_delete_theme": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_delete_theme"
   },
   "ajax-callback:runtime:wp_ajax_destroy_sessions": {
     "cases": [
@@ -133,6 +151,12 @@
       "admin:core-writes"
     ],
     "rust": "src/admin/comment_ajax.rs::edit_comment"
+  },
+  "ajax-callback:runtime:wp_ajax_edit_theme_plugin_file": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_edit_theme_plugin_file"
   },
   "ajax-callback:runtime:wp_ajax_fetch_list": {
     "cases": [
@@ -258,6 +282,18 @@
       "admin:edit-tags"
     ]
   },
+  "ajax-callback:runtime:wp_ajax_install_plugin": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_install_plugin"
+  },
+  "ajax-callback:runtime:wp_ajax_install_theme": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_install_theme"
+  },
   "ajax-callback:runtime:wp_ajax_logged_in": {
     "cases": [
       "admin:core-writes",
@@ -320,15 +356,17 @@
     "rust": "src/admin/post_ajax.rs"
   },
   "ajax-callback:runtime:wp_ajax_press_this_add_category": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/screen.rs::press_this_ajax",
+    "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part2_api.rs::wp_ajax_press_this_add_category",
     "cases": [
-      "suite:wp_ajax_press_this_add_category"
+      "suite:wp_ajax_press_this_add_category",
+      "taxonomy-api:includes-deprecated-part2"
     ]
   },
   "ajax-callback:runtime:wp_ajax_press_this_save_post": {
-    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/screen.rs::press_this_ajax",
+    "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part2_api.rs::wp_ajax_press_this_save_post",
     "cases": [
-      "suite:wp_ajax_press_this_save_post"
+      "suite:wp_ajax_press_this_save_post",
+      "taxonomy-api:includes-deprecated-part2"
     ]
   },
   "ajax-callback:runtime:wp_ajax_query_attachments": {
@@ -398,6 +436,18 @@
     ],
     "rust": "src/admin/utility_ajax.rs::save_wporg_username"
   },
+  "ajax-callback:runtime:wp_ajax_search_install_plugins": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_search_install_plugins"
+  },
+  "ajax-callback:runtime:wp_ajax_search_plugins": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_search_plugins"
+  },
   "ajax-callback:runtime:wp_ajax_send_attachment_to_editor": {
     "rust": "src/admin/post_ajax.rs::send_attachment_to_editor",
     "cases": [
@@ -451,6 +501,18 @@
       "admin:core-writes"
     ],
     "rust": "src/admin/post_ajax.rs::trash_or_untrash_post"
+  },
+  "ajax-callback:runtime:wp_ajax_update_plugin": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_update_plugin"
+  },
+  "ajax-callback:runtime:wp_ajax_update_theme": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::wp_ajax_update_theme"
   },
   "ajax-callback:runtime:wp_ajax_update_welcome_panel": {
     "rust": "src/admin/screen_ajax.rs::update_welcome_panel",
