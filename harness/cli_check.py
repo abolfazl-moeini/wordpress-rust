@@ -2374,7 +2374,7 @@ CASES = [
         {'argv': ['post', 'edit', '1'], 'env': {'EDITOR': str(POST_EDIT_SCRIPT)}, 'clock': True},
         ['post', 'get', '1', '--field=post_content'],
     ]),
-    ('theme:path', [
+    ('theme:path', [{'argv': a, 'clock': True} for a in [
         ['theme', 'path'],
         ['theme', 'path', 'twentytwentyfive'],
         ['theme', 'path', 'twentytwentyfive', '--dir'],
@@ -2383,7 +2383,7 @@ CASES = [
         ['plugin', 'path'],
         ['plugin', 'path', 'nonexistent'],
         ['plugin', 'path', 'nonexistent', '--dir'],
-    ]),
+    ]]),
     ('help:commands', [{'argv': a, 'no_php_deprecated': True} for a in [
         ['help'],
         ['help', 'option'],

@@ -331,17 +331,17 @@ fn get_theme(cli: &mut Cli, name: &str) -> Result<Option<crate::admin::themes::I
     }
 }
 
-/// WP_CLI\Fetchers\Theme::get_check(): wp_get_theme( $name ) when it
-/// exists, else the error with find_inexact_match()'s suggestion over
-/// wp_get_themes().
+/// WP_CLI\Fetchers\Theme::get_check(): calls `wp_get_themes( array( 'errors' => null ) )`
+/// (which refreshes the `theme_roots` site transient), returning the exact
+/// stylesheet match or an error with `find_inexact_match()`'s suggestion.
 pub(super) fn fetch_check(
     cli: &mut Cli,
     name: &str,
 ) -> Result<crate::admin::themes::Installed, Halt> {
-    if let Some(theme) = get_theme(cli, name)? {
-        return Ok(theme);
+    let mut themes = installed(cli)?;
+    if let Some(pos) = themes.iter().position(|t| t.stylesheet == name) {
+        return Ok(themes.swap_remove(pos));
     }
-    let themes = installed(cli)?;
     let lower: Vec<String> = themes.iter().map(|t| t.stylesheet.to_lowercase()).collect();
     let target = name.to_lowercase();
     let options: Vec<&str> = lower.iter().map(String::as_str).collect();
