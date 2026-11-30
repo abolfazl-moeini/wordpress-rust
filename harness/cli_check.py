@@ -2515,6 +2515,34 @@ CASES = [
         {'argv': ['scaffold', 'underscores', 'my-theme', '--theme_name=../../escape'], 'clock': True},
         {'argv': ['scaffold', 'underscores', 'my-offline-theme'], 'clock': True},
     ]),
+    ('core:multisite', [
+        {'argv': ['core', 'multisite-convert', '--skip-config'], 'clock': True},
+        {'argv': ['core', 'multisite-convert', '--skip-config'], 'clock': True},
+        {'argv': ['core', 'multisite-install'], 'clock': True},
+        {'argv': ['core', 'multisite-install', '--title=Demo', '--admin_email=a@example.test', '--skip-config'], 'clock': True},
+        {'argv': ['db', 'query', 'SELECT id, domain, path FROM wp_site;']},
+        {'argv': ['db', 'query', 'SELECT blog_id, site_id, domain, path, public, archived, mature, spam, deleted, lang_id FROM wp_blogs;']},
+        {'argv': ['db', 'query', 'DROP TABLE IF EXISTS wp_blogs, wp_blogmeta, wp_site, wp_sitemeta, wp_signups, wp_registration_log;']},
+        {'argv': ['core', 'multisite-install', '--title=Demo', '--admin_email=a@example.test', '--skip-config'], 'clock': True},
+        {'argv': ['db', 'query', 'SELECT id, domain, path FROM wp_site;']},
+        {'argv': ['db', 'query', 'DROP TABLE IF EXISTS wp_blogs, wp_blogmeta, wp_site, wp_sitemeta, wp_signups, wp_registration_log;']},
+        # Re-schedule recovery_mode_clean_expired_keys on both sides at the
+        # same fixed-clock second so snapshot.php's WordPress boot on ref is a no-op.
+        {'argv': ['core', 'is-installed'], 'clock': True},
+    ]),
+    ('offline:cli-batch3', [
+        {'argv': ['eval', '']},
+        {'argv': ['eval', '   ']},
+        {'argv': ['eval', '--skip-wordpress', ''], 'no_php_deprecated': True},
+        {'argv': ['shell', '--basic'], 'stdin': ''},
+        {'argv': ['cli', 'info', '--format=bogus'], 'no_php_deprecated': True},
+        {'argv': ['cli', 'check-update', '--format=bogus'], 'no_php_deprecated': True},
+        {'argv': ['package', 'browse', '--format=bogus'], 'no_php_deprecated': True},
+        {'argv': ['package', 'install', 'not-a-valid-package'],
+         'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}, 'no_php_deprecated': True},
+        {'argv': ['package', 'install', '/nonexistent-dir-pkg'],
+         'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}, 'no_php_deprecated': True},
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2530,14 +2558,15 @@ PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list', 'the
 
 # Cases where target runs with `--path=<reference site>` so read-only path
 # output (`wp theme path`, `wp plugin path`) compares equal.
-SAME_PATH_CASES = {'theme:path', 'offline:cli-batch2'}
+SAME_PATH_CASES = {'theme:path', 'offline:cli-batch2', 'core:multisite'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
 RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
-                 'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2'}
+                 'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2',
+                 'core:multisite'}
 
 # Cases that write uploaded files into wp-content/uploads: newly created files
 # are removed on both sides after the case so repeated runs stay deterministic.

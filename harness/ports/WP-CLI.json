@@ -172,6 +172,12 @@
     ],
     "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Cache_Command::cache_prune)"
   },
+  "cli-command:WP-CLI:wp cli check-update": {
+    "cases": [
+      "cli:offline:cli-batch3"
+    ],
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::check_update)"
+  },
   "cli-command:WP-CLI:wp cli cmd-dump": {
     "cases": [
       "cli:help:commands"
@@ -189,6 +195,12 @@
       "cli:cli:commands"
     ],
     "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::has_command)"
+  },
+  "cli-command:WP-CLI:wp cli info": {
+    "cases": [
+      "cli:offline:cli-batch3"
+    ],
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::info)"
   },
   "cli-command:WP-CLI:wp cli param-dump": {
     "cases": [
@@ -447,6 +459,18 @@
       "cli:core:version"
     ],
     "rust": "src/cli/core.rs (Core_Command::is_installed)"
+  },
+  "cli-command:WP-CLI:wp core multisite-convert": {
+    "cases": [
+      "cli:core:multisite"
+    ],
+    "rust": "wp-includes/wprs-cli/core.rs (Core_Command::multisite_convert)"
+  },
+  "cli-command:WP-CLI:wp core multisite-install": {
+    "cases": [
+      "cli:core:multisite"
+    ],
+    "rust": "wp-includes/wprs-cli/core.rs (Core_Command::multisite_install)"
   },
   "cli-command:WP-CLI:wp core update": {
     "cases": [
@@ -708,6 +732,12 @@
       "cli:embed:provider"
     ],
     "rust": "wp-includes/wprs-cli/embed.rs (Provider_Command::match_provider)"
+  },
+  "cli-command:WP-CLI:wp eval": {
+    "cases": [
+      "cli:offline:cli-batch3"
+    ],
+    "rust": "wp-includes/wprs-cli/eval_import.rs (Eval_Command::__invoke)"
   },
   "cli-command:WP-CLI:wp eval-file": {
     "cases": [
@@ -1166,6 +1196,18 @@
     ],
     "rust": "wp-includes/wprs-cli/package.rs"
   },
+  "cli-command:WP-CLI:wp package browse": {
+    "cases": [
+      "cli:offline:cli-batch3"
+    ],
+    "rust": "wp-includes/wprs-cli/package.rs (Package_Command::browse)"
+  },
+  "cli-command:WP-CLI:wp package install": {
+    "cases": [
+      "cli:offline:cli-batch3"
+    ],
+    "rust": "wp-includes/wprs-cli/package.rs (Package_Command::install)"
+  },
   "cli-command:WP-CLI:wp package list": {
     "cases": [
       "cli:package:commands"
@@ -1591,6 +1633,12 @@
       "cli:search-replace"
     ],
     "rust": "src/cli/search_replace.rs (Search_Replace_Command, SearchReplacer; wprs JSON storage columns value-aware)"
+  },
+  "cli-command:WP-CLI:wp shell": {
+    "cases": [
+      "cli:offline:cli-batch3"
+    ],
+    "rust": "wp-includes/wprs-cli/eval_import.rs (Shell_Command::__invoke)"
   },
   "cli-command:WP-CLI:wp sidebar": {
     "cases": [

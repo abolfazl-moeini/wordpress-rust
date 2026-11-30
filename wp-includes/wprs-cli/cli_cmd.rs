@@ -34,6 +34,20 @@ const ALIAS_LIST_FORMAT: Param = Param {
     default: Some("yaml"),
 };
 
+const CLI_INFO_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "json"],
+    default: Some("table"),
+};
+
+const CLI_CHECK_UPDATE_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "count", "yaml"],
+    default: Some("table"),
+};
+
 pub(super) static COMMANDS: &[Command] = &[
     Command {
         path: "cli alias",
@@ -109,8 +123,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "cli check-update",
         alias: None,
         synopsis: "[--patch] [--minor] [--major] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[CLI_CHECK_UPDATE_FORMAT],
+        run: Some(check_update_cli),
     },
     Command {
         path: "cli cmd-dump",
@@ -150,8 +164,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "cli info",
         alias: None,
         synopsis: "[--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[CLI_INFO_FORMAT],
+        run: Some(info_cli),
     },
     Command {
         path: "cli param-dump",
@@ -734,8 +748,47 @@ pub(super) fn try_run_before_wp_load(
         "cli alias get" => Some(alias_get_direct(globals.quiet, args)),
         "cli alias is-group" => Some(alias_is_group_direct(args)),
         "cli cmd-dump" => Some(super::help::cmd_dump()),
+        "cli info" => Some(info_direct(assoc)),
+        "cli check-update" => Some(Err(super::unsupported(
+            "checking GitHub for WP-CLI updates",
+        ))),
         _ => None,
     }
+}
+
+fn info_cli(_: &mut Cli, _: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    info_direct(assoc)
+}
+
+fn check_update_cli(_: &mut Cli, _: &[String], _: &Assoc) -> Result<(), Halt> {
+    Err(super::unsupported("checking GitHub for WP-CLI updates"))
+}
+
+fn info_direct(assoc: &Assoc) -> Result<(), Halt> {
+    let os = format!("{} {}", std::env::consts::OS, std::env::consts::ARCH);
+    let shell = std::env::var("SHELL").unwrap_or_default();
+    let cache_dir = resolve_cache_dir(true)
+        .map(|p| p.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let format = assoc
+        .get("format")
+        .map(arg_string)
+        .unwrap_or_else(|| "table".to_string());
+    if format == "json" {
+        let mut map = PhpArray::new();
+        map.insert(key("system_os"), text(&os));
+        map.insert(key("shell"), text(&shell));
+        map.insert(key("wp_cli_cache_dir_path"), text(&cache_dir));
+        map.insert(key("wp_cli_version"), text(WP_CLI_VERSION));
+        let bytes = json_encode(&Value::Array(map))?;
+        emit_line(&String::from_utf8_lossy(&bytes));
+    } else {
+        emit_line(&format!("OS:\t{os}"));
+        emit_line(&format!("Shell:\t{shell}"));
+        emit_line(&format!("WP-CLI cache dir:\t{cache_dir}"));
+        emit_line(&format!("WP-CLI version:\t{WP_CLI_VERSION}"));
+    }
+    Ok(())
 }
 
 fn cmd_dump_cli(_: &mut Cli, _: &[String], _: &Assoc) -> Result<(), Halt> {

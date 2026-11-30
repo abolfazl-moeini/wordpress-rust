@@ -25,14 +25,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[--fields=<fields>] [--format=<format>]",
         params: &[LIST_FORMAT],
-        run: None,
+        run: Some(unreachable_after_load),
     },
     Command {
         path: "package install",
         alias: None,
         synopsis: "<name|git|path|zip> [--insecure]",
         params: &[],
-        run: None,
+        run: Some(unreachable_after_load),
     },
     Command {
         path: "package list",
@@ -76,11 +76,39 @@ pub(super) fn try_run_before_wp_load(
     assoc: &Assoc,
 ) -> Option<Result<(), Halt>> {
     match path {
+        "package browse" => Some(Err(super::unsupported(
+            "browsing the remote WP-CLI package index",
+        ))),
+        "package install" => Some(cmd_install(args)),
         "package path" => Some(cmd_path(args)),
         "package list" => Some(cmd_list(assoc)),
         "package uninstall" => Some(cmd_uninstall(args)),
         _ => None,
     }
+}
+
+/// `Package_Command::install` (offline validation of shortened identifiers).
+fn cmd_install(args: &[String]) -> Result<(), Halt> {
+    let name = args.first().map(String::as_str).unwrap_or("");
+    let is_remote = name.contains("://");
+    let is_git = name.ends_with(".git") || name.starts_with("git@");
+    let is_zip = name.ends_with(".zip") && PathBuf::from(name).is_file();
+    let is_dir = PathBuf::from(name).is_dir();
+    if !is_remote && !is_git && !is_zip && !is_dir {
+        // WP-CLI's Package_Command::is_composer_v2 / shortened identifier lookup
+        // rejects identifiers not matching `<vendor>/<package>`.
+        let looks_like_vendor_pkg = name.split_once('/').is_some_and(|(v, p)| {
+            !v.is_empty() && !p.is_empty() && !v.contains('/') && !p.contains('/')
+        });
+        if !looks_like_vendor_pkg {
+            return Err(error(&format!(
+                "Invalid package: shortened identifier '{name}' not found."
+            )));
+        }
+    }
+    Err(super::unsupported(
+        "installing WP-CLI packages via Composer",
+    ))
 }
 
 /// `Package_Command::uninstall` (offline guard when package is not installed).

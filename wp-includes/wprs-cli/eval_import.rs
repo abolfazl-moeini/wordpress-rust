@@ -2,6 +2,7 @@
 
 use super::format::{arg_string, truthy};
 use super::{Assoc, Cli, Command, Globals, Halt, Param, error, unsupported};
+use std::io::Read;
 use std::path::Path;
 
 const IMPORT_AUTHORS: Param = Param {
@@ -12,6 +13,13 @@ const IMPORT_AUTHORS: Param = Param {
 };
 
 pub(super) static COMMANDS: &[Command] = &[
+    Command {
+        path: "eval",
+        alias: None,
+        synopsis: "<php-code> [--skip-wordpress]",
+        params: &[],
+        run: Some(eval_cmd),
+    },
     Command {
         path: "eval-file",
         alias: None,
@@ -26,23 +34,56 @@ pub(super) static COMMANDS: &[Command] = &[
         params: &[IMPORT_AUTHORS],
         run: Some(import_cmd),
     },
+    Command {
+        path: "shell",
+        alias: None,
+        synopsis: "[--basic]",
+        params: &[],
+        run: Some(shell_cmd),
+    },
 ];
 
-/// Dispatch `wp eval-file --skip-wordpress` before loading WordPress.
+/// Dispatch `wp eval --skip-wordpress` and `wp eval-file --skip-wordpress`
+/// before loading WordPress.
 pub(super) fn try_run_before_wp_load(
     path: &str,
     _globals: &Globals,
     args: &[String],
     assoc: &Assoc,
 ) -> Option<Result<(), Halt>> {
-    if path == "eval-file"
-        && assoc
-            .get("skip-wordpress")
-            .is_some_and(|v| truthy(&arg_string(v)))
-    {
+    let skip_wp = assoc
+        .get("skip-wordpress")
+        .is_some_and(|v| truthy(&arg_string(v)));
+    if path == "eval" && skip_wp {
+        return Some(run_eval(args));
+    }
+    if path == "eval-file" && skip_wp {
         return Some(run_eval_file(args));
     }
     None
+}
+
+fn run_eval(args: &[String]) -> Result<(), Halt> {
+    let code = args.first().map(String::as_str).unwrap_or("");
+    if code.trim().is_empty() {
+        return Ok(());
+    }
+    Err(unsupported("executing PHP in `wp eval`"))
+}
+
+/// `Eval_Command::__invoke` after loading WordPress.
+fn eval_cmd(_cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    run_eval(args)
+}
+
+/// `Shell_Command::__invoke`: empty stdin exits 0; non-empty PHP refuses.
+fn shell_cmd(_cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    let mut buf = String::new();
+    let _ = std::io::stdin().read_to_string(&mut buf);
+    if buf.trim().is_empty() {
+        return Ok(());
+    }
+    Err(unsupported("evaluating PHP in `wp shell`"))
 }
 
 fn run_eval_file(args: &[String]) -> Result<(), Halt> {

@@ -43,6 +43,27 @@ const CORE_INSTALL_PARAMS: &[Param] = &[
     },
 ];
 
+const MULTISITE_INSTALL_PARAMS: &[Param] = &[
+    Param {
+        name: "title",
+        desc: "The title of the new site.",
+        options: &[],
+        default: None,
+    },
+    Param {
+        name: "admin_user",
+        desc: "The name of the admin user.",
+        options: &[],
+        default: Some("admin"),
+    },
+    Param {
+        name: "admin_email",
+        desc: "The email address for the admin user.",
+        options: &[],
+        default: None,
+    },
+];
+
 /// The pinned wp-includes/version.php values Core_Command::get_wp_details
 /// reads (`$wp_local_package` is not set there).
 const WP_VERSION: &str = "7.1.4";
@@ -82,14 +103,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[--title=<network-title>] [--base=<url-path>] [--subdomains] [--skip-config]",
         params: &[],
-        run: None,
+        run: Some(multisite_convert),
     },
     Command {
         path: "core multisite-install",
         alias: None,
         synopsis: "[--url=<url>] [--base=<url-path>] [--subdomains] --title=<site-title> --admin_user=<username> [--admin_password=<password>] --admin_email=<email> [--skip-email] [--skip-config]",
-        params: &[],
-        run: None,
+        params: MULTISITE_INSTALL_PARAMS,
+        run: Some(multisite_install),
     },
     Command {
         path: "core update",
@@ -365,4 +386,202 @@ fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
             }
         }
     }
+}
+
+fn option_string(cli: &mut Cli, name: &str) -> Result<String, Halt> {
+    let v = wprs_options::get(&mut cli.ctx, name, None)
+        .map_err(|e| super::error(&format!("wprs: {e}")))?;
+    Ok(match v {
+        Value::String(b) => String::from_utf8_lossy(&b).into_owned(),
+        _ => String::new(),
+    })
+}
+
+/// Core_Command::get_clean_basedomain().
+fn clean_basedomain(cli: &mut Cli) -> Result<String, Halt> {
+    let siteurl = option_string(cli, "siteurl")?;
+    let rest = siteurl
+        .strip_prefix("https://")
+        .or_else(|| siteurl.strip_prefix("http://"))
+        .unwrap_or(&siteurl);
+    Ok(rest.split('/').next().unwrap_or("").to_string())
+}
+
+/// Core_Command::multisite_convert_().
+fn multisite_convert_inner(
+    cli: &mut Cli,
+    title: &str,
+    base: &str,
+    subdomains: bool,
+    skip_config: bool,
+) -> Result<bool, Halt> {
+    let domain = clean_basedomain(cli)?;
+    if domain == "localhost" && subdomains {
+        return Err(
+            cli.error("Multisite with subdomains cannot be configured when domain is 'localhost'.")
+        );
+    }
+    wprs_admin::upgrade_schema_extra::install_network(&mut cli.ctx)
+        .map_err(|e| super::error(&format!("wprs: {e}")))?;
+    let admin_email = option_string(cli, "admin_email")?;
+    let default_theme = option_string(cli, "stylesheet")?;
+    let default_theme = if default_theme.is_empty() {
+        "twentytwentyfive".to_string()
+    } else {
+        default_theme
+    };
+    let result = wprs_admin::upgrade_schema_extra::populate_network(
+        &mut cli.ctx,
+        1,
+        &domain,
+        &admin_email,
+        title,
+        base,
+        subdomains,
+        0,
+        "",
+        "",
+        &default_theme,
+    )
+    .map_err(|e| super::error(&format!("wprs: {e}")))?;
+
+    match result {
+        Value::Bool(true) => {
+            cli.log(b"Set up multisite database tables.");
+        }
+        Value::Array(err) => {
+            let codes = err
+                .get(&wprs_php::Key::from_bytes(b"error_codes".to_vec()))
+                .and_then(|v| match v {
+                    Value::Array(a) => Some(
+                        a.iter()
+                            .filter_map(|(_, c)| match c {
+                                Value::String(s) => Some(String::from_utf8_lossy(s).into_owned()),
+                                _ => None,
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                    _ => None,
+                })
+                .unwrap_or_default();
+            if codes.iter().any(|c| c == "siteid_exists") {
+                cli.log(b"The network already exists.");
+                return Ok(false);
+            }
+            if codes.iter().any(|c| c == "no_wildcard_dns") {
+                cli.warning("Wildcard DNS may not be configured correctly.");
+            } else {
+                return Err(cli.error(&format!("Could not populate network: {}", codes.join(", "))));
+            }
+        }
+        _ => {}
+    }
+
+    let prev_quiet = cli.quiet;
+    cli.quiet = true;
+    let flush_res = super::rewrite::flush_rules(cli);
+    cli.quiet = prev_quiet;
+    flush_res?;
+
+    // schema.php::populate_network(): clear Recovery Mode cron hook in Multisite.
+    wprs_rest::cron_clear_hook(&mut cli.ctx, "recovery_mode_clean_expired_keys")
+        .map_err(|e| super::error(&format!("wprs: {e}")))?;
+
+    let _ = wprs_options::site::delete(&mut cli.ctx, "upload_space_check_disabled")
+        .map_err(|e| super::error(&format!("wprs: {e}")))?;
+    let _ = wprs_options::site::update(&mut cli.ctx, "upload_space_check_disabled", Value::Int(1))
+        .map_err(|e| super::error(&format!("wprs: {e}")))?;
+
+    let prefix = cli.ctx.database.prefix().to_string();
+    let site_id = cli
+        .ctx
+        .query_rows(&format!("SELECT id FROM {prefix}site LIMIT 1"))
+        .ok()
+        .and_then(|rows| {
+            rows.first()
+                .and_then(|r| r.iter().find(|(k, _)| k == "id"))
+                .and_then(|(_, v)| v.as_deref())
+                .and_then(|b| std::str::from_utf8(b).ok())
+                .and_then(|s| s.parse::<i64>().ok())
+        })
+        .unwrap_or(1);
+
+    let subdomain_export = if subdomains { "true" } else { "false" };
+    let ms_config = format!(
+        "define( 'WP_ALLOW_MULTISITE', true );\n\
+define( 'MULTISITE', true );\n\
+define( 'SUBDOMAIN_INSTALL', {subdomain_export} );\n\
+$base = '{base}';\n\
+define( 'DOMAIN_CURRENT_SITE', '{domain}' );\n\
+define( 'PATH_CURRENT_SITE', '{base}' );\n\
+define( 'SITE_ID_CURRENT_SITE', {site_id} );\n\
+define( 'BLOG_ID_CURRENT_SITE', 1 );"
+    );
+
+    if skip_config {
+        cli.log(
+            format!(
+                "Addition of multisite constants to 'wp-config.php' skipped. You need to add them manually:\n{ms_config}"
+            )
+            .as_bytes(),
+        );
+    } else {
+        let wp_config = cli.root.join("wp-config.php");
+        let token = "/* That's all, stop editing!";
+        let updated = std::fs::read_to_string(&wp_config)
+            .ok()
+            .and_then(|contents| {
+                let (before, after) = contents.split_once(token)?;
+                let next = format!("{before}\n\n{}\n\n{token}{after}", ms_config.trim());
+                std::fs::write(&wp_config, next).ok().map(|()| true)
+            })
+            .unwrap_or(false);
+        if updated {
+            cli.log(b"Added multisite constants to 'wp-config.php'.");
+        } else {
+            cli.warning(&format!(
+                "Multisite constants could not be written to 'wp-config.php'. You may need to add them manually:\n{ms_config}"
+            ));
+        }
+    }
+    Ok(true)
+}
+
+/// Core_Command::multisite_convert.
+fn multisite_convert(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let title = match assoc.get("title").map(arg_string) {
+        Some(t) => t,
+        None => format!("{} Sites", option_string(cli, "blogname")?),
+    };
+    let base = assoc
+        .get("base")
+        .map(arg_string)
+        .unwrap_or_else(|| "/".to_string());
+    let subdomains = flag(assoc, "subdomains");
+    let skip_config = flag(assoc, "skip-config");
+    if multisite_convert_inner(cli, &title, &base, subdomains, skip_config)? {
+        cli.success(
+            "Network installed. Don't forget to set up rewrite rules (and a .htaccess file, if using Apache).",
+        );
+    }
+    Ok(())
+}
+
+/// Core_Command::multisite_install.
+fn multisite_install(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    cli.log(b"Single site database tables already present.");
+    let raw_title = assoc.get("title").map(arg_string).unwrap_or_default();
+    let title = format!("{raw_title} Sites");
+    let base = assoc
+        .get("base")
+        .map(arg_string)
+        .unwrap_or_else(|| "/".to_string());
+    let subdomains = flag(assoc, "subdomains");
+    let skip_config = flag(assoc, "skip-config");
+    if multisite_convert_inner(cli, &title, &base, subdomains, skip_config)? {
+        cli.success(
+            "Network installed. Don't forget to set up rewrite rules (and a .htaccess file, if using Apache).",
+        );
+    }
+    Ok(())
 }
