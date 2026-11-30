@@ -193,9 +193,10 @@
   },
   "function:wp-admin/includes/post.php:wp_check_post_lock": {
     "cases": [
-      "site-editor:check"
+      "site-editor:administrator:heartbeat-locked-posts",
+      "site-editor:administrator:post-locked:heartbeat-lock-error"
     ],
-    "rust": "src/admin/ajax.rs::check_post_lock"
+    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::check_post_lock"
   },
   "function:wp-admin/includes/post.php:wp_create_post_autosave": {
     "cases": [

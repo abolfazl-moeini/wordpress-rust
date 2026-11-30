@@ -3,85 +3,99 @@
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::__construct": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::autodiscovery": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::body": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::extension": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::find": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::get_base": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::get_http_client": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::get_links": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::get_rel_link": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::is_feed": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Locator::is_feed",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::search_elements_by_tag": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::set_http_client": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Locator.php:SimplePie\\Locator::set_registry": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

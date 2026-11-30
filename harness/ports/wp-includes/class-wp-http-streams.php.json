@@ -4,14 +4,16 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "class:wp-includes/class-wp-http-streams.php:WP_Http_Streams": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/class-wp-http-streams.php:https_local_ssl_verify": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
@@ -39,20 +41,23 @@
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::test": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::verify_ssl_certificate": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "cases": [
       "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
       "theme:tags-core-classes-batch5"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

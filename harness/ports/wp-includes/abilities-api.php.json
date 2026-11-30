@@ -24,13 +24,15 @@
     "rust": "wprs-rest::ability_categories::wp_get_ability_categories",
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "function:wp-includes/abilities-api.php:wp_get_ability_category": {
     "rust": "wprs-rest::ability_categories::wp_get_ability_category",
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "function:wp-includes/abilities-api.php:wp_has_ability": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_has_ability",
@@ -43,7 +45,8 @@
     "rust": "wprs-rest::ability_categories::wp_has_ability_category",
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "function:wp-includes/abilities-api.php:wp_register_ability": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_register_ability",
@@ -56,7 +59,8 @@
     "rust": "wprs-rest::ability_categories::wp_register_ability_category",
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "function:wp-includes/abilities-api.php:wp_unregister_ability": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_unregister_ability",
@@ -69,7 +73,8 @@
     "rust": "wprs-rest::ability_categories::wp_unregister_ability_category",
     "cases": [
       "taxonomy-api:ability-categories-upgrader"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "hook:wp-includes/abilities-api.php:wp_get_abilities_item_include": {
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",

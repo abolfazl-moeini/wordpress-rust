@@ -3,102 +3,119 @@
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::__construct": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::cast_empty_objects": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_column_style_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_combined_layout_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_form_field_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_form_layout_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_form_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_grid_layout_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_item_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_items": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_items_permissions_check": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_list_layout_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_required_capability": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_table_layout_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::get_view_base_schema": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-view-config-controller.php:WP_REST_View_Config_Controller::register_routes": {
     "rust": "wp-includes/wprs-rest/src/view_config_controller.rs",
     "cases": [
       "suite:WP_REST_View_Config_Controller::get_items"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

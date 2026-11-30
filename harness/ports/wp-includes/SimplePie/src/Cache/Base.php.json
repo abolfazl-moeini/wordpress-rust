@@ -4,48 +4,55 @@
     "cases": [
       "suite:SimplePie\\Cache\\Base::save",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Cache\\Base::save",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::load": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Cache\\Base::save",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::mtime": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Cache\\Base::save",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::save": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Cache\\Base::save",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::touch": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Cache\\Base::save",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Cache/Base.php:SimplePie\\Cache\\Base::unlink": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "suite:SimplePie\\Cache\\Base::save",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

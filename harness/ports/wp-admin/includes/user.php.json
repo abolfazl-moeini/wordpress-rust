@@ -27,7 +27,8 @@
     "cases": [
       "site-editor:check"
     ],
-    "rust": "src/admin/ajax.rs::default_password_nag"
+    "rust": "src/admin/ajax.rs::default_password_nag",
+    "unverified": "The cited case does not exist and the heartbeat fixture does not exercise the nag state change."
   },
   "function:wp-admin/includes/user.php:edit_user": {
     "cases": [

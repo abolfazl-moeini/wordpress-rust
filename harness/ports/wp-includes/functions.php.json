@@ -567,9 +567,9 @@
   },
   "function:wp-includes/functions.php:nocache_headers": {
     "cases": [
-      "site-editor:check"
+      "site-editor:anonymous:heartbeat"
     ],
-    "rust": "src/admin/ajax.rs::nocache"
+    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::nocache"
   },
   "function:wp-includes/functions.php:number_format_i18n": {
     "cases": [
@@ -631,7 +631,8 @@
     "cases": [
       "site-editor:check"
     ],
-    "rust": "wprs_php::functions_php::send_nosniff_header, src/admin/ajax.rs"
+    "rust": "wprs_php::functions_php::send_nosniff_header, src/admin/ajax.rs",
+    "unverified": "The HTTP comparator omits the X-Content-Type-Options header."
   },
   "function:wp-includes/functions.php:size_format": {
     "cases": [
@@ -789,9 +790,9 @@
   },
   "function:wp-includes/functions.php:wp_die": {
     "cases": [
-      "site-editor:check"
+      "site-editor:administrator:heartbeat-no-nonce"
     ],
-    "rust": "src/admin/ajax.rs::die"
+    "rust": "wp-admin/wprs-admin/src/screens/admin_ajax.rs::die"
   },
   "function:wp-includes/functions.php:wp_direct_php_update_button": {
     "cases": [
@@ -1238,7 +1239,6 @@
   },
   "function:wp-includes/functions.php:wp_send_json": {
     "cases": [
-      "site-editor:check",
       "suite:wp_send_json"
     ],
     "rust": "wprs_php::functions_php::wp_send_json"

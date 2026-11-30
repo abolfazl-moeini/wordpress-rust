@@ -3,7 +3,8 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__construct": {
     "rust": "wprs_http_client::simplepie::iri::Iri::__construct",
@@ -12,10 +13,10 @@
     ]
   },
   "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__destruct": {
+    "rust": "wprs_http_client::simplepie::iri::Iri::destruct",
     "cases": [
-      "taxonomy-api:simplepie-extras"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+      "suite:SimplePie\\IRI::__destruct"
+    ]
   },
   "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__get": {
     "rust": "wprs_http_client::simplepie::iri::Iri::__get",
@@ -171,12 +172,6 @@
     "rust": "wprs_http_client::simplepie::iri::Iri::to_uri",
     "cases": [
       "suite:SimplePie\\IRI::to_uri"
-    ]
-  },
-  "method:wp-includes/SimplePie/src/IRI.php:SimplePie\\IRI::__destruct": {
-    "rust": "wprs_http_client::simplepie::iri::Iri::destruct",
-    "cases": [
-      "suite:SimplePie\\IRI::__destruct"
     ]
   }
 }

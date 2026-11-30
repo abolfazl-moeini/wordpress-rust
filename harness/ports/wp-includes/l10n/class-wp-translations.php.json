@@ -3,36 +3,42 @@
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translations.php:WP_Translations::__construct": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translations.php:WP_Translations::__get": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translations.php:WP_Translations::make_entry": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translations.php:WP_Translations::translate": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/l10n/class-wp-translations.php:WP_Translations::translate_plural": {
     "cases": [
       "taxonomy-api:l10n-classes"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_classes_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

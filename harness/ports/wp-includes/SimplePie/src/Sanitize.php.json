@@ -15,7 +15,8 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::add_attributes": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -28,7 +29,8 @@
     "cases": [
       "suite:SimplePie\\Sanitize::preprocess",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::encode_instead_of_strip": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -40,13 +42,15 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::get_http_client": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::https_url": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -77,7 +81,8 @@
     "cases": [
       "suite:SimplePie\\Sanitize::preprocess",
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::remove_div": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -89,7 +94,8 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::rename_attributes": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -101,19 +107,22 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::sanitize": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
     "cases": [
       "taxonomy-api:simplepie-extras"
-    ]
+    ],
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::set_http_client": {
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::set_https_domains": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -149,7 +158,8 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::strip_attributes": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
@@ -173,6 +183,7 @@
     "cases": [
       "taxonomy-api:simplepie-extras"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
+    "unverified": "The named Rust implementation is only reached by harness code."
   }
 }

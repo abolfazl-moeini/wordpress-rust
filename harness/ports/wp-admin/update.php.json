@@ -10,6 +10,7 @@
     "rust": "wp-admin/wprs-admin/src/screens/update.rs::serve",
     "cases": [
       "taxonomy-api:custom-update-action"
-    ]
+    ],
+    "unverified": "PHP copies the update.php fallback instead of running it."
   }
 }
