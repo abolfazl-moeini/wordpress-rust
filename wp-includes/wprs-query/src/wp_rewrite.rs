@@ -1081,13 +1081,14 @@ pub fn rules_to_value(rules: &Rules) -> Value {
 
 /// WP_Rewrite::wp_rewrite_rules: the stored option, regenerated when empty.
 pub fn wp_rewrite_rules<C: QueryContext>(ctx: &mut C, rw: &Rewrite) -> Result<Rules, QueryError> {
-    if !rw.using_permalinks() {
-        return Ok(Rules::default());
-    }
+    // PHP reads cached rules before considering the current permalink structure.
     if let Some(rules) = rules_from_value(&wprs_options::get(ctx, "rewrite_rules", None)?)
         && !rules.0.is_empty()
     {
         return Ok(rules);
+    }
+    if !rw.using_permalinks() {
+        return Ok(Rules::default());
     }
     // refresh_rewrite_rules (after wp_loaded): generate and store.
     let rules = rewrite_rules_filtered(ctx, rw)?;
