@@ -156,7 +156,7 @@ mod routes;
 #[path = "includes/wp_screen/state.rs"]
 pub(crate) mod screen;
 #[path = "includes/ajax_actions/screen.rs"]
-mod screen_ajax;
+pub mod screen_ajax;
 pub(crate) mod screen_post_api;
 mod screens;
 pub(crate) mod script_pluggable_login_hooks_api;

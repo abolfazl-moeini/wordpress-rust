@@ -12,7 +12,7 @@ use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 
-const ACTIONS: [&str; 11] = [
+const ACTIONS: [&str; 14] = [
     "health-check-get-sizes",
     "health-check-dotorg-communication",
     "health-check-background-updates",
@@ -24,6 +24,9 @@ const ACTIONS: [&str; 11] = [
     "meta-box-order",
     "update-welcome-panel",
     "get-community-events",
+    "press-this-save-post",
+    "press-this-add-category",
+    "check_plugin_dependencies",
 ];
 
 /// `$_POST['action']` when it names one of these core actions.
@@ -78,6 +81,8 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             let reply = super::revision::ajax_diffs(ctx, &request)?;
             json(ctx, super::page::wp_json_encode(&reply).as_bytes())?
         }
+        "press-this-save-post" | "press-this-add-category" => press_this_ajax(ctx)?,
+        "check_plugin_dependencies" => check_plugin_dependencies(ctx, &request)?,
         _ => update_welcome_panel(ctx, &request)?,
     };
     Ok(Some(response))
@@ -406,5 +411,66 @@ fn health_check_sizes(ctx: &mut Ctx, request: &Request) -> Result<Response> {
         Ok(sizes) => serde_json::json!({"success": true, "data": sizes}),
         Err(sizes) => serde_json::json!({"success": false, "data": sizes}),
     };
+    json(ctx, super::page::wp_json_encode(&reply).as_bytes())
+}
+
+/// JSON payload for deprecated `wp_ajax_press_this_save_post()` and
+/// `wp_ajax_press_this_add_category()` when the Press This plugin is absent.
+pub fn press_this_ajax_payload() -> serde_json::Value {
+    serde_json::json!({
+        "success": false,
+        "data": {
+            "errorMessage": "The Press This plugin is required."
+        }
+    })
+}
+
+/// Deprecated `wp_ajax_press_this_save_post()` and `wp_ajax_press_this_add_category()`.
+fn press_this_ajax(ctx: &mut Ctx) -> Result<Response> {
+    require_unhooked(ctx, "deprecated_function_run")?;
+    require_unhooked(ctx, "deprecated_function_trigger_error")?;
+    let reply = press_this_ajax_payload();
+    json(ctx, super::page::wp_json_encode(&reply).as_bytes())
+}
+
+/// JSON payload for `WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax()`
+/// when no PHP plugins are installed.
+pub fn check_plugin_dependencies_payload(slug: Option<&str>) -> serde_json::Value {
+    match slug {
+        None | Some("") | Some("0") => serde_json::json!({
+            "success": false,
+            "data": {
+                "slug": "",
+                "pluginName": "",
+                "errorCode": "no_plugin_specified",
+                "errorMessage": "No plugin specified."
+            }
+        }),
+        Some(raw) => {
+            let sanitized: String = raw
+                .to_ascii_lowercase()
+                .chars()
+                .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '_' || *c == '-')
+                .collect();
+            serde_json::json!({
+                "success": false,
+                "data": {
+                    "slug": sanitized,
+                    "errorCode": "plugin_not_installed",
+                    "errorMessage": "The plugin is not installed."
+                }
+            })
+        }
+    }
+}
+
+/// `WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax()`.
+fn check_plugin_dependencies(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "updates", "")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let raw_slug = posted_text(request, "slug")?;
+    let unslashed = raw_slug.map(|b| String::from_utf8_lossy(&unslash(&b)).into_owned());
+    let reply = check_plugin_dependencies_payload(unslashed.as_deref());
     json(ctx, super::page::wp_json_encode(&reply).as_bytes())
 }

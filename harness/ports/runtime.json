@@ -25,7 +25,8 @@
   },
   "ajax-callback:runtime:wp_ajax_add_tag": {
     "cases": [
-      "admin:term-writes"
+      "admin:term-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/terms.rs::ajax"
   },
@@ -85,7 +86,8 @@
   },
   "ajax-callback:runtime:wp_ajax_delete_link": {
     "cases": [
-      "admin:core-writes"
+      "admin:core-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/utility_ajax.rs::delete_link_ajax"
   },
@@ -115,7 +117,8 @@
   },
   "ajax-callback:runtime:wp_ajax_delete_tag": {
     "cases": [
-      "admin:term-writes"
+      "admin:term-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/terms.rs::ajax"
   },
@@ -247,13 +250,15 @@
   },
   "ajax-callback:runtime:wp_ajax_heartbeat": {
     "cases": [
-      "site-editor:check"
+      "site-editor:check",
+      "site-editor:administrator:heartbeat-post-lock"
     ],
     "rust": "src/admin/ajax.rs::serve"
   },
   "ajax-callback:runtime:wp_ajax_hidden_columns": {
     "cases": [
-      "admin:core-writes"
+      "admin:core-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/screen_ajax.rs::hidden_columns"
   },
@@ -272,13 +277,15 @@
   },
   "ajax-callback:runtime:wp_ajax_inline_save": {
     "cases": [
-      "admin:core-writes"
+      "admin:core-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/post_ajax.rs::inline_save"
   },
   "ajax-callback:runtime:wp_ajax_inline_save_tax": {
     "cases": [
-      "admin:term-writes"
+      "admin:term-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/terms.rs::ajax"
   },
@@ -362,16 +369,18 @@
     "rust": "src/admin/post_ajax.rs"
   },
   "ajax-callback:runtime:wp_ajax_press_this_add_category": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part2_api.rs::wp_ajax_press_this_add_category",
     "cases": [
+      "suite:wp_ajax_press_this_add_category",
       "taxonomy-api:includes-deprecated-part2"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part2_api.rs::wp_ajax_press_this_add_category"
+    ]
   },
   "ajax-callback:runtime:wp_ajax_press_this_save_post": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part2_api.rs::wp_ajax_press_this_save_post",
     "cases": [
+      "suite:wp_ajax_press_this_save_post",
       "taxonomy-api:includes-deprecated-part2"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part2_api.rs::wp_ajax_press_this_save_post"
+    ]
   },
   "ajax-callback:runtime:wp_ajax_query_attachments": {
     "cases": [

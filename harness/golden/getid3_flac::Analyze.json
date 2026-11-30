@@ -1,0 +1,158 @@
+{
+    "reference_version": "7.1.4",
+    "reference": "wp-includes/ID3/module.audio.flac.php::getid3_flac::Analyze",
+    "function": "getid3_flac::Analyze",
+    "cases": [
+        {
+            "id": "golden:getid3_flac::Analyze:0000",
+            "input": {
+                "hex": "664c614300000022100010000000100010000ac442f00006baa80123456789abcdef0123456789abcdef0200000a46746f6c637573746f6d03000024000000000000000000000000000000001000ffffffffffffffff0000000000000000000004000067170000007265666572656e6365206c6962464c414320312e342e33030000000f0000005449544c453d466c616320536f6e67100000004152544953543d466c61632042616e641d0000005245504c41594741494e5f545241434b5f4741494e3d2d332e35206442050001bc313233343536373839303132330000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000158888000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001000000000000000001555352433137363037383339800000000000000000000000000001000000000000000001000000860000320000000300000009696d6167652f706e670000000546726f6e74000000010000000100000018000000000000000489504e47aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "expected": {
+                "ok": true,
+                "fileformat": "flac",
+                "audio": {
+                    "dataformat": "flac",
+                    "bitrate_mode": "vbr",
+                    "lossless": true,
+                    "sample_rate": 44100,
+                    "channels": 2,
+                    "bits_per_sample": 16,
+                    "bitrate": 2202.4,
+                    "encoder": "libFLAC 1.4.3"
+                },
+                "flac": {
+                    "STREAMINFO": {
+                        "min_block_size": 4096,
+                        "max_block_size": 4096,
+                        "min_frame_size": 16,
+                        "max_frame_size": 4096,
+                        "sample_rate": 44100,
+                        "channels": 2,
+                        "bits_per_sample": 16,
+                        "samples_stream": 441000,
+                        "audio_signature": {
+                            "__hex": "0123456789abcdef0123456789abcdef"
+                        }
+                    },
+                    "APPLICATION": {
+                        "1182035820": {
+                            "name": "flac-tools",
+                            "data": "custom"
+                        }
+                    },
+                    "SEEKTABLE": {
+                        "0": {
+                            "offset": 0,
+                            "samples": 4096
+                        },
+                        "placeholders": 1
+                    },
+                    "VORBIS_COMMENT": {
+                        "vendor": "reference libFLAC 1.4.3",
+                        "comments": {
+                            "title": [
+                                "Flac Song"
+                            ],
+                            "artist": [
+                                "Flac Band"
+                            ]
+                        }
+                    },
+                    "CUESHEET": {
+                        "media_catalog_number": "1234567890123",
+                        "lead_in_samples": 88200,
+                        "flags": {
+                            "is_cd": true
+                        },
+                        "number_tracks": 1,
+                        "tracks": {
+                            "1": {
+                                "sample_offset": 0,
+                                "isrc": "USRC17607839",
+                                "flags": {
+                                    "is_audio": true,
+                                    "pre_emphasis": false
+                                },
+                                "index_points": 1,
+                                "indexes": {
+                                    "1": 0
+                                }
+                            }
+                        }
+                    },
+                    "PICTURE": [
+                        {
+                            "typeid": 3,
+                            "picturetype": "Cover (front)",
+                            "image_mime": "image/png",
+                            "description": "Front",
+                            "image_width": 1,
+                            "image_height": 1,
+                            "color_depth": 24,
+                            "colors_indexed": 0,
+                            "datalength": 4,
+                            "data": {
+                                "__hex": "89504e47"
+                            }
+                        }
+                    ],
+                    "comments": {
+                        "title": [
+                            "Flac Song"
+                        ],
+                        "artist": [
+                            "Flac Band"
+                        ],
+                        "picture": [
+                            {
+                                "data": {
+                                    "__hex": "89504e47"
+                                },
+                                "image_mime": "image/png",
+                                "image_width": 1,
+                                "image_height": 1,
+                                "picturetype": "Cover (front)",
+                                "description": "Front",
+                                "datalength": 4
+                            }
+                        ]
+                    },
+                    "compressed_audio_bytes": 2048,
+                    "uncompressed_audio_bytes": 1764000,
+                    "compression_ratio": 0.0011609977324263038
+                },
+                "md5_data_source": "0123456789abcdef0123456789abcdef",
+                "playtime_seconds": 10,
+                "replay_gain": {
+                    "track": {
+                        "adjustment": -3.5
+                    }
+                },
+                "warning": [],
+                "error": []
+            }
+        },
+        {
+            "id": "golden:getid3_flac::Analyze:0001",
+            "input": {
+                "hex": "4e4f464c0000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "expected": {
+                "ok": false,
+                "fileformat": "",
+                "audio": {
+                    "dataformat": ""
+                },
+                "flac": null,
+                "md5_data_source": null,
+                "playtime_seconds": null,
+                "replay_gain": null,
+                "warning": [],
+                "error": [
+                    "Expecting \"66 4c 61 43 \" at offset 0, found \"4e 4f 46 4c \""
+                ]
+            }
+        }
+    ]
+}

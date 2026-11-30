@@ -81,7 +81,8 @@
   },
   "admin-ajax:wp-admin/admin-ajax.php:POST add-tag": {
     "cases": [
-      "admin:term-writes"
+      "admin:term-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/terms.rs::ajax"
   },
@@ -123,7 +124,8 @@
   },
   "admin-ajax:wp-admin/admin-ajax.php:POST delete-link": {
     "cases": [
-      "admin:core-writes"
+      "admin:core-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/utility_ajax.rs::delete_link_ajax"
   },
@@ -153,7 +155,8 @@
   },
   "admin-ajax:wp-admin/admin-ajax.php:POST delete-tag": {
     "cases": [
-      "admin:term-writes"
+      "admin:term-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/terms.rs::ajax"
   },
@@ -279,13 +282,15 @@
   },
   "admin-ajax:wp-admin/admin-ajax.php:POST heartbeat": {
     "cases": [
-      "site-editor:check"
+      "site-editor:check",
+      "site-editor:administrator:heartbeat-post-lock"
     ],
     "rust": "src/admin/ajax.rs::serve"
   },
   "admin-ajax:wp-admin/admin-ajax.php:POST hidden-columns": {
     "cases": [
-      "admin:core-writes"
+      "admin:core-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/screen_ajax.rs::hidden_columns"
   },
@@ -297,13 +302,15 @@
   },
   "admin-ajax:wp-admin/admin-ajax.php:POST inline-save": {
     "cases": [
-      "admin:core-writes"
+      "admin:core-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/post_ajax.rs::inline_save"
   },
   "admin-ajax:wp-admin/admin-ajax.php:POST inline-save-tax": {
     "cases": [
-      "admin:term-writes"
+      "admin:term-writes",
+      "admin:edit-tags"
     ],
     "rust": "src/admin/terms.rs::ajax"
   },
@@ -555,10 +562,11 @@
     "rust": "src/admin/utility_ajax.rs::remove_post_lock"
   },
   "admin-ajax:wp-admin/admin-ajax.php:wp_ajax_check_plugin_dependencies": {
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::check_plugin_dependencies_during_ajax",
     "cases": [
+      "suite:WP_Plugin_Dependencies::check_plugin_dependencies_during_ajax",
       "admin:core-writes"
-    ],
-    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/updates.rs::check_plugin_dependencies_during_ajax"
+    ]
   },
   "admin-ajax:wp-admin/admin-ajax.php:wp_ajax_nopriv_generate-password": {
     "cases": [
@@ -568,7 +576,8 @@
   },
   "admin-ajax:wp-admin/admin-ajax.php:wp_ajax_nopriv_heartbeat": {
     "cases": [
-      "site-editor:check"
+      "site-editor:check",
+      "site-editor:anonymous:heartbeat"
     ],
     "rust": "src/admin/ajax.rs::serve"
   },

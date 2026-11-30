@@ -37,7 +37,8 @@
   },
   "function:wp-includes/embed.php:get_oembed_endpoint_url": {
     "cases": [
-      "taxonomy-api:embed-functions"
+      "taxonomy-api:embed-functions",
+      "http:home"
     ],
     "rust": "wprs-theme::page::oembed_discovery_links"
   },

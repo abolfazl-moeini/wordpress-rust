@@ -177,7 +177,7 @@ pub mod font_collections_controller;
 pub mod icons_controllers;
 pub mod navigation_fallback_controller;
 #[path = "endpoints/wp_rest_pattern_directory_controller.rs"]
-mod pattern_directory;
+pub mod pattern_directory;
 pub mod taxonomy_controllers;
 #[path = "endpoints/wp_rest_terms_controller/read.rs"]
 mod terms;

@@ -1073,13 +1073,12 @@
     "rust": "wprs-rest::revisions::get_item with PAGE (WP_REST_Revisions_Controller)"
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/pattern-directory/patterns": {
+    "rust": "wprs-rest::pattern_directory::get_items (site transient lookup, edit_posts permission, query param normalization, blocked wordpress.org http_request_not_executed 500 response)",
     "cases": [
-      "http:rest-pattern-directory-admin",
-      "http:rest-pattern-directory-admin-search",
-      "http:rest-pattern-directory-subscriber",
-      "http:rest-pattern-directory-anonymous"
-    ],
-    "rust": "wprs-rest::pattern_directory::get_items (edit_posts permission, query args, and blocked WordPress.org lookup: http_request_not_executed 500; wordpress.org is never contacted)"
+      "suite:WP_REST_Pattern_Directory_Controller::get_items",
+      "editor:subscriber:matrix-pattern-directory",
+      "editor:anonymous:matrix-pattern-directory"
+    ]
   },
   "rest-route:wp-includes/rest-api/:GET /wp/v2/plugins": {
     "cases": [
