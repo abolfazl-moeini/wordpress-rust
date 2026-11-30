@@ -3,6 +3,7 @@
 use crate::ai_client::{key, req_array, type_error, weak_string};
 use crate::requests::Thrown;
 use crate::simplepie::file::File;
+use crate::simplepie::http::client_exception::ClientException;
 use crate::simplepie::http_response::{Psr7Response, RawTextResponse};
 use crate::simplepie::registry::Registry;
 use std::fs;
@@ -11,7 +12,7 @@ use wprs_php::{Key, PhpArray, Value};
 
 pub const FILE_CLIENT_CLASS: &str = "SimplePie\\HTTP\\FileClient";
 pub const PSR18_CLIENT_CLASS: &str = "SimplePie\\HTTP\\Psr18Client";
-pub const CLIENT_EXCEPTION_CLASS: &str = "SimplePie\\HTTP\\ClientException";
+pub const CLIENT_EXCEPTION_CLASS: &str = ClientException::CLASS;
 pub const DUMMY_HTTP_CLIENT_CLASS: &str = "WprsDummyPsr18HttpClient";
 pub const DUMMY_REQ_FACTORY_CLASS: &str = "WprsDummyPsr17ReqFactory";
 pub const DUMMY_URI_FACTORY_CLASS: &str = "WprsDummyPsr17UriFactory";
@@ -112,19 +113,16 @@ impl FileClient {
                 Value::String(b"SimplePie\\File".to_vec()),
                 Value::Array(params),
             ])
-            .map_err(|e| Thrown {
-                class: CLIENT_EXCEPTION_CLASS,
-                message: e.message,
-            })?;
+            .map_err(|e| ClientException::new(e.message))?;
 
         if let Some(file) = File::from_value(&created)
             && !matches!(file.error, Value::Null)
             && file.status_code == 0
         {
-            return Err(Thrown {
-                class: CLIENT_EXCEPTION_CLASS,
-                message: String::from_utf8_lossy(&file.error.to_string_bytes()).into_owned(),
-            });
+            return Err(ClientException::new(
+                String::from_utf8_lossy(&file.error.to_string_bytes()).into_owned(),
+            )
+            .into());
         }
         Ok(created)
     }
@@ -336,16 +334,10 @@ impl Psr18Client {
         let response = loop {
             self.http_client.sent_urls.push(requested_url.clone());
             if let Some(msg) = &self.http_client.throw_message {
-                return Err(Thrown {
-                    class: CLIENT_EXCEPTION_CLASS,
-                    message: String::from_utf8_lossy(msg).into_owned(),
-                });
+                return Err(ClientException::new(String::from_utf8_lossy(msg).into_owned()).into());
             }
             if self.http_client.responses.is_empty() {
-                return Err(Thrown {
-                    class: CLIENT_EXCEPTION_CLASS,
-                    message: "no queued response".to_owned(),
-                });
+                return Err(ClientException::new("no queued response").into());
             }
             let resp = self.http_client.responses.remove(0);
             let psr = Psr7Response::new(&[
@@ -381,15 +373,10 @@ impl Psr18Client {
         let p_str = String::from_utf8_lossy(path);
         let p = Path::new(p_str.as_ref());
         if !p.exists() || fs::File::open(p).is_err() {
-            return Err(Thrown {
-                class: CLIENT_EXCEPTION_CLASS,
-                message: format!("file \"{}\" is not readable", p_str),
-            });
+            return Err(ClientException::new(format!("file \"{}\" is not readable", p_str)).into());
         }
-        let raw = fs::read(p).map_err(|_| Thrown {
-            class: CLIENT_EXCEPTION_CLASS,
-            message: "file_get_contents() could not read the file".to_owned(),
-        })?;
+        let raw = fs::read(p)
+            .map_err(|_| ClientException::new("file_get_contents() could not read the file"))?;
         let out = RawTextResponse::new(&[Value::String(raw), Value::String(path.to_vec())])?;
         Ok(out.to_value())
     }

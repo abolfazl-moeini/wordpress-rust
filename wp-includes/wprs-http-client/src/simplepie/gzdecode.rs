@@ -1,4 +1,5 @@
 //! `SimplePie\Gzdecode`: a gzip member read field by field.
+use super::exception::Exception;
 use super::strings::{strcspn, substr};
 use crate::requests::Thrown;
 use crate::requests::session::gz_inflate;
@@ -78,9 +79,13 @@ impl Gzdecode {
         Value::Array(out)
     }
 
-    /// `__set( $name, $value )`: the exception message.
-    pub fn set_undefined(name: &[u8]) -> String {
-        format!("Cannot write property {}", String::from_utf8_lossy(name))
+    /// `__set( $name, $value )`.
+    pub fn set_undefined(name: &[u8]) -> Thrown {
+        Exception::new(format!(
+            "Cannot write property {}",
+            String::from_utf8_lossy(name)
+        ))
+        .into()
     }
 
     fn byte(&self, at: usize) -> u8 {
