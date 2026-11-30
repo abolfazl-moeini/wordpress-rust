@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Models/DTO/RequiredOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption": {
+    "rust": "wprs_http_client::ai_client::providers::RequiredOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/RequiredOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::__construct": {
+    "rust": "wprs_http_client::ai_client::providers::RequiredOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/RequiredOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::fromArray": {
+    "rust": "wprs_http_client::ai_client::providers::RequiredOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/RequiredOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::providers::RequiredOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/RequiredOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getName": {
+    "rust": "wprs_http_client::ai_client::providers::RequiredOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getName"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/RequiredOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getValue": {
+    "rust": "wprs_http_client::ai_client::providers::RequiredOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::getValue"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/RequiredOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::toArray": {
+    "rust": "wprs_http_client::ai_client::providers::RequiredOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\RequiredOption::toArray"
+    ]
+  }
+}

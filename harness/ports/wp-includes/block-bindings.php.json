@@ -1,0 +1,45 @@
+{
+  "function:wp-includes/block-bindings.php:get_all_registered_block_bindings_sources": {
+    "rust": "wprs_blocks::registries::get_all_registered_block_bindings_sources",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "function:wp-includes/block-bindings.php:get_block_bindings_source": {
+    "rust": "wprs_blocks::registries::get_block_bindings_source",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "function:wp-includes/block-bindings.php:get_block_bindings_supported_attributes": {
+    "rust": "wprs_blocks::registries::get_block_bindings_supported_attributes",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "function:wp-includes/block-bindings.php:register_block_bindings_source": {
+    "rust": "wprs_blocks::registries::register_block_bindings_source",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "function:wp-includes/block-bindings.php:unregister_block_bindings_source": {
+    "rust": "wprs_blocks::registries::unregister_block_bindings_source",
+    "cases": [
+      "suite:WP_Block_Bindings_Registry::register"
+    ]
+  },
+  "hook:wp-includes/block-bindings.php:block_bindings_supported_attributes": {
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks",
+      "theme:tags-core-misc-hooks"
+    ]
+  },
+  "hook:wp-includes/block-bindings.php:dynamic: \"block_bindings_supported_attributes_{$block_type}\", $supported_block_attributes ); return $supported_block_attributes; }": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  }
+}

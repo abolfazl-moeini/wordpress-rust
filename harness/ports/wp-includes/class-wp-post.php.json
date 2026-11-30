@@ -1,0 +1,46 @@
+{
+  "class:wp-includes/class-wp-post.php:WP_Post": {
+    "rust": "wprs_query::post_functions::wp_post_value, wprs_rest::post_api_writes (6 ported methods)",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "method:wp-includes/class-wp-post.php:WP_Post::__construct": {
+    "rust": "wprs_query::post_functions::wp_post_value",
+    "cases": [
+      "theme:dynamic-blocks",
+      "http:home"
+    ]
+  },
+  "method:wp-includes/class-wp-post.php:WP_Post::__get": {
+    "rust": "wprs_rest::post_api_writes::wp_post_get (filter raw)",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "method:wp-includes/class-wp-post.php:WP_Post::__isset": {
+    "rust": "wprs_rest::post_api_writes::wp_post_isset",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "method:wp-includes/class-wp-post.php:WP_Post::filter": {
+    "rust": "wprs_model::post_read::sanitize_post over the live context (src/ctx/post_api.rs PostApiContext)",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "method:wp-includes/class-wp-post.php:WP_Post::get_instance": {
+    "rust": "wprs_query::cache::get_post",
+    "cases": [
+      "theme:dynamic-blocks",
+      "http:home"
+    ]
+  },
+  "method:wp-includes/class-wp-post.php:WP_Post::to_array": {
+    "rust": "wprs_rest::post_api_writes::wp_post_to_array",
+    "cases": [
+      "post-api:writes"
+    ]
+  }
+}

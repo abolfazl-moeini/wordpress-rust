@@ -1,0 +1,146 @@
+{
+  "class:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::__clone": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::__construct": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::convertFileToBase64": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::convertFileToBase64"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::detectAndProcessFile": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::detectAndProcessFile"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::determineMimeType": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::determineMimeType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::fromArray": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::getBase64Data": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::getBase64Data"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::getDataUri": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::getDataUri"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::getFileType": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::getFileType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::getMimeType": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::getMimeType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::getMimeTypeObject": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::getMimeTypeObject"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::getUrl": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::getUrl"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isAudio": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isAudio"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isDocument": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isDocument"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isImage": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isImage"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isInline": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isInline"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isMimeType": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isMimeType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isRemote": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isRemote"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isText": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isText"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isUrl": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isUrl"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::isVideo": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::isVideo"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Files/DTO/File.php:WordPress\\AiClient\\Files\\DTO\\File::toArray": {
+    "rust": "wprs_http_client::ai_client::files::File",
+    "cases": [
+      "suite:WordPress\\AiClient\\Files\\DTO\\File::toArray"
+    ]
+  }
+}

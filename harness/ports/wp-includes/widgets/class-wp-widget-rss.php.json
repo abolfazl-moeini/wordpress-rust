@@ -1,0 +1,55 @@
+{
+  "class:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch4"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-rss.php:navigation_widgets_format": {
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-rss.php:rss_widget_feed_link": {
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "hook:wp-includes/widgets/class-wp-widget-rss.php:widget_title": {
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "cases": [
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "theme:tags-widget-wp-hooks"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS::__construct": {
+    "rust": "wprs_model::core_widgets::core_widget",
+    "cases": [
+      "suite:WP_Widget_RSS::__construct"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS::form": {
+    "rust": "wprs_model::core_widgets::rss_widget_form",
+    "cases": [
+      "suite:WP_Widget_RSS::form"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS::update": {
+    "rust": "wprs_model::core_widgets::rss_widget_update",
+    "cases": [
+      "suite:WP_Widget_RSS::update"
+    ]
+  },
+  "method:wp-includes/widgets/class-wp-widget-rss.php:WP_Widget_RSS::widget": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "theme:tags-core-classes-batch4"
+    ]
+  }
+}

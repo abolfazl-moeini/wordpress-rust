@@ -3,7 +3,7 @@
 //! anonymous visitors. Site-wide/search comment feeds refuse explicitly.
 use crate::comments::{
     comment_author, comment_link, comment_value, field, filter, filter_string, get_comment,
-    get_post, int, option_bytes, require_supported_visitor, require_unhooked, text,
+    get_post, int, option_bytes, require_supported_visitor, text,
 };
 use crate::{ThemeContext, ThemeError};
 use wprs_feeds::{Response, content, rss2};
@@ -165,17 +165,26 @@ fn item<C: ThemeContext>(
         ));
         out.extend(b"</description>\n\t\t\t<content:encoded><![CDATA[");
         out.extend(content::password_form(ctx, &post)?);
-        out.extend(b"]]></content:encoded>\n\t\t\n\t\t\t</item>\n\t");
-        return Ok(out);
+        out.extend(b"]]></content:encoded>\n\t\t\n\t\t");
+    } else {
+        let raw = comment_text_raw(ctx, comment)?;
+        let rss = filter_string(ctx, "comment_text_rss", &raw, &[])?;
+        out.extend(b"\t\t\t<description><![CDATA[");
+        out.extend(rss);
+        out.extend(b"]]></description>\n\t\t\t<content:encoded><![CDATA[");
+        let raw = comment_text_raw(ctx, comment)?;
+        out.extend(content::comment_text(ctx, &raw, comment_value(comment))?);
+        out.extend(b"]]></content:encoded>\n\t\t\n\t\t");
     }
-    let raw = comment_text_raw(ctx, comment)?;
-    let rss = filter_string(ctx, "comment_text_rss", &raw, &[])?;
-    out.extend(b"\t\t\t<description><![CDATA[");
-    out.extend(rss);
-    out.extend(b"]]></description>\n\t\t\t<content:encoded><![CDATA[");
-    let raw = comment_text_raw(ctx, comment)?;
-    out.extend(content::comment_text(ctx, &raw, comment_value(comment))?);
-    out.extend(b"]]></content:encoded>\n\t\t\n\t\t\t</item>\n\t");
+    do_action(
+        ctx,
+        "commentrss2_item",
+        &[
+            Value::String(field(comment, "comment_ID")),
+            Value::Int(post_id(&post)),
+        ],
+    );
+    out.extend(b"\t</item>\n\t");
     Ok(out)
 }
 
@@ -215,15 +224,6 @@ pub fn serve<C: ThemeContext>(
         None
     };
     require_supported_visitor(ctx)?;
-    require_unhooked(
-        ctx,
-        &[
-            "rss_tag_pre",
-            "rss2_ns",
-            "rss2_comments_ns",
-            "commentrss2_item",
-        ],
-    )?;
     ctx.theme_state().main = Some(query.clone());
     ctx.feed_state().post = if f.is_singular {
         post.cloned()
@@ -317,9 +317,15 @@ pub fn serve<C: ThemeContext>(
     let mut out = [
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         &charset,
-        b"\"?><rss version=\"2.0\"\n\txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\t\n\t>\n<channel>\n\t<title>\n\t",
+        b"\"?>",
     ]
     .concat();
+    do_action(ctx, "rss_tag_pre", &[text(b"rss2-comments")]);
+    out.extend(b"<rss version=\"2.0\"\n\txmlns:content=\"http://purl.org/rss/1.0/modules/content/\"\n\txmlns:dc=\"http://purl.org/dc/elements/1.1/\"\n\txmlns:atom=\"http://www.w3.org/2005/Atom\"\n\txmlns:sy=\"http://purl.org/rss/1.0/modules/syndication/\"\n\t");
+    do_action(ctx, "rss2_ns", &[]);
+    out.extend(b"\n\t");
+    do_action(ctx, "rss2_comments_ns", &[]);
+    out.extend(b">\n<channel>\n\t<title>\n\t");
     if f.is_singular {
         let title = match post {
             Some(post) => content::get_the_title_rss(ctx, post)?,
@@ -397,6 +403,7 @@ pub fn serve<C: ThemeContext>(
     out.extend(filter_string(ctx, "rss_update_frequency", b"1", &[])?);
     out.extend(b"\t</sy:updateFrequency>\n\t");
     // commentsrss2_head: the_generator.
+    do_action(ctx, "commentsrss2_head", &[]);
     out.extend(rss2::the_generator(ctx)?);
     let result = (|| -> Result<Vec<u8>, ThemeError> {
         let mut items = Vec::new();
@@ -473,26 +480,22 @@ fn atom_body<C: ThemeContext>(
     charset: &[u8],
 ) -> Result<Vec<u8>, ThemeError> {
     let f = query.flags;
-    require_unhooked(
-        ctx,
-        &[
-            "rss_tag_pre",
-            "atom_ns",
-            "atom_comments_ns",
-            "comment_atom_entry",
-        ],
-    )?;
     if f.is_search && !f.is_singular {
         return unsupported("Atom search comment feeds");
     }
     let mut out = [
         b"<?xml version=\"1.0\" encoding=\"".as_slice(),
         charset,
-        b"\" ?><feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"",
+        b"\" ?>",
     ]
     .concat();
+    do_action(ctx, "rss_tag_pre", &[text(b"atom-comments")]);
+    out.extend(b"<feed\n\txmlns=\"http://www.w3.org/2005/Atom\"\n\txml:lang=\"");
     out.extend(rss2::bloginfo_rss(ctx, "language")?);
-    out.extend(b"\"\n\txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t>\n\t<title type=\"text\">\n\t");
+    out.extend(b"\"\n\txmlns:thr=\"http://purl.org/syndication/thread/1.0\"\n\t");
+    do_action(ctx, "atom_ns", &[]);
+    do_action(ctx, "atom_comments_ns", &[]);
+    out.extend(b">\n\t<title type=\"text\">\n\t");
     out.extend(feed_title(ctx, query, post, b"Comments on %s")?);
     out.extend(b"\t</title>\n\t<subtitle type=\"text\">");
     out.extend(rss2::bloginfo_rss(ctx, "description")?);
@@ -536,6 +539,7 @@ fn atom_body<C: ThemeContext>(
         out.extend(b"</id>\n");
     }
     // comments_atom_head: the_generator( 'atom' ).
+    do_action(ctx, "comments_atom_head", &[]);
     out.extend(rss2::the_generator_of(ctx, "atom")?);
     let mut comments = Vec::new();
     for id in &query.comments {
@@ -638,6 +642,14 @@ fn atom_body<C: ThemeContext>(
             out.extend(&html_type);
             out.extend(b"\" />\n\t\t\t");
         }
+        do_action(
+            ctx,
+            "comment_atom_entry",
+            &[
+                Value::String(field(comment, "comment_ID")),
+                Value::Int(post_id(&comment_post)),
+            ],
+        );
         out.extend(b"\t</entry>\n\t");
     }
     out.extend(b"</feed>\n");

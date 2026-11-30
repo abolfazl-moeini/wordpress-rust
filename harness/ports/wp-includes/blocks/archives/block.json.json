@@ -1,0 +1,8 @@
+{
+  "block:wp-includes/blocks/archives/block.json:core/archives": {
+    "rust": "wprs-theme::archives::renderers",
+    "cases": [
+      "theme:widget-blocks"
+    ]
+  }
+}

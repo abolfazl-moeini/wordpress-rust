@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/class-wp-block-pattern-categories-registry.php:WP_Block_Pattern_Categories_Registry": {
+    "rust": "wprs-rest::registries::pattern_categories",
+    "cases": [
+      "http:rest-pattern-categories-anonymous"
+    ]
+  },
+  "method:wp-includes/class-wp-block-pattern-categories-registry.php:WP_Block_Pattern_Categories_Registry::get_all_registered": {
+    "rust": "wprs_blocks::registries::BlockPatternCategoriesRegistry::get_all_registered",
+    "cases": [
+      "suite:WP_Block_Pattern_Categories_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-pattern-categories-registry.php:WP_Block_Pattern_Categories_Registry::get_instance": {
+    "rust": "wprs_blocks::registries::BlockPatternCategoriesRegistry::get_instance",
+    "cases": [
+      "suite:WP_Block_Pattern_Categories_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-pattern-categories-registry.php:WP_Block_Pattern_Categories_Registry::get_registered": {
+    "rust": "wprs_blocks::registries::BlockPatternCategoriesRegistry::get_registered",
+    "cases": [
+      "suite:WP_Block_Pattern_Categories_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-pattern-categories-registry.php:WP_Block_Pattern_Categories_Registry::is_registered": {
+    "rust": "wprs_blocks::registries::BlockPatternCategoriesRegistry::is_registered",
+    "cases": [
+      "suite:WP_Block_Pattern_Categories_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-pattern-categories-registry.php:WP_Block_Pattern_Categories_Registry::register": {
+    "rust": "wprs_blocks::registries::BlockPatternCategoriesRegistry::register",
+    "cases": [
+      "suite:WP_Block_Pattern_Categories_Registry::register"
+    ]
+  },
+  "method:wp-includes/class-wp-block-pattern-categories-registry.php:WP_Block_Pattern_Categories_Registry::unregister": {
+    "rust": "wprs_blocks::registries::BlockPatternCategoriesRegistry::unregister",
+    "cases": [
+      "suite:WP_Block_Pattern_Categories_Registry::register"
+    ]
+  }
+}

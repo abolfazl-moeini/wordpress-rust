@@ -1,0 +1,58 @@
+{
+  "class:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::get_all_registered": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::get_instance": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::get_registered": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::is_registered": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::register": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::set_instance": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
+  },
+  "method:wp-includes/class-wp-connector-registry.php:WP_Connector_Registry::unregister": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_abilities_ai_editor_recovery_token_conn_http_list_api.rs",
+    "cases": [
+      "taxonomy-api:core-abilities-ai-editor-recovery-token-conn-http-list",
+      "theme:tags-core-classes-batch1"
+    ]
+  }
+}

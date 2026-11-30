@@ -7,9 +7,12 @@
 use super::comments;
 use super::ixr_server::{
     CallOutcome, IxrError, capabilities, encode_response_xml, key, list_methods, output,
-    parse_request, text, unwrap_single_arg,
+    parse_request_with_hooks, text, unwrap_single_arg,
 };
+use super::legacy;
+use super::media;
 use super::options::{self, BlogOption};
+use super::pingback;
 use super::posts;
 use super::terms;
 use super::types;
@@ -112,6 +115,7 @@ pub const BUILTIN_METHODS: &[&str] = &[
 ];
 
 pub struct WpXmlrpcServer {
+    pub methods: Vec<String>,
     pub blog_options: Vec<BlogOption>,
     pub auth_failed: bool,
     pub is_enabled: bool,
@@ -127,9 +131,25 @@ pub fn serve_post(ctx: &mut Ctx, raw_body: &[u8]) -> Result<Response, String> {
 impl WpXmlrpcServer {
     /// `wp_xmlrpc_server::__construct()`.
     pub fn new(ctx: &mut Ctx) -> Result<Self, String> {
+        let mut method_map = PhpArray::new();
+        for &m in BUILTIN_METHODS {
+            method_map.insert(key(m), text(m));
+        }
+        let filtered = apply_filters(ctx, "xmlrpc_methods", Value::Array(method_map), &[]);
+        let methods: Vec<String> = match filtered {
+            Value::Array(a) => a
+                .iter()
+                .map(|(k, _)| match k {
+                    Key::Int(i) => i.to_string(),
+                    Key::String(s) => String::from_utf8_lossy(s).into_owned(),
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
         let blog_options = options::initialise_blog_option_info(ctx)?;
         let is_enabled = set_is_enabled(ctx)?;
         Ok(Self {
+            methods,
             blog_options,
             auth_failed: false,
             is_enabled,
@@ -141,7 +161,7 @@ impl WpXmlrpcServer {
     pub fn serve_request(&mut self, ctx: &mut Ctx, raw_body: &[u8]) -> Result<Response, String> {
         // xmlrpc.php trims `$HTTP_RAW_POST_DATA` before bootstrap, and
         // IXR_Message::parse() also trims leading/trailing whitespace.
-        let (method_name, params) = match parse_request(raw_body) {
+        let (method_name, params) = match parse_request_with_hooks(ctx, raw_body) {
             Ok(parsed) => parsed,
             Err(err) => return self.error_response(ctx, &err),
         };
@@ -173,7 +193,7 @@ impl WpXmlrpcServer {
         matches!(
             method,
             "system.getCapabilities" | "system.listMethods" | "system.multicall"
-        ) || BUILTIN_METHODS.contains(&method)
+        ) || self.methods.iter().any(|m| m == method)
     }
 
     /// `IXR_Server::call($methodname, $args)`.
@@ -188,7 +208,7 @@ impl WpXmlrpcServer {
         match method {
             // IXR_Server built-in system.* callbacks.
             "system.getCapabilities" => CallOutcome::Value(capabilities()),
-            "system.listMethods" => CallOutcome::Value(list_methods(BUILTIN_METHODS)),
+            "system.listMethods" => CallOutcome::Value(list_methods(&self.methods)),
             "system.multicall" => self.multi_call(ctx, args),
 
             // Demo methods.
@@ -264,8 +284,52 @@ impl WpXmlrpcServer {
             "wp.newComment" => comments::wp_new_comment(self, ctx, args),
             "wp.getCommentCount" => comments::wp_get_comment_count(self, ctx, args),
 
+            // Legacy MetaWeblog, Blogger, MovableType, and wp.newPage / wp.editPage.
+            "wp.newPage" => legacy::wp_new_page(self, ctx, args),
+            "wp.editPage" => legacy::wp_edit_page(self, ctx, args),
+            "metaWeblog.newPost" => legacy::mw_new_post(self, ctx, args),
+            "metaWeblog.editPost" => legacy::mw_edit_post(self, ctx, args),
+            "metaWeblog.getPost" => legacy::mw_get_post(self, ctx, args),
+            "metaWeblog.getRecentPosts" => legacy::mw_get_recent_posts(self, ctx, args),
+            "blogger.getPost" => legacy::blogger_get_post(self, ctx, args),
+            "blogger.getRecentPosts" => legacy::blogger_get_recent_posts(self, ctx, args),
+            "blogger.newPost" => legacy::blogger_new_post(self, ctx, args),
+            "blogger.editPost" => legacy::blogger_edit_post(self, ctx, args),
+            "blogger.deletePost" | "metaWeblog.deletePost" => {
+                legacy::blogger_delete_post(self, ctx, args)
+            }
+            "mt.getRecentPostTitles" => legacy::mt_get_recent_post_titles(self, ctx, args),
+            "mt.getPostCategories" => legacy::mt_get_post_categories(self, ctx, args),
+            "mt.setPostCategories" => legacy::mt_set_post_categories(self, ctx, args),
+            "mt.getTrackbackPings" => legacy::mt_get_trackback_pings(self, ctx, args),
+            "mt.publishPost" => legacy::mt_publish_post(self, ctx, args),
+
+            // Media.
+            "wp.getMediaItem" => media::wp_get_media_item(self, ctx, args),
+            "wp.getMediaLibrary" => media::wp_get_media_library(self, ctx, args),
+            "metaWeblog.newMediaObject" | "wp.uploadFile" => {
+                media::mw_new_media_object(self, ctx, args)
+            }
+
+            // Pingback.
+            "pingback.ping" => pingback::pingback_ping(self, ctx, args),
+            "pingback.extensions.getPingbacks" => {
+                pingback::pingback_extensions_get_pingbacks(self, ctx, args)
+            }
+
             other => CallOutcome::Unsupported(format!("unported XML-RPC method: {other}")),
         }
+    }
+
+    /// `wp_xmlrpc_server::__call( $name, $arguments )`: exposes
+    /// `_multisite_getUsersBlogs` (multisite-only, deferred) and returns `false`
+    /// for any other unknown method name.
+    #[allow(dead_code)]
+    pub fn magic_call(&self, name: &str) -> CallOutcome {
+        if name == "_multisite_getUsersBlogs" {
+            return CallOutcome::Unsupported("multisite _multisite_getUsersBlogs".into());
+        }
+        CallOutcome::Value(Value::Bool(false))
     }
 
     /// `IXR_Server::multiCall($methodcalls)`.
@@ -365,12 +429,7 @@ impl WpXmlrpcServer {
             return Err(LoginFailure::Fault(err));
         }
 
-        for hook in [
-            "authenticate",
-            "wp_authenticate_user",
-            "wp_login_failed",
-            "xmlrpc_login_error",
-        ] {
+        for hook in ["authenticate", "wp_authenticate_user", "wp_login_failed"] {
             if ctx.hooks().has(hook, None, None).to_bool() {
                 return Err(LoginFailure::Unsupported(format!("{hook} callbacks")));
             }
@@ -381,6 +440,26 @@ impl WpXmlrpcServer {
             self.error = Some(err.clone());
             return Err(LoginFailure::Fault(err));
         }
+
+        let fail_login = |server: &mut Self, ctx: &mut Ctx, wp_code: &str| -> LoginFailure {
+            server.auth_failed = true;
+            let base = IxrError::new(403, "Incorrect username or password.");
+            let mut wp_err_props = PhpArray::new();
+            let mut errors = PhpArray::new();
+            let mut msgs = PhpArray::new();
+            msgs.insert(Key::Int(0), text("Incorrect username or password."));
+            errors.insert(key(wp_code), Value::Array(msgs));
+            wp_err_props.insert(key("errors"), Value::Array(errors));
+            wp_err_props.insert(key("error_data"), Value::Array(PhpArray::new()));
+            let wp_err = Value::Object {
+                class: "WP_Error".into(),
+                properties: wp_err_props,
+            };
+            let filtered = apply_filters(ctx, "xmlrpc_login_error", base.to_value(), &[wp_err]);
+            let err = IxrError::from_value(&filtered).unwrap_or(base);
+            server.error = Some(err.clone());
+            LoginFailure::Fault(err)
+        };
 
         // wp_authenticate( $username, $password ):
         //   $username = sanitize_user( $username );
@@ -394,10 +473,7 @@ impl WpXmlrpcServer {
             || clean_pass.is_empty()
             || clean_pass == b"0"
         {
-            self.auth_failed = true;
-            let err = IxrError::new(403, "Incorrect username or password.");
-            self.error = Some(err.clone());
-            return Err(LoginFailure::Fault(err));
+            return Err(fail_login(self, ctx, "empty_username"));
         }
 
         // Try username lookup first (wp_authenticate_username_password), then email
@@ -410,10 +486,7 @@ impl WpXmlrpcServer {
         }
 
         let Some((user_id, hash)) = found else {
-            self.auth_failed = true;
-            let err = IxrError::new(403, "Incorrect username or password.");
-            self.error = Some(err.clone());
-            return Err(LoginFailure::Fault(err));
+            return Err(fail_login(self, ctx, "invalid_username"));
         };
 
         let valid = wprs_auth::pluggable::check_password(clean_pass, &hash);
@@ -430,10 +503,7 @@ impl WpXmlrpcServer {
         .to_bool();
 
         if !valid {
-            self.auth_failed = true;
-            let err = IxrError::new(403, "Incorrect username or password.");
-            self.error = Some(err.clone());
-            return Err(LoginFailure::Fault(err));
+            return Err(fail_login(self, ctx, "incorrect_password"));
         }
 
         ctx.current_user = user_id;
@@ -496,7 +566,7 @@ impl WpXmlrpcServer {
             &[text("mt.supportedMethods"), Value::Array(PhpArray::new())],
         );
         let mut out = PhpArray::new();
-        for (i, name) in BUILTIN_METHODS.iter().enumerate() {
+        for (i, name) in self.methods.iter().enumerate() {
             out.insert(Key::Int(i as i64), text(name));
         }
         CallOutcome::Value(Value::Array(out))
@@ -582,6 +652,68 @@ impl WpXmlrpcServer {
         let mut out = PhpArray::new();
         out.insert(Key::Int(0), Value::Array(blog));
         CallOutcome::Value(Value::Array(out))
+    }
+
+    /// `wp_xmlrpc_server::_multisite_getUsersBlogs( $args )` blog-filtering logic
+    /// (lines 4920–4941 of `wp-includes/class-wp-xmlrpc-server.php`).
+    pub fn filter_multisite_users_blogs(
+        domain: &str,
+        site_path: &str,
+        http_host: &str,
+        request_uri: &str,
+        blogs: Value,
+    ) -> Value {
+        let expected_path = format!("{site_path}xmlrpc.php");
+        if http_host == domain && request_uri == expected_path {
+            return blogs;
+        }
+        let mut out = PhpArray::new();
+        if let Value::Array(arr) = blogs {
+            for (_, blog) in arr.iter() {
+                if let Value::Array(map) = blog
+                    && let Some(url) = map.get(&key("url"))
+                    && String::from_utf8_lossy(&url.to_string_bytes()).contains(http_host)
+                {
+                    out.insert(Key::Int(0), blog.clone());
+                    return Value::Array(out);
+                }
+            }
+        }
+        Value::Array(out)
+    }
+
+    /// `wp_xmlrpc_server::_multisite_getUsersBlogs( $args )`.
+    #[allow(dead_code)]
+    pub fn multisite_get_users_blogs(
+        &mut self,
+        ctx: &mut Ctx,
+        args: Value,
+        domain: &str,
+        site_path: &str,
+        http_host: &str,
+        request_uri: &str,
+    ) -> CallOutcome {
+        let mut inner_args = PhpArray::new();
+        if let Value::Array(ref arr) = args {
+            inner_args.insert(
+                Key::Int(0),
+                arr.get(&Key::Int(1)).cloned().unwrap_or(Value::Null),
+            );
+            inner_args.insert(
+                Key::Int(1),
+                arr.get(&Key::Int(2)).cloned().unwrap_or(Value::Null),
+            );
+        }
+        match self.wp_get_users_blogs(ctx, Value::Array(inner_args)) {
+            CallOutcome::Value(blogs) => CallOutcome::Value(Self::filter_multisite_users_blogs(
+                domain,
+                site_path,
+                http_host,
+                request_uri,
+                blogs,
+            )),
+            other => other,
+        }
     }
 }
 

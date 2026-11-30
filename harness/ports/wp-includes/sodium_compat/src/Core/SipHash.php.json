@@ -1,0 +1,35 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/SipHash.php:ParagonIE_Sodium_Core_SipHash": {
+    "rust": "wprs_auth::sodium::siphash",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SipHash::add",
+      "suite:ParagonIE_Sodium_Core_SipHash::rotl_64",
+      "suite:ParagonIE_Sodium_Core_SipHash::sipRound",
+      "suite:ParagonIE_Sodium_Core_SipHash::sipHash24"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SipHash.php:ParagonIE_Sodium_Core_SipHash::add": {
+    "rust": "wprs_auth::sodium::siphash (ParagonIE_Sodium_Core_SipHash::add)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SipHash::add"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SipHash.php:ParagonIE_Sodium_Core_SipHash::rotl_64": {
+    "rust": "wprs_auth::sodium::siphash (ParagonIE_Sodium_Core_SipHash::rotl_64)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SipHash::rotl_64"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SipHash.php:ParagonIE_Sodium_Core_SipHash::sipHash24": {
+    "rust": "wprs_auth::sodium::siphash (ParagonIE_Sodium_Core_SipHash::sipHash24)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SipHash::sipHash24"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/SipHash.php:ParagonIE_Sodium_Core_SipHash::sipRound": {
+    "rust": "wprs_auth::sodium::siphash (ParagonIE_Sodium_Core_SipHash::sipRound)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_SipHash::sipRound"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "class:wp-includes/customize/class-wp-customize-nav-menu-section.php:WP_Customize_Nav_Menu_Section": {
+    "cases": [
+      "admin:core"
+    ],
+    "rust": "src/admin/customize.rs (register_nav_menus nav_menu[<id>] sections)"
+  },
+  "method:wp-includes/customize/class-wp-customize-nav-menu-section.php:WP_Customize_Nav_Menu_Section::json": {
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ],
+    "rust": "src/admin/customize.rs::register_nav_menus (nav_menu section JSON)"
+  }
+}

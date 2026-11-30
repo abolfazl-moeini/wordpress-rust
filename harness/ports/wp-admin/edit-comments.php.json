@@ -1,0 +1,15 @@
+{
+  "admin-entry:wp-admin/edit-comments.php:wp-admin/edit-comments.php": {
+    "rust": "src/admin/comments_list.rs / src/admin/comments_bulk.rs",
+    "cases": [
+      "admin:edit-comments",
+      "admin:comment-moderation"
+    ]
+  },
+  "hook:wp-admin/edit-comments.php:dynamic: \"handle_bulk_actions-{$screen}\", $redirect_to, $doaction, $comment_ids ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } wp_defer_comment_counting( false ); if ( $approved ) { $redirect_to = add_query_arg( 'approved', $approved, $redirect_to ); } if ( $unapproved ) { $redirect_to = add_query_arg( 'unapproved', $unapproved, $redirect_to ); } if ( $spammed ) { $redirect_to = add_query_arg( 'spammed', $spammed, $redirect_to ); } if ( $unspammed ) { $redirect_to = add_query_arg( 'unspammed', $unspammed, $redirect_to ); } if ( $trashed ) { $redirect_to = add_query_arg( 'trashed', $trashed, $redirect_to ); } if ( $untrashed ) { $redirect_to = add_query_arg( 'untrashed', $untrashed, $redirect_to ); } if ( $deleted ) { $redirect_to = add_query_arg( 'deleted', $deleted, $redirect_to ); } if ( $trashed || $spammed ) { $redirect_to = add_query_arg( 'ids', implode( ','": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  }
+}

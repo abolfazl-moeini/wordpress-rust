@@ -1,0 +1,16 @@
+{
+  "function:wp-includes/blocks/read-more.php:register_block_core_read_more": {
+    "rust": "wprs-blocks::registry (core block.json registration of read_more)",
+    "cases": [
+      "blocks:registry",
+      "http:rest-block-types-all",
+      "http:rest-block-types-dynamic"
+    ]
+  },
+  "function:wp-includes/blocks/read-more.php:render_block_core_read_more": {
+    "rust": "wprs-theme::read_more::render",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  }
+}

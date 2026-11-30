@@ -277,10 +277,9 @@ fn version_at_least(current: &str, required: &str) -> Result<bool> {
     Ok(true)
 }
 
-/// The installed themes (search_theme_directories() order), with the
-/// `theme_roots` site transient it keeps.
+/// The installed themes (search_theme_directories() order), without updating
+/// the `theme_roots` site transient.
 pub(crate) fn installed_uncached(ctx: &mut Ctx) -> Result<Vec<Installed>> {
-    require_unhooked(ctx, "wp_cache_themes_persistently")?;
     // asort( $found_themes ): by "dir/style.css".
     let mut themes: Vec<Installed> = bundled::ALL.iter().map(|t| Installed::of(t)).collect();
     themes.extend(classic_installed(ctx)?);
@@ -288,7 +287,50 @@ pub(crate) fn installed_uncached(ctx: &mut Ctx) -> Result<Vec<Installed>> {
     Ok(themes)
 }
 
+/// The installed themes (search_theme_directories() order), with the
+/// `theme_roots` site transient it keeps.
 pub(crate) fn installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
+    let cache_expiration = wprs_hooks::apply_filters(
+        ctx,
+        "wp_cache_themes_persistently",
+        Value::Bool(false),
+        &[Value::String(b"search_theme_directories".to_vec())],
+    );
+    let expiration = if cache_expiration.to_bool() {
+        if let Value::Array(cached) =
+            wprs_options::site_transients::get(ctx, "theme_roots").map_err(|e| e.to_string())?
+        {
+            let mut from_cache: Vec<Installed> = Vec::new();
+            let all_classic = classic_installed(ctx)?;
+            for (k, v) in cached.iter() {
+                if v != &Value::String(b"/themes".to_vec()) {
+                    continue;
+                }
+                let slug = match k {
+                    Key::String(b) => b.clone(),
+                    Key::Int(n) => n.to_string().into_bytes(),
+                };
+                let slug_str = String::from_utf8_lossy(&slug);
+                if let Some(t) = bundled::by_stylesheet(&slug_str) {
+                    from_cache.push(Installed::of(t));
+                } else if let Some(t) = all_classic.iter().find(|t| t.stylesheet == slug_str) {
+                    from_cache.push(Installed {
+                        stylesheet: t.stylesheet,
+                        style_css: t.style_css,
+                        screenshot: t.screenshot,
+                        bundled: t.bundled,
+                    });
+                }
+            }
+            return Ok(from_cache);
+        }
+        match cache_expiration {
+            Value::Int(n) => n,
+            _ => 1800,
+        }
+    } else {
+        1800
+    };
     let themes = installed_uncached(ctx)?;
     if !ctx
         .theme_state()
@@ -296,8 +338,12 @@ pub(crate) fn installed(ctx: &mut Ctx) -> Result<Vec<Installed>> {
         .get_mut::<super::site_health::DryRun>()
         .0
     {
-        wprs_theme::theme_info::cache_theme_roots(ctx, themes.iter().map(|theme| theme.stylesheet))
-            .map_err(|e| e.to_string())?;
+        wprs_theme::theme_info::cache_theme_roots_with_expiration(
+            ctx,
+            themes.iter().map(|theme| theme.stylesheet),
+            expiration,
+        )
+        .map_err(|e| e.to_string())?;
     }
     Ok(themes)
 }

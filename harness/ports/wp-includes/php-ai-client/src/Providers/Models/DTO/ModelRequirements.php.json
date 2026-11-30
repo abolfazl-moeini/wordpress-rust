@@ -1,0 +1,68 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::__construct": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::areMetBy": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::areMetBy"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::fromArray": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::fromPromptData": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::fromPromptData"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getRequiredCapabilities": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getRequiredCapabilities"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getRequiredOptions": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::getRequiredOptions"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::includeInRequiredOptions": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::includeInRequiredOptions"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::toArray": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/ModelRequirements.php:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::toRequiredOptions": {
+    "rust": "wprs_http_client::ai_client::requirements::ModelRequirements",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\ModelRequirements::toRequiredOptions"
+    ]
+  }
+}

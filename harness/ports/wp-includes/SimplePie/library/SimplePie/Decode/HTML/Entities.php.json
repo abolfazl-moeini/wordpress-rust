@@ -1,0 +1,44 @@
+{
+  "class:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities": {
+    "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
+    "cases": [
+      "suite:SimplePie_Decode_HTML_Entities::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::__construct": {
+    "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
+    "cases": [
+      "suite:SimplePie_Decode_HTML_Entities::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::consume": {
+    "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
+    "cases": [
+      "suite:SimplePie_Decode_HTML_Entities::consume"
+    ]
+  },
+  "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::consume_range": {
+    "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
+    "cases": [
+      "suite:SimplePie_Decode_HTML_Entities::consume_range"
+    ]
+  },
+  "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::entity": {
+    "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
+    "cases": [
+      "suite:SimplePie_Decode_HTML_Entities::entity"
+    ]
+  },
+  "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::parse": {
+    "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
+    "cases": [
+      "suite:SimplePie_Decode_HTML_Entities::parse"
+    ]
+  },
+  "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::unconsume": {
+    "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
+    "cases": [
+      "suite:SimplePie_Decode_HTML_Entities::unconsume"
+    ]
+  }
+}

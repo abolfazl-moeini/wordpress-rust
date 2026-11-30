@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/sodium_compat/namespaced/Core/Curve25519/Ge/Precomp.php:ParagonIE\\Sodium\\Core\\Curve25519\\Ge\\Precomp": {
+    "rust": "wprs_auth::sodium::curve25519::GePrecomp (namespaced alias)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_Curve25519_Ge_Precomp::__construct"
+    ]
+  }
+}

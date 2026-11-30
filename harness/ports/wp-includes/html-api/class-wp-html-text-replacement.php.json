@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/html-api/class-wp-html-text-replacement.php:WP_HTML_Text_Replacement": {
+    "rust": "wprs_html::tag_processor::HtmlTextReplacement",
+    "cases": [
+      "suite:WP_HTML_Attribute_Token::__construct"
+    ]
+  },
+  "method:wp-includes/html-api/class-wp-html-text-replacement.php:WP_HTML_Text_Replacement::__construct": {
+    "rust": "wprs_html::tag_processor::HtmlTextReplacement::new",
+    "cases": [
+      "suite:WP_HTML_Attribute_Token::__construct"
+    ]
+  }
+}

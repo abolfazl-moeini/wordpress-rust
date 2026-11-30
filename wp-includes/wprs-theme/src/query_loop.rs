@@ -30,6 +30,7 @@ fn inherits<C: ThemeContext>(ctx: &mut C) -> bool {
     }
 }
 
+#[allow(dead_code)]
 fn require_unhooked<C: ThemeContext>(ctx: &mut C, hook: &str) -> Result<(), ThemeError> {
     if ctx.hooks().has(hook, None, None).to_bool() {
         return unsupported(&format!("{hook} callbacks"));
@@ -227,8 +228,24 @@ fn build_query_vars<C: ThemeContext>(ctx: &mut C, page: i64) -> Result<PhpArray,
             ordered.insert(key("tax_query"), Value::Array(PhpArray::new()));
         }
     }
-    require_unhooked(ctx, "query_loop_block_query_vars")?;
-    Ok(ordered)
+    let filtered = apply_filters(
+        ctx,
+        "query_loop_block_query_vars",
+        Value::Array(ordered.clone()),
+        &[Value::Null, Value::Int(page)],
+    );
+    match filtered {
+        Value::Array(a) => Ok(a),
+        _ => Ok(ordered),
+    }
+}
+
+/// Public entry point for `blocks.php::build_query_vars_from_query_block( $block, $page )`.
+pub fn build_query_vars_from_query_block<C: ThemeContext>(
+    ctx: &mut C,
+    page: i64,
+) -> Result<PhpArray, ThemeError> {
+    build_query_vars(ctx, page)
 }
 
 /// `new WP_Query( build_query_vars_from_query_block( $block, $page ) )`.

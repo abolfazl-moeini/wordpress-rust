@@ -10,6 +10,87 @@ use std::path::Path;
 use std::sync::Arc;
 use wprs_theme::classic::{self, datetime, general};
 
+#[path = "block_hooks.rs"]
+mod block_hooks;
+#[path = "blocks_recovery_rest_hooks.rs"]
+mod blocks_recovery_rest_hooks;
+#[path = "comment_php_hooks.rs"]
+mod comment_php_hooks;
+#[path = "comment_template_hooks.rs"]
+mod comment_template_hooks;
+#[path = "core_classes_batch1.rs"]
+mod core_classes_batch1;
+#[path = "core_classes_batch10.rs"]
+mod core_classes_batch10;
+#[path = "core_classes_batch11.rs"]
+mod core_classes_batch11;
+#[path = "core_classes_batch12.rs"]
+mod core_classes_batch12;
+#[path = "core_classes_batch13.rs"]
+mod core_classes_batch13;
+#[path = "core_classes_batch14.rs"]
+mod core_classes_batch14;
+#[path = "core_classes_batch15.rs"]
+mod core_classes_batch15;
+#[path = "core_classes_batch16.rs"]
+mod core_classes_batch16;
+#[path = "core_classes_batch17.rs"]
+mod core_classes_batch17;
+#[path = "core_classes_batch2.rs"]
+mod core_classes_batch2;
+#[path = "core_classes_batch3.rs"]
+mod core_classes_batch3;
+#[path = "core_classes_batch4.rs"]
+mod core_classes_batch4;
+#[path = "core_classes_batch5.rs"]
+mod core_classes_batch5;
+#[path = "core_classes_batch6.rs"]
+mod core_classes_batch6;
+#[path = "core_classes_batch7.rs"]
+mod core_classes_batch7;
+#[path = "core_classes_batch8.rs"]
+mod core_classes_batch8;
+#[path = "core_classes_batch9.rs"]
+mod core_classes_batch9;
+#[path = "core_misc_hooks.rs"]
+mod core_misc_hooks;
+#[path = "cron_hooks.rs"]
+mod cron_hooks;
+#[path = "customize_api.rs"]
+mod customize_api;
+#[path = "editor_hooks.rs"]
+mod editor_hooks;
+#[path = "feed_hooks.rs"]
+mod feed_hooks;
+#[path = "feed_tpl_http_loader_hooks.rs"]
+mod feed_tpl_http_loader_hooks;
+#[path = "formatting_hooks.rs"]
+mod formatting_hooks;
+#[path = "functions_hooks.rs"]
+mod functions_hooks;
+#[path = "general_template_hooks.rs"]
+mod general_template_hooks;
+#[path = "http_ability_hooks.rs"]
+mod http_ability_hooks;
+#[path = "link_template_hooks.rs"]
+mod link_template_hooks;
+#[path = "load_adminbar_theme_hooks.rs"]
+mod load_adminbar_theme_hooks;
+#[path = "pluggable_comment_query_hooks.rs"]
+mod pluggable_comment_query_hooks;
+#[path = "post_template_hooks.rs"]
+mod post_template_hooks;
+#[path = "rest_api_hooks.rs"]
+mod rest_api_hooks;
+#[path = "script_loader_hooks.rs"]
+mod script_loader_hooks;
+#[path = "theme_hooks.rs"]
+mod theme_hooks;
+#[path = "widget_wp_hooks.rs"]
+mod widget_wp_hooks;
+#[path = "xmlrpc_server_hooks.rs"]
+mod xmlrpc_server_hooks;
+
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn text_json(bytes: Vec<u8>) -> Json {
@@ -200,6 +281,131 @@ fn call(
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_weblog_ping" => crate::comment_pings::scenario_weblog_ping(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_pingback" => crate::comment_pings::scenario_pingback(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_ixr_client" => crate::comment_pings::scenario_ixr_client(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_ixr_introspection" => crate::comment_pings::scenario_ixr_introspection(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_xmlrpc_hooks" => {
+            crate::xmlrpc::scenario_hooks(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_customize_api" => {
+            customize_api::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_feed_hooks" => {
+            feed_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_formatting_hooks" => {
+            formatting_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_cron_hooks" => {
+            cron_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_post_template_hooks" => {
+            post_template_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_general_template_hooks" => {
+            general_template_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_link_template_hooks" => {
+            link_template_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_comment_template_hooks" => {
+            comment_template_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_theme_hooks" => {
+            theme_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_functions_hooks" => {
+            functions_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_script_loader_hooks" => {
+            script_loader_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_xmlrpc_server_hooks" => {
+            xmlrpc_server_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_load_adminbar_theme_hooks" => load_adminbar_theme_hooks::run(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_http_ability_hooks" => {
+            http_ability_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_block_hooks" => {
+            block_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_editor_hooks" => {
+            editor_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_pluggable_cq_hooks" => pluggable_comment_query_hooks::run(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_feed_tpl_http_loader_hooks" => feed_tpl_http_loader_hooks::run(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_comment_php_hooks" => {
+            comment_php_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_rest_api_hooks" => {
+            rest_api_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_widget_wp_hooks" => {
+            widget_wp_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_misc_hooks" => {
+            core_misc_hooks::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_blocks_recovery_rest_hooks" => blocks_recovery_rest_hooks::run(ctx, args)
+            .map_err(wprs_theme::ThemeError::Unsupported)?,
+        "wprs_core_classes_batch1" => {
+            core_classes_batch1::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch2" => {
+            core_classes_batch2::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch3" => {
+            core_classes_batch3::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch4" => {
+            core_classes_batch4::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch5" => {
+            core_classes_batch5::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch6" => {
+            core_classes_batch6::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch7" => {
+            core_classes_batch7::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch8" => {
+            core_classes_batch8::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch9" => {
+            core_classes_batch9::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch10" => {
+            core_classes_batch10::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch11" => {
+            core_classes_batch11::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch12" => {
+            core_classes_batch12::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch13" => {
+            core_classes_batch13::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch14" => {
+            core_classes_batch14::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch15" => {
+            core_classes_batch15::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch16" => {
+            core_classes_batch16::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
+        "wprs_core_classes_batch17" => {
+            core_classes_batch17::run(ctx, args).map_err(wprs_theme::ThemeError::Unsupported)?
+        }
         "wprs_do_trackbacks" => crate::comment_pings::scenario_do_trackbacks(ctx, args)
             .map_err(wprs_theme::ThemeError::Unsupported)?,
         "wprs_wp_comment_magic" => crate::comment_maintenance::wp_comment_magic(ctx, args)

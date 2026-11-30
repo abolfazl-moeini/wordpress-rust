@@ -1,0 +1,33 @@
+{
+  "admin-entry:wp-admin/options.php:wp-admin/options.php": {
+    "rust": "src/admin/options.rs (handle, all_settings)",
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ]
+  },
+  "hook:wp-admin/options.php:allowed_options": {
+    "cases": [
+      "taxonomy-api:widgets-wp-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+  },
+  "hook:wp-admin/options.php:dynamic: \"option_page_capability_{$option_page}\", $capability ); if ( ! current_user_can( $capability": {
+    "cases": [
+      "taxonomy-api:widgets-wp-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+  },
+  "hook:wp-admin/options.php:enable_post_by_email_configuration": {
+    "cases": [
+      "taxonomy-api:widgets-wp-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+  },
+  "hook:wp-admin/options.php:whitelist_options": {
+    "cases": [
+      "taxonomy-api:widgets-wp-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+  }
+}

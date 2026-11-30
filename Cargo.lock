@@ -2187,6 +2187,7 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_stacker",
+ "sha2",
  "stacker",
  "tokio",
  "toml",
@@ -2367,6 +2368,10 @@ dependencies = [
 name = "wprs-model"
 version = "0.1.0"
 dependencies = [
+ "base64 0.22.1",
+ "chrono",
+ "chrono-tz",
+ "serde_json",
  "wprs-auth",
  "wprs-cache",
  "wprs-db",

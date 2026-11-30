@@ -1,0 +1,666 @@
+{
+    "reference_version": "7.1.4",
+    "reference": "wp-includes/ID3/module.tag.id3v2.php::getid3_id3v2::Analyze",
+    "function": "getid3_id3v2::Analyze",
+    "cases": [
+        {
+            "id": "golden:getid3_id3v2::Analyze:0000",
+            "input": {
+                "op": "helpers",
+                "majorversion": 3,
+                "genres": [
+                    "(17)",
+                    "(4)Eurodisco",
+                    "(51)(39)",
+                    "(55)((I think...)",
+                    "Rock/Pop/Funk/Jazz",
+                    "Heavy Metal;Thrash Metal"
+                ],
+                "deunsynch_hex": "ff00e0ff000012ff01"
+            },
+            "expected": {
+                "genres": [
+                    [
+                        "Rock"
+                    ],
+                    [
+                        "Disco",
+                        "Eurodisco"
+                    ],
+                    [
+                        "Techno-Industrial",
+                        "Noise"
+                    ],
+                    [
+                        "Dream",
+                        "(I think...)"
+                    ],
+                    [
+                        "Rock",
+                        "Pop/Funk",
+                        "Jazz"
+                    ],
+                    [
+                        "Heavy Metal",
+                        "Thrash Metal"
+                    ]
+                ],
+                "deunsynch_out": "ffe0ff0012ff01"
+            }
+        },
+        {
+            "id": "golden:getid3_id3v2::Analyze:0001",
+            "input": {
+                "op": "analyze",
+                "hex": "4944330300000000032a544954320000000c00000048656c6c6f20576f726c645450453100000012000000417274697374204100417274697374204254434f4e0000001500000028313729436c61737369632f506f702f46756e6b5452434b00000005000000332f3132545858580000001e0000007265706c61796761696e5f747261636b5f6761696e002d362e35206442575858580000001d000000486f6d65706167650068747470733a2f2f6578616d706c652e636f6d57434f4d00000018000068747470733a2f2f73686f702e6578616d706c652e636f6d434f4d4d0000001f000000656e6753686f72744465736300436f6d6d656e7420626f6479206865726555534c5400000016000000656e674c7972696344657363004c61206c61206c6150434e540000000400000000002a504f504d00000016000075736572406578616d706c652e636f6d00c800000007505249560000000f0000636f6d2e6578616d706c6500010203554649440000001d0000687474703a2f2f6d75736963627261696e7a2e6f726700616263313233524741440000000800003f733333250046000000000000000000000000000000000000000000000000000000000000000000"
+            },
+            "expected": {
+                "ok": true,
+                "avdataoffset": 436,
+                "id3v2": {
+                    "header": true,
+                    "flags": {
+                        "unsynch": false,
+                        "exthead": false,
+                        "experim": false
+                    },
+                    "majorversion": 3,
+                    "minorversion": 0,
+                    "headerlength": 436,
+                    "tag_offset_start": 0,
+                    "tag_offset_end": 436,
+                    "encoding": "UTF-8",
+                    "comments": {
+                        "title": [
+                            "Hello World"
+                        ],
+                        "artist": [
+                            "Artist A",
+                            "Artist B"
+                        ],
+                        "genre": [
+                            "(17)Classic",
+                            "Pop/Funk"
+                        ],
+                        "track_number": [
+                            "3"
+                        ],
+                        "text": {
+                            "replaygain_track_gain": "-6.5 dB"
+                        },
+                        "url_user": [
+                            "https://example.com"
+                        ],
+                        "commercial_information": [
+                            "https://shop.example.com"
+                        ],
+                        "comment": {
+                            "ShortDesc": "Comment body here"
+                        },
+                        "unsynchronised_lyric": [
+                            "La la la"
+                        ],
+                        "totaltracks": [
+                            "12"
+                        ]
+                    },
+                    "TIT2": [
+                        {
+                            "frame_name": "TIT2",
+                            "frame_flags_raw": 0,
+                            "data": "Hello World",
+                            "datalength": 12,
+                            "dataoffset": 10,
+                            "framenamelong": "Title/songname/content description",
+                            "framenameshort": "title",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1"
+                        }
+                    ],
+                    "TPE1": [
+                        {
+                            "frame_name": "TPE1",
+                            "frame_flags_raw": 0,
+                            "data": "Artist A\u0000Artist B",
+                            "datalength": 18,
+                            "dataoffset": 32,
+                            "framenamelong": "Lead performer(s)/Soloist(s)",
+                            "framenameshort": "artist",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1"
+                        }
+                    ],
+                    "TCON": [
+                        {
+                            "frame_name": "TCON",
+                            "frame_flags_raw": 0,
+                            "data": "(17)Classic/Pop/Funk",
+                            "datalength": 21,
+                            "dataoffset": 60,
+                            "framenamelong": "Content type",
+                            "framenameshort": "genre",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1"
+                        }
+                    ],
+                    "TRCK": [
+                        {
+                            "frame_name": "TRCK",
+                            "frame_flags_raw": 0,
+                            "data": "3/12",
+                            "datalength": 5,
+                            "dataoffset": 91,
+                            "framenamelong": "Track number/Position in set",
+                            "framenameshort": "track_number",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1"
+                        }
+                    ],
+                    "TXXX": [
+                        {
+                            "frame_name": "TXXX",
+                            "frame_flags_raw": 0,
+                            "data": "-6.5 dB",
+                            "datalength": 30,
+                            "dataoffset": 106,
+                            "framenamelong": "User defined text information frame",
+                            "framenameshort": "text",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "description": "replaygain_track_gain",
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1"
+                        }
+                    ],
+                    "WXXX": [
+                        {
+                            "frame_name": "WXXX",
+                            "frame_flags_raw": 0,
+                            "datalength": 29,
+                            "dataoffset": 146,
+                            "framenamelong": "User defined URL link frame",
+                            "framenameshort": "url_user",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1",
+                            "description": "Homepage",
+                            "url": "https://example.com"
+                        }
+                    ],
+                    "WCOM": [
+                        {
+                            "frame_name": "WCOM",
+                            "frame_flags_raw": 0,
+                            "datalength": 24,
+                            "dataoffset": 185,
+                            "framenamelong": "Commercial information",
+                            "framenameshort": "commercial_information",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "url": "https://shop.example.com"
+                        }
+                    ],
+                    "COMM": [
+                        {
+                            "frame_name": "COMM",
+                            "frame_flags_raw": 0,
+                            "data": "Comment body here",
+                            "datalength": 31,
+                            "dataoffset": 219,
+                            "framenamelong": "Comments",
+                            "framenameshort": "comment",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "description": "ShortDesc",
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1",
+                            "language": "eng",
+                            "languagename": "English"
+                        }
+                    ],
+                    "USLT": [
+                        {
+                            "frame_name": "USLT",
+                            "frame_flags_raw": 0,
+                            "datalength": 22,
+                            "dataoffset": 260,
+                            "framenamelong": "Unsynchronised lyric/text transcription",
+                            "framenameshort": "unsynchronised_lyric",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "description": "LyricDesc",
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1",
+                            "language": "eng",
+                            "languagename": "English"
+                        }
+                    ],
+                    "PCNT": [
+                        {
+                            "frame_name": "PCNT",
+                            "frame_flags_raw": 0,
+                            "data": 42,
+                            "datalength": 4,
+                            "dataoffset": 292,
+                            "framenamelong": "Play counter",
+                            "framenameshort": "play_counter",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            }
+                        }
+                    ],
+                    "POPM": [
+                        {
+                            "frame_name": "POPM",
+                            "frame_flags_raw": 0,
+                            "datalength": 22,
+                            "dataoffset": 306,
+                            "framenamelong": "Popularimeter",
+                            "framenameshort": "popularimeter",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "counter": 7,
+                            "email": "user@example.com",
+                            "rating": 200
+                        }
+                    ],
+                    "PRIV": [
+                        {
+                            "frame_name": "PRIV",
+                            "frame_flags_raw": 0,
+                            "data": "\u0001\u0002\u0003",
+                            "datalength": 15,
+                            "dataoffset": 338,
+                            "framenamelong": "Private frame",
+                            "framenameshort": "private_frame",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "ownerid": "com.example"
+                        }
+                    ],
+                    "UFID": [
+                        {
+                            "frame_name": "UFID",
+                            "frame_flags_raw": 0,
+                            "data": "abc123",
+                            "datalength": 29,
+                            "dataoffset": 363,
+                            "framenamelong": "Unique file identifier",
+                            "framenameshort": "unique_file_identifier",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "ownerid": "http://musicbrainz.org"
+                        }
+                    ],
+                    "RGAD": [
+                        {
+                            "frame_name": "RGAD",
+                            "frame_flags_raw": 0,
+                            "datalength": 8,
+                            "dataoffset": 402,
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "GroupingIdentity": false
+                            },
+                            "peakamplitude": 0.949999988079071,
+                            "raw": {
+                                "track": {
+                                    "name": 1,
+                                    "originator": 1,
+                                    "signbit": 0,
+                                    "adjustment": 256
+                                },
+                                "album": {
+                                    "name": 2,
+                                    "originator": 1,
+                                    "signbit": 1,
+                                    "adjustment": 0
+                                }
+                            },
+                            "track": {
+                                "name": "Track Gain Adjustment",
+                                "originator": "pre-set by artist/producer/mastering engineer",
+                                "adjustment": 25.6
+                            },
+                            "album": {
+                                "name": "Album Gain Adjustment",
+                                "originator": "pre-set by artist/producer/mastering engineer",
+                                "adjustment": -0
+                            }
+                        }
+                    ],
+                    "padding": {
+                        "start": 420,
+                        "length": 16,
+                        "valid": true
+                    }
+                },
+                "replay_gain": {
+                    "track": {
+                        "peak": 0.949999988079071,
+                        "originator": "pre-set by artist/producer/mastering engineer",
+                        "adjustment": 25.6
+                    },
+                    "album": {
+                        "originator": "pre-set by artist/producer/mastering engineer",
+                        "adjustment": -0
+                    }
+                },
+                "warning": [],
+                "error": []
+            }
+        },
+        {
+            "id": "golden:getid3_id3v2::Analyze:0002",
+            "input": {
+                "op": "analyze",
+                "hex": "4944330400100000004e544954320000000e00000355544638205469746c6520c3a9544452430000000b000003323032362d31312d333054434f4e0000000d00000331330053796e7468776176653344490400100000004e00000000000000000000000000000000"
+            },
+            "expected": {
+                "ok": true,
+                "avdataoffset": 98,
+                "id3v2": {
+                    "header": true,
+                    "flags": {
+                        "unsynch": false,
+                        "exthead": false,
+                        "experim": false,
+                        "isfooter": true,
+                        "unsynch_footer": false,
+                        "extfoot_footer": false,
+                        "experim_footer": false,
+                        "isfooter_footer": true
+                    },
+                    "majorversion": 4,
+                    "minorversion": 0,
+                    "headerlength": 88,
+                    "tag_offset_start": 0,
+                    "tag_offset_end": 88,
+                    "encoding": "UTF-8",
+                    "comments": {
+                        "title": [
+                            "UTF8 Title \u00e9"
+                        ],
+                        "recording_time": [
+                            "2026-11-30"
+                        ],
+                        "genre": [
+                            "Pop",
+                            "Synthwave"
+                        ],
+                        "year": [
+                            "2026"
+                        ]
+                    },
+                    "TIT2": [
+                        {
+                            "frame_name": "TIT2",
+                            "frame_flags_raw": 0,
+                            "data": "UTF8 Title \u00e9",
+                            "datalength": 14,
+                            "dataoffset": 10,
+                            "framenamelong": "Title/songname/content description",
+                            "framenameshort": "title",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "GroupingIdentity": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "Unsynchronisation": false,
+                                "DataLengthIndicator": false
+                            },
+                            "encodingid": 3,
+                            "encoding": "UTF-8"
+                        }
+                    ],
+                    "TDRC": [
+                        {
+                            "frame_name": "TDRC",
+                            "frame_flags_raw": 0,
+                            "data": "2026-11-30",
+                            "datalength": 11,
+                            "dataoffset": 34,
+                            "framenamelong": "Recording time",
+                            "framenameshort": "recording_time",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "GroupingIdentity": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "Unsynchronisation": false,
+                                "DataLengthIndicator": false
+                            },
+                            "encodingid": 3,
+                            "encoding": "UTF-8"
+                        }
+                    ],
+                    "TCON": [
+                        {
+                            "frame_name": "TCON",
+                            "frame_flags_raw": 0,
+                            "data": "13\u0000Synthwave",
+                            "datalength": 13,
+                            "dataoffset": 55,
+                            "framenamelong": "Content type",
+                            "framenameshort": "genre",
+                            "flags": {
+                                "TagAlterPreservation": false,
+                                "FileAlterPreservation": false,
+                                "ReadOnly": false,
+                                "GroupingIdentity": false,
+                                "compression": false,
+                                "Encryption": false,
+                                "Unsynchronisation": false,
+                                "DataLengthIndicator": false
+                            },
+                            "encodingid": 3,
+                            "encoding": "UTF-8"
+                        }
+                    ],
+                    "footer": true,
+                    "majorversion_footer": 4,
+                    "minorversion_footer": 0,
+                    "footerlength": 78
+                },
+                "replay_gain": null,
+                "warning": [],
+                "error": []
+            }
+        },
+        {
+            "id": "golden:getid3_id3v2::Analyze:0003",
+            "input": {
+                "op": "analyze",
+                "hex": "4944330200000000004d54543200000a00563232205469746c6554503100000b005632322041727469737454434f00000400283829434f4d00001400656e67446573630056323220636f6d6d656e74000000000000000000000000000000000000000000000000"
+            },
+            "expected": {
+                "ok": true,
+                "avdataoffset": 87,
+                "id3v2": {
+                    "header": true,
+                    "flags": {
+                        "unsynch": false,
+                        "compression": false
+                    },
+                    "majorversion": 2,
+                    "minorversion": 0,
+                    "headerlength": 87,
+                    "tag_offset_start": 0,
+                    "tag_offset_end": 87,
+                    "encoding": "UTF-8",
+                    "comments": {
+                        "title": [
+                            "V22 Title"
+                        ],
+                        "artist": [
+                            "V22 Artist"
+                        ],
+                        "genre": [
+                            "Jazz"
+                        ],
+                        "comment": {
+                            "Desc": "V22 comment"
+                        }
+                    },
+                    "TT2": [
+                        {
+                            "frame_name": "TT2",
+                            "frame_flags_raw": 0,
+                            "data": "V22 Title",
+                            "datalength": 10,
+                            "dataoffset": 10,
+                            "framenamelong": "Title/Songname/Content description",
+                            "framenameshort": "title",
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1"
+                        }
+                    ],
+                    "TP1": [
+                        {
+                            "frame_name": "TP1",
+                            "frame_flags_raw": 0,
+                            "data": "V22 Artist",
+                            "datalength": 11,
+                            "dataoffset": 26,
+                            "framenamelong": "Lead artist(s)/Lead performer(s)/Soloist(s)/Performing group",
+                            "framenameshort": "artist",
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1"
+                        }
+                    ],
+                    "TCO": [
+                        {
+                            "frame_name": "TCO",
+                            "frame_flags_raw": 0,
+                            "data": "(8)",
+                            "datalength": 4,
+                            "dataoffset": 43,
+                            "framenamelong": "Content type",
+                            "framenameshort": "genre",
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1"
+                        }
+                    ],
+                    "COM": [
+                        {
+                            "frame_name": "COM",
+                            "frame_flags_raw": 0,
+                            "data": "V22 comment",
+                            "datalength": 20,
+                            "dataoffset": 53,
+                            "framenamelong": "Comments",
+                            "framenameshort": "comment",
+                            "description": "Desc",
+                            "encodingid": 0,
+                            "encoding": "ISO-8859-1",
+                            "language": "eng",
+                            "languagename": "English"
+                        }
+                    ],
+                    "padding": {
+                        "start": 79,
+                        "length": 8,
+                        "valid": true
+                    }
+                },
+                "replay_gain": null,
+                "warning": [],
+                "error": []
+            }
+        }
+    ]
+}

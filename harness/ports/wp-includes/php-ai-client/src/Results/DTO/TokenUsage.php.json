@@ -1,0 +1,56 @@
+{
+  "class:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage::__construct": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage::fromArray": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getCompletionTokens": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getCompletionTokens"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getPromptTokens": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getPromptTokens"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getThoughtTokens": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getThoughtTokens"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getTotalTokens": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::getTotalTokens"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Results/DTO/TokenUsage.php:WordPress\\AiClient\\Results\\DTO\\TokenUsage::toArray": {
+    "rust": "wprs_http_client::ai_client::providers::TokenUsage",
+    "cases": [
+      "suite:WordPress\\AiClient\\Results\\DTO\\TokenUsage::toArray"
+    ]
+  }
+}

@@ -357,6 +357,333 @@ def cases(native, root, local, binary, config, selected):
                         [{'path': '/', 'ops': COMMENT_TYPE_OPS, 'the_post': False}]))
     if selected is None or selected == 'theme:tags-pings':
         out.append(_run_pings(native, root, local, binary, config))
+    if selected is None or selected == 'theme:tags-customize':
+        items = [{'path': '/', 'ops': CUSTOMIZE_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-customize', CUSTOMIZE_OPS, False, items))
+    if selected is None or selected == 'theme:tags-feed-hooks':
+        items = [
+            {'path': '/?p=5', 'ops': FEED_HOOK_OPS[:1], 'the_post': False},
+            {'path': '/?p=5', 'ops': FEED_HOOK_OPS[1:], 'the_post': True, 'comment': 1},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-feed-hooks', FEED_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-formatting-hooks':
+        items = [{'path': '/?p=1', 'ops': FORMATTING_HOOK_OPS, 'the_post': True}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-formatting-hooks', FORMATTING_HOOK_OPS, True, items))
+    if selected is None or selected == 'theme:tags-cron-hooks':
+        items = [{'path': '/', 'ops': CRON_HOOK_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-cron-hooks', CRON_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-post-template-hooks':
+        items = [{'path': '/', 'ops': POST_TEMPLATE_HOOK_OPS, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-post-template-hooks', POST_TEMPLATE_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-general-template-hooks':
+        items = [
+            {'path': '/?p=5', 'ops': GENERAL_TEMPLATE_HOOK_OPS[:2], 'the_post': True},
+            {'path': '/?s=Harness', 'ops': GENERAL_TEMPLATE_HOOK_OPS[2:3], 'the_post': False},
+            {'path': '/', 'ops': GENERAL_TEMPLATE_HOOK_OPS[3:], 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-general-template-hooks', GENERAL_TEMPLATE_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-link-template-hooks':
+        items = [
+            {'path': '/', 'ops': LINK_TEMPLATE_HOOK_OPS[:1] + LINK_TEMPLATE_HOOK_OPS[2:3], 'the_post': False},
+            {'path': '/?p=5', 'ops': LINK_TEMPLATE_HOOK_OPS[1:2] + LINK_TEMPLATE_HOOK_OPS[4:5], 'the_post': True, 'comment': 1},
+            {'path': '/?paged=2', 'ops': LINK_TEMPLATE_HOOK_OPS[3:4], 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-link-template-hooks', LINK_TEMPLATE_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-comment-template-hooks':
+        items = [
+            {'path': '/?p=1', 'ops': COMMENT_TEMPLATE_HOOK_OPS, 'the_post': True, 'comment': 1},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comment-template-hooks', COMMENT_TEMPLATE_HOOK_OPS, True, items))
+    if selected is None or selected == 'theme:tags-theme-hooks':
+        items = [
+            {'path': '/', 'ops': THEME_HOOK_OPS, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-theme-hooks', THEME_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-functions-hooks':
+        items = [
+            {'path': '/', 'ops': FUNCTIONS_HOOK_OPS, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-functions-hooks', FUNCTIONS_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-script-loader-hooks':
+        items = [
+            {'path': '/', 'ops': SCRIPT_LOADER_HOOK_OPS, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-script-loader-hooks', SCRIPT_LOADER_HOOK_OPS, False, items))
+    if selected is None or selected == 'theme:tags-xmlrpc-hooks':
+        import instance
+        admin_pw = json.loads((instance.SHARED / 'credentials.json').read_text())['admin_password']
+        ops = [
+            _op('wprs_xmlrpc_server_hooks', {'op': 'xr_enable_and_defaults', 'pw': admin_pw}),
+            _op('wprs_xmlrpc_server_hooks', {'op': 'xr_comments_and_media', 'pw': admin_pw}),
+            _op('wprs_xmlrpc_server_hooks', {'op': 'xr_posts_and_terms_success', 'pw': admin_pw}),
+            _op('wprs_xmlrpc_server_hooks', {'op': 'xr_pingback_hooks', 'pw': admin_pw}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-xmlrpc-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-load-adminbar-theme-hooks':
+        import instance
+        ops = [
+            _op('wprs_load_adminbar_theme_hooks', {'op': 'load_hooks_and_fns'}),
+            _op('wprs_load_adminbar_theme_hooks', {'op': 'admin_bar_hooks'}),
+            _op('wprs_load_adminbar_theme_hooks', {'op': 'wp_theme_hooks', 'wp_root': str(instance.SHARED / 'wordpress')}),
+        ]
+        items = [
+            {'path': '/', 'ops': ops, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-load-adminbar-theme-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-http-ability-hooks':
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import threading
+
+        class _LoopbackHandler(BaseHTTPRequestHandler):
+            protocol_version = 'HTTP/1.1'
+            def log_message(self, fmt, *args): pass
+            def do_GET(self):
+                body = b'wprs-http-ok'
+                self.send_response(200)
+                self.send_header('Content-Length', str(len(body)))
+                self.send_header('Connection', 'close')
+                self.end_headers()
+                self.wfile.write(body)
+
+        srv = HTTPServer(('127.0.0.1', 0), _LoopbackHandler)
+        t = threading.Thread(target=srv.serve_forever, daemon=True)
+        t.start()
+        try:
+            url = f'http://127.0.0.1:{srv.server_address[1]}/probe'
+            ops = [
+                _op('wprs_http_ability_hooks', {'op': 'http_hooks', 'url': url}),
+                _op('wprs_http_ability_hooks', {'op': 'ability_hooks'}),
+            ]
+            items = [{'path': '/', 'ops': ops, 'the_post': False}]
+            out.append(_run(native, root, local, binary, config, 'theme:tags-http-ability-hooks', ops, False, items))
+        finally:
+            srv.shutdown()
+            srv.server_close()
+    if selected is None or selected == 'theme:tags-block-hooks':
+        ops = [
+            _op('wprs_block_hooks', {'op': 'blocks_php_hooks'}),
+            _op('wprs_block_hooks', {'op': 'wp_block_hooks'}),
+            _op('wprs_block_hooks', {'op': 'block_template_utils_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-block-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-editor-hooks':
+        ops = [
+            _op('wprs_editor_hooks', {'op': 'block_editor_hooks'}),
+            _op('wprs_editor_hooks', {'op': 'wp_editor_full_hooks'}),
+            _op('wprs_editor_hooks', {'op': 'wp_editor_teeny_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-editor-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-pluggable-cq-hooks':
+        ops = [
+            _op('wprs_pluggable_cq_hooks', {'op': 'pluggable_auth_redirect_hooks'}),
+            _op('wprs_pluggable_cq_hooks', {'op': 'pluggable_mail_avatar_hooks'}),
+            _op('wprs_pluggable_cq_hooks', {'op': 'comment_query_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-pluggable-cq-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-feed-tpl-http-loader-hooks':
+        posts_ops = [
+            _op('wprs_feed_tpl_http_loader_hooks', {'op': 'feed_posts_template_hooks'}),
+            _op('wprs_feed_tpl_http_loader_hooks', {'op': 'http_php_hooks'}),
+            _op('wprs_feed_tpl_http_loader_hooks', {'op': 'template_loader_hooks'}),
+        ]
+        comments_ops = [
+            _op('wprs_feed_tpl_http_loader_hooks', {'op': 'feed_comments_template_hooks'}),
+        ]
+        items = [
+            {'path': '/?feed=rss2', 'ops': posts_ops, 'the_post': False},
+            {'path': '/?feed=comments-rss2', 'ops': comments_ops, 'the_post': False},
+        ]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-feed-tpl-http-loader-hooks', posts_ops + comments_ops, False, items))
+    if selected is None or selected == 'theme:tags-comment-php-hooks':
+        ops = [
+            _op('wprs_comment_php_hooks', {'op': 'comment_check_cookie_count_hooks'}),
+            _op('wprs_comment_php_hooks', {'op': 'comment_allow_page_ping_anon_hooks'}),
+            _op('wprs_comment_php_hooks', {'op': 'comment_crud_lifecycle_hooks'}),
+            _op('wprs_comment_php_hooks', {'op': 'comment_submission_guard_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-comment-php-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-rest-api-hooks':
+        ops = [
+            _op('wprs_rest_api_hooks', {'op': 'rest_server_and_api_hooks'}),
+            _op('wprs_rest_api_hooks', {'op': 'rest_comments_controller_hooks'}),
+            _op('wprs_rest_api_hooks', {'op': 'rest_users_and_posts_controller_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-rest-api-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-widget-wp-hooks':
+        ops = [
+            _op('wprs_widget_wp_hooks', {'op': 'wp_and_widget_base_hooks'}),
+            _op('wprs_widget_wp_hooks', {'op': 'core_widgets_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-widget-wp-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-misc-hooks':
+        ops = [
+            _op('wprs_core_misc_hooks', {'op': 'http_transport_and_cache_hooks'}),
+            _op('wprs_core_misc_hooks', {'op': 'theme_blocks_speculation_hooks'}),
+            _op('wprs_core_misc_hooks', {'op': 'core_runtime_misc_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-misc-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-blocks-recovery-rest-hooks':
+        ops = [
+            _op('wprs_blocks_recovery_rest_hooks', {'op': 'core_blocks_hooks'}),
+            _op('wprs_blocks_recovery_rest_hooks', {'op': 'recovery_app_pw_ai_misc_hooks'}),
+            _op('wprs_blocks_recovery_rest_hooks', {'op': 'rest_endpoint_hooks'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-blocks-recovery-rest-hooks', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch1':
+        ops = [
+            _op('wprs_core_classes_batch1', {'op': 'list_util_and_matches_map'}),
+            _op('wprs_core_classes_batch1', {'op': 'speculation_and_token_map'}),
+            _op('wprs_core_classes_batch1', {'op': 'error_cache_deps_connectors'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch1', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch2':
+        ops = [
+            _op('wprs_core_classes_batch2', {'op': 'view_config_data'}),
+            _op('wprs_core_classes_batch2', {'op': 'abilities_and_nav_fallback'}),
+            _op('wprs_core_classes_batch2', {'op': 'recovery_mode_services'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch2', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch3':
+        ops = [
+            _op('wprs_core_classes_batch3', {'op': 'http_cookie_encoding_requests'}),
+            _op('wprs_core_classes_batch3', {'op': 'simplepie_and_atomlib'}),
+            _op('wprs_core_classes_batch3', {'op': 'modules_apppw_menu_converter'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch3', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch4':
+        ops = [
+            _op('wprs_core_classes_batch4', {'op': 'admin_bar_full'}),
+            _op('wprs_core_classes_batch4', {'op': 'font_face_and_interactivity'}),
+            _op('wprs_core_classes_batch4', {'op': 'widgets_batch4'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch4', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch5':
+        ops = [
+            _op('wprs_core_classes_batch5', {'op': 'http_transports_requests_mailer'}),
+            _op('wprs_core_classes_batch5', {'op': 'ai_client_adapters'}),
+            _op('wprs_core_classes_batch5', {'op': 'ai_client_resolver_and_builder'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch5', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch6':
+        ops = [
+            _op('wprs_core_classes_batch6', {'op': 'phpass_error_hook_cache'}),
+            _op('wprs_core_classes_batch6', {'op': 'http_prefixer_ability'}),
+            _op('wprs_core_classes_batch6', {'op': 'plugin_dependencies'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch6', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch7':
+        ops = [
+            _op('wprs_core_classes_batch7', {'op': 'services_json_and_atom_server'}),
+            _op('wprs_core_classes_batch7', {'op': 'diff_table_renderer'}),
+            _op('wprs_core_classes_batch7', {'op': 'editors_wp_widget_base'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch7', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch8':
+        ops = [
+            _op('wprs_core_classes_batch8', {'op': 'diff_ops_and_mapped'}),
+            _op('wprs_core_classes_batch8', {'op': 'diff_engines'}),
+            _op('wprs_core_classes_batch8', {'op': 'diff_renderers'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch8', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch9':
+        ops = [
+            _op('wprs_core_classes_batch9', {'op': 'pop3_client'}),
+            _op('wprs_core_classes_batch9', {'op': 'magpie_rss'}),
+            _op('wprs_core_classes_batch9', {'op': 'snoopy_client'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch9', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch10':
+        ops = [
+            _op('wprs_core_classes_batch10', {'op': 'cache_compat'}),
+            _op('wprs_core_classes_batch10', {'op': 'php_compat'}),
+            _op('wprs_core_classes_batch10', {'op': 'connectors_api'}),
+            _op('wprs_core_classes_batch10', {'op': 'feed_tags_compat'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch10', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch11':
+        ops = [
+            _op('wprs_core_classes_batch11', {'op': 'admin_bar_menus'}),
+            _op('wprs_core_classes_batch11', {'op': 'fonts_api'}),
+            _op('wprs_core_classes_batch11', {'op': 'pluggable_compat'}),
+            _op('wprs_core_classes_batch11', {'op': 'blocks_compat'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch11', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch12':
+        ops = [
+            _op('wprs_core_classes_batch12', {'op': 'load_compat'}),
+            _op('wprs_core_classes_batch12', {'op': 'block_template_utils_compat'}),
+            _op('wprs_core_classes_batch12', {'op': 'script_modules_api'}),
+            _op('wprs_core_classes_batch12', {'op': 'script_loader_compat'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch12', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch13':
+        ops = [
+            _op('wprs_core_classes_batch13', {'op': 'deprecated_posts_caps'}),
+            _op('wprs_core_classes_batch13', {'op': 'deprecated_links_cats'}),
+            _op('wprs_core_classes_batch13', {'op': 'deprecated_authors_rss'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch13', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch14':
+        import instance
+        wp_root = str(instance.SHARED / 'wordpress')
+        ops = [
+            _op('wprs_core_classes_batch14', {'op': 'deprecated_attach_widgets_usermeta', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch14', {'op': 'deprecated_rel_themes_media', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch14', {'op': 'deprecated_http_misc'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch14', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch15':
+        import instance
+        wp_root = str(instance.SHARED / 'wordpress')
+        ops = [
+            _op('wprs_core_classes_batch15', {'op': 'deprecated_part3_meta_media', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch15', {'op': 'deprecated_part3_blocks_styles', 'wp_root': wp_root}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch15', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch16':
+        import instance
+        wp_root = str(instance.SHARED / 'wordpress')
+        ops = [
+            _op('wprs_core_classes_batch16', {'op': 'pluggable_https_err_consts', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch16', {'op': 'speculative_view_robots_schema', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch16', {'op': 'abilities_and_ai'}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch16', ops, False, items))
+    if selected is None or selected == 'theme:tags-core-classes-batch17':
+        import instance
+        wp_root = str(instance.SHARED / 'wordpress')
+        ops = [
+            _op('wprs_core_classes_batch17', {'op': 'http_cache_update_cron'}),
+            _op('wprs_core_classes_batch17', {'op': 'templates_bindings_editor', 'wp_root': wp_root}),
+            _op('wprs_core_classes_batch17', {'op': 'functions_patterns_routes', 'wp_root': wp_root}),
+        ]
+        items = [{'path': '/', 'ops': ops, 'the_post': False}]
+        out.append(_run(native, root, local, binary, config, 'theme:tags-core-classes-batch17', ops, False, items))
     if selected is None or selected == 'theme:tags-core-widgets':
         # One request: the widgets keep PHP statics (first instance ids) for the whole process.
         items = [{'path': '/', 'ops': WIDGET_OPS + MEDIA_OPS, 'the_post': False}]
@@ -534,6 +861,10 @@ XMLRPC_REPLIES = {
     '/xr-decl-late': (200, b'\n\n<?xml version="1.0"?><methodResponse/>'),
     '/xr-decl-not-first': (200, b'<!-- c --><?xml version="1.0"?><methodResponse/>'),
     '/xr-bom': (200, b'\xef\xbb\xbf<methodResponse/>'),
+    '/xr-pb-ok': (200, b'<?xml version="1.0"?><methodResponse><params><param><value><string>Pingback registered</string></value></param></params></methodResponse>'),
+    '/xr-pb-48': (200, b'<?xml version="1.0"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><int>48</int></value></member><member><name>faultString</name><value><string>The pingback has already been registered.</string></value></member></struct></value></fault></methodResponse>'),
+    '/xr-pb-33': (200, b'<?xml version="1.0"?><methodResponse><fault><value><struct><member><name>faultCode</name><value><int>33</int></value></member><member><name>faultString</name><value><string>The specified target URL cannot be used as a target.</string></value></member></struct></value></fault></methodResponse>'),
+    '/xr-multicall-ok': (200, b'<?xml version="1.0"?><methodResponse><params><param><value><array><data><value><array><data><value><string>Hello!</string></value></data></array></value><value><array><data><value><int>42</int></value></data></array></value></data></array></value></param></params></methodResponse>'),
 }
 
 
@@ -564,12 +895,19 @@ class _PingServer:
 
             def _record(self, body=b''):
                 outer.log.append([self.command, self.path, self.headers.get('User-Agent', ''),
-                                  self.headers.get('Content-Type', ''), body.decode('utf-8', 'replace')])
+                                  self.headers.get('Content-Type', ''), self.headers.get('X-Ixr-Custom', ''),
+                                  body.decode('utf-8', 'replace')])
 
             def _page(self):
                 path = self.path
                 if path == '/pb-header':
                     return 200, b'<html></html>', [('X-Pingback', 'http://pb.example/xmlrpc.php'), ('Content-Type', 'text/html')]
+                if path == '/pb-live-ok':
+                    return 200, b'<html></html>', [('X-Pingback', outer.base + '/xr-pb-ok'), ('Content-Type', 'text/html')]
+                if path == '/pb-live-48':
+                    return 200, b'<html><head><link rel="pingback" href="' + (outer.base + '/xr-pb-48').encode() + b'" /></head></html>', [('Content-Type', 'text/html')]
+                if path == '/pb-live-33':
+                    return 200, b'<html></html>', [('X-Pingback', outer.base + '/xr-pb-33'), ('Content-Type', 'text/html')]
                 if path == '/pb-image':
                     return 200, b'GIF89a', [('Content-Type', 'image/gif')]
                 pages = {
@@ -667,7 +1005,183 @@ def _ping_ops(base, uploads):
                         (xr('xr-ok') + '\r\n' + xr('xr-ok'), 8), ('http://127.0.0.1:9/closed\n' + xr('xr-ok'), 10),
                         ('0\n' + xr('xr-ok'), 11), ('not a url\n' + xr('xr-ok'), 12)):
         ops.append(_op('wprs_weblog_ping', {'generic': True, 'sites': sites, 'post': post, 'blogname': 'Generic blog'}))
+
+    # pingback() + pingback_useragent + pre_ping
+    pb_ok = base + '/pb-live-ok'
+    pb_48 = base + '/pb-live-48'
+    pb_33 = base + '/pb-live-33'
+    pb_none = base + '/pb-none'
+    pb_root = base + '/'
+    for sc in (
+        {'post': 9201, 'content': f'<a href="{pb_ok}">ok</a> <a href="{pb_ok}">dup</a> <a href="{pb_root}">root</a> <a href="{pb_none}">none</a>', 'pinged': ''},
+        {'post': 9201, 'content': f'<a href="{pb_48}">dup48</a> <a href="{pb_33}">err33</a>', 'pinged': ''},
+        {'post': 9201, 'content': f'<a href="{pb_ok}">already</a> <a href="{pb_48}">new48</a>', 'pinged': pb_ok},
+        {'post': 9201, 'content': f'<a href="{pb_ok}">filtered-ua</a>', 'pinged': '', 'ua_suffix': ' CustomPB/1.0'},
+        {'post': 9201, 'content': '', 'pinged': ''},
+        {'post': 9201, 'content': f'<a href="{pb_ok}">missing-post</a>', 'pinged': '', 'missing': True},
+    ):
+        ops.append(_op('wprs_pingback', sc))
+
+    # IXR_Client, IXR_ClientMulticall, WP_HTTP_IXR_Client (incl. wp_http_ixr_client_headers)
+    port_num = int(base.rsplit(':', 1)[1])
+    for sc in (
+        {'kind': 'client', 'server': base + '/xr-pb-ok'},
+        {'kind': 'client', 'server': '127.0.0.1', 'path': '/xr-pb-ok', 'port': port_num, 'timeout': 5, 'php4': True},
+        {'kind': 'client', 'server': base + '/xr-pb-ok', 'query': ['pingback.ping', 'http://src.example/a', 'http://dst.example/b'], 'header': 'cli-hdr'},
+        {'kind': 'client', 'server': base + '/xr-pb-48', 'query': ['pingback.ping', 'http://src.example/a', 'http://dst.example/b']},
+        {'kind': 'client', 'server': base + '/xr-500', 'query': ['demo.sayHello']},
+        {'kind': 'client', 'server': base + '/xr-root-other', 'query': ['demo.sayHello']},
+        {'kind': 'client', 'server': 'http://127.0.0.1:9/closed', 'query': ['demo.sayHello'], 'debug': True},
+        {'kind': 'multicall', 'server': base + '/xr-multicall-ok', 'php4': True,
+         'calls': [['demo.sayHello'], ['demo.addTwoNumbers', 10, 32]], 'run_query': True, 'header': 'mc-hdr'},
+        {'kind': 'multicall', 'server': base + '/xr-pb-33', 'calls': [['demo.sayHello']], 'run_query': True},
+        {'kind': 'http', 'server': base + '/xr-pb-ok?x=1'},
+        {'kind': 'http', 'server': '127.0.0.1', 'path': '/xr-pb-ok', 'port': port_num, 'timeout': 3},
+        {'kind': 'http', 'server': base + '/xr-pb-ok', 'query': ['demo.sayHello'], 'header': 'orig-hdr', 'filter_header': 'filtered-hdr', 'debug': True},
+        {'kind': 'http', 'server': base + '/xr-pb-48', 'query': ['pingback.ping', 'a', 'b']},
+        {'kind': 'http', 'server': base + '/xr-500', 'query': ['demo.sayHello']},
+        {'kind': 'http', 'server': base + '/xr-root-other', 'query': ['demo.sayHello']},
+        {'kind': 'http', 'server': 'http://127.0.0.1:9/closed', 'query': ['demo.sayHello'], 'normalize_transport': True},
+    ):
+        ops.append(_op('wprs_ixr_client', sc))
+
+    # IXR_IntrospectionServer
+    custom_adds = [
+        {'method': 'demo.add', 'callback': 'wprs_ixr_cb_add', 'sig': ['int', 'int', 'int'], 'help': 'Adds two integers'},
+        {'method': 'demo.echoStr', 'callback': 'wprs_ixr_cb_echo', 'sig': ['string', 'string'], 'help': 'Echoes a string'},
+        {'method': 'demo.allTypes', 'callback': 'wprs_ixr_cb_echo',
+         'sig': ['string', 'int', 'i4', 'double', 'boolean', 'base64', 'array', 'struct', 'dateTime.iso8601'],
+         'help': 'All signature types'},
+    ]
+    for sc in (
+        {'op': 'info'},
+        {'op': 'info', 'php4': True, 'add': custom_adds},
+        {'op': 'methodHelp', 'add': custom_adds, 'method': 'system.listMethods'},
+        {'op': 'methodHelp', 'add': custom_adds, 'method': 'demo.add'},
+        {'op': 'methodSignature', 'add': custom_adds, 'method': 'system.listMethods'},
+        {'op': 'methodSignature', 'add': custom_adds, 'method': 'demo.allTypes'},
+        {'op': 'methodSignature', 'add': custom_adds, 'method': 'no.such'},
+        {'op': 'call', 'add': custom_adds, 'method': 'system.listMethods', 'args': []},
+        {'op': 'call', 'add': custom_adds, 'method': 'system.getCapabilities', 'args': []},
+        {'op': 'call', 'add': custom_adds, 'method': 'system.methodHelp', 'args': ['demo.add']},
+        {'op': 'call', 'add': custom_adds, 'method': 'system.methodSignature', 'args': ['demo.add']},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.add', 'args': [10, 32]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.add', 'args': [10]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.add', 'args': ['10', 32]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.echoStr', 'args': 'scalar-wrapped'},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.echoStr', 'args': [True]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.allTypes', 'args': [1, 2, 3.5, True, 'b64', [1], {'k': 'v'}, {'__ixr_date': True, 'ts': 1700000000}]},
+        {'op': 'call', 'add': custom_adds, 'method': 'demo.allTypes', 'args': [1, 2, 3.5, True, 'b64', [1], {'k': 'v'}, 'not-a-date']},
+        {'op': 'call', 'add': custom_adds, 'method': 'no.such', 'msg_method': 'no.such', 'args': []},
+    ):
+        ops.append(_op('wprs_ixr_introspection', sc))
+
+    # Remaining XML-RPC hooks & edge symbols (IXR_Message, wp_xmlrpc_server, xmlrpc.php, post.php)
+    sample_call = '<?xml version="1.0"?><methodCall><methodName>demo.sayHello</methodName><params></params></methodCall>'
+    for sc in (
+        {'op': 'ixr_message_hooks', 'xml': sample_call, 'limit': 2, 'chunk': 16},
+        {'op': 'ixr_message_hooks', 'xml': sample_call, 'limit': 100, 'chunk': 16},
+        {'op': 'xmlrpc_methods'},
+        {'op': 'xmlrpc_login_error'},
+        {'op': 'xmlrpc_blog_options'},
+        {'op': 'xmlrpc_pingback_error'},
+        {'op': 'xmlrpc_prepare_all'},
+        {'op': 'xmlrpc_insert_and_publish'},
+        {'op': 'magic_call', 'name': 'nonexistent_legacy_method'},
+        {'op': 'log_io'},
+        {'op': 'entry_hooks'},
+    ):
+        ops.append(_op('wprs_xmlrpc_hooks', sc))
     return ops
+
+
+CUSTOMIZE_OPS = [
+    _op('wprs_customize_api', {'op': 'partial_basic', 'id': 'blogname', 'args': {'selector': '.site-title', 'render_callback': 'wprs_custom_partial_cb'}}),
+    _op('wprs_customize_api', {'op': 'partial_basic', 'id': 'nav_menu_instance[123][abc]', 'args': {'settings': 'blogname', 'container_inclusive': True, 'fallback_refresh': False}}),
+    _op('wprs_customize_api', {'op': 'partial_basic', 'id': 'forbidden_partial', 'args': {'settings': ['blogname', 'forbidden_setting']}}),
+    _op('wprs_customize_api', {'op': 'partial_basic', 'id': 'cap_fail', 'args': {'settings': ['blogname'], 'capability': 'nonexistent_cap'}}),
+    _op('wprs_customize_api', {'op': 'partial_render_filters'}),
+    _op('wprs_customize_api', {'op': 'selective_refresh'}),
+    _op('wprs_customize_api', {'op': 'filter_setting_update'}),
+    _op('wprs_customize_api', {'op': 'manager_registries'}),
+    _op('wprs_customize_api', {'op': 'manager_post_values'}),
+    _op('wprs_customize_api', {'op': 'manager_validity_and_urls'}),
+    _op('wprs_customize_api', {'op': 'date_time_control'}),
+    _op('wprs_customize_api', {'op': 'controls_and_sections'}),
+    _op('wprs_customize_api', {'op': 'nav_menu_setting'}),
+    _op('wprs_customize_api', {'op': 'nav_menu_item_setting'}),
+    _op('wprs_customize_api', {'op': 'nav_menus_manager'}),
+    _op('wprs_customize_api', {'op': 'nav_menus_queries_and_ajax'}),
+    _op('wprs_customize_api', {'op': 'setting_multidimensional'}),
+    _op('wprs_customize_api', {'op': 'manager_lifecycle_and_changeset'}),
+    _op('wprs_customize_api', {'op': 'manager_starter_and_misc'}),
+    _op('wprs_customize_api', {'op': 'widgets_core_and_sanitize'}),
+    _op('wprs_customize_api', {'op': 'widgets_hooks_preview_and_controls'}),
+]
+
+FEED_HOOK_OPS = [
+    _op('wprs_feed_hooks', {'op': 'feed_bloginfo_and_meta'}),
+    _op('wprs_feed_hooks', {'op': 'feed_post_and_enclosure'}),
+    _op('wprs_feed_hooks', {'op': 'feed_comment_and_fetch'}),
+]
+
+FORMATTING_HOOK_OPS = [
+    _op('wprs_formatting_hooks', {'op': 'formatting_escaping_and_sanitize'}),
+    _op('wprs_formatting_hooks', {'op': 'formatting_texturize_and_clickable'}),
+    _op('wprs_formatting_hooks', {'op': 'formatting_excerpt_and_emoji'}),
+]
+
+CRON_HOOK_OPS = [
+    _op('wprs_cron_hooks', {'op': 'cron_schedule_and_query_hooks'}),
+    _op('wprs_cron_hooks', {'op': 'cron_spawn_request_hooks'}),
+]
+
+POST_TEMPLATE_HOOK_OPS = [
+    _op('wprs_post_template_hooks', {'op': 'pt_body_titles_password'}),
+    _op('wprs_post_template_hooks', {'op': 'pt_content_excerpt_meta_guid'}),
+    _op('wprs_post_template_hooks', {'op': 'pt_pages_and_revision'}),
+]
+
+GENERAL_TEMPLATE_HOOK_OPS = [
+    _op('wprs_general_template_hooks', {'op': 'gt_bloginfo_titles_lang'}),
+    _op('wprs_general_template_hooks', {'op': 'gt_dates_and_times'}),
+    _op('wprs_general_template_hooks', {'op': 'gt_search_login_register'}),
+    _op('wprs_general_template_hooks', {'op': 'gt_archives_calendar_generator'}),
+    _op('wprs_general_template_hooks', {'op': 'gt_head_footer_editor_admin'}),
+]
+
+LINK_TEMPLATE_HOOK_OPS = [
+    _op('wprs_link_template_hooks', {'op': 'lt_core_urls'}),
+    _op('wprs_link_template_hooks', {'op': 'lt_edit_delete_shortlink'}),
+    _op('wprs_link_template_hooks', {'op': 'lt_avatar_hooks'}),
+    _op('wprs_link_template_hooks', {'op': 'lt_posts_pagination'}),
+    _op('wprs_link_template_hooks', {'op': 'lt_comments_pagination'}),
+]
+
+COMMENT_TEMPLATE_HOOK_OPS = [
+    _op('wprs_comment_template_hooks', {'op': 'ct_author_class_excerpt_link_reply'}),
+    _op('wprs_comment_template_hooks', {'op': 'ct_form_guest_and_closed'}),
+    _op('wprs_comment_template_hooks', {'op': 'ct_form_logged_in'}),
+    _op('wprs_comment_template_hooks', {'op': 'ct_list_and_template'}),
+]
+
+THEME_HOOK_OPS = [
+    _op('wprs_theme_hooks', {'op': 'th_paths_and_uris'}),
+    _op('wprs_theme_hooks', {'op': 'th_validation_editor_starter_cache'}),
+    _op('wprs_theme_hooks', {'op': 'th_switch_and_css'}),
+]
+
+FUNCTIONS_HOOK_OPS = [
+    _op('wprs_functions_hooks', {'op': 'fn_format_and_headers'}),
+    _op('wprs_functions_hooks', {'op': 'fn_mime_and_filetype'}),
+    _op('wprs_functions_hooks', {'op': 'fn_enclosure_and_wp_die'}),
+]
+
+SCRIPT_LOADER_HOOK_OPS = [
+    _op('wprs_script_loader_hooks', {'op': 'sl_tags_and_booleans'}),
+    _op('wprs_script_loader_hooks', {'op': 'sl_default_scripts_filters'}),
+    _op('wprs_script_loader_hooks', {'op': 'sl_print_and_enqueue_hooks'}),
+]
 
 
 PING_OPTIONS = ('blogname', 'ping_sites')

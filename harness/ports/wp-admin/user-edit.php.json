@@ -1,0 +1,93 @@
+{
+  "admin-entry:wp-admin/user-edit.php:wp-admin/user-edit.php": {
+    "rust": "src/admin/user_edit.rs::serve",
+    "cases": [
+      "admin:users",
+      "admin:user-writes"
+    ]
+  },
+  "hook:wp-admin/user-edit.php:additional_capabilities_display": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:admin_color_scheme_picker": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:dynamic: \"user_{$name}_label\", $desc ); ?> </label> </th> <td> <input type=\"text\" name=\"<?php echo $name; ?>\" id=\"<?php echo $name; ?>\" value=\"<?php echo esc_attr( $profile_user->$name ); ?>\" class=\"regular-text\" /> </td> </tr> <?php endforeach; ?> </table> <h2><?php IS_PROFILE_PAGE ? _e( 'About Yourself' ) : _e( 'About the user' ); ?></h2> <table class=\"form-table\" role=\"presentation\"> <tr class=\"user-description-wrap\"> <th><label for=\"description\"><?php _e( 'Biographical Info' ); ?></label></th> <td><textarea name=\"description\" id=\"description\" rows=\"5\" cols=\"30\"><?php echo $profile_user->description; // textarea_escaped ?></textarea> <p class=\"description\"><?php _e( 'Share a little biographical information to fill out your profile. This may be shown publicly.' ); ?></p></td> </tr> <?php if ( get_option( 'show_avatars'": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:edit_user_profile": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:edit_user_profile_update": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:enable_edit_any_user_configuration": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:personal_options": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:personal_options_update": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:profile_personal_options": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:show_password_fields": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:show_user_profile": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:user_edit_form_tag": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:user_profile_picture_description": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  },
+  "hook:wp-admin/user-edit.php:wp_create_application_password_form": {
+    "cases": [
+      "taxonomy-api:admin-screens-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_user_edit_remaining_hooks"
+  }
+}

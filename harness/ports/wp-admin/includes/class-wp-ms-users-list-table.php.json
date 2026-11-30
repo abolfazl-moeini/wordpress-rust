@@ -1,0 +1,176 @@
+{
+  "class:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "hook:wp-admin/includes/class-wp-ms-users-list-table.php:manage_users-network_custom_column": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "hook:wp-admin/includes/class-wp-ms-users-list-table.php:manage_users_custom_column": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "hook:wp-admin/includes/class-wp-ms-users-list-table.php:ms_user_list_site_actions": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "hook:wp-admin/includes/class-wp-ms-users-list-table.php:ms_user_list_site_class": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "hook:wp-admin/includes/class-wp-ms-users-list-table.php:ms_user_row_actions": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "hook:wp-admin/includes/class-wp-ms-users-list-table.php:users_list_table_query_args": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "hook:wp-admin/includes/class-wp-ms-users-list-table.php:wpmu_users_columns": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::_column_blogs": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::ajax_user_can": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::column_blogs": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::column_cb": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::column_default": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::column_email": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::column_id": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::column_name": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::column_registered": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::column_username": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::display_rows": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::get_bulk_actions": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::get_columns": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::get_default_primary_column_name": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::get_primary_column_aria_label": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::get_sortable_columns": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::get_views": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::handle_row_actions": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::no_items": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::pagination": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-ms-users-list-table.php:WP_MS_Users_List_Table::prepare_items": {
+    "cases": [
+      "taxonomy-api:ms-admin-and-list-tables"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/ms_admin_and_list_tables_api.rs"
+  }
+}

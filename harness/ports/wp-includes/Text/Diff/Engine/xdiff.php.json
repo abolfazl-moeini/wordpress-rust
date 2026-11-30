@@ -1,0 +1,16 @@
+{
+  "class:wp-includes/Text/Diff/Engine/xdiff.php:Text_Diff_Engine_xdiff": {
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "cases": [
+      "theme:tags-core-classes-batch8",
+      "taxonomy-api:text-diff"
+    ]
+  },
+  "method:wp-includes/Text/Diff/Engine/xdiff.php:Text_Diff_Engine_xdiff::diff": {
+    "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
+    "cases": [
+      "theme:tags-core-classes-batch8",
+      "taxonomy-api:text-diff"
+    ]
+  }
+}

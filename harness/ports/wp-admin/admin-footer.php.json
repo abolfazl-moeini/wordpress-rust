@@ -1,0 +1,50 @@
+{
+  "admin-entry:wp-admin/admin-footer.php:wp-admin/admin-footer.php": {
+    "rust": "src/admin/pre_admin.rs (guarded direct-access check)",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "hook:wp-admin/admin-footer.php:admin_footer": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_admin_footer_remaining_hooks"
+  },
+  "hook:wp-admin/admin-footer.php:admin_footer_text": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_admin_footer_remaining_hooks"
+  },
+  "hook:wp-admin/admin-footer.php:admin_print_footer_scripts": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_admin_footer_remaining_hooks"
+  },
+  "hook:wp-admin/admin-footer.php:dynamic: \"admin_footer-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores // get_site_option() won't exist when auto upgrading from <= 2.7. if ( function_exists( 'get_site_option'": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_admin_footer_remaining_hooks"
+  },
+  "hook:wp-admin/admin-footer.php:dynamic: \"admin_print_footer_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** * Prints any scripts and data queued for the footer. * * @since 2.8.0 */ do_action( 'admin_print_footer_scripts' ); /** * Prints scripts or data after the default footer scripts. * * The dynamic portion of the hook name, `$hook_suffix`, * refers to the global hook suffix of the current page. * * @since 2.8.0 */ do_action( \"admin_footer-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores // get_site_option() won't exist when auto upgrading from <= 2.7. if ( function_exists( 'get_site_option' ) && false === get_site_option( 'can_compress_scripts' ) ) { compression_test(); } ?> <div class=\"clear\"></div></div><!-- wpwrap --> <script>if(typeof wpOnload==='function')wpOnload();</script> </body> </html>": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_admin_footer_remaining_hooks"
+  },
+  "hook:wp-admin/admin-footer.php:in_admin_footer": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_admin_footer_remaining_hooks"
+  },
+  "hook:wp-admin/admin-footer.php:update_footer": {
+    "cases": [
+      "taxonomy-api:list-block-upgrader-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_admin_footer_remaining_hooks"
+  }
+}

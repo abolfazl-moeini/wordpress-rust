@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/SimplePie/library/SimplePie/Cache.php:SimplePie_Cache": {
+    "cases": [
+      "taxonomy-api:simplepie-extras"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs"
+  }
+}

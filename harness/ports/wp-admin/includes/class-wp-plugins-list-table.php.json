@@ -1,0 +1,230 @@
+{
+  "class:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:after_plugin_row": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:after_plugin_row_meta": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:all_plugins": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:dynamic: \"after_plugin_row_{$plugin_file}\", $plugin_file, $plugin_data, $status ); } /** * Gets the name of the primary column for this specific list table. * * @since 4.3.0 * * @return string Unalterable name for the primary column, in this case, 'name'. */ protected function get_primary_column_name() { return 'name'; } /** * Prints a list of other plugins that depend on the plugin. * * @since 6.5.0 * * @param string $dependency The dependency's filepath, relative to the plugins directory. */ protected function add_dependents_to_dependency_plugin_row( $dependency ) { $dependent_names = WP_Plugin_Dependencies::get_dependent_names( $dependency ); if ( empty( $dependent_names": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:dynamic: \"network_admin_plugin_action_links_{$plugin_file}\", $actions, $plugin_file, $plugin_data, $context ); } else { /** * Filters the action links displayed for each plugin in the Plugins list table. * * @since 2.5.0 * @since 2.6.0 The `$context` parameter was added. * @since 4.9.0 The 'Edit' link was removed from the list of action links. * * @param string[] $actions An array of plugin action links. By default this can include * 'activate', 'deactivate', and 'delete'. With Multisite active * this can also include 'network_active' and 'network_only' items. * @param string $plugin_file Path to the plugin file relative to the plugins directory. * @param array $plugin_data An array of plugin data. See get_plugin_data() * and the {@see 'plugin_row_meta'} filter for the list * of possible values. * @param string $context The plugin context. By default this can include 'all', * 'active', 'inactive', 'recently_activated', 'upgrade', * 'mustuse', 'dropins', and 'search'. */ $actions = apply_filters( 'plugin_action_links', $actions, $plugin_file, $plugin_data, $context ); /** * Filters the list of action links displayed for a specific plugin in the Plugins list table. * * The dynamic portion of the hook name, `$plugin_file`, refers to the path * to the plugin file, relative to the plugins directory. * * @since 2.7.0 * @since 4.9.0 The 'Edit' link was removed from the list of action links. * * @param string[] $actions An array of plugin action links. By default this can include * 'activate', 'deactivate', and 'delete'. With Multisite active * this can also include 'network_active' and 'network_only' items. * @param string $plugin_file Path to the plugin file relative to the plugins directory. * @param array $plugin_data An array of plugin data. See get_plugin_data() * and the {@see 'plugin_row_meta'} filter for the list * of possible values. * @param string $context The plugin context. By default this can include 'all', * 'active', 'inactive', 'recently_activated', 'upgrade', * 'mustuse', 'dropins', and 'search'. */ $actions = apply_filters( \"plugin_action_links_{$plugin_file}\", $actions, $plugin_file, $plugin_data, $context ); } $class = $is_active ? 'active' : 'inactive'; $checkbox_id = 'checkbox_' . md5( $plugin_file ); $disabled = ''; if ( $has_dependents || $has_unmet_dependencies ) { $disabled = 'disabled'; } if ( $restrict_network_active || $restrict_network_only || in_array( $status, array( 'mustuse', 'dropins' ), true ) || ! $compatible_php ) { $checkbox = ''; } else { $checkbox = sprintf( '<label class=\"label-covers-full-cell\" for=\"%1$s\">' . '<span class=\"screen-reader-text\">%2$s</span></label>' . '<input type=\"checkbox\" name=\"checked[]\" value=\"%3$s\" id=\"%1$s\" ' . $disabled . '/>', $checkbox_id, /* translators: Hidden accessibility text. %s: Plugin name. */ sprintf( __( 'Select %s'": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:dynamic: \"plugin_action_links_{$plugin_file}\", $actions, $plugin_file, $plugin_data, $context ); } $class = $is_active ? 'active' : 'inactive'; $checkbox_id = 'checkbox_' . md5( $plugin_file ); $disabled = ''; if ( $has_dependents || $has_unmet_dependencies ) { $disabled = 'disabled'; } if ( $restrict_network_active || $restrict_network_only || in_array( $status, array( 'mustuse'": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:manage_plugins_custom_column": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:network_admin_plugin_action_links": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugin_action_links": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugin_auto_update_setting_html": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugin_row_meta": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugins_list": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugins_list_status_text": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:show_advanced_plugins": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-plugins-list-table.php:show_network_active_plugins": {
+    "cases": [
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks"
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::__construct": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::_order_callback": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::_search_callback": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::add_dependencies_to_dependent_plugin_row": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::add_dependents_to_dependency_plugin_row": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::ajax_user_can": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::bulk_actions": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::current_action": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::display_rows": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::extra_tablenav": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_bulk_actions": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_columns": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_dependency_view_details_link": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_primary_column_name": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_sortable_columns": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_table_classes": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_view_details_link": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::get_views": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::no_items": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::prepare_items": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::search_box": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::single_row": {
+    "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
+    "cases": [
+      "taxonomy-api:list-tables-diff-atom"
+    ]
+  }
+}

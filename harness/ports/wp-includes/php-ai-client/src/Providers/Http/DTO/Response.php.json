@@ -1,0 +1,86 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::__clone": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::__construct": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::fromArray": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getBody": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getBody"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getData": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getData"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeader": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeader"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeaderAsString": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeaderAsString"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeaders": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getHeaders"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getStatusCode": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::getStatusCode"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::hasHeader": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::hasHeader"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::isSuccessful": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::isSuccessful"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/Response.php:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::toArray": {
+    "rust": "wprs_http_client::ai_client::http::Response",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\Response::toArray"
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "admin-entry:wp-admin/press-this.php:wp-admin/press-this.php": {
+    "rust": "src/admin/misc.rs::press_this",
+    "cases": [
+      "admin:core"
+    ]
+  },
+  "function:wp-admin/press-this.php:wp_load_press_this": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_load_press_this",
+    "cases": [
+      "taxonomy-api:final-small-files-functions"
+    ]
+  }
+}

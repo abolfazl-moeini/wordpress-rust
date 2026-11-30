@@ -1,0 +1,21 @@
+{
+  "function:wp-includes/block-supports/generated-classname.php:wp_apply_generated_classname_support": {
+    "rust": "wprs-theme::blocks::wrapper_attributes (WP_Block_Supports::apply_block_supports order)",
+    "cases": [
+      "theme:block-supports"
+    ]
+  },
+  "function:wp-includes/block-supports/generated-classname.php:wp_get_block_default_classname": {
+    "rust": "wprs-theme::blocks::wrapper_attributes (WP_Block_Supports::apply_block_supports order) (block_default_classname filter)",
+    "cases": [
+      "theme:block-supports"
+    ]
+  },
+  "hook:wp-includes/block-supports/generated-classname.php:block_default_classname": {
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
+      "theme:tags-core-misc-hooks"
+    ]
+  }
+}

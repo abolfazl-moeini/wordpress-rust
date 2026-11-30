@@ -1,0 +1,78 @@
+{
+  "class:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content": {
+    "cases": [
+      "installer:fresh-site",
+      "admin:settings",
+      "admin:settings-writes"
+    ],
+    "rust": "src/admin/privacy.rs (render_guide, suggested_meta, suggested_policy_text)"
+  },
+  "hook:wp-admin/includes/class-wp-privacy-policy-content.php:wp_get_default_privacy_policy_content": {
+    "cases": [
+      "admin:settings"
+    ],
+    "rust": "src/admin/privacy.rs (suggested_policy_text)"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::__construct": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::_policy_page_updated": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::add": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::add_suggested_content": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::get_default_content": {
+    "cases": [
+      "installer:fresh-site"
+    ],
+    "rust": "wprs-admin::upgrade (default English block content for the installer; description mode and deprecated filter adapter pending)"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::get_suggested_policy_text": {
+    "cases": [
+      "admin:settings",
+      "admin:settings-writes"
+    ],
+    "rust": "src/admin/privacy.rs (suggested_policy_text)"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::notice": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::policy_text_changed_notice": {
+    "cases": [
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::privacy_policy_guide": {
+    "cases": [
+      "admin:settings"
+    ],
+    "rust": "src/admin/privacy.rs (render_guide)"
+  },
+  "method:wp-admin/includes/class-wp-privacy-policy-content.php:WP_Privacy_Policy_Content::text_change_check": {
+    "cases": [
+      "admin:core",
+      "admin:settings"
+    ],
+    "rust": "src/admin/screens.rs::privacy_text_change_check"
+  }
+}

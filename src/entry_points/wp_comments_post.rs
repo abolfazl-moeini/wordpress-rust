@@ -1508,6 +1508,40 @@ pub(crate) fn insert_admin_reply(
     }
 }
 
+/// `wp_new_comment( $commentdata )` for `wp-trackback.php` (`$wp_error = false`).
+///
+/// Expects `author` (`$blog_name`), `url` (`$trackback_url`), and `content`
+/// (`"<strong>$title</strong>\n\n$excerpt"`) already slashed exactly as
+/// `wp-trackback.php` prepares them. Returns `Ok(Ok(id))` on insert, or
+/// `Ok(Err((message, status)))` on duplicate (409) or flood (429).
+pub(crate) fn insert_trackback(
+    ctx: &mut Ctx,
+    post_id: i64,
+    author: Vec<u8>,
+    url: Vec<u8>,
+    content: Vec<u8>,
+) -> Result<std::result::Result<i64, (Vec<u8>, i64)>> {
+    require_unhooked(ctx, OBJECT_HOOKS)?;
+    let data = CommentData {
+        post_id,
+        author,
+        email: Vec::new(),
+        url,
+        content,
+        kind: b"trackback".to_vec(),
+        parent: 0,
+        user_id: 0,
+        ip: Vec::new(),
+        agent: Vec::new(),
+        date: Vec::new(),
+        date_gmt: Vec::new(),
+    };
+    match new_comment(ctx, data, true)? {
+        Ok(id) => Ok(Ok(id)),
+        Err(f) => Ok(Err((f.message, f.status))),
+    }
+}
+
 /// Fields for `wp_update_comment()` from `edit_comment()` (already slashed as
 /// in `$_POST`).
 pub(crate) struct AdminCommentUpdate {

@@ -221,8 +221,6 @@ mod requests_transport_vectors;
 mod requests_vectors;
 #[path = "vectors/rest_core_vectors.rs"]
 mod rest_core_vectors;
-#[path = "vectors/rest_endpoints_batch2_vectors.rs"]
-mod rest_endpoints_batch2_vectors;
 #[path = "vectors/rest_endpoints_batch_vectors.rs"]
 mod rest_endpoints_batch_vectors;
 #[path = "vectors/rest_meta_fields_vectors.rs"]
@@ -291,8 +289,12 @@ mod tinymce_scripts;
 mod tinymce_vectors;
 #[path = "checks/tooling.rs"]
 mod tooling;
+#[path = "entry_points/wp_trackback.rs"]
+mod trackback;
 #[path = "vectors/transient_vectors.rs"]
 mod transient_vectors;
+#[path = "checks/upgrade_api_check.rs"]
+mod upgrade_api_check;
 #[path = "vectors/upgrader_skins_extra_vectors.rs"]
 mod upgrader_skins_extra_vectors;
 #[path = "vectors/upgrader_skins_vectors.rs"]
@@ -310,6 +312,7 @@ mod vars;
 #[path = "checks/vars_check.rs"]
 mod vars_check;
 mod vectors;
+include!(concat!(env!("OUT_DIR"), "/auto_vectors.rs"));
 #[path = "../wp-includes/wprs-theme/src/server/wp_walker.rs"]
 mod walker;
 #[path = "vectors/widget_class_vectors.rs"]
@@ -447,6 +450,13 @@ enum Command {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
         /// JSON object with `setup` SQL statements and `calls`.
+        input: PathBuf,
+    },
+    /// Run wp-admin/includes/upgrade.php helpers against scratch tables (test tooling).
+    UpgradeApiCheck {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// JSON object with `setup`/`calls`/`teardown`.
         input: PathBuf,
     },
     /// Run WP_Date_Query cases against temporary tables (test tooling).
@@ -1311,6 +1321,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         Command::TaxonomyApiCheck { config, input } => {
             taxonomy_api_check::taxonomy_api_check_file(&config, &input)?
+        }
+        Command::UpgradeApiCheck { config, input } => {
+            upgrade_api_check::upgrade_api_check_file(&config, &input)?
         }
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?

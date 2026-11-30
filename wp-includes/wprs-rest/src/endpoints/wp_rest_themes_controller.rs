@@ -997,6 +997,522 @@ pub(crate) fn handlers<C: RestContext>() -> Vec<crate::handlers::Handler<C>> {
     ]
 }
 
+// ---------------------------------------------------------------------------
+// Direct WP_REST_Themes_Controller API surface (methods & hooks)
+// ---------------------------------------------------------------------------
+
+/// `WP_REST_Themes_Controller` (`wp-includes/rest-api/endpoints/class-wp-rest-themes-controller.php`).
+pub struct WpRestThemesController {
+    pub namespace: &'static str,
+    pub rest_base: &'static str,
+    schema: Option<wprs_php::PhpArray>,
+}
+
+impl Default for WpRestThemesController {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl WpRestThemesController {
+    /// `WP_REST_Themes_Controller::PATTERN`.
+    pub const PATTERN: &'static str = r#"[^\/:<>\*\?"\|]+(?:\/[^\/:<>\*\?"\|]+)?"#;
+
+    /// `WP_REST_Themes_Controller::__construct()`.
+    pub fn new() -> Self {
+        Self {
+            namespace: "wp/v2",
+            rest_base: "themes",
+            schema: None,
+        }
+    }
+
+    /// `WP_REST_Themes_Controller::register_routes()`.
+    ///
+    /// Returns the registered route patterns and their method/arg descriptors.
+    pub fn register_routes<C: RestContext>(&self, ctx: &mut C) -> wprs_php::PhpArray {
+        let mut routes = wprs_php::PhpArray::new();
+        let col_route = format!("/{}/{}", self.namespace, self.rest_base);
+        let item_route = format!(
+            "/{}/{}/(?P<stylesheet>{})",
+            self.namespace,
+            self.rest_base,
+            Self::PATTERN
+        );
+
+        let col_args = self.get_collection_params(ctx);
+        let mut col_entry = wprs_php::PhpArray::new();
+        col_entry.insert(Key::from_bytes(b"methods".to_vec()), text(b"GET"));
+        col_entry.insert(Key::from_bytes(b"args".to_vec()), Value::Array(col_args));
+        routes.insert(
+            Key::from_bytes(col_route.into_bytes()),
+            Value::Array(col_entry),
+        );
+
+        let mut stylesheet_arg = wprs_php::PhpArray::new();
+        stylesheet_arg.insert(
+            Key::from_bytes(b"description".to_vec()),
+            text(b"The theme's stylesheet. This uniquely identifies the theme."),
+        );
+        stylesheet_arg.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+        let mut item_args = wprs_php::PhpArray::new();
+        item_args.insert(
+            Key::from_bytes(b"stylesheet".to_vec()),
+            Value::Array(stylesheet_arg),
+        );
+        let mut item_entry = wprs_php::PhpArray::new();
+        item_entry.insert(Key::from_bytes(b"methods".to_vec()), text(b"GET"));
+        item_entry.insert(Key::from_bytes(b"args".to_vec()), Value::Array(item_args));
+        routes.insert(
+            Key::from_bytes(item_route.into_bytes()),
+            Value::Array(item_entry),
+        );
+
+        routes
+    }
+
+    /// `WP_REST_Themes_Controller::_sanitize_stylesheet_callback( $stylesheet )`.
+    pub fn sanitize_stylesheet_callback(stylesheet: &[u8]) -> Vec<u8> {
+        wprs_php::functions::urldecode(stylesheet)
+    }
+
+    /// `WP_REST_Themes_Controller::is_same_theme( $theme_a, $theme_b )`.
+    pub fn is_same_theme(&self, stylesheet_a: &[u8], stylesheet_b: &[u8]) -> bool {
+        stylesheet_a == stylesheet_b
+    }
+
+    /// `WP_REST_Themes_Controller::check_read_active_theme_permission()`.
+    pub fn check_read_active_theme_permission<C: RestContext>(
+        &self,
+        ctx: &mut C,
+    ) -> Result<Result<(), (&'static str, &'static str, u16)>, RestError> {
+        Ok(read_active_permission(ctx)?.map_err(|e| (e.code, e.message, e.status)))
+    }
+
+    /// `WP_REST_Themes_Controller::get_items_permissions_check( $request )`.
+    pub fn get_items_permissions_check<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        status_param: Option<&[Vec<u8>]>,
+    ) -> Result<Result<(), (&'static str, &'static str, u16)>, RestError> {
+        if can(ctx, b"switch_themes", &[])? || can(ctx, b"manage_network_themes", &[])? {
+            return Ok(Ok(()));
+        }
+        let registered = self.get_collection_params(ctx);
+        if registered
+            .get(&Key::from_bytes(b"status".to_vec()))
+            .is_some()
+            && status_param.is_some_and(|s| s.len() == 1 && s[0] == b"active")
+        {
+            return self.check_read_active_theme_permission(ctx);
+        }
+        Ok(Err((
+            "rest_cannot_view_themes",
+            "Sorry, you are not allowed to view themes.",
+            crate::auth_required_code(ctx),
+        )))
+    }
+
+    /// `WP_REST_Themes_Controller::get_collection_params()`.
+    ///
+    /// Dispatches the `rest_themes_collection_params` filter.
+    pub fn get_collection_params<C: RestContext>(&self, ctx: &mut C) -> wprs_php::PhpArray {
+        let mut enum_arr = wprs_php::PhpArray::new();
+        enum_arr.insert(Key::Int(0), text(b"active"));
+        enum_arr.insert(Key::Int(1), text(b"inactive"));
+
+        let mut items = wprs_php::PhpArray::new();
+        items.insert(Key::from_bytes(b"enum".to_vec()), Value::Array(enum_arr));
+        items.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+
+        let mut status = wprs_php::PhpArray::new();
+        status.insert(
+            Key::from_bytes(b"description".to_vec()),
+            text(b"Limit result set to themes assigned one or more statuses."),
+        );
+        status.insert(Key::from_bytes(b"type".to_vec()), text(b"array"));
+        status.insert(Key::from_bytes(b"items".to_vec()), Value::Array(items));
+
+        let mut query_params = wprs_php::PhpArray::new();
+        query_params.insert(Key::from_bytes(b"status".to_vec()), Value::Array(status));
+
+        match wprs_hooks::apply_filters(
+            ctx,
+            "rest_themes_collection_params",
+            Value::Array(query_params),
+            &[],
+        ) {
+            Value::Array(a) => a,
+            _ => wprs_php::PhpArray::new(),
+        }
+    }
+
+    /// `WP_REST_Themes_Controller::prepare_theme_support( $support, $args, $feature, $request )`.
+    pub fn prepare_theme_support(
+        &self,
+        support: Value,
+        args: &wprs_php::PhpArray,
+        _feature: &str,
+    ) -> Value {
+        let schema = args
+            .get(&Key::from_bytes(b"show_in_rest".to_vec()))
+            .and_then(|v| match v {
+                Value::Array(m) => m.get(&Key::from_bytes(b"schema".to_vec())),
+                _ => None,
+            });
+        let schema_type = schema
+            .and_then(|v| match v {
+                Value::Array(m) => m.get(&Key::from_bytes(b"type".to_vec())),
+                _ => None,
+            })
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+
+        if schema_type == "boolean" {
+            return Value::Bool(true);
+        }
+
+        let variadic = args
+            .get(&Key::from_bytes(b"variadic".to_vec()))
+            .is_some_and(Value::to_bool);
+        let unwrapped = if let Value::Array(arr) = &support
+            && !variadic
+        {
+            arr.get(&Key::Int(0)).cloned().unwrap_or(Value::Null)
+        } else {
+            support
+        };
+
+        match schema_type.as_str() {
+            "string" => Value::String(unwrapped.to_string_bytes()),
+            "integer" => Value::Int(unwrapped.to_int()),
+            "number" => Value::Float(unwrapped.to_float()),
+            _ => unwrapped,
+        }
+    }
+
+    /// `WP_REST_Themes_Controller::get_item_schema()`.
+    pub fn get_item_schema(&mut self) -> wprs_php::PhpArray {
+        if let Some(cached) = &self.schema {
+            return cached.clone();
+        }
+        let mk_str_prop = |desc: &str, fmt: Option<&str>| -> Value {
+            let mut m = wprs_php::PhpArray::new();
+            m.insert(
+                Key::from_bytes(b"description".to_vec()),
+                text(desc.as_bytes()),
+            );
+            m.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+            if let Some(f) = fmt {
+                m.insert(Key::from_bytes(b"format".to_vec()), text(f.as_bytes()));
+            }
+            m.insert(Key::from_bytes(b"readonly".to_vec()), Value::Bool(true));
+            Value::Array(m)
+        };
+        let mk_rich_prop =
+            |desc: &str, raw_desc: &str, rend_desc: &str, fmt: Option<&str>| -> Value {
+                let mut raw = wprs_php::PhpArray::new();
+                raw.insert(
+                    Key::from_bytes(b"description".to_vec()),
+                    text(raw_desc.as_bytes()),
+                );
+                raw.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+                if let Some(f) = fmt {
+                    raw.insert(Key::from_bytes(b"format".to_vec()), text(f.as_bytes()));
+                }
+                let mut rendered = wprs_php::PhpArray::new();
+                rendered.insert(
+                    Key::from_bytes(b"description".to_vec()),
+                    text(rend_desc.as_bytes()),
+                );
+                rendered.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+                if let Some(f) = fmt {
+                    rendered.insert(Key::from_bytes(b"format".to_vec()), text(f.as_bytes()));
+                }
+                let mut sub = wprs_php::PhpArray::new();
+                sub.insert(Key::from_bytes(b"raw".to_vec()), Value::Array(raw));
+                sub.insert(
+                    Key::from_bytes(b"rendered".to_vec()),
+                    Value::Array(rendered),
+                );
+                let mut m = wprs_php::PhpArray::new();
+                m.insert(
+                    Key::from_bytes(b"description".to_vec()),
+                    text(desc.as_bytes()),
+                );
+                m.insert(Key::from_bytes(b"type".to_vec()), text(b"object"));
+                m.insert(Key::from_bytes(b"readonly".to_vec()), Value::Bool(true));
+                m.insert(Key::from_bytes(b"properties".to_vec()), Value::Array(sub));
+                Value::Array(m)
+            };
+
+        let mut props = wprs_php::PhpArray::new();
+        props.insert(
+            Key::from_bytes(b"stylesheet".to_vec()),
+            mk_str_prop(
+                "The theme's stylesheet. This uniquely identifies the theme.",
+                None,
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"stylesheet_uri".to_vec()),
+            mk_str_prop("The uri for the theme's stylesheet directory.", Some("uri")),
+        );
+        props.insert(
+            Key::from_bytes(b"template".to_vec()),
+            mk_str_prop(
+                "The theme's template. If this is a child theme, this refers to the parent theme, otherwise this is the same as the theme's stylesheet.",
+                None,
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"template_uri".to_vec()),
+            mk_str_prop(
+                "The uri for the theme's template directory. If this is a child theme, this refers to the parent theme, otherwise this is the same as the theme's stylesheet directory.",
+                Some("uri"),
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"author".to_vec()),
+            mk_rich_prop(
+                "The theme author.",
+                "The theme author's name, as found in the theme header.",
+                "HTML for the theme author, transformed for display.",
+                None,
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"author_uri".to_vec()),
+            mk_rich_prop(
+                "The website of the theme author.",
+                "The website of the theme author, as found in the theme header.",
+                "The website of the theme author, transformed for display.",
+                Some("uri"),
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"description".to_vec()),
+            mk_rich_prop(
+                "A description of the theme.",
+                "The theme description, as found in the theme header.",
+                "The theme description, transformed for display.",
+                None,
+            ),
+        );
+        let mut is_block = wprs_php::PhpArray::new();
+        is_block.insert(
+            Key::from_bytes(b"description".to_vec()),
+            text(b"Whether the theme is a block-based theme."),
+        );
+        is_block.insert(Key::from_bytes(b"type".to_vec()), text(b"boolean"));
+        is_block.insert(Key::from_bytes(b"readonly".to_vec()), Value::Bool(true));
+        props.insert(
+            Key::from_bytes(b"is_block_theme".to_vec()),
+            Value::Array(is_block),
+        );
+        props.insert(
+            Key::from_bytes(b"name".to_vec()),
+            mk_rich_prop(
+                "The name of the theme.",
+                "The theme name, as found in the theme header.",
+                "The theme name, transformed for display.",
+                None,
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"requires_php".to_vec()),
+            mk_str_prop(
+                "The minimum PHP version required for the theme to work.",
+                None,
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"requires_wp".to_vec()),
+            mk_str_prop(
+                "The minimum WordPress version required for the theme to work.",
+                None,
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"screenshot".to_vec()),
+            mk_str_prop("The theme's screenshot URL.", Some("uri")),
+        );
+        let mut tags_raw_items = wprs_php::PhpArray::new();
+        tags_raw_items.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+        let mut tags_raw = wprs_php::PhpArray::new();
+        tags_raw.insert(
+            Key::from_bytes(b"description".to_vec()),
+            text(b"The theme tags, as found in the theme header."),
+        );
+        tags_raw.insert(Key::from_bytes(b"type".to_vec()), text(b"array"));
+        tags_raw.insert(
+            Key::from_bytes(b"items".to_vec()),
+            Value::Array(tags_raw_items),
+        );
+        let mut tags_rend = wprs_php::PhpArray::new();
+        tags_rend.insert(
+            Key::from_bytes(b"description".to_vec()),
+            text(b"The theme tags, transformed for display."),
+        );
+        tags_rend.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+        let mut tags_sub = wprs_php::PhpArray::new();
+        tags_sub.insert(Key::from_bytes(b"raw".to_vec()), Value::Array(tags_raw));
+        tags_sub.insert(
+            Key::from_bytes(b"rendered".to_vec()),
+            Value::Array(tags_rend),
+        );
+        let mut tags_prop = wprs_php::PhpArray::new();
+        tags_prop.insert(
+            Key::from_bytes(b"description".to_vec()),
+            text(b"Tags indicating styles and features of the theme."),
+        );
+        tags_prop.insert(Key::from_bytes(b"type".to_vec()), text(b"object"));
+        tags_prop.insert(Key::from_bytes(b"readonly".to_vec()), Value::Bool(true));
+        tags_prop.insert(
+            Key::from_bytes(b"properties".to_vec()),
+            Value::Array(tags_sub),
+        );
+        props.insert(Key::from_bytes(b"tags".to_vec()), Value::Array(tags_prop));
+        props.insert(
+            Key::from_bytes(b"textdomain".to_vec()),
+            mk_str_prop("The theme's text domain.", None),
+        );
+        let mut ts_prop = wprs_php::PhpArray::new();
+        ts_prop.insert(
+            Key::from_bytes(b"description".to_vec()),
+            text(b"Features supported by this theme."),
+        );
+        ts_prop.insert(Key::from_bytes(b"type".to_vec()), text(b"object"));
+        ts_prop.insert(Key::from_bytes(b"readonly".to_vec()), Value::Bool(true));
+        ts_prop.insert(
+            Key::from_bytes(b"properties".to_vec()),
+            Value::Array(wprs_php::PhpArray::new()),
+        );
+        props.insert(
+            Key::from_bytes(b"theme_supports".to_vec()),
+            Value::Array(ts_prop),
+        );
+        props.insert(
+            Key::from_bytes(b"theme_uri".to_vec()),
+            mk_rich_prop(
+                "The URI of the theme's webpage.",
+                "The URI of the theme's webpage, as found in the theme header.",
+                "The URI of the theme's webpage, transformed for display.",
+                Some("uri"),
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"version".to_vec()),
+            mk_str_prop("The theme's current version.", None),
+        );
+        let mut status_enum = wprs_php::PhpArray::new();
+        status_enum.insert(Key::Int(0), text(b"inactive"));
+        status_enum.insert(Key::Int(1), text(b"active"));
+        let mut status_prop = wprs_php::PhpArray::new();
+        status_prop.insert(
+            Key::from_bytes(b"description".to_vec()),
+            text(b"A named status for the theme."),
+        );
+        status_prop.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+        status_prop.insert(Key::from_bytes(b"enum".to_vec()), Value::Array(status_enum));
+        props.insert(
+            Key::from_bytes(b"status".to_vec()),
+            Value::Array(status_prop),
+        );
+
+        let mk_array_of_obj = |desc: &str, fields: &[&str]| -> Value {
+            let mut item_props = wprs_php::PhpArray::new();
+            for f in fields {
+                let mut fdef = wprs_php::PhpArray::new();
+                fdef.insert(Key::from_bytes(b"type".to_vec()), text(b"string"));
+                item_props.insert(Key::from_bytes(f.as_bytes().to_vec()), Value::Array(fdef));
+            }
+            let mut items = wprs_php::PhpArray::new();
+            items.insert(Key::from_bytes(b"type".to_vec()), text(b"object"));
+            items.insert(
+                Key::from_bytes(b"properties".to_vec()),
+                Value::Array(item_props),
+            );
+            let mut prop = wprs_php::PhpArray::new();
+            prop.insert(
+                Key::from_bytes(b"description".to_vec()),
+                text(desc.as_bytes()),
+            );
+            prop.insert(Key::from_bytes(b"type".to_vec()), text(b"array"));
+            prop.insert(Key::from_bytes(b"readonly".to_vec()), Value::Bool(true));
+            prop.insert(Key::from_bytes(b"items".to_vec()), Value::Array(items));
+            Value::Array(prop)
+        };
+        props.insert(
+            Key::from_bytes(b"default_template_types".to_vec()),
+            mk_array_of_obj(
+                "A list of default template types.",
+                &["slug", "title", "description"],
+            ),
+        );
+        props.insert(
+            Key::from_bytes(b"default_template_part_areas".to_vec()),
+            mk_array_of_obj(
+                "A list of allowed area values for template parts.",
+                &["area", "label", "description", "icon", "area_tag"],
+            ),
+        );
+
+        let mut schema = wprs_php::PhpArray::new();
+        schema.insert(
+            Key::from_bytes(b"$schema".to_vec()),
+            text(b"http://json-schema.org/draft-04/schema#"),
+        );
+        schema.insert(Key::from_bytes(b"title".to_vec()), text(b"theme"));
+        schema.insert(Key::from_bytes(b"type".to_vec()), text(b"object"));
+        schema.insert(Key::from_bytes(b"properties".to_vec()), Value::Array(props));
+        self.schema = Some(schema.clone());
+        schema
+    }
+
+    /// `WP_REST_Themes_Controller::sanitize_theme_status( $statuses, $request, $parameter )`.
+    pub fn sanitize_theme_status(&self, statuses: &Value) -> Result<Vec<String>, &'static str> {
+        let raw_items: Vec<String> = match statuses {
+            Value::String(b) => String::from_utf8_lossy(b)
+                .split(|c: char| c == ',' || c.is_ascii_whitespace())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            Value::Array(a) => a
+                .iter()
+                .map(|(_, v)| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .filter(|s| !s.is_empty())
+                .collect(),
+            _ => Vec::new(),
+        };
+        let mut unique = Vec::new();
+        for s in raw_items {
+            let slug = s.trim().to_ascii_lowercase();
+            if slug.is_empty() {
+                continue;
+            }
+            if slug != "active" && slug != "inactive" {
+                return Err("rest_not_in_enum");
+            }
+            if !unique.contains(&slug) {
+                unique.push(slug);
+            }
+        }
+        Ok(unique)
+    }
+
+    /// Dispatches the `rest_prepare_theme` filter on a prepared response value.
+    pub fn apply_rest_prepare_theme<C: RestContext>(
+        &self,
+        ctx: &mut C,
+        response: Value,
+        theme: Value,
+        request: Value,
+    ) -> Value {
+        wprs_hooks::apply_filters(ctx, "rest_prepare_theme", response, &[theme, request])
+    }
+}
+
 /// The permission_callback of each endpoint.
 pub(crate) fn permissions<C: RestContext>() -> Vec<crate::handlers::Permission<C>> {
     use crate::handlers::{Permission, READABLE};

@@ -1,0 +1,14 @@
+{
+  "function:wp-includes/block-supports/shadow.php:wp_apply_shadow_support": {
+    "rust": "src/block_supports_helpers.rs",
+    "cases": [
+      "suite:wp_register_alignment_support"
+    ]
+  },
+  "function:wp-includes/block-supports/shadow.php:wp_register_shadow_support": {
+    "rust": "src/block_supports_helpers.rs",
+    "cases": [
+      "suite:wp_register_alignment_support"
+    ]
+  }
+}

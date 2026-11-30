@@ -1,0 +1,8 @@
+{
+  "admin-entry:wp-admin/upgrade-functions.php:wp-admin/upgrade-functions.php": {
+    "rust": "src/admin/pre_admin.rs::upgrade_functions",
+    "cases": [
+      "admin:core"
+    ]
+  }
+}

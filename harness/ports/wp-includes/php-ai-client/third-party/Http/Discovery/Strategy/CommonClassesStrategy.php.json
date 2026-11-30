@@ -1,0 +1,58 @@
+{
+  "class:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::buzzInstantiate": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::getCandidates": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::getPsr18Candidates": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::isGuzzleImplementingPsr18": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::isPsr17FactoryInstalled": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::isSymfonyImplementingHttpClient": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
+    ]
+  },
+  "method:wp-includes/php-ai-client/third-party/Http/Discovery/Strategy/CommonClassesStrategy.php:WordPress\\AiClientDependencies\\Http\\Discovery\\Strategy\\CommonClassesStrategy::symfonyPsr18Instantiate": {
+    "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
+      "taxonomy-api:http-discovery"
+    ]
+  }
+}

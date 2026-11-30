@@ -1,0 +1,62 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::__construct": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::fromArray": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getName": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getName"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getSupportedValues": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getSupportedValues"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::isSupportedValue": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::isSupportedValue"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeArrayForComparison": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeArrayForComparison"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeValue": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeValue"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::toArray": {
+    "rust": "wprs_http_client::ai_client::providers::SupportedOption",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::toArray"
+    ]
+  }
+}

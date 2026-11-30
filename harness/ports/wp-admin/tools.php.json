@@ -1,0 +1,15 @@
+{
+  "admin-entry:wp-admin/tools.php:wp-admin/tools.php": {
+    "rust": "src/admin/screens.rs (tools) and src/admin/misc.rs (tools_redirect; pre-admin 301 redirects for wp-privacy-policy-guide, export_personal_data and remove_personal_data)",
+    "cases": [
+      "admin:screen:administrator:/wp-admin/tools.php",
+      "admin:core"
+    ]
+  },
+  "hook:wp-admin/tools.php:tool_box": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  }
+}

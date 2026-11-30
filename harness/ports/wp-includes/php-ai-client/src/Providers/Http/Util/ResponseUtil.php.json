@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/Util/ResponseUtil.php:WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil": {
+    "rust": "wprs_http_client::ai_client::http::throw_if_not_successful",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil::throwIfNotSuccessful"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/Util/ResponseUtil.php:WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil::throwIfNotSuccessful": {
+    "rust": "wprs_http_client::ai_client::http::throw_if_not_successful",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil::throwIfNotSuccessful"
+    ]
+  }
+}

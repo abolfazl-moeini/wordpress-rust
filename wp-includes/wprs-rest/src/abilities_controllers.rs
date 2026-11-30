@@ -437,6 +437,41 @@ impl RestAbilitySpec {
         }
     }
 
+    /// `WP_Ability::get_name()`.
+    pub fn get_name(&self) -> &str {
+        &self.name
+    }
+
+    /// `WP_Ability::get_label()`.
+    pub fn get_label(&self) -> &str {
+        &self.label
+    }
+
+    /// `WP_Ability::get_description()`.
+    pub fn get_description(&self) -> &str {
+        &self.description
+    }
+
+    /// `WP_Ability::get_category()`.
+    pub fn get_category(&self) -> &str {
+        &self.category
+    }
+
+    /// `WP_Ability::get_input_schema()`.
+    pub fn get_input_schema(&self) -> &PhpArray {
+        &self.input_schema
+    }
+
+    /// `WP_Ability::get_output_schema()`.
+    pub fn get_output_schema(&self) -> &PhpArray {
+        &self.output_schema
+    }
+
+    /// `WP_Ability::get_meta()`.
+    pub fn get_meta(&self) -> &PhpArray {
+        &self.meta
+    }
+
     /// `WP_Ability::get_meta_item( $key, $default_value = null )`.
     pub fn get_meta_item(&self, item_key: &str) -> Value {
         self.meta
@@ -526,6 +561,178 @@ pub fn default_ability_validate_input<C: EscapeContext + UrlContext>(
         return validity;
     }
     Value::Bool(true)
+}
+
+/// Port of `WP_Ability::check_permissions( $input = null )`.
+pub fn default_ability_check_permissions<C: HookContext>(
+    ctx: &mut C,
+    ability: &RestAbilitySpec,
+    input: &Value,
+    permission: Value,
+) -> Value {
+    let ability_obj = Value::Object {
+        class: "WP_Ability".into(),
+        properties: assoc(vec![("name", text(&ability.name))]),
+    };
+    let result = apply_filters(
+        ctx,
+        "wp_ability_permission_result",
+        permission,
+        &[text(&ability.name), input.clone(), ability_obj],
+    );
+    if !matches!(result, Value::Bool(_)) && !is_wp_error(&result) {
+        return Value::Bool(false);
+    }
+    result
+}
+
+/// Port of `WP_Ability::do_execute( $input = null )`.
+pub fn default_ability_do_execute<C: HookContext>(
+    ctx: &mut C,
+    ability: &RestAbilitySpec,
+    input: &Value,
+    exec_fn: impl FnOnce(&Value) -> Value,
+) -> Value {
+    let result = exec_fn(input);
+    let ability_obj = Value::Object {
+        class: "WP_Ability".into(),
+        properties: assoc(vec![("name", text(&ability.name))]),
+    };
+    apply_filters(
+        ctx,
+        "wp_ability_execute_result",
+        result,
+        &[text(&ability.name), input.clone(), ability_obj],
+    )
+}
+
+/// Port of `WP_Ability::validate_output( $output )`.
+pub fn default_ability_validate_output<C: EscapeContext + UrlContext>(
+    ctx: &mut C,
+    ability: &RestAbilitySpec,
+    output: &Value,
+) -> Value {
+    let is_valid = if ability.output_schema.iter().next().is_none() {
+        Value::Bool(true)
+    } else {
+        match rest_validate_value_from_schema(ctx, output, &ability.output_schema, b"output") {
+            Ok(()) => Value::Bool(true),
+            Err(err) => {
+                let reason = String::from_utf8_lossy(&err.message);
+                wp_error_object(
+                    "ability_invalid_output",
+                    &format!(
+                        "Ability \"{}\" has invalid output. Reason: {}",
+                        ability.name, reason
+                    ),
+                    None,
+                )
+            }
+        }
+    };
+    let validity = apply_filters(
+        ctx,
+        "wp_ability_validate_output",
+        is_valid,
+        &[output.clone(), text(&ability.name)],
+    );
+    if matches!(validity, Value::Bool(false)) {
+        return wp_error_object("ability_invalid_output", "Invalid output.", None);
+    }
+    if wp_error_has_errors(&validity) {
+        return validity;
+    }
+    Value::Bool(true)
+}
+
+/// Full port of `WP_Ability::execute( $input = null )` dispatching all 9 hooks
+/// in exact WordPress 7.1.4 order.
+pub fn default_ability_execute<C: EscapeContext + UrlContext>(
+    ctx: &mut C,
+    ability: &RestAbilitySpec,
+    raw_input: Value,
+    perm_fn: impl FnOnce(&Value) -> Value,
+    exec_fn: impl FnOnce(&Value) -> Value,
+) -> Value {
+    let ability_obj = Value::Object {
+        class: "WP_Ability".into(),
+        properties: assoc(vec![("name", text(&ability.name))]),
+    };
+
+    // 1. wp_ability_invoked
+    wprs_hooks::do_action(
+        ctx,
+        "wp_ability_invoked",
+        &[text(&ability.name), raw_input.clone(), ability_obj.clone()],
+    );
+
+    // 2. wp_pre_execute_ability
+    let sentinel = Value::Object {
+        class: "WP_Filter_Sentinel".into(),
+        properties: PhpArray::new(),
+    };
+    let pre = apply_filters(
+        ctx,
+        "wp_pre_execute_ability",
+        sentinel.clone(),
+        &[text(&ability.name), raw_input.clone(), ability_obj.clone()],
+    );
+    if pre != sentinel {
+        return pre;
+    }
+
+    // 3. normalize_input -> wp_ability_normalize_input
+    let input = default_ability_normalize_input(ctx, ability, raw_input);
+
+    // 4. validate_input -> wp_ability_validate_input
+    let valid_in = default_ability_validate_input(ctx, ability, &input);
+    if is_wp_error(&valid_in) {
+        return valid_in;
+    }
+
+    // 5. check_permissions -> wp_ability_permission_result
+    let perm = default_ability_check_permissions(ctx, ability, &input, perm_fn(&input));
+    if is_wp_error(&perm) {
+        return perm;
+    }
+    if !matches!(perm, Value::Bool(true)) {
+        return wp_error_object(
+            "ability_invalid_permissions",
+            &format!(
+                "Ability \"{}\" does not have necessary permission.",
+                ability.name
+            ),
+            None,
+        );
+    }
+
+    // 6. wp_before_execute_ability
+    wprs_hooks::do_action(
+        ctx,
+        "wp_before_execute_ability",
+        &[text(&ability.name), input.clone(), ability_obj.clone()],
+    );
+
+    // 7. do_execute -> wp_ability_execute_result
+    let result = default_ability_do_execute(ctx, ability, &input, exec_fn);
+    if is_wp_error(&result) {
+        return result;
+    }
+
+    // 8. validate_output -> wp_ability_validate_output
+    let valid_out = default_ability_validate_output(ctx, ability, &result);
+    if is_wp_error(&valid_out) {
+        return valid_out;
+    }
+
+    // 9. wp_after_execute_ability
+    wprs_hooks::do_action(
+        ctx,
+        "wp_after_execute_ability",
+        &[text(&ability.name), input, result.clone(), ability_obj],
+    );
+
+    result
 }
 
 /// Default port of `wp_get_abilities( $args )` declarative filtering over a list of abilities.

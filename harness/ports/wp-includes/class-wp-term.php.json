@@ -1,0 +1,40 @@
+{
+  "class:wp-includes/class-wp-term.php:WP_Term": {
+    "rust": "wprs-model::term",
+    "cases": [
+      "http:category",
+      "http:rest-categories",
+      "admin:term-writes"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::__construct": {
+    "rust": "wprs-model::taxonomy_api::new_wp_term",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::__get": {
+    "rust": "wprs-model::taxonomy_api::wp_term_get_property",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::filter": {
+    "rust": "wprs-model::taxonomy_api::wp_term_filter",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::get_instance": {
+    "rust": "wprs-query::taxonomy_functions::wp_term_get_instance",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  },
+  "method:wp-includes/class-wp-term.php:WP_Term::to_array": {
+    "rust": "wprs-model::taxonomy_api::wp_term_to_array",
+    "cases": [
+      "taxonomy-api:term-class"
+    ]
+  }
+}

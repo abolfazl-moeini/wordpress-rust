@@ -1,0 +1,104 @@
+{
+  "class:wp-includes/class-wp-site-query.php:WP_Site_Query": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "hook:wp-includes/class-wp-site-query.php:found_sites_query": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::set_found_sites",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "hook:wp-includes/class-wp-site-query.php:parse_site_query": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::parse_query",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "hook:wp-includes/class-wp-site-query.php:pre_get_sites": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::get_sites",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "hook:wp-includes/class-wp-site-query.php:site_search_columns": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::get_site_ids",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "hook:wp-includes/class-wp-site-query.php:sites_clauses": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::get_site_ids",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "hook:wp-includes/class-wp-site-query.php:sites_pre_query": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::get_sites",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "hook:wp-includes/class-wp-site-query.php:the_sites": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::get_sites",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::__construct": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::new",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::get_search_sql": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::get_search_sql",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::get_site_ids": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::get_site_ids",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::get_sites": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::get_sites",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::parse_order": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::parse_order",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::parse_orderby": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::parse_orderby",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::parse_query": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::parse_query",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::query": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::query",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "method:wp-includes/class-wp-site-query.php:WP_Site_Query::set_found_sites": {
+    "rust": "wp-includes/wprs-query/src/wp_site_query.rs::SiteQuery::set_found_sites",
+    "cases": [
+      "post-api:reads"
+    ]
+  }
+}

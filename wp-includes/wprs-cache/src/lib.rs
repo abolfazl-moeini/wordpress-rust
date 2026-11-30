@@ -2,6 +2,8 @@
 //! Request-local reference object cache. A process-wide persistent backend and
 //! its invalidation policy are a separate layer, not implicit in this cache.
 
+pub mod cache_compat;
+
 use std::{
     collections::{HashMap, HashSet},
     error::Error,

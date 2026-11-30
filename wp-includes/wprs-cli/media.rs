@@ -1,5 +1,5 @@
-//! `wp media image-size` and `wp media regenerate` (wp-cli/media-command
-//! Media_Command, WP-CLI 2.11.0), single site.
+//! `wp media` (`fix-orientation`, `image-size`, `import`, `regenerate`;
+//! wp-cli/media-command Media_Command, WP-CLI 2.11.0), single site.
 
 use super::format::Formatter;
 use super::{Assoc, Cli, Command, Halt, Param, unsupported};
@@ -11,7 +11,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[<attachment-id>...] [--dry-run]",
         params: &[],
-        run: None,
+        run: Some(super::media_fix_orientation::fix_orientation),
     },
     Command {
         path: "media image-size",
@@ -30,7 +30,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<file>... [--post_id=<post_id>] [--post_name=<post_name>] [--file_name=<name>] [--title=<title>] [--caption=<caption>] [--alt=<alt_text>] [--desc=<description>] [--skip-copy] [--preserve-filetime] [--featured_image] [--porcelain[=<field>]]",
         params: &[],
-        run: None,
+        run: Some(super::media_import::import),
     },
     Command {
         path: "media regenerate",

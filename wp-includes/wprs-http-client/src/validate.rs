@@ -431,3 +431,86 @@ fn normalize_dot_dot(input: &str) -> String {
     }
     path
 }
+
+/// `get_http_origin()` from `wp-includes/http.php`.
+pub fn get_http_origin<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    raw_origin: Option<&str>,
+) -> String {
+    let origin = raw_origin.filter(|o| !o.is_empty()).unwrap_or("");
+    let filtered = apply_filters(
+        ctx,
+        "http_origin",
+        Value::String(origin.as_bytes().to_vec()),
+        &[],
+    );
+    String::from_utf8_lossy(&filtered.to_string_bytes()).into_owned()
+}
+
+/// `get_allowed_http_origins()` from `wp-includes/http.php`.
+pub fn get_allowed_http_origins<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    admin_url: &str,
+    home_url: &str,
+) -> Vec<String> {
+    let host = |url: &str| match wp_parse_url(url.as_bytes(), 1) {
+        Value::String(h) => String::from_utf8_lossy(&h).into_owned(),
+        _ => String::new(),
+    };
+    let admin_host = host(admin_url);
+    let home_host = host(home_url);
+    let mut origins = Vec::with_capacity(4);
+    for candidate in [
+        format!("http://{admin_host}"),
+        format!("https://{admin_host}"),
+        format!("http://{home_host}"),
+        format!("https://{home_host}"),
+    ] {
+        if !origins.contains(&candidate) {
+            origins.push(candidate);
+        }
+    }
+    let mut arr = PhpArray::new();
+    for (i, o) in origins.iter().enumerate() {
+        arr.insert(Key::Int(i as i64), Value::String(o.as_bytes().to_vec()));
+    }
+    let filtered = apply_filters(ctx, "allowed_http_origins", Value::Array(arr), &[]);
+    match filtered {
+        Value::Array(a) => a
+            .iter()
+            .map(|(_, v)| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .collect(),
+        _ => Vec::new(),
+    }
+}
+
+/// `is_allowed_http_origin()` from `wp-includes/http.php`.
+pub fn is_allowed_http_origin<C: wprs_hooks::HookContext>(
+    ctx: &mut C,
+    origin: Option<&str>,
+    raw_request_origin: Option<&str>,
+    admin_url: &str,
+    home_url: &str,
+) -> String {
+    let origin_arg = match origin {
+        Some(s) => Value::String(s.as_bytes().to_vec()),
+        None => Value::Null,
+    };
+    let mut resolved = match origin {
+        Some(s) => s.to_owned(),
+        None => get_http_origin(ctx, raw_request_origin),
+    };
+    if !resolved.is_empty() {
+        let allowed = get_allowed_http_origins(ctx, admin_url, home_url);
+        if !allowed.iter().any(|candidate| candidate == &resolved) {
+            resolved.clear();
+        }
+    }
+    let filtered = apply_filters(
+        ctx,
+        "allowed_http_origin",
+        Value::String(resolved.into_bytes()),
+        &[origin_arg],
+    );
+    String::from_utf8_lossy(&filtered.to_string_bytes()).into_owned()
+}

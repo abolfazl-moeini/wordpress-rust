@@ -1,0 +1,74 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setTimeout"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::allowsRedirects": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::allowsRedirects"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::fromArray": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getConnectTimeout": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getConnectTimeout"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getMaxRedirects": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getMaxRedirects"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getTimeout": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getTimeout"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setConnectTimeout": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setConnectTimeout"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setMaxRedirects": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setMaxRedirects"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setTimeout": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setTimeout"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::toArray": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::toArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::validateTimeout": {
+    "rust": "wprs_http_client::ai_client::http::RequestOptions",
+    "cases": [
+      "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::validateTimeout"
+    ]
+  }
+}

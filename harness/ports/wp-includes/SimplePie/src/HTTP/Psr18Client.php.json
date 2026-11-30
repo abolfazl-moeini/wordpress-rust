@@ -1,0 +1,50 @@
+{
+  "class:wp-includes/SimplePie/src/HTTP/Psr18Client.php:SimplePie\\HTTP\\Psr18Client": {
+    "rust": "wprs_http_client::simplepie::http_client::Psr18Client",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr18Client::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr18Client.php:SimplePie\\HTTP\\Psr18Client::__construct": {
+    "rust": "wprs_http_client::simplepie::http_client::Psr18Client",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr18Client::__construct"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr18Client.php:SimplePie\\HTTP\\Psr18Client::getHttpClient": {
+    "rust": "wprs_http_client::simplepie::http_client::Psr18Client",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr18Client::getHttpClient"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr18Client.php:SimplePie\\HTTP\\Psr18Client::getRequestFactory": {
+    "rust": "wprs_http_client::simplepie::http_client::Psr18Client",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr18Client::getRequestFactory"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr18Client.php:SimplePie\\HTTP\\Psr18Client::getUriFactory": {
+    "rust": "wprs_http_client::simplepie::http_client::Psr18Client",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr18Client::getUriFactory"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr18Client.php:SimplePie\\HTTP\\Psr18Client::request": {
+    "rust": "wprs_http_client::simplepie::http_client::Psr18Client",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr18Client::request"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr18Client.php:SimplePie\\HTTP\\Psr18Client::requestLocalFile": {
+    "rust": "wprs_http_client::simplepie::http_client::Psr18Client",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr18Client::request"
+    ]
+  },
+  "method:wp-includes/SimplePie/src/HTTP/Psr18Client.php:SimplePie\\HTTP\\Psr18Client::requestUrl": {
+    "rust": "wprs_http_client::simplepie::http_client::Psr18Client",
+    "cases": [
+      "suite:SimplePie\\HTTP\\Psr18Client::request"
+    ]
+  }
+}

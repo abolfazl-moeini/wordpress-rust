@@ -1,0 +1,15 @@
+{
+  "function:wp-includes/blocks/navigation-link/shared/item-should-render.php:block_core_shared_navigation_item_should_render": {
+    "rust": "wp-includes/wprs-theme/src/navigation_items.rs::should_render",
+    "cases": [
+      "theme:dynamic-blocks"
+    ]
+  },
+  "hook:wp-includes/blocks/navigation-link/shared/item-should-render.php:render_block_core_navigation_link_allowed_post_status": {
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks",
+      "theme:tags-blocks-recovery-rest-hooks"
+    ]
+  }
+}

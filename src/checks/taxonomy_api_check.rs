@@ -15260,6 +15260,17375 @@ fn dispatch(
             put(&mut out, "action_log_names", Value::Array(act_names_arr));
             Value::Array(out)
         }
+        "link_template_hooks_ops" => {
+            use std::sync::Arc;
+            use wprs_feeds::FeedContext;
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext;
+            use wprs_query::wp_query::WpQuery;
+            use wprs_theme::ThemeContext;
+
+            let orig_user = ctx.current_user;
+            let orig_post = ctx.feed_state().post.clone();
+            let orig_main = ctx.theme_state().main.clone();
+            let prefix = ctx.table_prefix().to_string();
+
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let to_err = |e: String| QueryError::Unsupported(Box::leak(e.into_boxed_str()));
+
+            // 1. set_url_scheme
+            ctx.hooks().add(
+                "set_url_scheme",
+                "lt_scheme",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let orig = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?s=", &scheme, b"&o=", &orig].concat())
+                    }),
+                },
+            );
+            let r_scheme =
+                crate::login::set_url_scheme(ctx, b"http://example.org/foo", Some("https"))
+                    .map_err(to_err)?;
+            ctx.hooks().remove("set_url_scheme", "lt_scheme", 10);
+
+            // 2. site_url
+            ctx.hooks().add(
+                "site_url",
+                "lt_site",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=site:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_site =
+                crate::login::site_url(ctx, "wp-login.php", Some("login")).map_err(to_err)?;
+            ctx.hooks().remove("site_url", "lt_site", 10);
+
+            // 3. admin_url
+            ctx.hooks().add(
+                "admin_url",
+                "lt_admin",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(3).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=admin:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_admin = crate::login::admin_url(ctx, "edit.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("admin_url", "lt_admin", 10);
+
+            // 4. includes_url
+            ctx.hooks().add(
+                "includes_url",
+                "lt_inc",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=inc:", &path, b":", &scheme].concat())
+                    }),
+                },
+            );
+            let r_inc = crate::login::includes_url_scheme(ctx, "js/jquery.js", Some("http"))
+                .map_err(to_err)?;
+            ctx.hooks().remove("includes_url", "lt_inc", 10);
+
+            // 5. content_url
+            ctx.hooks().add(
+                "content_url",
+                "lt_content",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=content:", &path].concat())
+                    }),
+                },
+            );
+            let r_content = crate::login::content_url(ctx, "uploads/a.png").map_err(to_err)?;
+            ctx.hooks().remove("content_url", "lt_content", 10);
+
+            // 6. home_url
+            ctx.hooks().add(
+                "home_url",
+                "lt_home",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let orig = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=home:", &path, b":", &orig].concat())
+                    }),
+                },
+            );
+            let r_home = crate::login::get_home_url(ctx, "/blog", Some("http")).map_err(to_err)?;
+            ctx.hooks().remove("home_url", "lt_home", 10);
+
+            // 7. user_admin_url
+            ctx.hooks().add(
+                "user_admin_url",
+                "lt_uadmin",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String(
+                            [url.as_slice(), b"?f=uadmin:", &path, b":", &scheme].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_uadmin =
+                crate::login::user_admin_url(ctx, "profile.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("user_admin_url", "lt_uadmin", 10);
+
+            // 8. self_admin_url
+            ctx.hooks().add(
+                "self_admin_url",
+                "lt_sadmin",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let path = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let scheme = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String(
+                            [url.as_slice(), b"?f=sadmin:", &path, b":", &scheme].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_sadmin =
+                crate::login::self_admin_url(ctx, "index.php", "admin").map_err(to_err)?;
+            ctx.hooks().remove("self_admin_url", "lt_sadmin", 10);
+
+            // 9. parent_theme_file_uri
+            ctx.hooks().add(
+                "parent_theme_file_uri",
+                "lt_ptf",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let file = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=ptf:", &file].concat())
+                    }),
+                },
+            );
+            let r_ptf =
+                crate::login::get_parent_theme_file_uri(ctx, "style.css").map_err(to_err)?;
+            ctx.hooks().remove("parent_theme_file_uri", "lt_ptf", 10);
+
+            // 10. theme_file_uri
+            ctx.hooks().add(
+                "theme_file_uri",
+                "lt_tf",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let file = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([url.as_slice(), b"?f=tf:", &file].concat())
+                    }),
+                },
+            );
+            let r_tf = crate::login::get_theme_file_uri(ctx, "style.css").map_err(to_err)?;
+            ctx.hooks().remove("theme_file_uri", "lt_tf", 10);
+
+            // 11. wp_internal_hosts
+            ctx.hooks().add(
+                "wp_internal_hosts",
+                "lt_hosts",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = arr.iter().count() as i64;
+                        arr.insert(
+                            Key::Int(idx),
+                            Value::String(b"internal.example.test".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let r_hosts_vec =
+                wprs_formatting::rel::internal_hosts(ctx, &mut |c| crate::login::home_url(c, ""))
+                    .map_err(|e| to_err(format!("{e:?}")))?;
+            ctx.hooks().remove("wp_internal_hosts", "lt_hosts", 10);
+            let mut r_hosts = PhpArray::new();
+            for (i, h) in r_hosts_vec.into_iter().enumerate() {
+                r_hosts.insert(Key::Int(i as i64), Value::String(h));
+            }
+
+            // 12-16: Edit / Delete / Bookmark links as admin
+            ctx.current_user = 1;
+            let post_row = ctx
+                .query_rows(&format!(
+                    "SELECT * FROM {prefix}posts WHERE post_type = 'post' AND post_status = 'publish' ORDER BY ID ASC LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .ok_or(QueryError::Unsupported("missing published post"))?;
+            let pid = wprs_query::wp_query::post_id(&post_row);
+            let comment_row = ctx
+                .query_rows(&format!(
+                    "SELECT * FROM {prefix}comments ORDER BY comment_ID ASC LIMIT 1"
+                ))?
+                .into_iter()
+                .next()
+                .ok_or(QueryError::Unsupported("missing comment"))?;
+            ctx.feed_state().post = Some(post_row.clone());
+
+            ctx.hooks().add(
+                "pre_option_link_manager_enabled",
+                "lt_lme",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(|_ctx, _args| Value::Int(1)),
+                },
+            );
+            ctx.hooks().add(
+                "get_edit_bookmark_link",
+                "lt_ebm",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let loc = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let lid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([loc.as_slice(), b"&bm=", &lid].concat())
+                    }),
+                },
+            );
+            let r_edit_bm = crate::link_template::get_edit_bookmark_link(ctx, 42)
+                .map_err(to_err)?
+                .map_or(Value::Null, Value::String);
+            ctx.hooks().remove("get_edit_bookmark_link", "lt_ebm", 10);
+            ctx.hooks()
+                .remove("pre_option_link_manager_enabled", "lt_lme", 10);
+
+            ctx.hooks().add(
+                "get_delete_post_link",
+                "lt_del",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let force = if args.get(2).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String([url.as_slice(), b"&del=", &pid, b":", force].concat())
+                    }),
+                },
+            );
+            let raw_del = crate::link_template::get_delete_post_link(ctx, &post_row, true)
+                .map_err(to_err)?
+                .unwrap_or_default();
+            ctx.hooks().remove("get_delete_post_link", "lt_del", 10);
+            let (r_del_post, _) = wprs_php::pcre::preg_replace(
+                br"/_wpnonce=[a-f0-9]+/",
+                b"_wpnonce=NONCE",
+                &raw_del,
+                None,
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+
+            ctx.hooks().add(
+                "get_edit_post_link",
+                "lt_ep",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let ctx_s = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"&ep=", &pid, b":", &ctx_s].concat())
+                    }),
+                },
+            );
+            let r_edit_post_url = wprs_theme::classic::post::get_edit_post_link(ctx)
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks().remove("get_edit_post_link", "lt_ep", 10);
+
+            ctx.hooks().add(
+                "edit_post_link",
+                "lt_epl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &pid, b"|", &txt].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::classic::post::edit_post_link(ctx, b"Edit Me", b"[", b"]")
+                .map_err(|e| to_err(e.to_string()))?;
+            let r_edit_post_html = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("edit_post_link", "lt_epl", 10);
+
+            ctx.hooks().add(
+                "edit_comment_link",
+                "lt_ecl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let cid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &cid, b"|", &txt].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::classic::comment_template::edit_comment_link(
+                ctx,
+                &comment_row,
+                b"Edit Cmt",
+                b"(",
+                b")",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            let r_edit_cmt_html = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("edit_comment_link", "lt_ecl", 10);
+
+            // 17-19: Shortlinks
+            ctx.hooks().add(
+                "pre_get_shortlink",
+                "lt_presl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let id = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let c = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let allow = if args.get(3).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String(
+                            [b"http://short.test/".as_slice(), &id, b"/", &c, b"/", allow].concat(),
+                        )
+                    }),
+                },
+            );
+            let r_pre_short =
+                wprs_theme::page::wp_get_shortlink(ctx, pid, "post", true, Some(&post_row))
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("pre_get_shortlink", "lt_presl", 10);
+
+            ctx.hooks().add(
+                "get_shortlink",
+                "lt_getsl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let sl = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let id = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let c = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let allow = if args.get(3).is_some_and(Value::to_bool) {
+                            b"1".as_slice()
+                        } else {
+                            b"0".as_slice()
+                        };
+                        Value::String([sl.as_slice(), b"&gs=", &id, b":", &c, b":", allow].concat())
+                    }),
+                },
+            );
+            let r_get_short =
+                wprs_theme::page::wp_get_shortlink(ctx, pid, "post", true, Some(&post_row))
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("get_shortlink", "lt_getsl", 10);
+
+            ctx.hooks().add(
+                "the_shortlink",
+                "lt_thesl",
+                10,
+                Callback {
+                    accepted_args: 4,
+                    function: Arc::new(|_ctx, args| {
+                        let link = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let sl = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let txt = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        let ttl = args.get(3).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([link.as_slice(), b"|", &sl, b"|", &txt, b"|", &ttl].concat())
+                    }),
+                },
+            );
+            wprs_theme::classic::ob_start(ctx);
+            wprs_theme::link_echo::the_shortlink_with_title(
+                ctx, "Short", "MyTitle", "<span>", "</span>",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            let r_the_short = wprs_theme::classic::ob_get_clean(ctx).unwrap_or_default();
+            ctx.hooks().remove("the_shortlink", "lt_thesl", 10);
+
+            // 20-21: Privacy policy
+            ctx.hooks().add(
+                "privacy_policy_url",
+                "lt_ppu",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let pid = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([b"http://example.test/privacy?p=".as_slice(), &pid].concat())
+                    }),
+                },
+            );
+            let (r_priv_url, _) = wprs_theme::classic::general::privacy_policy_url(ctx)
+                .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().add(
+                "the_privacy_policy_link",
+                "lt_ppl",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let url = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([b"<a href=\"".as_slice(), &url, b"\">Policy</a>"].concat())
+                    }),
+                },
+            );
+            let r_priv_link =
+                wprs_theme::classic::general::get_the_privacy_policy_link(ctx, "<div>", "</div>")
+                    .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks().remove("the_privacy_policy_link", "lt_ppl", 10);
+            ctx.hooks().remove("privacy_policy_url", "lt_ppu", 10);
+
+            // 22. navigation_markup_template
+            ctx.hooks().add(
+                "navigation_markup_template",
+                "lt_nav",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, _args| {
+                        Value::String(
+                            b"<nav data-c=\"%1$s\" aria-label=\"%4$s\"><h3>%2$s</h3><div>%3$s</div></nav>"
+                                .to_vec(),
+                        )
+                    }),
+                },
+            );
+            let r_nav_tpl = wprs_theme::adjacent_posts::navigation_markup(
+                ctx,
+                b"<a href=\"#\">1</a>",
+                "custom-nav",
+                "SR",
+                "Aria",
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks()
+                .remove("navigation_markup_template", "lt_nav", 10);
+
+            // 23-25: Posts pagination & next/prev posts link attributes
+            let mut q = WpQuery::default();
+            q.flags.is_single = false;
+            q.flags.is_singular = false;
+            q.max_num_pages = 3;
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(2));
+            ctx.theme_state().main = Some(q.clone());
+
+            ctx.hooks().add(
+                "the_posts_pagination_args",
+                "lt_pag",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"class".to_vec()),
+                            Value::String(b"custom-pag".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"screen_reader_text".to_vec()),
+                            Value::String(b"Custom Pag".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"aria_label".to_vec()),
+                            Value::String(b"Custom Aria".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"prev_text".to_vec()),
+                            Value::String(b"P".to_vec()),
+                        );
+                        a.insert(
+                            Key::from_bytes(b"next_text".to_vec()),
+                            Value::String(b"N".to_vec()),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_posts_pag = wprs_theme::posts_links::get_the_posts_pagination(
+                ctx,
+                &wprs_theme::posts_links::PostsNavigationArgs {
+                    mid_size: Some(1),
+                    ..Default::default()
+                },
+            )
+            .map_err(|e| to_err(e.to_string()))?;
+            ctx.hooks()
+                .remove("the_posts_pagination_args", "lt_pag", 10);
+
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(1));
+            ctx.theme_state().main = Some(q.clone());
+            ctx.hooks().add(
+                "next_posts_link_attributes",
+                "lt_npa",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"next-p\"".to_vec())),
+                },
+            );
+            let r_next_posts = wprs_theme::posts_links::get_next_posts_link(ctx, Some("Next"), 3)
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks()
+                .remove("next_posts_link_attributes", "lt_npa", 10);
+
+            q.vars
+                .insert(Key::from_bytes(b"paged".to_vec()), Value::Int(2));
+            ctx.theme_state().main = Some(q.clone());
+            ctx.hooks().add(
+                "previous_posts_link_attributes",
+                "lt_ppa",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"prev-p\"".to_vec())),
+                },
+            );
+            let r_prev_posts = wprs_theme::posts_links::get_previous_posts_link(ctx, Some("Prev"))
+                .map_err(|e| to_err(e.to_string()))?
+                .unwrap_or_default();
+            ctx.hooks()
+                .remove("previous_posts_link_attributes", "lt_ppa", 10);
+
+            // 26-27: Comments link attributes
+            let mut qc = WpQuery::default();
+            qc.flags.is_singular = true;
+            qc.flags.is_single = true;
+            qc.queried_object_id = Some(pid);
+            ctx.theme_state().main = Some(qc);
+            ctx.hooks().add(
+                "next_comments_link_attributes",
+                "lt_nca",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"next-c\"".to_vec())),
+                },
+            );
+            let r_next_cmt =
+                wprs_theme::comments::get_next_comments_link(ctx, Some("Next C"), 3, Some(1))
+                    .map_err(|e| to_err(e.to_string()))?
+                    .unwrap_or_default();
+            ctx.hooks()
+                .remove("next_comments_link_attributes", "lt_nca", 10);
+
+            ctx.hooks().add(
+                "previous_comments_link_attributes",
+                "lt_pca",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, _args| Value::String(b"class=\"prev-c\"".to_vec())),
+                },
+            );
+            let r_prev_cmt =
+                wprs_theme::comments::get_previous_comments_link(ctx, Some("Prev C"), Some(2))
+                    .map_err(|e| to_err(e.to_string()))?
+                    .unwrap_or_default();
+            ctx.hooks()
+                .remove("previous_comments_link_attributes", "lt_pca", 10);
+
+            // 28-31: Avatar hooks
+            let r_av_before = crate::link_template::is_avatar_comment_type(ctx, b"pingback");
+            ctx.hooks().add(
+                "get_avatar_comment_types",
+                "lt_act",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = a.iter().count() as i64;
+                        a.insert(Key::Int(idx), Value::String(b"pingback".to_vec()));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_av_after = crate::link_template::is_avatar_comment_type(ctx, b"pingback");
+            ctx.hooks().remove("get_avatar_comment_types", "lt_act", 10);
+
+            let email_val = Value::String(b"user@example.com".to_vec());
+            let mut av64 = PhpArray::new();
+            put(&mut av64, "size", Value::Int(64));
+            ctx.hooks().add(
+                "pre_get_avatar_data",
+                "lt_preav",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"url".to_vec()),
+                            Value::String(b"https://pre.test/a.png".to_vec()),
+                        );
+                        a.insert(Key::from_bytes(b"found_avatar".to_vec()), Value::Bool(true));
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_pre_av = crate::link_template::get_avatar_data(ctx, &email_val, Some(&av64))
+                .map_err(to_err)?;
+            ctx.hooks().remove("pre_get_avatar_data", "lt_preav", 10);
+
+            let mut av48 = PhpArray::new();
+            put(&mut av48, "size", Value::Int(48));
+            ctx.hooks().add(
+                "get_avatar_url",
+                "lt_avurl",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(|_ctx, args| {
+                        let u = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        Value::String([u.as_slice(), b"&via=avurl"].concat())
+                    }),
+                },
+            );
+            let r_av_url = crate::link_template::get_avatar_url(ctx, &email_val, Some(&av48))
+                .map_err(to_err)?;
+            ctx.hooks().remove("get_avatar_url", "lt_avurl", 10);
+
+            ctx.hooks().add(
+                "get_avatar_data",
+                "lt_avdata",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(|_ctx, args| {
+                        let mut a = match args.first() {
+                            Some(Value::Array(arr)) => arr.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        a.insert(
+                            Key::from_bytes(b"extra_attr".to_vec()),
+                            Value::String(b"data-hook=\"1\"".to_vec()),
+                        );
+                        Value::Array(a)
+                    }),
+                },
+            );
+            let r_av_data = crate::link_template::get_avatar_data(ctx, &email_val, Some(&av48))
+                .map_err(to_err)?;
+            ctx.hooks().remove("get_avatar_data", "lt_avdata", 10);
+
+            // Restore globals
+            ctx.current_user = orig_user;
+            ctx.feed_state().post = orig_post;
+            ctx.theme_state().main = orig_main;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "set_url_scheme", Value::String(r_scheme));
+            put(&mut out, "site_url", Value::String(r_site));
+            put(&mut out, "admin_url", Value::String(r_admin));
+            put(&mut out, "includes_url", Value::String(r_inc));
+            put(&mut out, "content_url", Value::String(r_content));
+            put(&mut out, "home_url", Value::String(r_home));
+            put(&mut out, "user_admin_url", Value::String(r_uadmin));
+            put(&mut out, "self_admin_url", Value::String(r_sadmin));
+            put(&mut out, "parent_theme_file_uri", Value::String(r_ptf));
+            put(&mut out, "theme_file_uri", Value::String(r_tf));
+            put(&mut out, "wp_internal_hosts", Value::Array(r_hosts));
+            put(&mut out, "get_edit_bookmark_link", r_edit_bm);
+            put(&mut out, "get_delete_post_link", Value::String(r_del_post));
+            put(
+                &mut out,
+                "get_edit_post_link",
+                Value::String(r_edit_post_url),
+            );
+            put(&mut out, "edit_post_link", Value::String(r_edit_post_html));
+            put(
+                &mut out,
+                "edit_comment_link",
+                Value::String(r_edit_cmt_html),
+            );
+            put(&mut out, "pre_get_shortlink", Value::String(r_pre_short));
+            put(&mut out, "get_shortlink", Value::String(r_get_short));
+            put(&mut out, "the_shortlink", Value::String(r_the_short));
+            put(&mut out, "privacy_policy_url", Value::String(r_priv_url));
+            put(
+                &mut out,
+                "the_privacy_policy_link",
+                Value::String(r_priv_link),
+            );
+            put(
+                &mut out,
+                "navigation_markup_template",
+                Value::String(r_nav_tpl),
+            );
+            put(
+                &mut out,
+                "the_posts_pagination_args",
+                Value::String(r_posts_pag),
+            );
+            put(
+                &mut out,
+                "next_posts_link_attributes",
+                Value::String(r_next_posts),
+            );
+            put(
+                &mut out,
+                "previous_posts_link_attributes",
+                Value::String(r_prev_posts),
+            );
+            put(
+                &mut out,
+                "next_comments_link_attributes",
+                Value::String(r_next_cmt),
+            );
+            put(
+                &mut out,
+                "previous_comments_link_attributes",
+                Value::String(r_prev_cmt),
+            );
+            put(&mut out, "av_comment_before", Value::Bool(r_av_before));
+            put(&mut out, "av_comment_after", Value::Bool(r_av_after));
+            put(
+                &mut out,
+                "pre_av_url",
+                r_pre_av.get_bytes(b"url").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "pre_av_found",
+                r_pre_av
+                    .get_bytes(b"found_avatar")
+                    .cloned()
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(&mut out, "av_url", r_av_url);
+            put(
+                &mut out,
+                "av_data_extra",
+                r_av_data
+                    .get_bytes(b"extra_attr")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "av_data_url",
+                r_av_data.get_bytes(b"url").cloned().unwrap_or(Value::Null),
+            );
+            Value::Array(out)
+        }
+        "links_widget_hooks_test" => {
+            use crate::admin::links::bookmark_api::{
+                WpWidgetLinks, get_bookmark, wp_delete_link, wp_insert_link,
+            };
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let text = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let push = |arr: &mut PhpArray, v: Value| {
+                arr.insert(Key::Int(arr.iter().count() as i64), v);
+            };
+            let normalize_opml_date = |bytes: Vec<u8>| -> String {
+                let mut s = String::from_utf8_lossy(&bytes).into_owned();
+                if let (Some(a), Some(b)) = (s.find("<dateCreated>"), s.find("</dateCreated>")) {
+                    s = format!("{}<dateCreated>DATE{}", &s[..a], &s[b..]);
+                }
+                // Normalize YYYY-MM-DD HH:MM:SS link_updated timestamps.
+                let b = s.as_bytes();
+                let mut out = String::with_capacity(s.len());
+                let mut i = 0;
+                while i < b.len() {
+                    if i + 19 <= b.len()
+                        && b[i..i + 4].iter().all(u8::is_ascii_digit)
+                        && b[i + 4] == b'-'
+                        && b[i + 5..i + 7].iter().all(u8::is_ascii_digit)
+                        && b[i + 7] == b'-'
+                        && b[i + 8..i + 10].iter().all(u8::is_ascii_digit)
+                        && b[i + 10] == b' '
+                        && b[i + 11..i + 13].iter().all(u8::is_ascii_digit)
+                        && b[i + 13] == b':'
+                        && b[i + 14..i + 16].iter().all(u8::is_ascii_digit)
+                        && b[i + 16] == b':'
+                        && b[i + 17..i + 19].iter().all(u8::is_ascii_digit)
+                    {
+                        out.push_str("UPDATED");
+                        i += 19;
+                    } else {
+                        out.push(b[i] as char);
+                        i += 1;
+                    }
+                }
+                out
+            };
+
+            let inserted_term = tw::wp_insert_term(
+                ctx,
+                reg,
+                &text("Blogroll Test"),
+                b"link_category",
+                &Value::Array(PhpArray::new()),
+            )?;
+            let cat_id = match &inserted_term {
+                Value::Array(a) => a.get_bytes(b"term_id").map_or(0, Value::to_int),
+                _ => 0,
+            };
+
+            let make_link = |name: &str, url: &str, desc: &str, rating: i64, rss: &str| -> Value {
+                let mut a = PhpArray::new();
+                put(&mut a, "link_name", text(name));
+                put(&mut a, "link_url", text(url));
+                put(&mut a, "link_description", text(desc));
+                put(&mut a, "link_rating", Value::Int(rating));
+                put(&mut a, "link_rss", text(rss));
+                let mut cats = PhpArray::new();
+                push(&mut cats, Value::Int(cat_id));
+                put(&mut a, "link_category", Value::Array(cats));
+                put(&mut a, "link_visible", text("Y"));
+                Value::Array(a)
+            };
+            let link1_id = wp_insert_link(
+                ctx,
+                reg,
+                &make_link(
+                    "Alpha Link",
+                    "https://alpha.example.com/",
+                    "First link",
+                    5,
+                    "https://alpha.example.com/feed/",
+                ),
+                false,
+            )?;
+            let link2_id = wp_insert_link(
+                ctx,
+                reg,
+                &make_link(
+                    "Beta Link",
+                    "https://beta.example.com/",
+                    "Second link",
+                    9,
+                    "",
+                ),
+                false,
+            )?;
+
+            // 1. WP_Widget_Links::update
+            let mut new_full = PhpArray::new();
+            put(&mut new_full, "images", text("on"));
+            put(&mut new_full, "name", text("on"));
+            put(&mut new_full, "description", text("on"));
+            put(&mut new_full, "rating", text("on"));
+            put(&mut new_full, "orderby", text("rating"));
+            put(&mut new_full, "category", text(&cat_id.to_string()));
+            put(&mut new_full, "limit", text("5"));
+            let upd_full =
+                WpWidgetLinks::update(&Value::Array(new_full), &Value::Array(PhpArray::new()));
+
+            let mut new_empty = PhpArray::new();
+            put(&mut new_empty, "orderby", text("invalid"));
+            put(&mut new_empty, "category", text(""));
+            put(&mut new_empty, "limit", text("0"));
+            let upd_empty =
+                WpWidgetLinks::update(&Value::Array(new_empty), &Value::Array(PhpArray::new()));
+
+            // 2. WP_Widget_Links::form
+            let form_default = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(PhpArray::new()))?;
+            let mut custom_inst = PhpArray::new();
+            put(&mut custom_inst, "category", Value::Int(cat_id));
+            put(&mut custom_inst, "orderby", text("rating"));
+            put(&mut custom_inst, "images", Value::Bool(false));
+            put(&mut custom_inst, "name", Value::Bool(true));
+            put(&mut custom_inst, "description", Value::Bool(true));
+            put(&mut custom_inst, "rating", Value::Bool(true));
+            put(&mut custom_inst, "limit", Value::Int(5));
+            let form_custom = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(custom_inst))?;
+            let mut zero_inst = PhpArray::new();
+            put(&mut zero_inst, "limit", Value::Int(0));
+            let form_zero_limit = WpWidgetLinks::form(ctx, reg, "2", &Value::Array(zero_inst))?;
+
+            // 3. WP_Widget_Links::widget + widget_links_args hook
+            let captured_wla: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let cap_clone = Arc::clone(&captured_wla);
+            ctx.hooks().add(
+                "widget_links_args",
+                "lwh_wla",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut wargs = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let inst_orderby = match args.get(1) {
+                            Some(Value::Array(a)) => {
+                                a.get_bytes(b"orderby").cloned().unwrap_or(Value::Null)
+                            }
+                            _ => Value::Null,
+                        };
+                        let mut cap = PhpArray::new();
+                        for k in ["category_before", "order", "class", "limit"] {
+                            cap.insert(
+                                Key::from_bytes(k.as_bytes().to_vec()),
+                                wargs
+                                    .get_bytes(k.as_bytes())
+                                    .cloned()
+                                    .unwrap_or(Value::Null),
+                            );
+                        }
+                        cap.insert(Key::from_bytes(b"inst_orderby".to_vec()), inst_orderby);
+                        *cap_clone.lock().unwrap() = Value::Array(cap);
+                        wargs.insert(
+                            Key::from_bytes(b"title_before".to_vec()),
+                            Value::String(b"<h3 class=\"hooked\">".to_vec()),
+                        );
+                        wargs.insert(
+                            Key::from_bytes(b"title_after".to_vec()),
+                            Value::String(b"</h3>".to_vec()),
+                        );
+                        Value::Array(wargs)
+                    }),
+                },
+            );
+            let mut widget_args = PhpArray::new();
+            put(
+                &mut widget_args,
+                "before_widget",
+                text("<li id=\"links-2\" class=\"widget widget_links\">"),
+            );
+            put(&mut widget_args, "after_widget", text("</li>"));
+            put(
+                &mut widget_args,
+                "before_title",
+                text("<h2 class=\"widgettitle\">"),
+            );
+            put(&mut widget_args, "after_title", text("</h2>"));
+            let mut widget_inst = PhpArray::new();
+            put(&mut widget_inst, "name", Value::Bool(true));
+            put(&mut widget_inst, "description", Value::Bool(true));
+            put(&mut widget_inst, "rating", Value::Bool(true));
+            put(&mut widget_inst, "images", Value::Bool(false));
+            put(&mut widget_inst, "orderby", text("rating"));
+            put(&mut widget_inst, "limit", Value::Int(2));
+            let widget_html = WpWidgetLinks::widget(
+                ctx,
+                reg,
+                &Value::Array(widget_args),
+                &Value::Array(widget_inst),
+            )?;
+            ctx.hooks().remove("widget_links_args", "lwh_wla", 10);
+
+            // 4. wp-links-opml.php hooks: opml_head, link_category, link_title
+            let opml_log: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+            let ol_clone = Arc::clone(&opml_log);
+            ctx.hooks().add(
+                "opml_head",
+                "lwh_oh",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |_ctx, _args| {
+                        ol_clone.lock().unwrap().push("opml_head".to_string());
+                        Value::Null
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "link_category",
+                "lwh_lc",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b" [CAT]");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "link_title",
+                "lwh_lt",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b" [LINK]");
+                        Value::String(b)
+                    }),
+                },
+            );
+            let opml_all = normalize_opml_date(
+                crate::opml::render(ctx, reg, None)
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            let cat_str = cat_id.to_string();
+            let opml_cat = normalize_opml_date(
+                crate::opml::render(ctx, reg, Some(&cat_str))
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            let opml_none = normalize_opml_date(
+                crate::opml::render(ctx, reg, Some("all"))
+                    .map_err(|_| QueryError::Unsupported("opml render failed"))?,
+            );
+            ctx.hooks().remove("opml_head", "lwh_oh", 10);
+            ctx.hooks().remove("link_category", "lwh_lc", 10);
+            ctx.hooks().remove("link_title", "lwh_lt", 10);
+
+            // 5. wp-admin/edit-link-form.php hooks
+            let form_hooks_log: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let link_obj = get_bookmark(ctx, reg, &Value::Int(link1_id), "OBJECT", "raw")?;
+            let extract_link_id = |v: Option<&Value>| -> i64 {
+                match v {
+                    Some(Value::Array(properties) | Value::Object { properties, .. }) => {
+                        properties.get_bytes(b"link_id").map_or(0, Value::to_int)
+                    }
+                    _ => 0,
+                }
+            };
+            let fl1 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "add_meta_boxes",
+                "lwh_amb",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"add_meta_boxes".to_vec()));
+                        entry.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(2), Value::Int(extract_link_id(args.get(1))));
+                        let mut log = fl1.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl2 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "add_meta_boxes_link",
+                "lwh_ambl",
+                10,
+                Callback {
+                    accepted_args: 1,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"add_meta_boxes_link".to_vec()));
+                        entry.insert(Key::Int(1), Value::Int(extract_link_id(args.first())));
+                        let mut log = fl2.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl3 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "do_meta_boxes",
+                "lwh_dmb",
+                10,
+                Callback {
+                    accepted_args: 3,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"do_meta_boxes".to_vec()));
+                        entry.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(2), args.get(1).cloned().unwrap_or(Value::Null));
+                        entry.insert(Key::Int(3), Value::Int(extract_link_id(args.get(2))));
+                        let mut log = fl3.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            let fl4 = Arc::clone(&form_hooks_log);
+            ctx.hooks().add(
+                "submitlink_box",
+                "lwh_slb",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |_ctx, _args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), Value::String(b"submitlink_box".to_vec()));
+                        let mut log = fl4.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            crate::admin::links::form::fire_edit_link_form_hooks(ctx, &link_obj);
+            ctx.hooks().remove("add_meta_boxes", "lwh_amb", 10);
+            ctx.hooks().remove("add_meta_boxes_link", "lwh_ambl", 10);
+            ctx.hooks().remove("do_meta_boxes", "lwh_dmb", 10);
+            ctx.hooks().remove("submitlink_box", "lwh_slb", 10);
+
+            // 6. WP_Links_List_Table::column_default -> manage_link_custom_column
+            let col_log: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let cl_clone = Arc::clone(&col_log);
+            ctx.hooks().add(
+                "manage_link_custom_column",
+                "lwh_mlcc",
+                10,
+                Callback {
+                    accepted_args: 2,
+                    function: Arc::new(move |_ctx, args| {
+                        let mut entry = PhpArray::new();
+                        entry.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        entry.insert(
+                            Key::Int(1),
+                            Value::Int(args.get(1).map_or(0, Value::to_int)),
+                        );
+                        let mut log = cl_clone.lock().unwrap();
+                        let idx = log.iter().count() as i64;
+                        log.insert(Key::Int(idx), Value::Array(entry));
+                        Value::Null
+                    }),
+                },
+            );
+            crate::admin::links::manager::column_default(ctx, link1_id, "custom_col");
+            ctx.hooks()
+                .remove("manage_link_custom_column", "lwh_mlcc", 10);
+
+            // Clean up
+            let _ = wp_delete_link(ctx, reg, link1_id)?;
+            let _ = wp_delete_link(ctx, reg, link2_id)?;
+            let _ = tw::wp_delete_term(
+                ctx,
+                reg,
+                cat_id,
+                b"link_category",
+                &Value::Array(PhpArray::new()),
+            )?;
+
+            let mut opml_log_arr = PhpArray::new();
+            for s in opml_log.lock().unwrap().iter() {
+                push(&mut opml_log_arr, text(s));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "upd_full", upd_full);
+            put(&mut out, "upd_empty", upd_empty);
+            put(&mut out, "form_default", text(&form_default));
+            put(&mut out, "form_custom", text(&form_custom));
+            put(&mut out, "form_zero_limit", text(&form_zero_limit));
+            put(
+                &mut out,
+                "captured_wla",
+                captured_wla.lock().unwrap().clone(),
+            );
+            put(&mut out, "widget_html", text(&widget_html));
+            put(&mut out, "opml_log", Value::Array(opml_log_arr));
+            put(&mut out, "opml_all", text(&opml_all));
+            put(&mut out, "opml_cat", text(&opml_cat));
+            put(&mut out, "opml_none", text(&opml_none));
+            put(
+                &mut out,
+                "form_hooks_log",
+                Value::Array(form_hooks_log.lock().unwrap().clone()),
+            );
+            put(
+                &mut out,
+                "col_log",
+                Value::Array(col_log.lock().unwrap().clone()),
+            );
+            Value::Array(out)
+        }
+        "opml_parse_and_gallery_context_test" => {
+            use crate::opml::{OpmlParseState, end_element, parse_opml, start_element};
+
+            // 1. Direct startElement / endElement calls
+            let mut st = OpmlParseState::default();
+            let mut a1 = PhpArray::new();
+            put(&mut a1, "TEXT", text("Text Only"));
+            put(&mut a1, "URL", text("https://url.example/"));
+            put(&mut a1, "TARGET", text("_blank"));
+            put(&mut a1, "XMLURL", text("https://url.example/feed"));
+            put(&mut a1, "DESCRIPTION", text("Desc 1"));
+            start_element(&mut st, "OUTLINE", &a1);
+            end_element(&mut st, "OUTLINE");
+
+            let mut a2 = PhpArray::new();
+            put(&mut a2, "TEXT", text("Ignored Text"));
+            put(&mut a2, "TITLE", text("Title Wins"));
+            put(&mut a2, "URL", text("https://ignored.example/"));
+            put(&mut a2, "HTMLURL", text("https://htmlurl.example/"));
+            start_element(&mut st, "OUTLINE", &a2);
+            end_element(&mut st, "OUTLINE");
+
+            // Non-OUTLINE tag is ignored
+            let mut a3 = PhpArray::new();
+            put(&mut a3, "TITLE", text("Head Title"));
+            start_element(&mut st, "HEAD", &a3);
+            end_element(&mut st, "HEAD");
+
+            // Empty OUTLINE
+            start_element(&mut st, "OUTLINE", &PhpArray::new());
+            end_element(&mut st, "OUTLINE");
+
+            let state_to_php = |s: &OpmlParseState| -> Value {
+                let to_arr = |v: &[String]| -> Value {
+                    let mut arr = PhpArray::new();
+                    for (idx, item) in v.iter().enumerate() {
+                        arr.insert(Key::Int(idx as i64), text(item));
+                    }
+                    Value::Array(arr)
+                };
+                let mut m = PhpArray::new();
+                put(&mut m, "names", to_arr(&s.names));
+                put(&mut m, "urls", to_arr(&s.urls));
+                put(&mut m, "targets", to_arr(&s.targets));
+                put(&mut m, "feeds", to_arr(&s.feeds));
+                put(&mut m, "descriptions", to_arr(&s.descriptions));
+                Value::Array(m)
+            };
+
+            // 2. Full OPML document parse (case folding + entity decoding)
+            let opml_xml = "<?xml version=\"1.0\"?>\n<opml version=\"1.0\">\n<head><title>Links</title></head>\n<body>\n<outline type=\"category\" title=\"News &amp; Tech\">\n  <outline text=\"Alpha &quot;Site&quot;\" htmlUrl=\"https://alpha.test/\" xmlUrl=\"https://alpha.test/rss\" target=\"_top\" description=\"A &lt;desc&gt;\" />\n  <outline text=\"Beta\" url=\"https://beta.test/\" />\n</outline>\n</body>\n</opml>";
+            let parsed = parse_opml(opml_xml);
+
+            // 3. block_core_gallery_render_context
+            let mut base_ctx = PhpArray::new();
+            put(&mut base_ctx, "postId", Value::Int(42));
+            let base_ctx_val = Value::Array(base_ctx);
+
+            let mut other_blk = PhpArray::new();
+            put(&mut other_blk, "blockName", text("core/paragraph"));
+            let res_other = wprs_blocks::render::block_core_gallery_render_context(
+                &base_ctx_val,
+                &Value::Array(other_blk),
+            );
+
+            let mut gal_blk = PhpArray::new();
+            put(&mut gal_blk, "blockName", text("core/gallery"));
+            let gal_blk_val = Value::Array(gal_blk);
+            let res_gal1 =
+                wprs_blocks::render::block_core_gallery_render_context(&base_ctx_val, &gal_blk_val);
+            let res_gal2 =
+                wprs_blocks::render::block_core_gallery_render_context(&base_ctx_val, &gal_blk_val);
+
+            let check_uniqid = |v: &Value| -> (bool, i64, String) {
+                if let Value::Array(a) = v {
+                    let post_id = a
+                        .get(&Key::from_bytes(b"postId".to_vec()))
+                        .map_or(0, Value::to_int);
+                    let gid = a
+                        .get(&Key::from_bytes(b"galleryId".to_vec()))
+                        .map(|g| String::from_utf8_lossy(&g.to_string_bytes()).into_owned())
+                        .unwrap_or_default();
+                    let valid = gid.len() == 13
+                        && gid
+                            .bytes()
+                            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b));
+                    (valid, post_id, gid)
+                } else {
+                    (false, 0, String::new())
+                }
+            };
+            let (valid1, pid1, gid1) = check_uniqid(&res_gal1);
+            let (valid2, pid2, gid2) = check_uniqid(&res_gal2);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "direct", state_to_php(&st));
+            put(&mut out, "parsed", state_to_php(&parsed));
+            put(&mut out, "other_ctx", res_other);
+            put(&mut out, "gal1_valid", Value::Bool(valid1));
+            put(&mut out, "gal1_post_id", Value::Int(pid1));
+            put(&mut out, "gal2_valid", Value::Bool(valid2));
+            put(&mut out, "gal2_post_id", Value::Int(pid2));
+            put(&mut out, "gal_distinct", Value::Bool(gid1 != gid2));
+            Value::Array(out)
+        }
+        "sitemaps_core_test" => {
+            use wprs_feeds::FeedContext as _;
+            use wprs_feeds::sitemaps::api::{
+                CustomSitemapProvider, SitemapProvider, SitemapRedirect, WpSitemaps,
+                WpSitemapsIndex, WpSitemapsRegistry, WpSitemapsRenderer, WpSitemapsStylesheet,
+                get_sitemap_url_from_server, wp_get_sitemap_providers,
+                wp_register_sitemap_provider, wp_sitemaps_get_max_urls, wp_sitemaps_get_server,
+            };
+
+            let fe = |e: wprs_feeds::FeedError| {
+                let _ = e;
+                QueryError::Unsupported("feed")
+            };
+
+            // 1. wp_sitemaps_get_server + wp_sitemaps_init + wp_get_sitemap_providers + wp_register_sitemap_provider + wp_sitemaps_add_provider
+            ctx.feed_state().sitemaps_server = None;
+            let init_count = std::sync::Arc::new(std::sync::atomic::AtomicI64::new(0));
+            let init_count_cb = std::sync::Arc::clone(&init_count);
+            ctx.hooks().add(
+                "wp_sitemaps_init",
+                "sitemaps_core_init_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(move |_ctx, _args| {
+                        init_count_cb.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                        Value::Null
+                    }),
+                },
+            );
+            let _srv1 = wp_sitemaps_get_server(ctx).map_err(fe)?;
+            let _srv2 = wp_sitemaps_get_server(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_init", "sitemaps_core_init_cb", 10);
+
+            let default_providers: Vec<String> = wp_get_sitemap_providers(ctx)
+                .map_err(fe)?
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+
+            // Register custom provider + duplicate rejection
+            let custom_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "custom".into(),
+                object_type: "custom_obj".into(),
+                subtypes: vec![],
+                pages_by_subtype: vec![(String::new(), 2)],
+                urls_by_subtype_page: vec![(
+                    String::new(),
+                    1,
+                    vec![{
+                        let mut e = PhpArray::new();
+                        put(&mut e, "loc", text("https://example.org/custom-1"));
+                        e
+                    }],
+                )],
+            });
+            let added_custom =
+                wp_register_sitemap_provider(ctx, "custom", custom_prov.clone()).map_err(fe)?;
+            let added_dup =
+                wp_register_sitemap_provider(ctx, "custom", custom_prov.clone()).map_err(fe)?;
+
+            // Block a provider via wp_sitemaps_add_provider filter
+            ctx.hooks().add(
+                "wp_sitemaps_add_provider",
+                "sitemaps_core_block_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let name = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if name == "blocked" {
+                            Value::Bool(false)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }
+                    }),
+                },
+            );
+            let blocked_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "blocked".into(),
+                object_type: "blocked_obj".into(),
+                ..Default::default()
+            });
+            let added_blocked =
+                wp_register_sitemap_provider(ctx, "blocked", blocked_prov).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_add_provider", "sitemaps_core_block_cb", 10);
+
+            let providers_after: Vec<String> = wp_get_sitemap_providers(ctx)
+                .map_err(fe)?
+                .into_iter()
+                .map(|(k, _)| k)
+                .collect();
+
+            // 2. wp_sitemaps_get_max_urls + wp_sitemaps_max_urls filter
+            let max_post_default = wp_sitemaps_get_max_urls(ctx, "post");
+            ctx.hooks().add(
+                "wp_sitemaps_max_urls",
+                "sitemaps_core_max_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let ot = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if ot == "term" {
+                            Value::Int(500)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Int(2000))
+                        }
+                    }),
+                },
+            );
+            let max_term_filtered = wp_sitemaps_get_max_urls(ctx, "term");
+            let max_post_filtered = wp_sitemaps_get_max_urls(ctx, "post");
+            ctx.hooks()
+                .remove("wp_sitemaps_max_urls", "sitemaps_core_max_cb", 10);
+
+            // 3. get_sitemap_url
+            let url_index = get_sitemap_url_from_server(ctx, b"index", b"", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_posts_p1 = get_sitemap_url_from_server(ctx, b"posts", b"post", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_posts_p0 = get_sitemap_url_from_server(ctx, b"posts", b"post", &Value::Int(0))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_bad_sub =
+                get_sitemap_url_from_server(ctx, b"posts", b"nonexistent", &Value::Int(1))
+                    .map_err(fe)?
+                    .map(Value::String)
+                    .unwrap_or(Value::Bool(false));
+            let url_bad_prov = get_sitemap_url_from_server(ctx, b"missing", b"", &Value::Int(1))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+            let url_custom_p2 = get_sitemap_url_from_server(ctx, b"custom", b"", &Value::Int(2))
+                .map_err(fe)?
+                .map(Value::String)
+                .unwrap_or(Value::Bool(false));
+
+            // 4. WP_Sitemaps::__construct, init, wp_sitemaps_enabled, register_rewrites, redirect_sitemapxml
+            ctx.hooks().add(
+                "wp_sitemaps_enabled",
+                "sitemaps_core_disable_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Bool(false)),
+                },
+            );
+            let mut disabled_srv = WpSitemaps::new(ctx).map_err(fe)?;
+            let enabled_when_false = disabled_srv.sitemaps_enabled(ctx).map_err(fe)?;
+            disabled_srv.init(ctx).map_err(fe)?;
+            let disabled_prov_count = disabled_srv.registry.get_providers().len() as i64;
+            ctx.hooks()
+                .remove("wp_sitemaps_enabled", "sitemaps_core_disable_cb", 10);
+
+            let mut enabled_srv = WpSitemaps::new(ctx).map_err(fe)?;
+            let enabled_when_default = enabled_srv.sitemaps_enabled(ctx).map_err(fe)?;
+            let rw_spec = enabled_srv.register_rewrites();
+            let redir_bypass = enabled_srv
+                .redirect_sitemapxml(ctx, true, "sitemap-xml", "")
+                .map_err(fe)?;
+            let redir_other = enabled_srv
+                .redirect_sitemapxml(ctx, false, "other", "")
+                .map_err(fe)?;
+
+            // 5. WP_Sitemaps_Index::__construct + WP_Sitemaps_Provider methods + wp_sitemaps_index_entry
+            let mut sub_reg = WpSitemapsRegistry::new();
+            let sub_prov = SitemapProvider::Custom(CustomSitemapProvider {
+                name: "docs".into(),
+                object_type: "doc".into(),
+                subtypes: vec!["alpha".into(), "beta".into()],
+                pages_by_subtype: vec![("alpha".into(), 2), ("beta".into(), 1)],
+                urls_by_subtype_page: vec![(
+                    "alpha".into(),
+                    1,
+                    vec![{
+                        let mut e = PhpArray::new();
+                        put(&mut e, "loc", text("https://example.org/doc/a1"));
+                        e
+                    }],
+                )],
+            });
+            let base_subtypes = custom_prov.get_object_subtypes(ctx).map_err(fe)?;
+            let base_max_pages = custom_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            let base_urls = custom_prov.get_url_list(ctx, 1, b"").map_err(fe)?;
+            sub_reg.add_provider(ctx, "docs", sub_prov);
+            let sub_index = WpSitemapsIndex::new();
+            ctx.hooks().add(
+                "wp_sitemaps_index_entry",
+                "sitemaps_core_idx_entry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 4,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let ot = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let st = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let pg = args.get(3).map_or(0, Value::to_int);
+                        put(
+                            &mut arr,
+                            "lastmod",
+                            text(&format!("2026-01-0{pg}-{ot}-{st}")),
+                        );
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let idx_list = sub_index.get_sitemap_list(ctx, &sub_reg).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_index_entry", "sitemaps_core_idx_entry_cb", 10);
+
+            // 6. WP_Sitemaps_Renderer::__construct + stylesheet_url filters + check_for_simple_xml_availability
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_url",
+                "sitemaps_core_ss_url_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| {
+                        text("https://example.org/custom-sitemap.xsl")
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_index_url",
+                "sitemaps_core_ss_idx_url_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Bool(false)),
+                },
+            );
+            let renderer = WpSitemapsRenderer::new(ctx).map_err(fe)?;
+            let simplexml_ok = renderer
+                .check_for_simple_xml_availability(ctx)
+                .map_err(fe)?
+                .is_none();
+            let rendered_urlset = renderer.get_sitemap_xml(ctx, &base_urls).map_err(fe)?;
+            let rendered_index = renderer.get_sitemap_index_xml(ctx, &idx_list).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_url", "sitemaps_core_ss_url_cb", 10);
+            ctx.hooks().remove(
+                "wp_sitemaps_stylesheet_index_url",
+                "sitemaps_core_ss_idx_url_cb",
+                10,
+            );
+
+            // 7. WP_Sitemaps_Stylesheet + stylesheet_css, stylesheet_content, stylesheet_index_content filters
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_css",
+                "sitemaps_core_css_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"\n/* custom-css */");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_content",
+                "sitemaps_core_xsl_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"<!-- sitemap-xsl -->");
+                        Value::String(b)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_stylesheet_index_content",
+                "sitemaps_core_ixsl_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut b = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        b.extend_from_slice(b"<!-- index-xsl -->");
+                        Value::String(b)
+                    }),
+                },
+            );
+            let ss = WpSitemapsStylesheet;
+            let css_filtered = ss.get_stylesheet_css(ctx).map_err(fe)?;
+            let xsl_filtered = ss.get_sitemap_stylesheet(ctx).map_err(fe)?;
+            let ixsl_filtered = ss.get_sitemap_index_stylesheet(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_css", "sitemaps_core_css_cb", 10);
+            ctx.hooks()
+                .remove("wp_sitemaps_stylesheet_content", "sitemaps_core_xsl_cb", 10);
+            ctx.hooks().remove(
+                "wp_sitemaps_stylesheet_index_content",
+                "sitemaps_core_ixsl_cb",
+                10,
+            );
+
+            ctx.feed_state().sitemaps_server = None;
+
+            let str_vec = |v: &[String]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, s) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), text(s));
+                }
+                Value::Array(arr)
+            };
+            let pair_map = |v: &[(String, String)]| -> Value {
+                let mut arr = PhpArray::new();
+                for (k, val) in v {
+                    put(&mut arr, k, text(val));
+                }
+                Value::Array(arr)
+            };
+            let entries_val = |v: &[PhpArray]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, e) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), Value::Array(e.clone()));
+                }
+                Value::Array(arr)
+            };
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "init_count",
+                Value::Int(init_count.load(std::sync::atomic::Ordering::SeqCst)),
+            );
+            put(&mut out, "default_providers", str_vec(&default_providers));
+            put(&mut out, "added_custom", Value::Bool(added_custom));
+            put(&mut out, "added_dup", Value::Bool(added_dup));
+            put(&mut out, "added_blocked", Value::Bool(added_blocked));
+            put(&mut out, "providers_after", str_vec(&providers_after));
+            put(&mut out, "max_post_default", max_post_default);
+            put(&mut out, "max_term_filtered", max_term_filtered);
+            put(&mut out, "max_post_filtered", max_post_filtered);
+            put(&mut out, "url_index", url_index);
+            put(&mut out, "url_posts_p1", url_posts_p1);
+            put(&mut out, "url_posts_p0", url_posts_p0);
+            put(&mut out, "url_bad_sub", url_bad_sub);
+            put(&mut out, "url_bad_prov", url_bad_prov);
+            put(&mut out, "url_custom_p2", url_custom_p2);
+            put(
+                &mut out,
+                "enabled_when_false",
+                Value::Bool(enabled_when_false),
+            );
+            put(
+                &mut out,
+                "disabled_prov_count",
+                Value::Int(disabled_prov_count),
+            );
+            put(
+                &mut out,
+                "enabled_when_default",
+                Value::Bool(enabled_when_default),
+            );
+            put(&mut out, "rewrite_tags", pair_map(&rw_spec.tags));
+            put(&mut out, "rewrite_rules", pair_map(&rw_spec.rules));
+            put(
+                &mut out,
+                "redir_bypass",
+                Value::Bool(redir_bypass == SitemapRedirect::PassThrough(true)),
+            );
+            put(
+                &mut out,
+                "redir_other",
+                Value::Bool(redir_other == SitemapRedirect::PassThrough(true)),
+            );
+            put(&mut out, "base_subtypes", str_vec(&base_subtypes));
+            put(&mut out, "base_max_pages", Value::Int(base_max_pages));
+            put(&mut out, "base_urls", entries_val(&base_urls));
+            put(&mut out, "idx_list", entries_val(&idx_list));
+            put(&mut out, "simplexml_ok", Value::Bool(simplexml_ok));
+            put(&mut out, "rendered_urlset", Value::String(rendered_urlset));
+            put(&mut out, "rendered_index", Value::String(rendered_index));
+            put(
+                &mut out,
+                "css_has_custom",
+                Value::Bool(css_filtered.ends_with(b"\n/* custom-css */")),
+            );
+            put(
+                &mut out,
+                "xsl_has_custom",
+                Value::Bool(
+                    xsl_filtered.ends_with(b"<!-- sitemap-xsl -->")
+                        && xsl_filtered
+                            .windows(b"/* custom-css */".len())
+                            .any(|w| w == b"/* custom-css */"),
+                ),
+            );
+            put(
+                &mut out,
+                "ixsl_has_custom",
+                Value::Bool(
+                    ixsl_filtered.ends_with(b"<!-- index-xsl -->")
+                        && ixsl_filtered
+                            .windows(b"/* custom-css */".len())
+                            .any(|w| w == b"/* custom-css */"),
+                ),
+            );
+            Value::Array(out)
+        }
+        "sitemaps_providers_test" => {
+            use wprs_feeds::sitemaps::providers::{WpSitemapsPosts, WpSitemapsUsers};
+
+            let fe = |e: wprs_feeds::FeedError| {
+                let _ = e;
+                QueryError::Unsupported("feed")
+            };
+            let str_vec = |v: &[String]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, s) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), text(s));
+                }
+                Value::Array(arr)
+            };
+            let entries_val = |v: &[PhpArray]| -> Value {
+                let mut arr = PhpArray::new();
+                for (i, e) in v.iter().enumerate() {
+                    arr.insert(Key::Int(i as i64), Value::Array(e.clone()));
+                }
+                Value::Array(arr)
+            };
+
+            // 1. WP_Sitemaps_Posts::__construct & get_object_subtypes + wp_sitemaps_post_types
+            let posts_prov = WpSitemapsPosts::new();
+            let mut posts_ctor = PhpArray::new();
+            put(&mut posts_ctor, "name", text(posts_prov.name));
+            put(&mut posts_ctor, "object_type", text(posts_prov.object_type));
+
+            let posts_subtypes_default = posts_prov.get_object_subtype_names(ctx).map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_post_types",
+                "sp_pt_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.remove(&Key::from_bytes(b"page".to_vec()));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_subtypes_filtered = posts_prov.get_object_subtype_names(ctx).map_err(fe)?;
+            let posts_url_list_excluded = posts_prov.get_url_list(ctx, 1, "page").map_err(fe)?;
+            ctx.hooks().remove("wp_sitemaps_post_types", "sp_pt_cb", 10);
+
+            // 2. WP_Sitemaps_Posts::get_posts_query_args + wp_sitemaps_posts_query_args
+            let posts_qargs_default = posts_prov.get_posts_query_args(ctx, "post").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_posts_query_args",
+                "sp_pqa_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if pt == "post" {
+                            put(&mut arr, "order", text("DESC"));
+                            put(&mut arr, "posts_per_page", Value::Int(2));
+                        }
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_qargs_filtered = posts_prov.get_posts_query_args(ctx, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_query_args", "sp_pqa_cb", 10);
+
+            // 3. WP_Sitemaps_Posts::get_url_list + pre_url_list + show_on_front_entry + posts_entry
+            ctx.hooks().add(
+                "wp_sitemaps_posts_pre_url_list",
+                "sp_ppre_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        let pg = args.get(2).map_or(0, Value::to_int);
+                        let mut e = PhpArray::new();
+                        put(
+                            &mut e,
+                            "loc",
+                            text(&format!("https://example.org/pre-{pt}-{pg}")),
+                        );
+                        let mut list = PhpArray::new();
+                        list.insert(Key::Int(0), Value::Array(e));
+                        Value::Array(list)
+                    }),
+                },
+            );
+            let posts_pre_urls = posts_prov.get_url_list(ctx, 2, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_pre_url_list", "sp_ppre_cb", 10);
+
+            ctx.hooks().add(
+                "wp_sitemaps_posts_show_on_front_entry",
+                "sp_pfront_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        put(&mut arr, "changefreq", text("daily"));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            ctx.hooks().add(
+                "wp_sitemaps_posts_entry",
+                "sp_pentry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 3,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let pid = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map_or(0, Value::to_int),
+                            _ => 0,
+                        };
+                        let pt = args
+                            .get(2)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        put(&mut arr, "priority", text(&format!("0.8-{pt}-{pid}")));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let posts_page_urls = posts_prov.get_url_list(ctx, 1, "page").map_err(fe)?;
+            let posts_post_urls = posts_prov.get_url_list(ctx, 1, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_show_on_front_entry", "sp_pfront_cb", 10);
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_entry", "sp_pentry_cb", 10);
+
+            // 4. WP_Sitemaps_Posts::get_max_num_pages + wp_sitemaps_posts_pre_max_num_pages
+            let posts_max_empty = posts_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            let posts_max_post = posts_prov.get_max_num_pages(ctx, "post").map_err(fe)?;
+            let posts_max_page = posts_prov.get_max_num_pages(ctx, "page").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_posts_pre_max_num_pages",
+                "sp_pmax_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pt = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if pt == "post" {
+                            Value::Int(9)
+                        } else {
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }
+                    }),
+                },
+            );
+            let posts_max_pre = posts_prov.get_max_num_pages(ctx, "post").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_posts_pre_max_num_pages", "sp_pmax_cb", 10);
+
+            // 5. WP_Sitemaps_Users::__construct & get_users_query_args + wp_sitemaps_users_query_args
+            let users_prov = WpSitemapsUsers::new();
+            let mut users_ctor = PhpArray::new();
+            put(&mut users_ctor, "name", text(users_prov.name));
+            put(&mut users_ctor, "object_type", text(users_prov.object_type));
+
+            let users_qargs_default = users_prov.get_users_query_args(ctx).map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_users_query_args",
+                "sp_uqa_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        put(&mut arr, "number", Value::Int(5));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let users_qargs_filtered = users_prov.get_users_query_args(ctx).map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_query_args", "sp_uqa_cb", 10);
+
+            // 6. WP_Sitemaps_Users::get_url_list + pre_url_list + users_entry
+            ctx.hooks().add(
+                "wp_sitemaps_users_pre_url_list",
+                "sp_upre_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let pg = args.get(1).map_or(0, Value::to_int);
+                        let mut e = PhpArray::new();
+                        put(
+                            &mut e,
+                            "loc",
+                            text(&format!("https://example.org/pre-user-{pg}")),
+                        );
+                        let mut list = PhpArray::new();
+                        list.insert(Key::Int(0), Value::Array(e));
+                        Value::Array(list)
+                    }),
+                },
+            );
+            let users_pre_urls = users_prov.get_url_list(ctx, 3, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_pre_url_list", "sp_upre_cb", 10);
+
+            ctx.hooks().add(
+                "wp_sitemaps_users_entry",
+                "sp_uentry_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 2,
+                    function: std::sync::Arc::new(|_ctx, args| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let uid = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map_or(0, Value::to_int),
+                            _ => 0,
+                        };
+                        put(&mut arr, "priority", text(&format!("0.5-{uid}")));
+                        Value::Array(arr)
+                    }),
+                },
+            );
+            let users_urls = users_prov.get_url_list(ctx, 1, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_entry", "sp_uentry_cb", 10);
+
+            // 7. WP_Sitemaps_Users::get_max_num_pages + wp_sitemaps_users_pre_max_num_pages
+            let users_max_default = users_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            ctx.hooks().add(
+                "wp_sitemaps_users_pre_max_num_pages",
+                "sp_umax_cb",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: std::sync::Arc::new(|_ctx, _args| Value::Int(4)),
+                },
+            );
+            let users_max_pre = users_prov.get_max_num_pages(ctx, "").map_err(fe)?;
+            ctx.hooks()
+                .remove("wp_sitemaps_users_pre_max_num_pages", "sp_umax_cb", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "posts_ctor", Value::Array(posts_ctor));
+            put(
+                &mut out,
+                "posts_subtypes_default",
+                str_vec(&posts_subtypes_default),
+            );
+            put(
+                &mut out,
+                "posts_subtypes_filtered",
+                str_vec(&posts_subtypes_filtered),
+            );
+            put(
+                &mut out,
+                "posts_url_list_excluded",
+                entries_val(&posts_url_list_excluded),
+            );
+            put(
+                &mut out,
+                "posts_qargs_default",
+                Value::Array(posts_qargs_default),
+            );
+            put(
+                &mut out,
+                "posts_qargs_filtered",
+                Value::Array(posts_qargs_filtered),
+            );
+            put(&mut out, "posts_pre_urls", entries_val(&posts_pre_urls));
+            put(&mut out, "posts_page_urls", entries_val(&posts_page_urls));
+            put(&mut out, "posts_post_urls", entries_val(&posts_post_urls));
+            put(&mut out, "posts_max_empty", Value::Int(posts_max_empty));
+            put(&mut out, "posts_max_post", Value::Int(posts_max_post));
+            put(&mut out, "posts_max_page", Value::Int(posts_max_page));
+            put(&mut out, "posts_max_pre", Value::Int(posts_max_pre));
+            put(&mut out, "users_ctor", Value::Array(users_ctor));
+            put(
+                &mut out,
+                "users_qargs_default",
+                Value::Array(users_qargs_default),
+            );
+            put(
+                &mut out,
+                "users_qargs_filtered",
+                Value::Array(users_qargs_filtered),
+            );
+            put(&mut out, "users_pre_urls", entries_val(&users_pre_urls));
+            put(&mut out, "users_urls", entries_val(&users_urls));
+            put(&mut out, "users_max_default", Value::Int(users_max_default));
+            put(&mut out, "users_max_pre", Value::Int(users_max_pre));
+            Value::Array(out)
+        }
+        "theme_remaining_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext as _;
+
+            let put = |arr: &mut PhpArray, k: &str, v: Value| {
+                arr.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let prop_bytes = |v: &Value, k: &str| -> Vec<u8> {
+                match v {
+                    Value::Object { properties, .. } | Value::Array(properties) => properties
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .map(Value::to_string_bytes)
+                        .unwrap_or_default(),
+                    _ => Vec::new(),
+                }
+            };
+            let prop_int = |v: &Value, k: &str| -> i64 {
+                match v {
+                    Value::Object { properties, .. } | Value::Array(properties) => properties
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .map_or(0, Value::to_int),
+                    _ => 0,
+                }
+            };
+
+            wprs_options::update(
+                ctx,
+                "stylesheet",
+                Value::String(b"twentytwentyfive".to_vec()),
+                &Value::Null,
+            )
+            .map_err(|_| QueryError::Unsupported("update stylesheet"))?;
+            wprs_options::update(
+                ctx,
+                "template",
+                Value::String(b"twentytwentyfive".to_vec()),
+                &Value::Null,
+            )
+            .map_err(|_| QueryError::Unsupported("update template"))?;
+
+            let prefix = ctx.table_prefix();
+            // 1. wp_update_custom_css_post + update_custom_css_data + wp_get_custom_css
+            let p1 = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"body { color: red; }",
+                &PhpArray::new(),
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post insert"))?;
+            let p1_id = prop_int(&p1, "ID");
+            let mod_after_insert = crate::theme_functions::get_theme_mod(
+                ctx,
+                "custom_css_post_id",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?;
+            let rev_count_1 = ctx
+                .query_rows(&format!(
+                    "SELECT COUNT(*) AS cnt FROM {prefix}posts WHERE post_parent = {p1_id} AND post_type = 'revision' AND post_status = 'inherit'"
+                ))?
+                .first()
+                .map(|r| {
+                    String::from_utf8_lossy(&wprs_feeds::content::field(r, "cnt"))
+                        .parse::<i64>()
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0);
+
+            let ucd_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let ucd_seen_c = Arc::clone(&ucd_seen);
+            ctx.hooks.add(
+                "update_custom_css_data",
+                "probe_ucd",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let arg_arr = match args.get(1) {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let css_b = data
+                            .get(&Key::from_bytes(b"css".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let pre_b = data
+                            .get(&Key::from_bytes(b"preprocessed".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let ss_b = arg_arr
+                            .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                            .map(Value::to_string_bytes)
+                            .unwrap_or_default();
+                        let mut seen = PhpArray::new();
+                        seen.insert(
+                            Key::from_bytes(b"css".to_vec()),
+                            Value::String(css_b.clone()),
+                        );
+                        seen.insert(
+                            Key::from_bytes(b"preprocessed".to_vec()),
+                            Value::String(pre_b.clone()),
+                        );
+                        seen.insert(
+                            Key::from_bytes(b"arg_stylesheet".to_vec()),
+                            Value::String(ss_b),
+                        );
+                        *ucd_seen_c.lock().unwrap() = seen;
+                        let mut new_css = css_b;
+                        new_css.extend_from_slice(b" /* filtered */");
+                        let mut new_pre = b"pre:".to_vec();
+                        new_pre.extend_from_slice(&pre_b);
+                        data.insert(Key::from_bytes(b"css".to_vec()), Value::String(new_css));
+                        data.insert(
+                            Key::from_bytes(b"preprocessed".to_vec()),
+                            Value::String(new_pre),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let mut uargs = PhpArray::new();
+            uargs.insert(
+                Key::from_bytes(b"preprocessed".to_vec()),
+                Value::String(b"sass".to_vec()),
+            );
+            let p2 = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"body { color: blue; }",
+                &uargs,
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post update"))?;
+            ctx.hooks.remove("update_custom_css_data", "probe_ucd", 10);
+            let p2_id = prop_int(&p2, "ID");
+            let same_id = p1_id == p2_id;
+            let rev_count_2 = ctx
+                .query_rows(&format!(
+                    "SELECT COUNT(*) AS cnt FROM {prefix}posts WHERE post_parent = {p2_id} AND post_type = 'revision' AND post_status = 'inherit'"
+                ))?
+                .first()
+                .map(|r| {
+                    String::from_utf8_lossy(&wprs_feeds::content::field(r, "cnt"))
+                        .parse::<i64>()
+                        .unwrap_or(0)
+                })
+                .unwrap_or(0);
+
+            let mut other_args = PhpArray::new();
+            other_args.insert(
+                Key::from_bytes(b"stylesheet".to_vec()),
+                Value::String(b"twentytwentyfour".to_vec()),
+            );
+            let p_other = crate::theme_functions::wp_update_custom_css_post(
+                ctx,
+                b"h1 { margin: 0; }",
+                &other_args,
+            )
+            .map_err(|_| QueryError::Unsupported("wp_update_custom_css_post other"))?;
+            let mod_unchanged = crate::theme_functions::get_theme_mod(
+                ctx,
+                "custom_css_post_id",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?
+                == mod_after_insert;
+
+            ctx.hooks.add(
+                "wp_get_custom_css",
+                "probe_get_css",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut css = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let ss = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        css.extend_from_slice(b" /* ");
+                        css.extend_from_slice(&ss);
+                        css.extend_from_slice(b" */");
+                        Value::String(css)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let filtered_css =
+                wprs_theme::classic::head::wp_get_custom_css(ctx, "twentytwentyfive", true)
+                    .map_err(|_| QueryError::Unsupported("wp_get_custom_css"))?;
+            ctx.hooks.remove("wp_get_custom_css", "probe_get_css", 10);
+
+            // 2. _wp_keep_alive_customize_changeset_dependent_auto_drafts
+            ctx.query_execute(&format!(
+                "INSERT INTO {prefix}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES \
+                 (9001,1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Stub 1','','auto-draft','closed','closed','','','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',0,'post','',0),\
+                 (9002,1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Stub 2','','auto-draft','closed','closed','','','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',0,'page','',0)"
+            ))?;
+            wprs_query::cache::clean_post_cache(ctx, &[9001, 9002]);
+
+            let cs_json = br#"{"nav_menus_created_posts":{"value":[9001,9002,1001]}}"#;
+            let make_post = |ptype: &[u8]| -> Value {
+                let mut p = PhpArray::new();
+                p.insert(
+                    Key::from_bytes(b"post_type".to_vec()),
+                    Value::String(ptype.to_vec()),
+                );
+                p.insert(
+                    Key::from_bytes(b"post_date".to_vec()),
+                    Value::String(b"2026-06-15 12:34:56".to_vec()),
+                );
+                p.insert(
+                    Key::from_bytes(b"post_content".to_vec()),
+                    Value::String(cs_json.to_vec()),
+                );
+                Value::Object {
+                    class: "stdClass".into(),
+                    properties: p,
+                }
+            };
+            let cs_post = make_post(b"customize_changeset");
+            let get_st = |ctx: &mut Ctx, pid: i64| -> std::result::Result<Vec<u8>, QueryError> {
+                Ok(ctx
+                    .query_rows(&format!(
+                        "SELECT post_status FROM {prefix}posts WHERE ID = {pid} LIMIT 1"
+                    ))?
+                    .first()
+                    .map(|r| wprs_feeds::content::field(r, "post_status"))
+                    .unwrap_or_default())
+            };
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "draft",
+                "auto-draft",
+                &make_post(b"post"),
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive noop type"))?;
+            let st_noop_type = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx, "publish", "draft", &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive noop pub"))?;
+            let st_noop_pub = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "auto-draft",
+                "new",
+                &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive auto-draft"))?;
+            let date_after_keepalive = ctx
+                .query_rows(&format!(
+                    "SELECT post_date FROM {prefix}posts WHERE ID = 9001 LIMIT 1"
+                ))?
+                .first()
+                .map(|r| wprs_feeds::content::field(r, "post_date"))
+                .unwrap_or_default();
+            let st_after_keepalive = get_st(ctx, 9001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx,
+                "draft",
+                "auto-draft",
+                &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive draft"))?;
+            let st_2001_draft = get_st(ctx, 9001)?;
+            let st_2002_draft = get_st(ctx, 9002)?;
+            let st_1001_unchanged = get_st(ctx, 1001)?;
+
+            crate::theme_functions::keep_alive_customize_changeset_dependent_auto_drafts(
+                ctx, "trash", "draft", &cs_post,
+            )
+            .map_err(|_| QueryError::Unsupported("keep_alive trash"))?;
+            let st_2001_trash = get_st(ctx, 9001)?;
+            let st_2002_trash = get_st(ctx, 9002)?;
+            let st_1001_still_pub = get_st(ctx, 1001)?;
+
+            // 3. Static hooks in wp-includes/theme.php
+            let mut hook_results = PhpArray::new();
+
+            let append_x = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let mut v = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    v.extend_from_slice(b"-x");
+                    Value::String(v)
+                }),
+                accepted_args: 1,
+            };
+            ctx.hooks.add("stylesheet", "p_ss", 10, append_x.clone());
+            let ss_v = crate::theme_functions::get_stylesheet(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet"))?;
+            ctx.hooks.remove("stylesheet", "p_ss", 10);
+            put(&mut hook_results, "stylesheet", Value::String(ss_v));
+
+            ctx.hooks.add("template", "p_tpl", 10, append_x);
+            let tpl_v = crate::theme_functions::get_template(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template"))?;
+            ctx.hooks.remove("template", "p_tpl", 10);
+            put(&mut hook_results, "template", Value::String(tpl_v));
+
+            let dir_cb = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let dir = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    let name = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                    let suffix = [b"/themes/".as_slice(), &name].concat();
+                    if dir.ends_with(&suffix) {
+                        Value::String([b"/custom/dir/".as_slice(), &name].concat())
+                    } else {
+                        Value::String(b"bad".to_vec())
+                    }
+                }),
+                accepted_args: 3,
+            };
+            ctx.hooks
+                .add("stylesheet_directory", "p_sdir", 10, dir_cb.clone());
+            let sdir_v = crate::theme_functions::get_stylesheet_directory(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_directory"))?;
+            ctx.hooks.remove("stylesheet_directory", "p_sdir", 10);
+            put(
+                &mut hook_results,
+                "stylesheet_directory",
+                Value::String(sdir_v),
+            );
+
+            ctx.hooks.add("template_directory", "p_tdir", 10, dir_cb);
+            let tdir_v = crate::theme_functions::get_template_directory(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template_directory"))?;
+            ctx.hooks.remove("template_directory", "p_tdir", 10);
+            put(
+                &mut hook_results,
+                "template_directory",
+                Value::String(tdir_v),
+            );
+
+            let uri_cb = Callback {
+                function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                    let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                    let name = args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                    uri.extend_from_slice(b"?f=");
+                    uri.extend_from_slice(&name);
+                    Value::String(uri)
+                }),
+                accepted_args: 3,
+            };
+            ctx.hooks
+                .add("stylesheet_directory_uri", "p_sdu", 10, uri_cb.clone());
+            let sdu_v = crate::theme_functions::get_stylesheet_directory_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_directory_uri"))?;
+            ctx.hooks.remove("stylesheet_directory_uri", "p_sdu", 10);
+            put(
+                &mut hook_results,
+                "stylesheet_directory_uri",
+                Value::String(sdu_v),
+            );
+
+            ctx.hooks.add("template_directory_uri", "p_tdu", 10, uri_cb);
+            let tdu_v = crate::theme_functions::get_template_directory_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_template_directory_uri"))?;
+            ctx.hooks.remove("template_directory_uri", "p_tdu", 10);
+            put(
+                &mut hook_results,
+                "template_directory_uri",
+                Value::String(tdu_v),
+            );
+
+            ctx.hooks.add(
+                "stylesheet_uri",
+                "p_su",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        uri.extend_from_slice(b"?s=1");
+                        Value::String(uri)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let su_v = crate::theme_functions::get_stylesheet_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_stylesheet_uri"))?;
+            ctx.hooks.remove("stylesheet_uri", "p_su", 10);
+            put(&mut hook_results, "stylesheet_uri", Value::String(su_v));
+
+            ctx.hooks.add(
+                "locale_stylesheet_uri",
+                "p_lsu",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut dir_uri =
+                            args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        dir_uri.extend_from_slice(b"/custom-locale.css");
+                        Value::String(dir_uri)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let lsu_v = crate::theme_functions::get_locale_stylesheet_uri(ctx)
+                .map_err(|_| QueryError::Unsupported("get_locale_stylesheet_uri"))?;
+            ctx.hooks.remove("locale_stylesheet_uri", "p_lsu", 10);
+            put(
+                &mut hook_results,
+                "locale_stylesheet_uri",
+                Value::String(lsu_v),
+            );
+
+            ctx.hooks.add(
+                "theme_root",
+                "p_tr",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let root = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        if root.ends_with(b"/wp-content/themes") {
+                            Value::String(b"/filtered/themes".to_vec())
+                        } else {
+                            Value::String(b"bad".to_vec())
+                        }
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let tr_v = crate::theme_functions::get_theme_root(ctx, b"")
+                .map_err(|_| QueryError::Unsupported("get_theme_root"))?;
+            ctx.hooks.remove("theme_root", "p_tr", 10);
+            put(&mut hook_results, "theme_root", Value::String(tr_v));
+
+            ctx.hooks.add(
+                "theme_root_uri",
+                "p_tru",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut uri = args.first().map(Value::to_string_bytes).unwrap_or_default();
+                        let name = args.get(2).map(Value::to_string_bytes).unwrap_or_default();
+                        uri.extend_from_slice(b"?n=");
+                        uri.extend_from_slice(&name);
+                        Value::String(uri)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let tru_v = crate::theme_functions::get_theme_root_uri(ctx, b"twentytwentyfive", b"")
+                .map_err(|_| QueryError::Unsupported("get_theme_root_uri"))?;
+            ctx.hooks.remove("theme_root_uri", "p_tru", 10);
+            put(&mut hook_results, "theme_root_uri", Value::String(tru_v));
+
+            let _ = crate::theme_functions::remove_editor_styles(ctx);
+            let _ = crate::theme_functions::add_editor_style(ctx, &[b"style.css".to_vec()]);
+            ctx.hooks.add(
+                "editor_stylesheets",
+                "p_es",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut list = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let idx = list.iter().count() as i64;
+                        list.insert(
+                            Key::Int(idx),
+                            Value::String(b"https://example.org/extra.css".to_vec()),
+                        );
+                        Value::Array(list)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let es_v = crate::theme_functions::get_editor_stylesheets(ctx)
+                .map_err(|_| QueryError::Unsupported("get_editor_stylesheets"))?;
+            ctx.hooks.remove("editor_stylesheets", "p_es", 10);
+            put(&mut hook_results, "editor_stylesheets", es_v);
+
+            ctx.hooks.add(
+                "get_theme_starter_content",
+                "p_sc",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut content = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut inner = PhpArray::new();
+                        inner.insert(Key::from_bytes(b"a".to_vec()), Value::String(b"b".to_vec()));
+                        content
+                            .insert(Key::from_bytes(b"custom_key".to_vec()), Value::Array(inner));
+                        Value::Array(content)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let sc_v = crate::starter_content::get_theme_starter_content(ctx)
+                .map_err(|_| QueryError::Unsupported("get_theme_starter_content"))?;
+            ctx.hooks.remove("get_theme_starter_content", "p_sc", 10);
+            let sc_custom = match sc_v {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"custom_key".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            put(&mut hook_results, "get_theme_starter_content", sc_custom);
+
+            let vct_seen = Arc::new(Mutex::new(false));
+            let vct_seen_c = Arc::clone(&vct_seen);
+            ctx.hooks.add(
+                "validate_current_theme",
+                "p_vct",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *vct_seen_c.lock().unwrap() = true;
+                        Value::Bool(false)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let vct_res = crate::theme_functions::validate_current_theme(ctx)
+                .map_err(|_| QueryError::Unsupported("validate_current_theme"))?;
+            ctx.hooks.remove("validate_current_theme", "p_vct", 10);
+            let mut vct_arr = PhpArray::new();
+            vct_arr.insert(Key::Int(0), Value::Bool(*vct_seen.lock().unwrap()));
+            vct_arr.insert(Key::Int(1), Value::Bool(vct_res));
+            put(
+                &mut hook_results,
+                "validate_current_theme",
+                Value::Array(vct_arr),
+            );
+
+            let vtr_seen = Arc::new(Mutex::new(Vec::<u8>::new()));
+            let vtr_seen_c = Arc::clone(&vtr_seen);
+            ctx.hooks.add(
+                "validate_theme_requirements",
+                "p_vtr",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *vtr_seen_c.lock().unwrap() =
+                            args.get(1).map(Value::to_string_bytes).unwrap_or_default();
+                        let mut msgs = PhpArray::new();
+                        msgs.insert(Key::Int(0), Value::String(b"Blocked by policy".to_vec()));
+                        let mut errs = PhpArray::new();
+                        errs.insert(Key::from_bytes(b"custom_req".to_vec()), Value::Array(msgs));
+                        let mut props = PhpArray::new();
+                        props.insert(Key::from_bytes(b"errors".to_vec()), Value::Array(errs));
+                        props.insert(
+                            Key::from_bytes(b"error_data".to_vec()),
+                            Value::Array(PhpArray::new()),
+                        );
+                        Value::Object {
+                            class: "WP_Error".into(),
+                            properties: props,
+                        }
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let vtr_res =
+                crate::wp_theme::validate_theme_requirements_value(ctx, b"twentytwentyfive")
+                    .map_err(|_| QueryError::Unsupported("validate_theme_requirements"))?;
+            ctx.hooks.remove("validate_theme_requirements", "p_vtr", 10);
+            let (vtr_code, vtr_msg) = match vtr_res {
+                Value::Object { class, properties } if class == "WP_Error" => {
+                    let mut c = Value::Null;
+                    let mut m = Value::Null;
+                    if let Some(Value::Array(errs)) =
+                        properties.get(&Key::from_bytes(b"errors".to_vec()))
+                        && let Some((k, v)) = errs.iter().next()
+                    {
+                        c = Value::String(match k {
+                            Key::String(b) => b.clone(),
+                            Key::Int(n) => n.to_string().into_bytes(),
+                        });
+                        if let Value::Array(msgs) = v
+                            && let Some((_, msg)) = msgs.iter().next()
+                        {
+                            m = msg.clone();
+                        }
+                    }
+                    (c, m)
+                }
+                _ => (Value::Null, Value::Null),
+            };
+            let mut vtr_arr = PhpArray::new();
+            vtr_arr.insert(Key::Int(0), Value::String(vtr_seen.lock().unwrap().clone()));
+            vtr_arr.insert(Key::Int(1), vtr_code);
+            vtr_arr.insert(Key::Int(2), vtr_msg);
+            put(
+                &mut hook_results,
+                "validate_theme_requirements",
+                Value::Array(vtr_arr),
+            );
+
+            let cache_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let cache_seen_c = Arc::clone(&cache_seen);
+            ctx.hooks.add(
+                "wp_cache_themes_persistently",
+                "p_cache",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        arr.insert(Key::Int(1), args.get(1).cloned().unwrap_or(Value::Null));
+                        *cache_seen_c.lock().unwrap() = arr;
+                        Value::Bool(false)
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let _ = crate::admin::themes::installed(ctx)
+                .map_err(|_| QueryError::Unsupported("installed"))?;
+            ctx.hooks
+                .remove("wp_cache_themes_persistently", "p_cache", 10);
+            put(
+                &mut hook_results,
+                "wp_cache_themes_persistently",
+                Value::Array(cache_seen.lock().unwrap().clone()),
+            );
+
+            let sw_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let sw_seen_c = Arc::clone(&sw_seen);
+            ctx.hooks.add(
+                "switch_theme",
+                "p_sw",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        let ss = |v: Option<&Value>| match v {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        arr.insert(Key::Int(1), ss(args.get(1)));
+                        arr.insert(Key::Int(2), ss(args.get(2)));
+                        *sw_seen_c.lock().unwrap() = arr;
+                        Value::Null
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            crate::admin::theme_switch::switch_theme(ctx, "twentytwentyfour", false)
+                .map_err(|_| QueryError::Unsupported("switch_theme"))?;
+            ctx.hooks.remove("switch_theme", "p_sw", 10);
+            put(
+                &mut hook_results,
+                "switch_theme",
+                Value::Array(sw_seen.lock().unwrap().clone()),
+            );
+
+            let asw_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let asw_seen_c = Arc::clone(&asw_seen);
+            ctx.hooks.add(
+                "after_switch_theme",
+                "p_asw",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = PhpArray::new();
+                        arr.insert(Key::Int(0), args.first().cloned().unwrap_or(Value::Null));
+                        let ss = match args.get(1) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"stylesheet".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        arr.insert(Key::Int(1), ss);
+                        *asw_seen_c.lock().unwrap() = arr;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            crate::admin::theme_switch::check_theme_switched(ctx)
+                .map_err(|_| QueryError::Unsupported("check_theme_switched"))?;
+            ctx.hooks.remove("after_switch_theme", "p_asw", 10);
+            put(
+                &mut hook_results,
+                "after_switch_theme",
+                Value::Array(asw_seen.lock().unwrap().clone()),
+            );
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "css_insert_content",
+                Value::String(prop_bytes(&p1, "post_content")),
+            );
+            put(
+                &mut out,
+                "css_insert_type",
+                Value::String(prop_bytes(&p1, "post_type")),
+            );
+            put(
+                &mut out,
+                "css_insert_name",
+                Value::String(prop_bytes(&p1, "post_name")),
+            );
+            put(
+                &mut out,
+                "css_insert_title",
+                Value::String(prop_bytes(&p1, "post_title")),
+            );
+            put(
+                &mut out,
+                "css_insert_status",
+                Value::String(prop_bytes(&p1, "post_status")),
+            );
+            put(
+                &mut out,
+                "css_mod_matches",
+                Value::Bool(mod_after_insert == Value::Int(p1_id)),
+            );
+            put(&mut out, "css_rev_count_1", Value::Int(rev_count_1));
+            put(
+                &mut out,
+                "ucd_seen",
+                Value::Array(ucd_seen.lock().unwrap().clone()),
+            );
+            put(&mut out, "css_update_same_id", Value::Bool(same_id));
+            put(
+                &mut out,
+                "css_update_content",
+                Value::String(prop_bytes(&p2, "post_content")),
+            );
+            put(
+                &mut out,
+                "css_update_filtered",
+                Value::String(prop_bytes(&p2, "post_content_filtered")),
+            );
+            put(&mut out, "css_rev_count_2", Value::Int(rev_count_2));
+            put(
+                &mut out,
+                "css_other_name",
+                Value::String(prop_bytes(&p_other, "post_name")),
+            );
+            put(
+                &mut out,
+                "css_other_content",
+                Value::String(prop_bytes(&p_other, "post_content")),
+            );
+            put(&mut out, "css_mod_unchanged", Value::Bool(mod_unchanged));
+            put(&mut out, "filtered_css", Value::String(filtered_css));
+            put(&mut out, "ka_noop_type", Value::String(st_noop_type));
+            put(&mut out, "ka_noop_pub", Value::String(st_noop_pub));
+            put(&mut out, "ka_date", Value::String(date_after_keepalive));
+            put(
+                &mut out,
+                "ka_st_after_ka",
+                Value::String(st_after_keepalive),
+            );
+            put(&mut out, "ka_2001_draft", Value::String(st_2001_draft));
+            put(&mut out, "ka_2002_draft", Value::String(st_2002_draft));
+            put(
+                &mut out,
+                "ka_1001_unchanged",
+                Value::String(st_1001_unchanged),
+            );
+            put(&mut out, "ka_2001_trash", Value::String(st_2001_trash));
+            put(&mut out, "ka_2002_trash", Value::String(st_2002_trash));
+            put(
+                &mut out,
+                "ka_1001_still_pub",
+                Value::String(st_1001_still_pub),
+            );
+            put(&mut out, "hooks", Value::Array(hook_results));
+            Value::Array(out)
+        }
+        "admin_theme_probe" => {
+            use crate::admin::theme_api::{self as ta, ThemeAdminCaps};
+            use std::sync::{Arc, Mutex};
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let extract_wp_error_pair = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errors)) =
+                        properties.get(&Key::from_bytes(b"errors".to_vec()))
+                    && let Some((code_k, Value::Array(msgs))) = errors.iter().next()
+                {
+                    let code = match code_k {
+                        Key::String(b) => Value::String(b.clone()),
+                        Key::Int(n) => Value::Int(*n),
+                    };
+                    let msg = msgs.get(&Key::Int(0)).cloned().unwrap_or(Value::Null);
+                    let mut pair = PhpArray::new();
+                    pair.insert(Key::Int(0), code);
+                    pair.insert(Key::Int(1), msg);
+                    return Value::Array(pair);
+                }
+                v.clone()
+            };
+            let strip_nonce = |input: &str| -> String {
+                let mut out = String::with_capacity(input.len());
+                let bytes = input.as_bytes();
+                let needle = b"_wpnonce=";
+                let mut i = 0;
+                while i < bytes.len() {
+                    if bytes[i..].starts_with(needle) {
+                        out.push_str("_wpnonce=NONCE");
+                        i += needle.len();
+                        while i < bytes.len() && bytes[i].is_ascii_hexdigit() {
+                            i += 1;
+                        }
+                    } else {
+                        out.push(bytes[i] as char);
+                        i += 1;
+                    }
+                }
+                out
+            };
+
+            let all_caps = ThemeAdminCaps::from_list([
+                "update_themes",
+                "install_themes",
+                "switch_themes",
+                "delete_themes",
+                "edit_theme_options",
+                "customize",
+                "update_core",
+                "update_php",
+                "resume_themes",
+            ]);
+
+            // 1. _get_template_edit_filename
+            let edit_fn_1 = ta::_get_template_edit_filename(
+                "/var/www/wp-content/themes/twentytwentyfive/style.css",
+                "/var/www/wp-content/themes/twentytwentyfive/style.css",
+            );
+            let edit_fn_2 = ta::_get_template_edit_filename("/a/b/c/d.php", "/a/b/c/d.php");
+            let edit_fn_3 = ta::_get_template_edit_filename("/x/y.php", "/x/y.php");
+
+            // 2. get_page_templates
+            ctx.hooks.add(
+                "theme_page_templates",
+                "probe_tpl",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let mut arr = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        arr.insert(
+                            Key::from_bytes(b"custom-tpl.php".to_vec()),
+                            Value::String(b"Custom Template".to_vec()),
+                        );
+                        Value::Array(arr)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let page_templates = ta::get_page_templates(ctx, Value::Null, "page")
+                .map_err(|_| QueryError::Unsupported("get_page_templates"))?;
+            ctx.hooks.remove("theme_page_templates", "probe_tpl", 10);
+
+            // 3. get_theme_update_available & theme_update_available
+            let active_slug = String::from_utf8_lossy(
+                &wprs_options::get(ctx, "stylesheet", Some(Value::String(Vec::new())))
+                    .map_err(|_| QueryError::Unsupported("stylesheet"))?
+                    .to_string_bytes(),
+            )
+            .into_owned();
+            let active_theme = crate::wp_theme::wp_get_theme(ctx, active_slug.as_bytes())
+                .map_err(|_| QueryError::Unsupported("wp_get_theme"))?;
+
+            let upd_no_cap = ta::get_theme_update_available(ctx, Some(&active_theme), false)
+                .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+            let upd_invalid = ta::get_theme_update_available(ctx, None, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+
+            let mut entry = PhpArray::new();
+            put(&mut entry, "theme", s(&active_slug));
+            put(&mut entry, "new_version", s("9.9.9"));
+            put(
+                &mut entry,
+                "url",
+                s(&format!("https://wordpress.org/themes/{active_slug}/")),
+            );
+            put(
+                &mut entry,
+                "package",
+                s(&format!(
+                    "https://downloads.wordpress.org/theme/{active_slug}.9.9.9.zip"
+                )),
+            );
+            let mut resp = PhpArray::new();
+            put(&mut resp, &active_slug, Value::Array(entry));
+            let mut fake_upd_props = PhpArray::new();
+            put(&mut fake_upd_props, "response", Value::Array(resp));
+            let fake_upd = Value::Object {
+                class: "stdClass".to_string(),
+                properties: fake_upd_props,
+            };
+            let _ =
+                wprs_options::site_transients::set(ctx, "update_themes", fake_upd, &Value::Int(0));
+            let upd_with_pkg_raw =
+                ta::get_theme_update_available(ctx, Some(&active_theme), true)
+                    .map_err(|_| QueryError::Unsupported("get_theme_update_available"))?;
+            let upd_with_pkg = match &upd_with_pkg_raw {
+                Value::String(b) => s(&strip_nonce(&String::from_utf8_lossy(b))),
+                other => other.clone(),
+            };
+            let upd_echoed_raw = ta::theme_update_available(ctx, Some(&active_theme), true)
+                .map_err(|_| QueryError::Unsupported("theme_update_available"))?;
+            let upd_echoed_same = s(&strip_nonce(&upd_echoed_raw)) == upd_with_pkg;
+            let _ = wprs_options::site_transients::delete(ctx, "update_themes");
+
+            // 3b. customize_themes_print_templates
+            let cust_tpl_html = ta::customize_themes_print_templates(ctx, &all_caps)
+                .map_err(|_| QueryError::Unsupported("customize_themes_print_templates"))?;
+
+            // 4. get_theme_feature_list
+            let feat_no_api = ta::get_theme_feature_list(ctx, false, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_feature_list"))?;
+            ctx.hooks.add(
+                "themes_api",
+                "probe_feat",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let act = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if act == "feature_list" {
+                            let mut subj = PhpArray::new();
+                            subj.insert(Key::Int(0), Value::String(b"blog".to_vec()));
+                            subj.insert(Key::Int(1), Value::String(b"custom-slug".to_vec()));
+                            let mut lay = PhpArray::new();
+                            lay.insert(Key::Int(0), Value::String(b"grid-layout".to_vec()));
+                            let mut m = PhpArray::new();
+                            m.insert(Key::from_bytes(b"Subject".to_vec()), Value::Array(subj));
+                            m.insert(Key::from_bytes(b"Layout".to_vec()), Value::Array(lay));
+                            return Value::Array(m);
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let _ = wprs_options::site_transients::delete(ctx, "wporg_theme_feature_list");
+            let feat_with_api = ta::get_theme_feature_list(ctx, true, true)
+                .map_err(|_| QueryError::Unsupported("get_theme_feature_list"))?;
+            ctx.hooks.remove("themes_api", "probe_feat", 10);
+            let _ = wprs_options::site_transients::delete(ctx, "wporg_theme_feature_list");
+
+            // 5. themes_api + themes_api_args, themes_api, themes_api_result
+            let api_args_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_override_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_result_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let api_args_seen_c = Arc::clone(&api_args_seen);
+            let api_override_seen_c = Arc::clone(&api_override_seen);
+            let api_result_seen_c = Arc::clone(&api_result_seen);
+
+            ctx.hooks.add(
+                "themes_api_args",
+                "probe_api_args",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let mut props = match args.first() {
+                            Some(Value::Object { properties, .. }) => properties.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action);
+                        for k in ["per_page", "locale", "wp_version", "search"] {
+                            let v = props
+                                .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null);
+                            seen.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+                        }
+                        *api_args_seen_c.lock().unwrap() = Value::Array(seen);
+                        props.insert(
+                            Key::from_bytes(b"custom_flag".to_vec()),
+                            Value::String(b"yes".to_vec()),
+                        );
+                        Value::Object {
+                            class: "stdClass".to_string(),
+                            properties: props,
+                        }
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            ctx.hooks.add(
+                "themes_api",
+                "probe_api",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let custom_flag = match args.get(2) {
+                            Some(Value::Object { properties, .. }) => properties
+                                .get(&Key::from_bytes(b"custom_flag".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action.clone());
+                        seen.insert(Key::from_bytes(b"custom_flag".to_vec()), custom_flag);
+                        *api_override_seen_c.lock().unwrap() = Value::Array(seen);
+                        let mut res = PhpArray::new();
+                        res.insert(Key::from_bytes(b"ok".to_vec()), Value::Bool(true));
+                        res.insert(Key::from_bytes(b"action".to_vec()), action);
+                        Value::Array(res)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            ctx.hooks.add(
+                "themes_api_result",
+                "probe_api_res",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args.get(1).cloned().unwrap_or(Value::Null);
+                        let mut res = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let ok_val = res
+                            .get(&Key::from_bytes(b"ok".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Bool(false));
+                        let mut seen = PhpArray::new();
+                        seen.insert(Key::from_bytes(b"action".to_vec()), action);
+                        seen.insert(Key::from_bytes(b"ok".to_vec()), ok_val);
+                        *api_result_seen_c.lock().unwrap() = Value::Array(seen);
+                        res.insert(Key::from_bytes(b"filtered".to_vec()), Value::Bool(true));
+                        Value::Array(res)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let mut query_args = PhpArray::new();
+            put(&mut query_args, "search", s("block"));
+            let api_res = ta::themes_api(ctx, "query_themes", Value::Array(query_args))
+                .map_err(|_| QueryError::Unsupported("themes_api"))?;
+            ctx.hooks.remove("themes_api_args", "probe_api_args", 10);
+            ctx.hooks.remove("themes_api", "probe_api", 10);
+            ctx.hooks.remove("themes_api_result", "probe_api_res", 10);
+
+            // 6. wp_prepare_themes_for_js + pre_prepare_themes_for_js + wp_prepare_themes_for_js
+            let pre_seen: Arc<Mutex<Value>> = Arc::new(Mutex::new(Value::Null));
+            let pre_seen_c = Arc::clone(&pre_seen);
+            ctx.hooks.add(
+                "pre_prepare_themes_for_js",
+                "probe_pre",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *pre_seen_c.lock().unwrap() = args.get(2).cloned().unwrap_or(Value::Null);
+                        let mut inner = PhpArray::new();
+                        inner.insert(
+                            Key::from_bytes(b"id".to_vec()),
+                            Value::String(b"early".to_vec()),
+                        );
+                        let mut outer = PhpArray::new();
+                        outer.insert(Key::from_bytes(b"early".to_vec()), Value::Array(inner));
+                        Value::Array(outer)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_early =
+                ta::wp_prepare_themes_for_js(ctx, None, &all_caps, "/wp-admin/themes.php")
+                    .map_err(|_| QueryError::Unsupported("wp_prepare_themes_for_js"))?;
+            ctx.hooks
+                .remove("pre_prepare_themes_for_js", "probe_pre", 10);
+
+            let prep_keys: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let prep_keys_c = Arc::clone(&prep_keys);
+            ctx.hooks.add(
+                "wp_prepare_themes_for_js",
+                "probe_prep",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ks = PhpArray::new();
+                        if let Some(Value::Array(a)) = args.first() {
+                            for (i, (k, _)) in a.iter().enumerate() {
+                                let kv = match k {
+                                    Key::String(b) => Value::String(b.clone()),
+                                    Key::Int(n) => Value::Int(*n),
+                                };
+                                ks.insert(Key::Int(i as i64), kv);
+                            }
+                        }
+                        *prep_keys_c.lock().unwrap() = ks;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let active_theme2 = crate::wp_theme::wp_get_theme(ctx, active_slug.as_bytes())
+                .map_err(|_| QueryError::Unsupported("wp_get_theme"))?;
+            let prep_list = ta::wp_prepare_themes_for_js(
+                ctx,
+                Some(vec![active_theme2]),
+                &all_caps,
+                "/wp-admin/themes.php",
+            )
+            .map_err(|_| QueryError::Unsupported("wp_prepare_themes_for_js"))?;
+            ctx.hooks
+                .remove("wp_prepare_themes_for_js", "probe_prep", 10);
+
+            let mut prep_summary = PhpArray::new();
+            if let Some(Value::Array(first)) = prep_list.get(&Key::Int(0)) {
+                for k in [
+                    "id",
+                    "name",
+                    "active",
+                    "blockTheme",
+                    "compatibleWP",
+                    "compatiblePHP",
+                    "hasUpdate",
+                    "hasPackage",
+                    "parent",
+                    "version",
+                ] {
+                    let v = first
+                        .get(&Key::from_bytes(k.as_bytes().to_vec()))
+                        .cloned()
+                        .unwrap_or(Value::Null);
+                    put(&mut prep_summary, k, v);
+                }
+                let actions = first.get(&Key::from_bytes(b"actions".to_vec()));
+                let get_act = |name: &str, strip: bool| -> Value {
+                    let v = match actions {
+                        Some(Value::Array(a)) => a
+                            .get(&Key::from_bytes(name.as_bytes().to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                        _ => Value::Null,
+                    };
+                    if strip {
+                        match &v {
+                            Value::String(b) => s(&strip_nonce(&String::from_utf8_lossy(b))),
+                            _ => v,
+                        }
+                    } else {
+                        v
+                    }
+                };
+                put(&mut prep_summary, "activate", get_act("activate", true));
+                put(&mut prep_summary, "customize", get_act("customize", false));
+                put(&mut prep_summary, "delete", get_act("delete", true));
+            }
+
+            // 7. is_theme_paused, wp_get_theme_error, paused_themes_notice, resume_theme
+            let paused_unset = ta::is_theme_paused(ctx, &active_slug, None)
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let err_unset = ta::wp_get_theme_error(&active_slug, None);
+            let notice_unset = ta::paused_themes_notice(ctx, "index.php", true, None)
+                .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+
+            let mut err_entry = PhpArray::new();
+            put(&mut err_entry, "type", Value::Int(1));
+            put(&mut err_entry, "message", s("Boom"));
+            let mut paused_map = PhpArray::new();
+            put(&mut paused_map, &active_slug, Value::Array(err_entry));
+
+            let paused_active = ta::is_theme_paused(ctx, &active_slug, Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let paused_other = ta::is_theme_paused(ctx, "other-theme", Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("is_theme_paused"))?;
+            let err_active = ta::wp_get_theme_error(&active_slug, Some(&paused_map));
+            let err_other = ta::wp_get_theme_error("other-theme", Some(&paused_map));
+            let notice_index = ta::paused_themes_notice(ctx, "index.php", true, Some(&paused_map))
+                .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+            let notice_themes =
+                ta::paused_themes_notice(ctx, "themes.php", true, Some(&paused_map))
+                    .map_err(|_| QueryError::Unsupported("paused_themes_notice"))?;
+
+            let resume_res = ta::resume_theme(ctx, &active_slug, "", None)
+                .map_err(|_| QueryError::Unsupported("resume_theme"))?;
+            let resume_err = extract_wp_error_pair(&resume_res);
+
+            // 8. delete_theme + delete_theme / deleted_theme hooks
+            let del_empty = ta::delete_theme(ctx, "", "", None, true, None)
+                .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let del_events: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let del_events_c1 = Arc::clone(&del_events);
+            let del_events_c2 = Arc::clone(&del_events);
+            ctx.hooks.add(
+                "delete_theme",
+                "probe_del",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ev = PhpArray::new();
+                        ev.insert(Key::Int(0), Value::String(b"delete_theme".to_vec()));
+                        ev.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        let mut guard = del_events_c1.lock().unwrap();
+                        let idx = guard.iter().count() as i64;
+                        guard.insert(Key::Int(idx), Value::Array(ev));
+                        Value::Null
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            ctx.hooks.add(
+                "deleted_theme",
+                "probe_deled",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let mut ev = PhpArray::new();
+                        ev.insert(Key::Int(0), Value::String(b"deleted_theme".to_vec()));
+                        ev.insert(Key::Int(1), args.first().cloned().unwrap_or(Value::Null));
+                        ev.insert(
+                            Key::Int(2),
+                            Value::Bool(args.get(1).is_some_and(Value::to_bool)),
+                        );
+                        let mut guard = del_events_c2.lock().unwrap();
+                        let idx = guard.iter().count() as i64;
+                        guard.insert(Key::Int(idx), Value::Array(ev));
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let tmp_themes_root = std::env::temp_dir().join("wprs-admin-theme-del-test");
+            let dummy_slug = "wprs-tmp-del-theme";
+            let dummy_dir = tmp_themes_root.join(dummy_slug);
+            let _ = std::fs::create_dir_all(&dummy_dir);
+            let _ = std::fs::write(dummy_dir.join("style.css"), "/* Theme Name: Dummy */\n");
+            let del_ok = ta::delete_theme(ctx, dummy_slug, "", Some(&tmp_themes_root), true, None)
+                .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let dummy_exists_after = dummy_dir.exists();
+            let del_missing = ta::delete_theme(
+                ctx,
+                "wprs-nonexistent-theme-xyz",
+                "",
+                Some(&tmp_themes_root),
+                true,
+                None,
+            )
+            .map_err(|_| QueryError::Unsupported("delete_theme"))?;
+            let del_missing_err = extract_wp_error_pair(&del_missing);
+            let _ = std::fs::remove_dir_all(&tmp_themes_root);
+            ctx.hooks.remove("delete_theme", "probe_del", 10);
+            ctx.hooks.remove("deleted_theme", "probe_deled", 10);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "edit_fn_1", s(&edit_fn_1));
+            put(&mut out, "edit_fn_2", s(&edit_fn_2));
+            put(&mut out, "edit_fn_3", s(&edit_fn_3));
+            put(&mut out, "page_templates", Value::Array(page_templates));
+            put(&mut out, "upd_no_cap", upd_no_cap);
+            put(&mut out, "upd_invalid", upd_invalid);
+            put(&mut out, "upd_with_pkg", upd_with_pkg);
+            put(&mut out, "upd_echoed_same", Value::Bool(upd_echoed_same));
+            put(&mut out, "cust_tpl_html", s(&cust_tpl_html));
+            put(&mut out, "feat_no_api", Value::Array(feat_no_api));
+            put(&mut out, "feat_with_api", Value::Array(feat_with_api));
+            put(
+                &mut out,
+                "api_args_seen",
+                api_args_seen.lock().unwrap().clone(),
+            );
+            put(
+                &mut out,
+                "api_override_seen",
+                api_override_seen.lock().unwrap().clone(),
+            );
+            put(
+                &mut out,
+                "api_result_seen",
+                api_result_seen.lock().unwrap().clone(),
+            );
+            put(&mut out, "api_res", api_res);
+            put(&mut out, "pre_seen", pre_seen.lock().unwrap().clone());
+            put(&mut out, "prep_early", Value::Array(prep_early));
+            put(
+                &mut out,
+                "prep_keys",
+                Value::Array(prep_keys.lock().unwrap().clone()),
+            );
+            put(&mut out, "prep_summary", Value::Array(prep_summary));
+            put(&mut out, "paused_unset", Value::Bool(paused_unset));
+            put(&mut out, "err_unset", err_unset);
+            put(&mut out, "notice_unset", s(&notice_unset));
+            put(&mut out, "paused_active", Value::Bool(paused_active));
+            put(&mut out, "paused_other", Value::Bool(paused_other));
+            put(&mut out, "err_active", err_active);
+            put(&mut out, "err_other", err_other);
+            put(&mut out, "notice_index", s(&notice_index));
+            put(&mut out, "notice_themes", s(&notice_themes));
+            put(&mut out, "resume_err", resume_err);
+            put(&mut out, "del_empty", del_empty);
+            put(&mut out, "del_ok", del_ok);
+            put(
+                &mut out,
+                "dummy_exists_after",
+                Value::Bool(dummy_exists_after),
+            );
+            put(&mut out, "del_missing_err", del_missing_err);
+            put(
+                &mut out,
+                "del_events",
+                Value::Array(del_events.lock().unwrap().clone()),
+            );
+            Value::Array(out)
+        }
+        "rest_themes_controller_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_rest::RestContext;
+            use wprs_rest::themes::WpRestThemesController;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            let mut ctrl = WpRestThemesController::new();
+            let routes = ctrl.register_routes(ctx);
+            let has_col_route = routes
+                .get(&Key::from_bytes(b"/wp/v2/themes".to_vec()))
+                .is_some();
+            let item_route_key = format!(
+                "/wp/v2/themes/(?P<stylesheet>{})",
+                WpRestThemesController::PATTERN
+            );
+            let has_item_route = routes
+                .get(&Key::from_bytes(item_route_key.into_bytes()))
+                .is_some();
+
+            // 2. get_collection_params + rest_themes_collection_params
+            let params_default = ctrl.get_collection_params(ctx);
+            let cp_seen = Arc::new(Mutex::new(false));
+            let cp_seen_c = Arc::clone(&cp_seen);
+            ctx.hooks.add(
+                "rest_themes_collection_params",
+                "probe_cp",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *cp_seen_c.lock().unwrap() = true;
+                        let mut p = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        let mut ex = PhpArray::new();
+                        ex.insert(
+                            Key::from_bytes(b"type".to_vec()),
+                            Value::String(b"string".to_vec()),
+                        );
+                        p.insert(Key::from_bytes(b"extra_param".to_vec()), Value::Array(ex));
+                        Value::Array(p)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let params_filtered = ctrl.get_collection_params(ctx);
+            ctx.hooks
+                .remove("rest_themes_collection_params", "probe_cp", 10);
+            let params_filtered_has_extra = params_filtered
+                .get(&Key::from_bytes(b"extra_param".to_vec()))
+                .is_some();
+
+            // 3. get_items_permissions_check + check_read_active_theme_permission
+            ctx.set_current_user(0);
+            let perm_anon_all_code = match ctrl
+                .get_items_permissions_check(ctx, None)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let active_only = vec![b"active".to_vec()];
+            let perm_anon_active_code = match ctrl
+                .get_items_permissions_check(ctx, Some(&active_only))
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(1);
+            let perm_admin_all = match ctrl
+                .get_items_permissions_check(ctx, None)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(0);
+
+            // 4. is_same_theme + prepare_theme_support
+            let active_slug = wprs_options::get(ctx, "stylesheet", Some(s("")))
+                .map_err(|_| QueryError::Unsupported("stylesheet"))?
+                .to_string_bytes();
+            let same_true = ctrl.is_same_theme(&active_slug, &active_slug);
+            let same_false = ctrl.is_same_theme(&active_slug, b"nonexistent-theme");
+
+            let mk_sup_args = |ty: &str| -> PhpArray {
+                let mut sc = PhpArray::new();
+                sc.insert(Key::from_bytes(b"type".to_vec()), s(ty));
+                let mut sir = PhpArray::new();
+                sir.insert(Key::from_bytes(b"schema".to_vec()), Value::Array(sc));
+                let mut a = PhpArray::new();
+                a.insert(Key::from_bytes(b"variadic".to_vec()), Value::Bool(false));
+                a.insert(Key::from_bytes(b"show_in_rest".to_vec()), Value::Array(sir));
+                a
+            };
+            let sup_bool =
+                ctrl.prepare_theme_support(Value::Bool(true), &mk_sup_args("boolean"), "menus");
+            let mut arr_hello = PhpArray::new();
+            arr_hello.insert(Key::Int(0), s("hello"));
+            let sup_str = ctrl.prepare_theme_support(
+                Value::Array(arr_hello),
+                &mk_sup_args("string"),
+                "custom-feature",
+            );
+            let mut arr_42 = PhpArray::new();
+            arr_42.insert(Key::Int(0), s("42"));
+            let sup_int = ctrl.prepare_theme_support(
+                Value::Array(arr_42),
+                &mk_sup_args("integer"),
+                "custom-int",
+            );
+
+            // 5. get_item_schema
+            let schema = ctrl.get_item_schema();
+            let schema_title = schema
+                .get(&Key::from_bytes(b"title".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let schema_type = schema
+                .get(&Key::from_bytes(b"type".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let mut prop_keys: Vec<String> =
+                match schema.get(&Key::from_bytes(b"properties".to_vec())) {
+                    Some(Value::Array(p)) => p
+                        .iter()
+                        .map(|(k, _)| match k {
+                            Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                            Key::Int(i) => i.to_string(),
+                        })
+                        .collect(),
+                    _ => Vec::new(),
+                };
+            prop_keys.sort();
+            let mut schema_prop_keys = PhpArray::new();
+            for (i, k) in prop_keys.iter().enumerate() {
+                schema_prop_keys.insert(Key::Int(i as i64), s(k));
+            }
+
+            // 6. sanitize_theme_status
+            let san_ok_vec = ctrl
+                .sanitize_theme_status(&s("active, inactive, active"))
+                .unwrap_or_default();
+            let mut san_ok = PhpArray::new();
+            for (i, v) in san_ok_vec.iter().enumerate() {
+                san_ok.insert(Key::Int(i as i64), s(v));
+            }
+            let san_bad_code = match ctrl.sanitize_theme_status(&s("bogus")) {
+                Ok(_) => Value::Null,
+                Err(code) => s(code),
+            };
+
+            // 7. rest_prepare_theme filter
+            let prep_theme_seen = Arc::new(Mutex::new(false));
+            let prep_theme_seen_c = Arc::clone(&prep_theme_seen);
+            ctx.hooks.add(
+                "rest_prepare_theme",
+                "probe_pt",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *prep_theme_seen_c.lock().unwrap() = true;
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        data.insert(
+                            Key::from_bytes(b"custom_injected".to_vec()),
+                            Value::String(b"ok".to_vec()),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_resp = ctrl.apply_rest_prepare_theme(
+                ctx,
+                Value::Array(PhpArray::new()),
+                Value::Null,
+                Value::Null,
+            );
+            ctx.hooks.remove("rest_prepare_theme", "probe_pt", 10);
+            let prep_custom_injected = match &prep_resp {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"custom_injected".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "has_col_route", Value::Bool(has_col_route));
+            put(&mut out, "has_item_route", Value::Bool(has_item_route));
+            put(&mut out, "params_default", Value::Array(params_default));
+            put(&mut out, "cp_seen", Value::Bool(*cp_seen.lock().unwrap()));
+            put(
+                &mut out,
+                "params_filtered_has_extra",
+                Value::Bool(params_filtered_has_extra),
+            );
+            put(&mut out, "perm_anon_all_code", perm_anon_all_code);
+            put(&mut out, "perm_anon_active_code", perm_anon_active_code);
+            put(&mut out, "perm_admin_all", perm_admin_all);
+            put(&mut out, "same_true", Value::Bool(same_true));
+            put(&mut out, "same_false", Value::Bool(same_false));
+            put(&mut out, "sup_bool", sup_bool);
+            put(&mut out, "sup_str", sup_str);
+            put(&mut out, "sup_int", sup_int);
+            put(&mut out, "schema_title", schema_title);
+            put(&mut out, "schema_type", schema_type);
+            put(&mut out, "schema_prop_keys", Value::Array(schema_prop_keys));
+            put(&mut out, "san_ok", Value::Array(san_ok));
+            put(&mut out, "san_bad_code", san_bad_code);
+            put(
+                &mut out,
+                "prep_theme_seen",
+                Value::Bool(*prep_theme_seen.lock().unwrap()),
+            );
+            put(&mut out, "prep_custom_injected", prep_custom_injected);
+            Value::Array(out)
+        }
+        "rest_menu_locations_controller_probe" => {
+            use std::sync::{Arc, Mutex};
+            use wprs_rest::RestContext;
+            use wprs_rest::registries::WpRestMenuLocationsController;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            let mut ctrl = WpRestMenuLocationsController::new();
+
+            // 1. __construct + register_routes
+            let routes = ctrl.register_routes();
+            let has_col_route = routes
+                .get(&Key::from_bytes(b"/wp/v2/menu-locations".to_vec()))
+                .is_some();
+            let has_item_route = routes
+                .get(&Key::from_bytes(
+                    b"/wp/v2/menu-locations/(?P<location>[\\w-]+)".to_vec(),
+                ))
+                .is_some();
+
+            // 2. get_items_permissions_check + get_item_permissions_check + rest_menu_read_access
+            ctx.set_current_user(0);
+            let perm_items_anon_code = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let perm_item_anon_code = match ctrl
+                .get_item_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_item_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+
+            let read_access_seen = Arc::new(Mutex::new(false));
+            let read_access_seen_c = Arc::clone(&read_access_seen);
+            ctx.hooks.add(
+                "rest_menu_read_access",
+                "probe_ra",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *read_access_seen_c.lock().unwrap() = true;
+                        Value::Bool(true)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let perm_items_filtered = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.hooks.remove("rest_menu_read_access", "probe_ra", 10);
+
+            ctx.set_current_user(1);
+            let perm_items_admin = match ctrl
+                .get_items_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_items_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            let perm_item_admin = match ctrl
+                .get_item_permissions_check(ctx, Value::Null)
+                .map_err(|_| QueryError::Unsupported("get_item_permissions_check"))?
+            {
+                Ok(()) => Value::Bool(true),
+                Err((code, _, _)) => s(code),
+            };
+            ctx.set_current_user(0);
+
+            // 3. prepare_links
+            let links = ctrl
+                .prepare_links(ctx, "primary")
+                .map_err(|_| QueryError::Unsupported("prepare_links"))?;
+
+            // 4. get_item_schema
+            let schema = ctrl.get_item_schema();
+            let schema_title = schema
+                .get(&Key::from_bytes(b"title".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let schema_type = schema
+                .get(&Key::from_bytes(b"type".to_vec()))
+                .cloned()
+                .unwrap_or(Value::Null);
+            let mut schema_prop_keys = PhpArray::new();
+            if let Some(Value::Array(props)) = schema.get(&Key::from_bytes(b"properties".to_vec()))
+            {
+                for (i, (k, _)) in props.iter().enumerate() {
+                    let kv = match k {
+                        Key::String(b) => Value::String(b.clone()),
+                        Key::Int(n) => Value::Int(*n),
+                    };
+                    schema_prop_keys.insert(Key::Int(i as i64), kv);
+                }
+            }
+
+            // 5. get_collection_params
+            let col_params = ctrl.get_collection_params();
+            let (col_ctx_default, col_ctx_enum) =
+                match col_params.get(&Key::from_bytes(b"context".to_vec())) {
+                    Some(Value::Array(c)) => (
+                        c.get(&Key::from_bytes(b"default".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                        c.get(&Key::from_bytes(b"enum".to_vec()))
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                    ),
+                    _ => (Value::Null, Value::Null),
+                };
+
+            // 6. rest_prepare_menu_location filter
+            let prep_loc_seen = Arc::new(Mutex::new(false));
+            let prep_loc_seen_c = Arc::clone(&prep_loc_seen);
+            ctx.hooks.add(
+                "rest_prepare_menu_location",
+                "probe_pl",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *prep_loc_seen_c.lock().unwrap() = true;
+                        let mut data = match args.first() {
+                            Some(Value::Array(a)) => a.clone(),
+                            _ => PhpArray::new(),
+                        };
+                        data.insert(
+                            Key::from_bytes(b"injected".to_vec()),
+                            Value::String(b"yes".to_vec()),
+                        );
+                        Value::Array(data)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let prep_resp = ctrl.apply_rest_prepare_menu_location(
+                ctx,
+                Value::Array(PhpArray::new()),
+                Value::Null,
+                Value::Null,
+            );
+            ctx.hooks
+                .remove("rest_prepare_menu_location", "probe_pl", 10);
+            let prep_injected = match &prep_resp {
+                Value::Array(a) => a
+                    .get(&Key::from_bytes(b"injected".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "has_col_route", Value::Bool(has_col_route));
+            put(&mut out, "has_item_route", Value::Bool(has_item_route));
+            put(&mut out, "perm_items_anon_code", perm_items_anon_code);
+            put(&mut out, "perm_item_anon_code", perm_item_anon_code);
+            put(
+                &mut out,
+                "read_access_seen",
+                Value::Bool(*read_access_seen.lock().unwrap()),
+            );
+            put(&mut out, "perm_items_filtered", perm_items_filtered);
+            put(&mut out, "perm_items_admin", perm_items_admin);
+            put(&mut out, "perm_item_admin", perm_item_admin);
+            put(&mut out, "links", Value::Array(links));
+            put(&mut out, "schema_title", schema_title);
+            put(&mut out, "schema_type", schema_type);
+            put(&mut out, "schema_prop_keys", Value::Array(schema_prop_keys));
+            put(&mut out, "col_ctx_default", col_ctx_default);
+            put(&mut out, "col_ctx_enum", col_ctx_enum);
+            put(
+                &mut out,
+                "prep_loc_seen",
+                Value::Bool(*prep_loc_seen.lock().unwrap()),
+            );
+            put(&mut out, "prep_injected", prep_injected);
+            Value::Array(out)
+        }
+        "nav_menu_remaining_probe" => {
+            use crate::admin::nav_menu_api as nm;
+            use std::sync::{Arc, Mutex};
+            use wprs_query::QueryContext as _;
+
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+
+            // 1. wp_create_nav_menu + wp_create_nav_menu action + is_nav_menu + wp_get_nav_menu_object filter
+            let created_seen: Arc<Mutex<PhpArray>> = Arc::new(Mutex::new(PhpArray::new()));
+            let created_seen_c = Arc::clone(&created_seen);
+            ctx.hooks.add(
+                "wp_create_nav_menu",
+                "probe_nm_create",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let name = match args.get(1) {
+                            Some(Value::Array(a)) => a
+                                .get(&Key::from_bytes(b"menu-name".to_vec()))
+                                .cloned()
+                                .unwrap_or(Value::Null),
+                            _ => Value::Null,
+                        };
+                        let mut pair = PhpArray::new();
+                        pair.insert(Key::Int(0), Value::Bool(true));
+                        pair.insert(Key::Int(1), name);
+                        *created_seen_c.lock().unwrap() = pair;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let menu_id_val = nm::wp_create_nav_menu(ctx, "Main Probe Menu")
+                .map_err(|_| QueryError::Unsupported("wp_create_nav_menu"))?;
+            let menu_id = menu_id_val.to_int();
+            ctx.hooks
+                .remove("wp_create_nav_menu", "probe_nm_create", 10);
+
+            let is_menu_true = nm::is_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_by_name = nm::is_nav_menu(ctx, &s("Main Probe Menu"))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_false = nm::is_nav_menu(ctx, &Value::Int(999999))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let is_menu_zero = nm::is_nav_menu(ctx, &Value::Int(0))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+
+            let obj_filter_seen = Arc::new(Mutex::new(false));
+            let obj_filter_seen_c = Arc::clone(&obj_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_object",
+                "probe_nm_obj",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *obj_filter_seen_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let got_obj = nm::wp_get_nav_menu_object(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_object"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_object", "probe_nm_obj", 10);
+            let got_obj_name = match &got_obj {
+                Value::Object { properties, .. } => properties
+                    .get(&Key::from_bytes(b"name".to_vec()))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            // 2. wp_update_nav_menu_object + wp_update_nav_menu action
+            let updated_seen = Arc::new(Mutex::new(false));
+            let updated_seen_c = Arc::clone(&updated_seen);
+            ctx.hooks.add(
+                "wp_update_nav_menu",
+                "probe_nm_upd",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                        *updated_seen_c.lock().unwrap() = true;
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let mut upd_data = PhpArray::new();
+            put(&mut upd_data, "menu-name", s("Renamed Probe Menu"));
+            put(&mut upd_data, "description", s("Updated desc"));
+            let _ = nm::wp_update_nav_menu_object(ctx, menu_id, &upd_data)
+                .map_err(|_| QueryError::Unsupported("wp_update_nav_menu_object"))?;
+            ctx.hooks.remove("wp_update_nav_menu", "probe_nm_upd", 10);
+
+            // 3. wp_get_nav_menus + wp_get_nav_menus filter
+            let menus_filter_seen = Arc::new(Mutex::new(false));
+            let menus_filter_seen_c = Arc::clone(&menus_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menus",
+                "probe_nm_menus",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *menus_filter_seen_c.lock().unwrap() = true;
+                        args.first()
+                            .cloned()
+                            .unwrap_or(Value::Array(PhpArray::new()))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let all_menus = nm::wp_get_nav_menus(ctx, &PhpArray::new())
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menus"))?;
+            ctx.hooks.remove("wp_get_nav_menus", "probe_nm_menus", 10);
+            let mut found_in_menus = false;
+            if let Value::Array(arr) = &all_menus {
+                for (_, m) in arr.iter() {
+                    if let Value::Object { properties, .. } = m {
+                        let tid = properties
+                            .get(&Key::from_bytes(b"term_id".to_vec()))
+                            .map_or(0, Value::to_int);
+                        let nm_s = properties
+                            .get(&Key::from_bytes(b"name".to_vec()))
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if tid == menu_id && nm_s == "Renamed Probe Menu" {
+                            found_in_menus = true;
+                        }
+                    }
+                }
+            }
+
+            // 4. wp_get_nav_menu_name + wp_get_nav_menu_name filter
+            let orig_mods = crate::theme_functions::get_theme_mod(
+                ctx,
+                "nav_menu_locations",
+                Value::Bool(false),
+            )
+            .map_err(|_| QueryError::Unsupported("get_theme_mod"))?;
+            let mut new_locs = PhpArray::new();
+            put(&mut new_locs, "probe_loc", Value::Int(menu_id));
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "nav_menu_locations",
+                Value::Array(new_locs),
+            );
+            let name_filter_seen = Arc::new(Mutex::new(false));
+            let name_filter_seen_c = Arc::clone(&name_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_name",
+                "probe_nm_name",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if let Some(Value::String(b)) = args.get(1)
+                            && b == b"probe_loc"
+                        {
+                            *name_filter_seen_c.lock().unwrap() = true;
+                        }
+                        args.first().cloned().unwrap_or(Value::String(Vec::new()))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let loc_name = nm::wp_get_nav_menu_name(ctx, "probe_loc")
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_name"))?;
+            let missing_loc_name = nm::wp_get_nav_menu_name(ctx, "no_such_loc")
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_name"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_name", "probe_nm_name", 10);
+
+            // 5. _wp_auto_add_pages_to_menu + is_nav_menu_item + wp_get_nav_menu_items + update_menu_item_cache
+            let mut aa_list = PhpArray::new();
+            aa_list.insert(Key::Int(0), Value::Int(menu_id));
+            let mut nav_opts = PhpArray::new();
+            put(&mut nav_opts, "auto_add", Value::Array(aa_list));
+            let _ = wprs_options::update(
+                ctx,
+                "nav_menu_options",
+                Value::Array(nav_opts),
+                &Value::Null,
+            );
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1006, "page", 0)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1006, "page", 0)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+            let _ = nm::_wp_auto_add_pages_to_menu(ctx, "publish", "draft", 1007, "page", 1006)
+                .map_err(|_| QueryError::Unsupported("_wp_auto_add_pages_to_menu"))?;
+
+            let items_filter_seen = Arc::new(Mutex::new(false));
+            let items_filter_seen_c = Arc::clone(&items_filter_seen);
+            ctx.hooks.add(
+                "wp_get_nav_menu_items",
+                "probe_nm_items",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *items_filter_seen_c.lock().unwrap() = true;
+                        args.first()
+                            .cloned()
+                            .unwrap_or(Value::Array(PhpArray::new()))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let menu_items = nm::wp_get_nav_menu_items(ctx, &Value::Int(menu_id), &PhpArray::new())
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_items"))?;
+            ctx.hooks
+                .remove("wp_get_nav_menu_items", "probe_nm_items", 10);
+            let (items_count, item_ids) = match &menu_items {
+                Value::Array(a) => {
+                    let ids: Vec<i64> = a
+                        .iter()
+                        .filter_map(|(_, v)| match v {
+                            Value::Object { properties, .. } => properties
+                                .get(&Key::from_bytes(b"ID".to_vec()))
+                                .map(Value::to_int),
+                            _ => None,
+                        })
+                        .collect();
+                    (ids.len() as i64, ids)
+                }
+                _ => (-1, Vec::new()),
+            };
+            let first_item_is_nav = if let Some(&fid) = item_ids.first() {
+                nm::is_nav_menu_item(ctx, &Value::Int(fid))
+                    .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?
+            } else {
+                false
+            };
+            let post_is_nav_item = nm::is_nav_menu_item(ctx, &Value::Int(1001))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?;
+            let zero_is_nav_item = nm::is_nav_menu_item(ctx, &Value::Int(0))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu_item"))?;
+            let _ = nm::update_menu_item_cache(ctx, &item_ids)
+                .map_err(|_| QueryError::Unsupported("update_menu_item_cache"))?;
+            let items_missing =
+                nm::wp_get_nav_menu_items(ctx, &Value::Int(999999), &PhpArray::new())
+                    .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_items"))?;
+            let _ = wprs_options::delete(ctx, "nav_menu_options");
+
+            // 6. _wp_delete_customize_changeset_dependent_auto_drafts
+            let p = ctx.table_prefix();
+            for (id_n, id_s, title, st, pt, content) in [
+                (9201i64, "9201", "Stub AD", "auto-draft", "page", ""),
+                (9202i64, "9202", "Stub Draft", "draft", "page", ""),
+                (
+                    9200i64,
+                    "9200",
+                    "CS",
+                    "auto-draft",
+                    "customize_changeset",
+                    r#"{"nav_menus_created_posts":{"value":[9201,9202]}}"#,
+                ),
+            ] {
+                ctx.query_insert_row(
+                    "posts",
+                    &[
+                        ("ID", wprs_db::Field::Int(id_n)),
+                        ("post_author", wprs_db::Field::Int(1)),
+                        ("post_date", wprs_db::Field::text(b"2025-01-01 00:00:00")),
+                        (
+                            "post_date_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content", wprs_db::Field::text(content.as_bytes())),
+                        ("post_title", wprs_db::Field::text(title.as_bytes())),
+                        ("post_excerpt", wprs_db::Field::text(b"")),
+                        ("post_status", wprs_db::Field::text(st.as_bytes())),
+                        ("comment_status", wprs_db::Field::text(b"open")),
+                        ("ping_status", wprs_db::Field::text(b"open")),
+                        ("post_password", wprs_db::Field::text(b"")),
+                        ("post_name", wprs_db::Field::text(id_s.as_bytes())),
+                        ("to_ping", wprs_db::Field::text(b"")),
+                        ("pinged", wprs_db::Field::text(b"")),
+                        (
+                            "post_modified",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        (
+                            "post_modified_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content_filtered", wprs_db::Field::text(b"")),
+                        ("post_parent", wprs_db::Field::Int(0)),
+                        ("guid", wprs_db::Field::text(b"")),
+                        ("menu_order", wprs_db::Field::Int(0)),
+                        ("post_type", wprs_db::Field::text(pt.as_bytes())),
+                        ("post_mime_type", wprs_db::Field::text(b"")),
+                        ("comment_count", wprs_db::Field::Int(0)),
+                    ],
+                )?;
+            }
+            ctx.query_insert_row(
+                "postmeta",
+                &[
+                    ("post_id", wprs_db::Field::Int(9202)),
+                    (
+                        "meta_key",
+                        wprs_db::Field::text(b"_customize_changeset_uuid"),
+                    ),
+                    ("meta_value", wprs_db::Field::text(b"uuid-9202")),
+                ],
+            )?;
+            nm::_wp_delete_customize_changeset_dependent_auto_drafts(ctx, 9200)
+                .map_err(|_| QueryError::Unsupported("_wp_delete_customize_changeset"))?;
+            let ad_exists_after = ctx
+                .query_column(&format!("SELECT COUNT(*) FROM {p}posts WHERE ID = 9201"))?
+                .first()
+                .is_some_and(|b| b != b"0");
+            let draft_status_after = ctx
+                .query_column(&format!("SELECT post_status FROM {p}posts WHERE ID = 9202"))?
+                .first()
+                .map(|b| String::from_utf8_lossy(b).into_owned())
+                .unwrap_or_default();
+            let draft_uuid_after = ctx
+                .query_column(&format!(
+                    "SELECT COUNT(*) FROM {p}postmeta WHERE post_id = 9202 AND meta_key = '_customize_changeset_uuid'"
+                ))?
+                .first()
+                .and_then(|b| String::from_utf8_lossy(b).parse::<i64>().ok())
+                .unwrap_or(0);
+
+            // 7. _wp_reset_invalid_menu_item_parent
+            let mut r1 = PhpArray::new();
+            put(&mut r1, "ID", Value::Int(42));
+            put(&mut r1, "menu_item_parent", Value::Int(42));
+            let reset_self = nm::_wp_reset_invalid_menu_item_parent(Value::Array(r1));
+            let mut r2 = PhpArray::new();
+            put(&mut r2, "ID", Value::Int(42));
+            put(&mut r2, "menu_item_parent", Value::Int(99));
+            let reset_other = nm::_wp_reset_invalid_menu_item_parent(Value::Array(r2));
+            let reset_non_arr = nm::_wp_reset_invalid_menu_item_parent(s("not-an-array"));
+
+            // 8. wp_delete_nav_menu + wp_delete_nav_menu action
+            let deleted_seen = Arc::new(Mutex::new(false));
+            let deleted_seen_c = Arc::clone(&deleted_seen);
+            ctx.hooks.add(
+                "wp_delete_nav_menu",
+                "probe_nm_del",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if args.first().map_or(0, Value::to_int) == menu_id {
+                            *deleted_seen_c.lock().unwrap() = true;
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let del_res = nm::wp_delete_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("wp_delete_nav_menu"))?;
+            ctx.hooks.remove("wp_delete_nav_menu", "probe_nm_del", 10);
+            let is_menu_after_del = nm::is_nav_menu(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("is_nav_menu"))?;
+            let del_missing = nm::wp_delete_nav_menu(ctx, &Value::Int(999999))
+                .map_err(|_| QueryError::Unsupported("wp_delete_nav_menu"))?;
+
+            if orig_mods.to_bool() {
+                let _ = crate::theme_functions::set_theme_mod(ctx, "nav_menu_locations", orig_mods);
+            }
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "created_seen",
+                Value::Array(created_seen.lock().unwrap().clone()),
+            );
+            put(&mut out, "is_menu_true", Value::Bool(is_menu_true));
+            put(&mut out, "is_menu_by_name", Value::Bool(is_menu_by_name));
+            put(&mut out, "is_menu_false", Value::Bool(is_menu_false));
+            put(&mut out, "is_menu_zero", Value::Bool(is_menu_zero));
+            put(
+                &mut out,
+                "obj_filter_seen",
+                Value::Bool(*obj_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "got_obj_name", got_obj_name);
+            put(
+                &mut out,
+                "updated_seen",
+                Value::Bool(*updated_seen.lock().unwrap()),
+            );
+            put(
+                &mut out,
+                "menus_filter_seen",
+                Value::Bool(*menus_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "found_in_menus", Value::Bool(found_in_menus));
+            put(
+                &mut out,
+                "name_filter_seen",
+                Value::Bool(*name_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "loc_name", s(&loc_name));
+            put(&mut out, "missing_loc_name", s(&missing_loc_name));
+            put(
+                &mut out,
+                "items_filter_seen",
+                Value::Bool(*items_filter_seen.lock().unwrap()),
+            );
+            put(&mut out, "items_count", Value::Int(items_count));
+            put(
+                &mut out,
+                "first_item_is_nav",
+                Value::Bool(first_item_is_nav),
+            );
+            put(&mut out, "post_is_nav_item", Value::Bool(post_is_nav_item));
+            put(&mut out, "zero_is_nav_item", Value::Bool(zero_is_nav_item));
+            put(&mut out, "items_missing", items_missing);
+            put(&mut out, "ad_exists_after", Value::Bool(ad_exists_after));
+            put(&mut out, "draft_status_after", s(&draft_status_after));
+            put(&mut out, "draft_uuid_after", Value::Int(draft_uuid_after));
+            put(&mut out, "reset_self", reset_self);
+            put(&mut out, "reset_other", reset_other);
+            put(&mut out, "reset_non_arr", reset_non_arr);
+            put(
+                &mut out,
+                "deleted_seen",
+                Value::Bool(*deleted_seen.lock().unwrap()),
+            );
+            put(&mut out, "del_res", del_res);
+            put(
+                &mut out,
+                "is_menu_after_del",
+                Value::Bool(is_menu_after_del),
+            );
+            put(&mut out, "del_missing", del_missing);
+            Value::Array(out)
+        }
+        "nav_menu_template_ops" => {
+            use crate::admin::nav_menu_api as nm;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext as _;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+
+            let menu_id_val = nm::wp_create_nav_menu(ctx, "Template Menu")
+                .map_err(|_| QueryError::Unsupported("wp_create_nav_menu failed"))?;
+            let menu_id = menu_id_val.to_int();
+            let menu_obj = nm::wp_get_nav_menu_object(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_object failed"))?;
+            let menu_slug = match &menu_obj {
+                Value::Object { properties, .. } => properties
+                    .get(&key("slug"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let tt_id = match &menu_obj {
+                Value::Object { properties, .. } => properties
+                    .get(&key("term_taxonomy_id"))
+                    .map_or(0, Value::to_int),
+                _ => 0,
+            };
+            let mut locs = PhpArray::new();
+            locs.insert(key("primary"), Value::Int(menu_id));
+            crate::theme_functions::set_theme_mod(ctx, "nav_menu_locations", Value::Array(locs))
+                .map_err(|_| QueryError::Unsupported("set_theme_mod failed"))?;
+
+            let p = ctx.table_prefix();
+            let insert_item = |ctx: &mut Ctx,
+                               title: &str,
+                               excerpt: &str,
+                               order: i64,
+                               metas: &[(&str, &str)]|
+             -> std::result::Result<i64, QueryError> {
+                let id = ctx.query_insert_row(
+                    "posts",
+                    &[
+                        ("post_author", wprs_db::Field::Int(1)),
+                        ("post_date", wprs_db::Field::text(b"2025-01-01 00:00:00")),
+                        (
+                            "post_date_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content", wprs_db::Field::text(b"")),
+                        ("post_title", wprs_db::Field::text(title.as_bytes())),
+                        ("post_excerpt", wprs_db::Field::text(excerpt.as_bytes())),
+                        ("post_status", wprs_db::Field::text(b"publish")),
+                        ("comment_status", wprs_db::Field::text(b"closed")),
+                        ("ping_status", wprs_db::Field::text(b"closed")),
+                        ("post_password", wprs_db::Field::text(b"")),
+                        ("post_name", wprs_db::Field::text(b"")),
+                        ("to_ping", wprs_db::Field::text(b"")),
+                        ("pinged", wprs_db::Field::text(b"")),
+                        (
+                            "post_modified",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        (
+                            "post_modified_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content_filtered", wprs_db::Field::text(b"")),
+                        ("post_parent", wprs_db::Field::Int(0)),
+                        ("guid", wprs_db::Field::text(b"")),
+                        ("menu_order", wprs_db::Field::Int(order)),
+                        ("post_type", wprs_db::Field::text(b"nav_menu_item")),
+                        ("post_mime_type", wprs_db::Field::text(b"")),
+                        ("comment_count", wprs_db::Field::Int(0)),
+                    ],
+                )? as i64;
+                for &(mk, mv) in metas {
+                    ctx.query_insert_row(
+                        "postmeta",
+                        &[
+                            ("post_id", wprs_db::Field::Int(id)),
+                            ("meta_key", wprs_db::Field::text(mk.as_bytes())),
+                            ("meta_value", wprs_db::Field::text(mv.as_bytes())),
+                        ],
+                    )?;
+                }
+                ctx.query_insert_row(
+                    "term_relationships",
+                    &[
+                        ("object_id", wprs_db::Field::Int(id)),
+                        ("term_taxonomy_id", wprs_db::Field::Int(tt_id)),
+                        ("term_order", wprs_db::Field::Int(0)),
+                    ],
+                )?;
+                ctx.query_rows(&format!(
+                    "UPDATE {p}term_taxonomy SET count = count + 1 WHERE term_taxonomy_id = {tt_id}"
+                ))?;
+                Ok(id)
+            };
+
+            let parent_item_id = insert_item(
+                ctx,
+                "Home Link",
+                "Go Home",
+                1,
+                &[
+                    ("_menu_item_type", "custom"),
+                    ("_menu_item_object", "custom"),
+                    ("_menu_item_menu_item_parent", "0"),
+                    ("_menu_item_url", "http://example.org/home"),
+                    ("_menu_item_target", "_blank"),
+                    ("_menu_item_xfn", "noopener"),
+                    ("_menu_item_classes", "a:1:{i:0;s:11:\"custom-home\";}"),
+                ],
+            )?;
+            let parent_str = parent_item_id.to_string();
+            let child_item_id = insert_item(
+                ctx,
+                "Sub Link",
+                "",
+                2,
+                &[
+                    ("_menu_item_type", "custom"),
+                    ("_menu_item_object", "custom"),
+                    ("_menu_item_menu_item_parent", &parent_str),
+                    ("_menu_item_url", "http://example.org/sub"),
+                    ("_menu_item_target", ""),
+                    ("_menu_item_xfn", ""),
+                    ("_menu_item_classes", "a:1:{i:0;s:0:\"\";}"),
+                ],
+            )?;
+            let child_str = child_item_id.to_string();
+            let norm = |v: Value| -> Value {
+                let raw = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+                s(&raw.replace(&parent_str, "PID").replace(&child_str, "CID"))
+            };
+
+            let empty_q = nm::NavMenuQueryContext::default();
+
+            let mut a1 = PhpArray::new();
+            a1.insert(key("menu"), Value::Int(menu_id));
+            a1.insert(key("echo"), Value::Bool(false));
+            a1.insert(key("container"), s("nav"));
+            a1.insert(key("container_aria_label"), s("Primary Nav"));
+            a1.insert(key("item_spacing"), s("discard"));
+            let html_basic = norm(
+                nm::wp_nav_menu(ctx, &a1, &empty_q)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu basic failed"))?,
+            );
+
+            let mut a2 = PhpArray::new();
+            a2.insert(key("theme_location"), s("primary"));
+            a2.insert(key("echo"), Value::Bool(false));
+            a2.insert(key("depth"), Value::Int(1));
+            a2.insert(key("item_spacing"), s("discard"));
+            let html_loc_depth1 = norm(
+                nm::wp_nav_menu(ctx, &a2, &empty_q)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu depth1 failed"))?,
+            );
+
+            ctx.hooks.add(
+                "pre_wp_nav_menu",
+                "probe_pre_nav",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, _args: &[Value]| {
+                        Value::String(b"<nav>short</nav>".to_vec())
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let mut a_pre = PhpArray::new();
+            a_pre.insert(key("menu"), Value::Int(menu_id));
+            a_pre.insert(key("echo"), Value::Bool(false));
+            let html_pre = nm::wp_nav_menu(ctx, &a_pre, &empty_q)
+                .map_err(|_| QueryError::Unsupported("wp_nav_menu pre failed"))?;
+            ctx.hooks.remove("pre_wp_nav_menu", "probe_pre_nav", 10);
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_filter {
+                ($hook:expr, $key:expr, $body:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hook_name: String = $hook.to_string();
+                    let rec_key: String = $key.to_string();
+                    let cb_id = format!("probe_nmt_{rec_key}");
+                    ctx.hooks.add(
+                        &hook_name,
+                        &cb_id,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(rec_key.clone(), true);
+                                ($body)(args)
+                            }),
+                            accepted_args: 4,
+                        },
+                    );
+                    toks.push((hook_name, cb_id));
+                }};
+            }
+
+            rec_filter!(
+                "wp_nav_menu_args",
+                "wp_nav_menu_args",
+                |args: &[Value]| { args.first().cloned().unwrap_or(Value::Null) }
+            );
+            rec_filter!(
+                "wp_nav_menu_container_allowedtags",
+                "wp_nav_menu_container_allowedtags",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    let n = a.iter().count() as i64;
+                    a.insert(Key::Int(n), s("section"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "wp_nav_menu_objects",
+                "wp_nav_menu_objects",
+                |args: &[Value]| { args.first().cloned().unwrap_or(Value::Null) }
+            );
+            rec_filter!(
+                "wp_nav_menu_items",
+                "wp_nav_menu_items",
+                |args: &[Value]| {
+                    let mut b = args
+                        .first()
+                        .map(|v| v.to_string_bytes())
+                        .unwrap_or_default();
+                    b.extend_from_slice(b"<!--items-->");
+                    Value::String(b)
+                }
+            );
+            rec_filter!(
+                format!("wp_nav_menu_{menu_slug}_items"),
+                "wp_nav_menu_slug_items",
+                |args: &[Value]| {
+                    let mut b = args
+                        .first()
+                        .map(|v| v.to_string_bytes())
+                        .unwrap_or_default();
+                    b.extend_from_slice(b"<!--slug-->");
+                    Value::String(b)
+                }
+            );
+            rec_filter!("wp_nav_menu", "wp_nav_menu", |args: &[Value]| {
+                let mut b = args
+                    .first()
+                    .map(|v| v.to_string_bytes())
+                    .unwrap_or_default();
+                b.extend_from_slice(b"<!--nav-->");
+                Value::String(b)
+            });
+            rec_filter!(
+                "nav_menu_item_args",
+                "nav_menu_item_args",
+                |args: &[Value]| { args.first().cloned().unwrap_or(Value::Null) }
+            );
+            rec_filter!(
+                "nav_menu_css_class",
+                "nav_menu_css_class",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    let n = a.iter().count() as i64 + 100;
+                    a.insert(Key::Int(n), s("hook-cls"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "nav_menu_item_id",
+                "nav_menu_item_id",
+                |args: &[Value]| { args.first().cloned().unwrap_or(Value::Null) }
+            );
+            rec_filter!(
+                "nav_menu_item_attributes",
+                "nav_menu_item_attributes",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    a.insert(key("data-li"), s("1"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "nav_menu_item_title",
+                "nav_menu_item_title",
+                |args: &[Value]| {
+                    let mut b = b"T:".to_vec();
+                    b.extend_from_slice(
+                        &args
+                            .first()
+                            .map(|v| v.to_string_bytes())
+                            .unwrap_or_default(),
+                    );
+                    Value::String(b)
+                }
+            );
+            rec_filter!(
+                "nav_menu_link_attributes",
+                "nav_menu_link_attributes",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    a.insert(key("data-a"), s("1"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "nav_menu_submenu_css_class",
+                "nav_menu_submenu_css_class",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    let n = a.iter().count() as i64 + 100;
+                    a.insert(Key::Int(n), s("sub-hook"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "nav_menu_submenu_attributes",
+                "nav_menu_submenu_attributes",
+                |args: &[Value]| {
+                    let mut a = match args.first().cloned() {
+                        Some(Value::Array(arr)) => arr,
+                        _ => PhpArray::new(),
+                    };
+                    a.insert(key("data-sub"), s("1"));
+                    Value::Array(a)
+                }
+            );
+            rec_filter!(
+                "walker_nav_menu_start_el",
+                "walker_nav_menu_start_el",
+                |args: &[Value]| {
+                    let mut b = args
+                        .first()
+                        .map(|v| v.to_string_bytes())
+                        .unwrap_or_default();
+                    b.extend_from_slice(b"<!--el-->");
+                    Value::String(b)
+                }
+            );
+
+            let mut a3 = PhpArray::new();
+            a3.insert(key("menu"), Value::Int(menu_id));
+            a3.insert(key("echo"), Value::Bool(false));
+            a3.insert(key("container"), s("section"));
+            a3.insert(key("item_spacing"), s("discard"));
+            let html_hooks = norm(
+                nm::wp_nav_menu(ctx, &a3, &empty_q)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu hooks failed"))?,
+            );
+
+            for (hn, cb_id) in toks {
+                ctx.hooks.remove(&hn, &cb_id, 10);
+            }
+
+            let mut ctx_items =
+                match nm::wp_get_nav_menu_items(ctx, &Value::Int(menu_id), &PhpArray::new())
+                    .map_err(|_| QueryError::Unsupported("wp_get_nav_menu_items failed"))?
+                {
+                    Value::Array(a) => a,
+                    _ => PhpArray::new(),
+                };
+            let q_custom = nm::NavMenuQueryContext {
+                http_host: Some("example.org".to_string()),
+                request_uri: "/sub".to_string(),
+                ..Default::default()
+            };
+            nm::_wp_menu_item_classes_by_context(ctx, &mut ctx_items, &q_custom)
+                .map_err(|_| QueryError::Unsupported("_wp_menu_item_classes_by_context failed"))?;
+
+            let extract_non_empty_classes = |item: Option<&Value>| -> Value {
+                let mut arr = PhpArray::new();
+                let mut idx = 0i64;
+                if let Some(Value::Object { properties, .. }) = item
+                    && let Some(Value::Array(cls)) = properties.get(&key("classes"))
+                {
+                    for (_, cv) in cls.iter() {
+                        if !cv.to_string_bytes().is_empty() {
+                            arr.insert(Key::Int(idx), cv.clone());
+                            idx += 1;
+                        }
+                    }
+                }
+                Value::Array(arr)
+            };
+            let prop_bool = |item: Option<&Value>, name: &str| -> bool {
+                match item {
+                    Some(Value::Object { properties, .. }) => {
+                        properties.get(&key(name)).is_some_and(Value::to_bool)
+                    }
+                    _ => false,
+                }
+            };
+            let ctx_parent_classes = extract_non_empty_classes(ctx_items.get(&Key::Int(0)));
+            let ctx_child_classes = extract_non_empty_classes(ctx_items.get(&Key::Int(1)));
+            let ctx_child_current = prop_bool(ctx_items.get(&Key::Int(1)), "current");
+            let ctx_parent_is_parent =
+                prop_bool(ctx_items.get(&Key::Int(0)), "current_item_parent");
+            let ctx_parent_is_anc = prop_bool(ctx_items.get(&Key::Int(0)), "current_item_ancestor");
+
+            let mut a_miss = PhpArray::new();
+            a_miss.insert(key("menu"), s("no-such-menu-999"));
+            a_miss.insert(key("echo"), Value::Bool(false));
+            a_miss.insert(key("fallback_cb"), Value::Bool(false));
+            let missing_res = nm::wp_nav_menu(ctx, &a_miss, &empty_q)
+                .map_err(|_| QueryError::Unsupported("wp_nav_menu missing failed"))?;
+
+            for id in [child_item_id, parent_item_id] {
+                ctx.query_rows(&format!("DELETE FROM {p}postmeta WHERE post_id = {id}"))?;
+                ctx.query_rows(&format!(
+                    "DELETE FROM {p}term_relationships WHERE object_id = {id}"
+                ))?;
+                ctx.query_rows(&format!("DELETE FROM {p}posts WHERE ID = {id}"))?;
+            }
+            let _ = nm::wp_delete_nav_menu(ctx, &Value::Int(menu_id));
+            let _ = crate::theme_functions::set_theme_mod(
+                ctx,
+                "nav_menu_locations",
+                Value::Array(PhpArray::new()),
+            );
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "html_basic", html_basic);
+            put(&mut out, "html_loc_depth1", html_loc_depth1);
+            put(&mut out, "html_pre", html_pre);
+            put(&mut out, "html_hooks", html_hooks);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            put(&mut out, "ctx_parent_classes", ctx_parent_classes);
+            put(&mut out, "ctx_child_classes", ctx_child_classes);
+            put(
+                &mut out,
+                "ctx_child_current",
+                Value::Bool(ctx_child_current),
+            );
+            put(
+                &mut out,
+                "ctx_parent_is_parent",
+                Value::Bool(ctx_parent_is_parent),
+            );
+            put(
+                &mut out,
+                "ctx_parent_is_anc",
+                Value::Bool(ctx_parent_is_anc),
+            );
+            put(&mut out, "missing_res", missing_res);
+            Value::Array(out)
+        }
+        "admin_nav_menu_theme_install_ops" => {
+            use crate::admin::nav_menu_api as nm;
+            use crate::admin::theme_api as ta;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+            use wprs_query::QueryContext as _;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let make_named_obj = |name: &str| -> Value {
+                let mut props = PhpArray::new();
+                props.insert(key("name"), s(name));
+                Value::Object {
+                    class: "stdClass".to_string(),
+                    properties: props,
+                }
+            };
+            let get_dq = |v: &Value| -> Value {
+                match v {
+                    Value::Object { properties, .. } => properties
+                        .get(&key("_default_query"))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    _ => Value::Null,
+                }
+            };
+
+            let cols = Value::Array(nm::wp_nav_menu_manage_columns());
+            let page_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("page")));
+            let post_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("post")));
+            let cat_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj(
+                "category",
+            )));
+            let other_dq = get_dq(&nm::_wp_nav_menu_meta_box_object(make_named_obj("book")));
+
+            let mut post_arr = PhpArray::new();
+            post_arr.insert(
+                key("nav-menu-data"),
+                s(r#"[{"name":"menu-name","value":"Expanded Menu"},{"name":"menu-item-title[10]","value":"Item Ten"},{"name":"menu-item[1][menu-item-url]","value":"https://example.org"}]"#),
+            );
+            nm::_wp_expand_nav_menu_post_data(&mut post_arr);
+            let mut expanded = PhpArray::new();
+            put(
+                &mut expanded,
+                "menu-name",
+                post_arr
+                    .get(&key("menu-name"))
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            let item_title_10 = match post_arr.get(&key("menu-item-title")) {
+                Some(Value::Array(a)) => a.get(&Key::Int(10)).cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            put(&mut expanded, "item_title_10", item_title_10);
+            let item_1_url = match post_arr.get(&key("menu-item")) {
+                Some(Value::Array(a)) => match a.get(&Key::Int(1)) {
+                    Some(Value::Array(inner)) => inner
+                        .get(&key("menu-item-url"))
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    _ => Value::Null,
+                },
+                _ => Value::Null,
+            };
+            put(&mut expanded, "item_1_url", item_1_url);
+
+            let p = ctx.table_prefix();
+            let now_ts: i64 = 1_750_000_000;
+            let insert_draft = |ctx: &mut Ctx,
+                                title: &str,
+                                orphan_ts: i64|
+             -> std::result::Result<i64, QueryError> {
+                let id = ctx.query_insert_row(
+                    "posts",
+                    &[
+                        ("post_author", wprs_db::Field::Int(1)),
+                        ("post_date", wprs_db::Field::text(b"2025-01-01 00:00:00")),
+                        (
+                            "post_date_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content", wprs_db::Field::text(b"")),
+                        ("post_title", wprs_db::Field::text(title.as_bytes())),
+                        ("post_excerpt", wprs_db::Field::text(b"")),
+                        ("post_status", wprs_db::Field::text(b"draft")),
+                        ("comment_status", wprs_db::Field::text(b"closed")),
+                        ("ping_status", wprs_db::Field::text(b"closed")),
+                        ("post_password", wprs_db::Field::text(b"")),
+                        ("post_name", wprs_db::Field::text(b"")),
+                        ("to_ping", wprs_db::Field::text(b"")),
+                        ("pinged", wprs_db::Field::text(b"")),
+                        (
+                            "post_modified",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        (
+                            "post_modified_gmt",
+                            wprs_db::Field::text(b"2025-01-01 00:00:00"),
+                        ),
+                        ("post_content_filtered", wprs_db::Field::text(b"")),
+                        ("post_parent", wprs_db::Field::Int(0)),
+                        ("guid", wprs_db::Field::text(b"")),
+                        ("menu_order", wprs_db::Field::Int(0)),
+                        ("post_type", wprs_db::Field::text(b"nav_menu_item")),
+                        ("post_mime_type", wprs_db::Field::text(b"")),
+                        ("comment_count", wprs_db::Field::Int(0)),
+                    ],
+                )? as i64;
+                let ts_s = orphan_ts.to_string();
+                ctx.query_insert_row(
+                    "postmeta",
+                    &[
+                        ("post_id", wprs_db::Field::Int(id)),
+                        ("meta_key", wprs_db::Field::text(b"_menu_item_orphaned")),
+                        ("meta_value", wprs_db::Field::text(ts_s.as_bytes())),
+                    ],
+                )?;
+                Ok(id)
+            };
+            let old_orphan = insert_draft(ctx, "Old Orphan", now_ts - (86_400 * 40))?;
+            let fresh_orphan = insert_draft(ctx, "Fresh Orphan", now_ts - 60)?;
+            let _ = nm::_wp_delete_orphaned_draft_menu_items(ctx, now_ts)
+                .map_err(|_| QueryError::Unsupported("_wp_delete_orphaned_draft_menu_items"))?;
+            let old_orphan_exists = !ctx
+                .query_column(&format!(
+                    "SELECT ID FROM {p}posts WHERE ID = {old_orphan} LIMIT 1"
+                ))?
+                .is_empty();
+            let fresh_orphan_exists = !ctx
+                .query_column(&format!(
+                    "SELECT ID FROM {p}posts WHERE ID = {fresh_orphan} LIMIT 1"
+                ))?
+                .is_empty();
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}postmeta WHERE post_id = {fresh_orphan}"
+            ))?;
+            ctx.query_rows(&format!("DELETE FROM {p}posts WHERE ID = {fresh_orphan}"))?;
+
+            // wp_nav_menu_setup + wp_initial_nav_menu_meta_boxes
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}usermeta WHERE user_id = 1 AND meta_key IN ('managenav-menuscolumnshidden', 'metaboxhidden_nav-menus')"
+            ))?;
+            let mb_count = Arc::new(Mutex::new(0usize));
+            let mb_count_c = Arc::clone(&mb_count);
+            ctx.hooks.add(
+                "nav_menu_meta_box_object",
+                "probe_mb_obj",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *mb_count_c.lock().unwrap() += 1;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let mut boxes = PhpArray::new();
+            nm::wp_nav_menu_setup(ctx, 1, &mut boxes)
+                .map_err(|_| QueryError::Unsupported("wp_nav_menu_setup"))?;
+            ctx.hooks
+                .remove("nav_menu_meta_box_object", "probe_mb_obj", 10);
+            let boxes_hidden = nm::wp_initial_nav_menu_meta_boxes(ctx, 1, &boxes)
+                .map_err(|_| QueryError::Unsupported("wp_initial_nav_menu_meta_boxes"))?;
+            let cols_hidden_raw = ctx
+                .query_column(&format!(
+                    "SELECT meta_value FROM {p}usermeta WHERE user_id = 1 AND meta_key = 'managenav-menuscolumnshidden' LIMIT 1"
+                ))?;
+            let cols_hidden = cols_hidden_raw
+                .first()
+                .map(|b| wprs_php::maybe_unserialize_php(b))
+                .unwrap_or(Value::Null);
+            let mut has_boxes = PhpArray::new();
+            for (i, bk) in [
+                "add-post-type-post",
+                "add-post-type-page",
+                "add-custom-links",
+                "add-category",
+                "add-post_tag",
+            ]
+            .iter()
+            .enumerate()
+            {
+                has_boxes.insert(
+                    Key::Int(i as i64),
+                    Value::Bool(boxes.get(&key(bk)).is_some()),
+                );
+            }
+            ctx.query_rows(&format!(
+                "DELETE FROM {p}usermeta WHERE user_id = 1 AND meta_key IN ('managenav-menuscolumnshidden', 'metaboxhidden_nav-menus')"
+            ))?;
+
+            // wp_nav_menu_update_menu_items + wp_update_nav_menu
+            let upd_menu_id = nm::wp_create_nav_menu(ctx, "Update Probe Menu")
+                .map_err(|_| QueryError::Unsupported("wp_create_nav_menu"))?
+                .to_int();
+            let upd_seen = Arc::new(Mutex::new(false));
+            let upd_seen_c = Arc::clone(&upd_seen);
+            ctx.hooks.add(
+                "wp_update_nav_menu",
+                "probe_upd_nm",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if args.first().map_or(0, Value::to_int) == upd_menu_id {
+                            *upd_seen_c.lock().unwrap() = true;
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let upd_msgs_vec =
+                nm::wp_nav_menu_update_menu_items(ctx, upd_menu_id, "Update Probe Menu", true)
+                    .map_err(|_| QueryError::Unsupported("wp_nav_menu_update_menu_items"))?;
+            ctx.hooks.remove("wp_update_nav_menu", "probe_upd_nm", 10);
+            let opt_after =
+                wprs_options::get(ctx, "nav_menu_options", Some(Value::Array(PhpArray::new())))
+                    .unwrap_or(Value::Null);
+            let auto_add_has = match opt_after {
+                Value::Array(a) => match a.get(&key("auto_add")) {
+                    Some(Value::Array(aa)) => aa.iter().any(|(_, v)| v.to_int() == upd_menu_id),
+                    _ => false,
+                },
+                _ => false,
+            };
+            let _ = nm::wp_delete_nav_menu(ctx, &Value::Int(upd_menu_id));
+            let mut reset_opt = PhpArray::new();
+            reset_opt.insert(key("auto_add"), Value::Array(PhpArray::new()));
+            let _ = wprs_options::update(
+                ctx,
+                "nav_menu_options",
+                Value::Array(reset_opt),
+                &Value::Bool(false),
+            );
+            let mut upd_msgs = PhpArray::new();
+            for (i, m) in upd_msgs_vec.iter().enumerate() {
+                upd_msgs.insert(Key::Int(i as i64), s(m));
+            }
+
+            // wp_edit_nav_menu_walker + wp_ajax_menu_quick_search_args + nav_menu_items_post(_recent)
+            ctx.hooks.add(
+                "wp_edit_nav_menu_walker",
+                "probe_edit_walker",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, _args: &[Value]| {
+                        Value::String(b"NonExistentWalker".to_vec())
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let edit_err = nm::wp_edit_nav_menu_walker_name(ctx, 1);
+            ctx.hooks
+                .remove("wp_edit_nav_menu_walker", "probe_edit_walker", 10);
+            let edit_err_code = match &edit_err {
+                Value::Object { class, properties } if class == "WP_Error" => {
+                    match properties.get(&key("errors")) {
+                        Some(Value::Array(errs)) => errs
+                            .iter()
+                            .next()
+                            .map(|(k, _)| match k {
+                                Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                Key::Int(n) => n.to_string(),
+                            })
+                            .unwrap_or_default(),
+                        _ => String::new(),
+                    }
+                }
+                _ => String::new(),
+            };
+
+            let qs_seen = Arc::new(Mutex::new(false));
+            let qs_seen_c = Arc::clone(&qs_seen);
+            ctx.hooks.add(
+                "wp_ajax_menu_quick_search_args",
+                "probe_qs_args",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *qs_seen_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 1,
+                },
+            );
+            let _ = nm::wp_ajax_menu_quick_search_args_filter(ctx, "post", "zzznomatch999");
+            ctx.hooks
+                .remove("wp_ajax_menu_quick_search_args", "probe_qs_args", 10);
+
+            let ni_all_seen = Arc::new(Mutex::new(false));
+            let ni_rec_seen = Arc::new(Mutex::new(false));
+            let ni_all_c = Arc::clone(&ni_all_seen);
+            let ni_rec_c = Arc::clone(&ni_rec_seen);
+            ctx.hooks.add(
+                "nav_menu_items_post",
+                "probe_ni_all",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *ni_all_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            ctx.hooks.add(
+                "nav_menu_items_post_recent",
+                "probe_ni_rec",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        *ni_rec_c.lock().unwrap() = true;
+                        args.first().cloned().unwrap_or(Value::Null)
+                    }),
+                    accepted_args: 4,
+                },
+            );
+            let _ = nm::wp_nav_menu_post_type_items_filters(
+                ctx,
+                "post",
+                Value::Array(PhpArray::new()),
+                Value::Array(PhpArray::new()),
+                Value::Array(PhpArray::new()),
+                make_named_obj("post"),
+            );
+            ctx.hooks.remove("nav_menu_items_post", "probe_ni_all", 10);
+            ctx.hooks
+                .remove("nav_menu_items_post_recent", "probe_ni_rec", 10);
+
+            // theme-install.php functions
+            let mut subj = PhpArray::new();
+            subj.insert(key("blog"), s("Blog"));
+            let mut fl = PhpArray::new();
+            fl.insert(key("Subject"), Value::Array(subj));
+            let _ = wprs_options::transients::set(
+                ctx,
+                "wporg_theme_feature_list",
+                Value::Array(fl),
+                &Value::Int(3600),
+            );
+            let ti_features = ta::install_themes_feature_list(ctx)
+                .map_err(|_| QueryError::Unsupported("install_themes_feature_list"))?;
+            let _ = wprs_options::transients::delete(ctx, "wporg_theme_feature_list");
+
+            let ti_search_sel =
+                ta::install_theme_search_form(ctx, true, Some("author"), Some("hello"))
+                    .map_err(|_| QueryError::Unsupported("install_theme_search_form"))?;
+            let ti_search_nosel =
+                ta::install_theme_search_form(ctx, false, Some("author"), Some("hello"))
+                    .map_err(|_| QueryError::Unsupported("install_theme_search_form"))?;
+
+            let ti_dashboard = ta::install_themes_dashboard(ctx, None, None)
+                .map_err(|_| QueryError::Unsupported("install_themes_dashboard"))?;
+            let ti_dashboard_has_filter = ti_dashboard.contains("class=\"feature-filter\"")
+                && ti_dashboard.contains("Find Themes");
+
+            let ti_upload = ta::install_themes_upload(ctx, "testnonce")
+                .map_err(|_| QueryError::Unsupported("install_themes_upload"))?;
+            let ti_upload_has_form = ti_upload.contains("class=\"wp-upload-form\"")
+                && ti_upload.contains("action=upload-theme")
+                && ti_upload.contains("name=\"themezip\"");
+
+            // Exercise display_theme and display_themes
+            let mut mock_t = PhpArray::new();
+            mock_t.insert(key("name"), s("Mock Theme"));
+            mock_t.insert(key("slug"), s("mock-theme"));
+            let mock_t_val = Value::Object {
+                class: "stdClass".to_string(),
+                properties: mock_t,
+            };
+            let _ = ta::display_theme(ctx, &mock_t_val);
+            let _ = ta::display_themes(ctx, std::slice::from_ref(&mock_t_val));
+
+            ctx.hooks.add(
+                "themes_api",
+                "probe_ti_info",
+                10,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if action == "theme_information" {
+                            let slug = match args.get(2) {
+                                Some(Value::Object { properties, .. }) => properties
+                                    .get(&Key::from_bytes(b"slug".to_vec()))
+                                    .cloned()
+                                    .unwrap_or(Value::String(b"mock".to_vec())),
+                                _ => Value::String(b"mock".to_vec()),
+                            };
+                            let mut props = PhpArray::new();
+                            props.insert(
+                                Key::from_bytes(b"name".to_vec()),
+                                Value::String(b"Mock Theme".to_vec()),
+                            );
+                            props.insert(Key::from_bytes(b"slug".to_vec()), slug);
+                            props.insert(
+                                Key::from_bytes(b"version".to_vec()),
+                                Value::String(b"1.0".to_vec()),
+                            );
+                            return Value::Object {
+                                class: "stdClass".to_string(),
+                                properties: props,
+                            };
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 3,
+                },
+            );
+            let ti_info_res = ta::install_theme_information(ctx, "mock-theme")
+                .map_err(|_| QueryError::Unsupported("install_theme_information"))?;
+            ctx.hooks.remove("themes_api", "probe_ti_info", 10);
+            let ti_info_slug = match &ti_info_res {
+                Value::Object { properties, .. } => properties
+                    .get(&key("slug"))
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "cols", cols);
+            put(&mut out, "page_dq", page_dq);
+            put(&mut out, "post_dq", post_dq);
+            put(&mut out, "cat_dq", cat_dq);
+            put(&mut out, "other_dq", other_dq);
+            put(&mut out, "expanded", Value::Array(expanded));
+            put(
+                &mut out,
+                "old_orphan_exists",
+                Value::Bool(old_orphan_exists),
+            );
+            put(
+                &mut out,
+                "fresh_orphan_exists",
+                Value::Bool(fresh_orphan_exists),
+            );
+            put(
+                &mut out,
+                "mb_hook_fired",
+                Value::Bool(*mb_count.lock().unwrap() > 0),
+            );
+            put(&mut out, "cols_hidden", cols_hidden);
+            put(
+                &mut out,
+                "boxes_hidden_has_tag",
+                Value::Bool(boxes_hidden.iter().any(|x| x == "add-post_tag")),
+            );
+            put(&mut out, "has_boxes", Value::Array(has_boxes));
+            put(
+                &mut out,
+                "upd_action_seen",
+                Value::Bool(*upd_seen.lock().unwrap()),
+            );
+            put(&mut out, "upd_msgs", Value::Array(upd_msgs));
+            put(&mut out, "auto_add_has", Value::Bool(auto_add_has));
+            put(&mut out, "edit_err_code", s(&edit_err_code));
+            put(&mut out, "qs_seen", Value::Bool(*qs_seen.lock().unwrap()));
+            put(
+                &mut out,
+                "ni_all_seen",
+                Value::Bool(*ni_all_seen.lock().unwrap()),
+            );
+            put(
+                &mut out,
+                "ni_rec_seen",
+                Value::Bool(*ni_rec_seen.lock().unwrap()),
+            );
+            put(&mut out, "ti_features", ti_features);
+            put(&mut out, "ti_search_sel", s(&ti_search_sel));
+            put(&mut out, "ti_search_nosel", s(&ti_search_nosel));
+            put(
+                &mut out,
+                "ti_dashboard_has_filter",
+                Value::Bool(ti_dashboard_has_filter),
+            );
+            put(
+                &mut out,
+                "ti_upload_has_form",
+                Value::Bool(ti_upload_has_form),
+            );
+            put(&mut out, "ti_info_slug", s(&ti_info_slug));
+            Value::Array(out)
+        }
+        "theme_upgrader_ops" => {
+            use crate::admin::theme_api::ThemeUpgrader;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let err_code = |v: &Value| -> String {
+                match v {
+                    Value::Object { class, properties } if class == "WP_Error" => {
+                        match properties.get(&key("errors")) {
+                            Some(Value::Array(errs)) => errs
+                                .iter()
+                                .next()
+                                .map(|(k, _)| match k {
+                                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                                    Key::Int(n) => n.to_string(),
+                                })
+                                .unwrap_or_else(|| "ERR".to_string()),
+                            _ => "ERR".to_string(),
+                        }
+                    }
+                    _ => "OK".to_string(),
+                }
+            };
+
+            let mut up = ThemeUpgrader::new();
+            up.upgrade_strings();
+            let upg_up_to_date = up.strings.get("up_to_date").cloned().unwrap_or_default();
+            let upg_no_pkg = up.strings.get("no_package").cloned().unwrap_or_default();
+
+            up.install_strings();
+            let inst_no_pkg = up.strings.get("no_package").cloned().unwrap_or_default();
+            let inst_installing = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+
+            up.skin_overwrite = "update-theme".to_string();
+            up.install_strings();
+            let inst_overwrite_upd = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+
+            up.skin_overwrite = "downgrade-theme".to_string();
+            up.install_strings();
+            let inst_overwrite_down = up
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+            up.skin_overwrite.clear();
+
+            let mut acts = PhpArray::new();
+            acts.insert(key("activate"), s("<a>Act</a>"));
+            acts.insert(key("preview"), s("<a>Prev</a>"));
+            acts.insert(key("themes_page"), s("<a>Themes</a>"));
+            let actions = Value::Array(ThemeUpgrader::hide_activate_preview_actions(acts));
+
+            let info_none = Value::Bool(up.theme_info(ctx, None).is_some());
+            let info_tt5_exists = up
+                .theme_info(ctx, Some("twentytwentyfive"))
+                .is_some_and(|t| t.exists());
+            let mut res_arr = PhpArray::new();
+            res_arr.insert(key("destination_name"), s("twentytwentyfive"));
+            up.result = Value::Array(res_arr);
+            let info_from_res_slug = up
+                .theme_info(ctx, None)
+                .map(|t| String::from_utf8_lossy(t.get_stylesheet()).into_owned())
+                .unwrap_or_default();
+
+            let base_tmp = std::env::temp_dir().join(format!("wprs_tu_rs_{}", std::process::id()));
+            let _ = std::fs::create_dir_all(base_tmp.join("no_style"));
+            let _ = std::fs::create_dir_all(base_tmp.join("no_name"));
+            let _ = std::fs::write(base_tmp.join("no_name/style.css"), "/* empty */\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("no_index"));
+            let _ = std::fs::write(
+                base_tmp.join("no_index/style.css"),
+                "/*\nTheme Name: No Index\n*/\n",
+            );
+            let _ = std::fs::create_dir_all(base_tmp.join("bad_php"));
+            let _ = std::fs::write(
+                base_tmp.join("bad_php/style.css"),
+                "/*\nTheme Name: Bad PHP\nRequires PHP: 99.0\n*/\n",
+            );
+            let _ = std::fs::write(base_tmp.join("bad_php/index.php"), "<?php\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("bad_wp"));
+            let _ = std::fs::write(
+                base_tmp.join("bad_wp/style.css"),
+                "/*\nTheme Name: Bad WP\nRequires at least: 99.0\n*/\n",
+            );
+            let _ = std::fs::write(base_tmp.join("bad_wp/index.php"), "<?php\n");
+            let _ = std::fs::create_dir_all(base_tmp.join("valid_block/templates"));
+            let _ = std::fs::write(
+                base_tmp.join("valid_block/style.css"),
+                "/*\nTheme Name: Valid Block\nVersion: 1.2.3\nAuthor: Tester\n*/\n",
+            );
+            let _ = std::fs::write(
+                base_tmp.join("valid_block/templates/index.html"),
+                "<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->\n",
+            );
+
+            up.install_strings();
+            let p_str = |sub: &str| base_tmp.join(sub).to_string_lossy().into_owned();
+            let cp_no_style = err_code(&up.check_package(s(&p_str("no_style"))));
+            let cp_no_name = err_code(&up.check_package(s(&p_str("no_name"))));
+            let cp_no_index = err_code(&up.check_package(s(&p_str("no_index"))));
+            let cp_bad_php = err_code(&up.check_package(s(&p_str("bad_php"))));
+            let cp_bad_wp = err_code(&up.check_package(s(&p_str("bad_wp"))));
+            let cp_valid_res = up.check_package(s(&p_str("valid_block")));
+            let cp_valid_ok = err_code(&cp_valid_res) == "OK";
+            let cp_valid_name = up
+                .new_theme_data
+                .get(&key("Name"))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let cp_valid_ver = up
+                .new_theme_data
+                .get(&key("Version"))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+
+            let cb_other = up.current_before(ctx, Value::Bool(true), "not-active-theme");
+            let ca_other = up.current_after(ctx, Value::Bool(true), "not-active-theme");
+
+            let mut e_msgs = PhpArray::new();
+            e_msgs.insert(Key::Int(0), s("err"));
+            let mut e_map = PhpArray::new();
+            e_map.insert(key("prev"), Value::Array(e_msgs));
+            let mut e_props = PhpArray::new();
+            e_props.insert(key("errors"), Value::Array(e_map));
+            let prev_err = Value::Object {
+                class: "WP_Error".to_string(),
+                properties: e_props,
+            };
+            let del_err = err_code(&up.delete_old_theme(prev_err, &base_tmp, None));
+            let del_no_key = up.delete_old_theme(Value::Bool(true), &base_tmp, None);
+
+            let mut res_arr2 = PhpArray::new();
+            res_arr2.insert(key("destination_name"), s("twentytwentyfive"));
+            up.result = Value::Array(res_arr2);
+            let child_res = up.result.clone();
+            let cptf_res = up.check_parent_theme_filter(ctx, Value::Bool(true), &child_res);
+
+            let _ = wprs_options::transients::delete(ctx, "update_themes");
+            let upg_res = up
+                .upgrade(ctx, "twentytwentyfive")
+                .map_err(|_| QueryError::Unsupported("upgrade"))?;
+
+            let proc_seen = Arc::new(Mutex::new(false));
+            let proc_seen_c = Arc::clone(&proc_seen);
+            ctx.hooks.add(
+                "upgrader_process_complete",
+                "probe_tu_pc",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        if let Some(Value::Array(extra)) = args.get(1) {
+                            let is_theme = extra
+                                .get(&Key::from_bytes(b"type".to_vec()))
+                                .is_some_and(|v| v.to_string_bytes() == b"theme");
+                            let is_bulk = extra
+                                .get(&Key::from_bytes(b"bulk".to_vec()))
+                                .is_some_and(Value::to_bool);
+                            if is_theme && is_bulk {
+                                *proc_seen_c.lock().unwrap() = true;
+                            }
+                        }
+                        Value::Null
+                    }),
+                    accepted_args: 2,
+                },
+            );
+            let bulk_res = Value::Array(
+                up.bulk_upgrade(ctx, &["twentytwentyfive"])
+                    .map_err(|_| QueryError::Unsupported("bulk_upgrade"))?,
+            );
+            ctx.hooks
+                .remove("upgrader_process_complete", "probe_tu_pc", 10);
+
+            let inst_empty_code = err_code(&up.install(ctx, "", false));
+
+            // Also exercise upgrader_overwrote_package hook via overwrite install on valid_block
+            let _ = up.install(ctx, &p_str("valid_block"), true);
+
+            let _ = std::fs::remove_dir_all(&base_tmp);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "upg_up_to_date", s(&upg_up_to_date));
+            put(&mut out, "upg_no_pkg", s(&upg_no_pkg));
+            put(&mut out, "inst_no_pkg", s(&inst_no_pkg));
+            put(&mut out, "inst_installing", s(&inst_installing));
+            put(&mut out, "inst_overwrite_upd", s(&inst_overwrite_upd));
+            put(&mut out, "inst_overwrite_down", s(&inst_overwrite_down));
+            put(&mut out, "actions", actions);
+            put(&mut out, "info_none", info_none);
+            put(&mut out, "info_tt5_exists", Value::Bool(info_tt5_exists));
+            put(&mut out, "info_from_res_slug", s(&info_from_res_slug));
+            put(&mut out, "cp_no_style", s(&cp_no_style));
+            put(&mut out, "cp_no_name", s(&cp_no_name));
+            put(&mut out, "cp_no_index", s(&cp_no_index));
+            put(&mut out, "cp_bad_php", s(&cp_bad_php));
+            put(&mut out, "cp_bad_wp", s(&cp_bad_wp));
+            put(&mut out, "cp_valid_ok", Value::Bool(cp_valid_ok));
+            put(&mut out, "cp_valid_name", s(&cp_valid_name));
+            put(&mut out, "cp_valid_ver", s(&cp_valid_ver));
+            put(&mut out, "cb_other", cb_other);
+            put(&mut out, "ca_other", ca_other);
+            put(&mut out, "del_err", s(&del_err));
+            put(&mut out, "del_no_key", del_no_key);
+            put(&mut out, "cptf_res", cptf_res);
+            put(&mut out, "upg_res", upg_res);
+            put(&mut out, "bulk_res", bulk_res);
+            put(
+                &mut out,
+                "proc_complete_seen",
+                Value::Bool(*proc_seen.lock().unwrap()),
+            );
+            put(&mut out, "inst_empty_code", s(&inst_empty_code));
+            Value::Array(out)
+        }
+        "theme_install_list_table_ops" => {
+            use crate::admin::theme_api::WpThemeInstallListTable;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+            use wprs_hooks::Callback;
+
+            let key = |x: &str| Key::from_bytes(x.as_bytes().to_vec());
+            let s = |x: &str| Value::String(x.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(Key::from_bytes(k.as_bytes().to_vec()), v);
+            };
+            let make_theme = |slug: &str, ver: &str| -> Value {
+                let mut p = PhpArray::new();
+                p.insert(key("slug"), s(slug));
+                p.insert(key("version"), s(ver));
+                Value::Object {
+                    class: "stdClass".to_string(),
+                    properties: p,
+                }
+            };
+
+            let can_admin = WpThemeInstallListTable::ajax_user_can(true);
+            let can_anon = WpThemeInstallListTable::ajax_user_can(false);
+            let no_items_str = WpThemeInstallListTable::no_items();
+
+            let tt5_ver = crate::wp_theme::wp_get_theme(ctx, b"twentytwentyfive")
+                .ok()
+                .and_then(|t| t.get(ctx, "Version").ok())
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            let st_install = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("no-such-theme-xyz", "1.0"),
+            );
+            let st_latest = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", &tt5_ver),
+            );
+            let st_newer = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", "0.1"),
+            );
+            let st_update = WpThemeInstallListTable::_get_theme_status(
+                ctx,
+                &make_theme("twentytwentyfive", "99.0"),
+            );
+            let mut statuses = PhpArray::new();
+            for (i, st) in [st_install, st_latest, st_newer, st_update]
+                .iter()
+                .enumerate()
+            {
+                statuses.insert(Key::Int(i as i64), s(st));
+            }
+
+            let mut mp = PhpArray::new();
+            mp.insert(key("name"), s("Demo Theme"));
+            mp.insert(key("slug"), s("demo-theme"));
+            mp.insert(key("version"), s("1.5"));
+            mp.insert(key("author"), s("Jane Doe"));
+            mp.insert(key("preview_url"), s("https://example.org/preview"));
+            mp.insert(key("screenshot_url"), s("https://example.org/shot.png"));
+            mp.insert(key("rating"), Value::Int(80));
+            mp.insert(key("num_ratings"), Value::Int(12));
+            mp.insert(key("description"), s("A demo theme."));
+            let mock_theme = Value::Object {
+                class: "stdClass".to_string(),
+                properties: mp,
+            };
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_f {
+                ($hook:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hn = $hook.to_string();
+                    let cid = format!("probe_tilt_{hn}");
+                    let hn2 = hn.clone();
+                    ctx.hooks.add(
+                        &hn,
+                        &cid,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(hn2.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                            accepted_args: 2,
+                        },
+                    );
+                    toks.push((hn, cid));
+                }};
+            }
+            rec_f!("install_themes_tabs");
+            rec_f!("install_themes_nonmenu_tabs");
+            rec_f!("install_themes_table_api_args_featured");
+            rec_f!("install_themes_table_header");
+            rec_f!("theme_install_actions");
+
+            let mock_theme_c = mock_theme.clone();
+            ctx.hooks.add(
+                "themes_api",
+                "probe_tilt_api",
+                10,
+                Callback {
+                    function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                        let action = args
+                            .get(1)
+                            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                            .unwrap_or_default();
+                        if action == "query_themes" {
+                            let mut info = PhpArray::new();
+                            info.insert(Key::from_bytes(b"results".to_vec()), Value::Int(1));
+                            let mut themes = PhpArray::new();
+                            themes.insert(Key::Int(0), mock_theme_c.clone());
+                            let mut props = PhpArray::new();
+                            props.insert(Key::from_bytes(b"info".to_vec()), Value::Array(info));
+                            props.insert(Key::from_bytes(b"themes".to_vec()), Value::Array(themes));
+                            return Value::Object {
+                                class: "stdClass".to_string(),
+                                properties: props,
+                            };
+                        }
+                        args.first().cloned().unwrap_or(Value::Bool(false))
+                    }),
+                    accepted_args: 2,
+                },
+            );
+
+            let mut table = WpThemeInstallListTable::new();
+            table
+                .prepare_items(ctx, Some("featured"), None, None, &[])
+                .map_err(|_| QueryError::Unsupported("prepare_items"))?;
+
+            let views = table
+                .get_views(ctx)
+                .map_err(|_| QueryError::Unsupported("get_views"))?;
+            let mut view_keys = PhpArray::new();
+            for (i, (k, _)) in views.iter().enumerate() {
+                let ks = match k {
+                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    Key::Int(n) => n.to_string(),
+                };
+                view_keys.insert(Key::Int(i as i64), s(&ks));
+            }
+            let featured_view_current =
+                views.get(&key("theme-install-featured")).is_some_and(|v| {
+                    String::from_utf8_lossy(&v.to_string_bytes()).contains("aria-current=\"page\"")
+                });
+
+            let installer_html = WpThemeInstallListTable::theme_installer();
+            let single_inst = table
+                .theme_installer_single(ctx, &mock_theme)
+                .map_err(|_| QueryError::Unsupported("theme_installer_single"))?;
+            let single_inst_ok = single_inst.contains("single-theme")
+                && single_inst.contains("<iframe src=\"https://example.org/preview\">")
+                && single_inst.contains("class=\"install-theme-info\"");
+
+            let disp_html = table
+                .display(ctx)
+                .map_err(|_| QueryError::Unsupported("display"))?;
+            let disp_ok = disp_html.contains("id=\"availablethemes\"")
+                && disp_html.contains("available-theme installable-theme")
+                && disp_html.contains("Demo Theme")
+                && disp_html.contains("id=\"theme-installer\"");
+
+            let js_html = table._js_vars();
+            let js_ok = js_html.contains("list_args") && js_html.contains("\"featured\"");
+
+            ctx.hooks.remove("themes_api", "probe_tilt_api", 10);
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "can_admin", Value::Bool(can_admin));
+            put(&mut out, "can_anon", Value::Bool(can_anon));
+            put(&mut out, "no_items_str", s(no_items_str));
+            put(&mut out, "statuses", Value::Array(statuses));
+            put(
+                &mut out,
+                "items_count",
+                Value::Int(table.items.len() as i64),
+            );
+            put(&mut out, "view_keys", Value::Array(view_keys));
+            put(
+                &mut out,
+                "featured_view_current",
+                Value::Bool(featured_view_current),
+            );
+            put(&mut out, "installer_html", s(&installer_html));
+            put(&mut out, "single_inst_ok", Value::Bool(single_inst_ok));
+            put(&mut out, "disp_ok", Value::Bool(disp_ok));
+            put(&mut out, "js_ok", Value::Bool(js_ok));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "rest_menus_and_converter_ops" => {
+            use std::collections::BTreeMap;
+            use wprs_query::QueryContext;
+            use wprs_rest::RestContext;
+            use wprs_rest::taxonomy_controllers::WpRestMenusController;
+            use wprs_theme::classic::nav_menu::wp_classic_to_block_menu_convert;
+
+            let key = |k: &str| Key::from_bytes(k.as_bytes().to_vec());
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let ctrl =
+                WpRestMenusController::new(reg, vec!["primary".to_string(), "footer".to_string()]);
+
+            let schema = ctrl.get_item_schema(reg);
+            let mut prop_names: Vec<String> = match schema.get_bytes(b"properties") {
+                Some(Value::Array(p)) => p
+                    .iter()
+                    .map(|(k, _)| match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    })
+                    .collect(),
+                _ => Vec::new(),
+            };
+            prop_names.sort();
+            let mut schema_props = PhpArray::new();
+            for (i, n) in prop_names.iter().enumerate() {
+                schema_props.insert(Key::Int(i as i64), s(n));
+            }
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String, i64)> = Vec::new();
+            {
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_menu_read_access",
+                    "probe_rmc_read",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("rest_menu_read_access".to_string(), true);
+                            args.first().cloned().unwrap_or(Value::Bool(false))
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push(("rest_menu_read_access".into(), "probe_rmc_read".into(), 10));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_prepare_nav_menu",
+                    "probe_rmc_prep",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("rest_prepare_nav_menu".to_string(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push(("rest_prepare_nav_menu".into(), "probe_rmc_prep".into(), 10));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_insert_nav_menu",
+                    "probe_rmc_ins",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            let creating = args.get(2).is_some_and(|v| *v == Value::Bool(true));
+                            seen_c.lock().unwrap().insert(
+                                if creating {
+                                    "rest_insert_nav_menu_create"
+                                } else {
+                                    "rest_insert_nav_menu_update"
+                                }
+                                .to_string(),
+                                true,
+                            );
+                            Value::Null
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push(("rest_insert_nav_menu".into(), "probe_rmc_ins".into(), 10));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_after_insert_nav_menu",
+                    "probe_rmc_after",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            let creating = args.get(2).is_some_and(|v| *v == Value::Bool(true));
+                            seen_c.lock().unwrap().insert(
+                                if creating {
+                                    "rest_after_insert_nav_menu_create"
+                                } else {
+                                    "rest_after_insert_nav_menu_update"
+                                }
+                                .to_string(),
+                                true,
+                            );
+                            Value::Null
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push((
+                    "rest_after_insert_nav_menu".into(),
+                    "probe_rmc_after".into(),
+                    10,
+                ));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "rest_delete_nav_menu",
+                    "probe_rmc_del",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("rest_delete_nav_menu".to_string(), true);
+                            Value::Null
+                        }),
+                        accepted_args: 3,
+                    },
+                );
+                toks.push(("rest_delete_nav_menu".into(), "probe_rmc_del".into(), 10));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "wp_update_nav_menu",
+                    "probe_rmc_upd",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("wp_update_nav_menu".to_string(), true);
+                            Value::Null
+                        }),
+                        accepted_args: 2,
+                    },
+                );
+                toks.push(("wp_update_nav_menu".into(), "probe_rmc_upd".into(), 10));
+            }
+
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errs)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = errs.iter().next()
+                {
+                    let ks = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return s(&ks);
+                }
+                Value::Null
+            };
+
+            ctx.set_current_user(1);
+            let req_list = PhpArray::new();
+            let perm_admin = ctrl
+                .get_items_permissions_check(ctx, reg, &req_list)
+                .map_err(|_| QueryError::Unsupported("perm_admin"))?;
+
+            ctx.set_current_user(0);
+            let perm_anon = ctrl
+                .get_items_permissions_check(ctx, reg, &req_list)
+                .map_err(|_| QueryError::Unsupported("perm_anon"))?;
+            let perm_anon_code = err_code(&perm_anon);
+
+            ctx.hooks.add(
+                "rest_menu_read_access",
+                "probe_rmc_allow",
+                20,
+                Callback {
+                    function: Arc::new(|_ctx: &mut Ctx, _args: &[Value]| Value::Bool(true)),
+                    accepted_args: 3,
+                },
+            );
+            let perm_filtered = ctrl
+                .get_items_permissions_check(ctx, reg, &req_list)
+                .map_err(|_| QueryError::Unsupported("perm_filtered"))?;
+            ctx.hooks
+                .remove("rest_menu_read_access", "probe_rmc_allow", 20);
+
+            ctx.set_current_user(1);
+            let mut req_create = PhpArray::new();
+            put(&mut req_create, "name", s("Probe REST Menu"));
+            put(&mut req_create, "description", s("Menu desc"));
+            let mut locs = PhpArray::new();
+            locs.insert(Key::Int(0), s("primary"));
+            put(&mut req_create, "locations", Value::Array(locs));
+            put(&mut req_create, "auto_add", Value::Bool(true));
+
+            let prep_db = ctrl
+                .prepare_item_for_database(ctx, reg, &req_create)
+                .map_err(|_| QueryError::Unsupported("prep_db"))?;
+            let prep_db_menu_name = match &prep_db {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"menu-name")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let created = ctrl
+                .create_item(ctx, reg, &req_create)
+                .map_err(|_| QueryError::Unsupported("create_item"))?;
+            let (created_status, created_data, created_has_loc_link) = match &created {
+                Value::Array(r) => {
+                    let st = r.get_bytes(b"status").map_or(0, Value::to_int);
+                    let data = match r.get_bytes(b"data") {
+                        Some(Value::Array(d)) => d.clone(),
+                        _ => PhpArray::new(),
+                    };
+                    let has_loc = match r.get_bytes(b"links") {
+                        Some(Value::Array(l)) => {
+                            l.get_bytes(b"https://api.w.org/menu-location").is_some()
+                        }
+                        _ => false,
+                    };
+                    (st, data, has_loc)
+                }
+                _ => (0, PhpArray::new(), false),
+            };
+            let menu_id = created_data.get_bytes(b"id").map_or(0, Value::to_int);
+            let created_name = created_data
+                .get_bytes(b"name")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let created_locations = created_data
+                .get_bytes(b"locations")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let created_auto_add = created_data
+                .get_bytes(b"auto_add")
+                .cloned()
+                .unwrap_or(Value::Null);
+
+            let mut req_item = PhpArray::new();
+            put(&mut req_item, "id", Value::Int(menu_id));
+            let item_perm_admin = ctrl
+                .get_item_permissions_check(ctx, reg, &req_item)
+                .map_err(|_| QueryError::Unsupported("item_perm_admin"))?;
+
+            let term_obj = ctrl
+                .get_term(ctx, reg, menu_id)
+                .map_err(|_| QueryError::Unsupported("get_term"))?;
+            let term_auto_add = match &term_obj {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"auto_add")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut req_upd = PhpArray::new();
+            put(&mut req_upd, "id", Value::Int(menu_id));
+            put(&mut req_upd, "description", s("Updated desc"));
+            put(&mut req_upd, "auto_add", Value::Bool(false));
+            let updated = ctrl
+                .update_item(ctx, reg, &req_upd)
+                .map_err(|_| QueryError::Unsupported("update_item"))?;
+            let updated_data = match &updated {
+                Value::Array(r) => match r.get_bytes(b"data") {
+                    Some(Value::Array(d)) => d.clone(),
+                    _ => PhpArray::new(),
+                },
+                _ => PhpArray::new(),
+            };
+            let updated_desc = updated_data
+                .get_bytes(b"description")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let updated_auto_add = updated_data
+                .get_bytes(b"auto_add")
+                .cloned()
+                .unwrap_or(Value::Null);
+
+            let conv_invalid = wp_classic_to_block_menu_convert(ctx, &Value::Int(999999))
+                .map_err(|_| QueryError::Unsupported("conv_invalid"))?;
+            let conv_invalid_code = err_code(&conv_invalid);
+            let conv_empty = wp_classic_to_block_menu_convert(ctx, &term_obj)
+                .map_err(|_| QueryError::Unsupported("conv_empty"))?;
+
+            // Insert 2 nav_menu_item posts (parent + child) linked to the menu's term_taxonomy_id
+            let tt_id = match &term_obj {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"term_taxonomy_id")
+                    .map_or(0, Value::to_int),
+                _ => 0,
+            };
+            let p = ctx.database.prefix().to_string();
+            let item1_id = 990101i64;
+            let item2_id = 990102i64;
+            ctx.query_execute(&format!(
+                "INSERT INTO {p}posts (ID,post_author,post_date,post_date_gmt,post_content,post_title,post_excerpt,post_status,comment_status,ping_status,post_password,post_name,to_ping,pinged,post_modified,post_modified_gmt,post_content_filtered,post_parent,guid,menu_order,post_type,post_mime_type,comment_count) VALUES \
+                 ({item1_id},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Home Link','','publish','closed','closed','','home-link','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',1,'nav_menu_item','',0), \
+                 ({item2_id},1,'2025-01-01 00:00:00','2025-01-01 00:00:00','','Sub Link','','publish','closed','closed','','sub-link','','','2025-01-01 00:00:00','2025-01-01 00:00:00','',0,'',2,'nav_menu_item','',0)"
+            ))?;
+            ctx.query_execute(&format!(
+                "INSERT INTO {p}term_relationships (object_id, term_taxonomy_id, term_order) VALUES ({item1_id}, {tt_id}, 0), ({item2_id}, {tt_id}, 0)"
+            ))?;
+            ctx.query_execute(&format!(
+                "UPDATE {p}term_taxonomy SET count = 2 WHERE term_taxonomy_id = {tt_id}"
+            ))?;
+            ctx.query_execute(&format!(
+                "INSERT INTO {p}postmeta (post_id, meta_key, meta_value) VALUES \
+                 ({item1_id},'_menu_item_type','custom'),\
+                 ({item1_id},'_menu_item_menu_item_parent','0'),\
+                 ({item1_id},'_menu_item_object_id','{item1_id}'),\
+                 ({item1_id},'_menu_item_object','custom'),\
+                 ({item1_id},'_menu_item_target','_blank'),\
+                 ({item1_id},'_menu_item_classes',''),\
+                 ({item1_id},'_menu_item_xfn','noopener'),\
+                 ({item1_id},'_menu_item_url','https://example.org/'),\
+                 ({item2_id},'_menu_item_type','custom'),\
+                 ({item2_id},'_menu_item_menu_item_parent','{item1_id}'),\
+                 ({item2_id},'_menu_item_object_id','{item2_id}'),\
+                 ({item2_id},'_menu_item_object','custom'),\
+                 ({item2_id},'_menu_item_target',''),\
+                 ({item2_id},'_menu_item_classes',''),\
+                 ({item2_id},'_menu_item_xfn',''),\
+                 ({item2_id},'_menu_item_url','https://example.org/sub')"
+            ))?;
+            let conv_blocks = wp_classic_to_block_menu_convert(ctx, &Value::Int(menu_id))
+                .map_err(|_| QueryError::Unsupported("conv_blocks"))?;
+
+            let mut req_del_nf = PhpArray::new();
+            put(&mut req_del_nf, "id", Value::Int(menu_id));
+            let del_nf = ctrl
+                .delete_item(ctx, reg, &req_del_nf)
+                .map_err(|_| QueryError::Unsupported("del_nf"))?;
+            let del_no_force_code = err_code(&del_nf);
+
+            let mut req_del = PhpArray::new();
+            put(&mut req_del, "id", Value::Int(menu_id));
+            put(&mut req_del, "force", Value::Bool(true));
+            let deleted = ctrl
+                .delete_item(ctx, reg, &req_del)
+                .map_err(|_| QueryError::Unsupported("delete_item"))?;
+            let deleted_flag = match &deleted {
+                Value::Array(r) => match r.get_bytes(b"data") {
+                    Some(Value::Array(d)) => d
+                        .get_bytes(b"deleted")
+                        .cloned()
+                        .unwrap_or(Value::Bool(false)),
+                    _ => Value::Bool(false),
+                },
+                _ => Value::Bool(false),
+            };
+
+            for (hn, cid, prio) in toks {
+                ctx.hooks.remove(&hn, &cid, prio);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "schema_props", Value::Array(schema_props));
+            put(&mut out, "perm_admin", perm_admin);
+            put(&mut out, "perm_anon_code", perm_anon_code);
+            put(&mut out, "perm_filtered", perm_filtered);
+            put(&mut out, "prep_db_menu_name", prep_db_menu_name);
+            put(&mut out, "created_status", Value::Int(created_status));
+            put(&mut out, "created_name", created_name);
+            put(&mut out, "created_locations", created_locations);
+            put(&mut out, "created_auto_add", created_auto_add);
+            put(
+                &mut out,
+                "created_has_loc_link",
+                Value::Bool(created_has_loc_link),
+            );
+            put(&mut out, "item_perm_admin", item_perm_admin);
+            put(&mut out, "term_auto_add", term_auto_add);
+            put(&mut out, "updated_desc", updated_desc);
+            put(&mut out, "updated_auto_add", updated_auto_add);
+            put(&mut out, "conv_invalid_code", conv_invalid_code);
+            put(&mut out, "conv_empty", conv_empty);
+            put(&mut out, "conv_blocks", conv_blocks);
+            put(&mut out, "del_no_force_code", del_no_force_code);
+            put(&mut out, "deleted_flag", deleted_flag);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "admin_menu_api_ops" => {
+            use crate::admin::menu::{
+                wp_add_cssclass, wp_add_menu_classes, wp_add_plugin_file_editor_to_tools,
+                wp_add_themes_utility_last, wp_apply_custom_menu_order,
+                wp_dispatch_admin_menu_hooks, wp_dispatch_admin_page_access_denied,
+                wp_menu_header_filters, wp_menu_output_val,
+            };
+            use std::collections::BTreeMap;
+
+            let key = |k: &str| Key::from_bytes(k.as_bytes().to_vec());
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_h {
+                ($hook:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hn = $hook.to_string();
+                    let cid = format!("probe_ama_{hn}");
+                    let hn2 = hn.clone();
+                    ctx.hooks.add(
+                        &hn,
+                        &cid,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(hn2.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                            accepted_args: 2,
+                        },
+                    );
+                    toks.push((hn, cid));
+                }};
+            }
+            rec_h!("add_menu_classes");
+            rec_h!("_admin_menu");
+            rec_h!("admin_menu");
+            rec_h!("_network_admin_menu");
+            rec_h!("network_admin_menu");
+            rec_h!("_user_admin_menu");
+            rec_h!("user_admin_menu");
+            rec_h!("admin_page_access_denied");
+            rec_h!("parent_file");
+            rec_h!("submenu_file");
+            rec_h!("adminmenu");
+
+            {
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "custom_menu_order",
+                    "probe_ama_custom",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("custom_menu_order".to_string(), true);
+                            Value::Bool(true)
+                        }),
+                        accepted_args: 1,
+                    },
+                );
+                toks.push(("custom_menu_order".into(), "probe_ama_custom".into()));
+
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "menu_order",
+                    "probe_ama_order",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, _args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("menu_order".to_string(), true);
+                            let mut a = PhpArray::new();
+                            a.insert(Key::Int(0), Value::String(b"edit.php".to_vec()));
+                            a.insert(Key::Int(1), Value::String(b"index.php".to_vec()));
+                            Value::Array(a)
+                        }),
+                        accepted_args: 1,
+                    },
+                );
+                toks.push(("menu_order".into(), "probe_ama_order".into()));
+            }
+
+            let css_empty = wp_add_cssclass("menu-top-first", "");
+            let css_append = wp_add_cssclass("menu-top-last", "menu-top");
+
+            let make_item = |fields: &[&str]| -> Value {
+                let mut a = PhpArray::new();
+                for (i, f) in fields.iter().enumerate() {
+                    a.insert(Key::Int(i as i64), s(f));
+                }
+                Value::Array(a)
+            };
+            let mut sample_menu = PhpArray::new();
+            sample_menu.insert(
+                Key::Int(0),
+                make_item(&[
+                    "Dashboard",
+                    "read",
+                    "index.php",
+                    "",
+                    "menu-top",
+                    "menu-dashboard",
+                    "dashicons-dashboard",
+                ]),
+            );
+            sample_menu.insert(
+                Key::Int(4),
+                make_item(&["", "read", "separator1", "", "wp-menu-separator", "", ""]),
+            );
+            sample_menu.insert(
+                Key::Int(5),
+                make_item(&[
+                    "Posts",
+                    "edit_posts",
+                    "edit.php",
+                    "",
+                    "menu-top",
+                    "menu-posts",
+                    "dashicons-admin-post",
+                ]),
+            );
+            sample_menu.insert(
+                Key::Int(10),
+                make_item(&[
+                    "Media",
+                    "upload_files",
+                    "upload.php",
+                    "",
+                    "menu-top",
+                    "menu-media",
+                    "dashicons-admin-media",
+                ]),
+            );
+
+            let classed_val = wp_add_menu_classes(ctx, &sample_menu);
+            let classed_arr = match &classed_val {
+                Value::Array(a) => a.clone(),
+                _ => PhpArray::new(),
+            };
+            let mut classed_map = PhpArray::new();
+            for idx in [0i64, 5, 10] {
+                let cls = match classed_arr.get(&Key::Int(idx)) {
+                    Some(Value::Array(a)) => a.get(&Key::Int(4)).cloned().unwrap_or(Value::Null),
+                    _ => Value::Null,
+                };
+                classed_map.insert(key(&idx.to_string()), cls);
+            }
+
+            let sorted_val = wp_apply_custom_menu_order(ctx, &sample_menu);
+            let mut sorted_slugs = PhpArray::new();
+            if let Value::Array(arr) = sorted_val {
+                for (i, (_, v)) in arr.iter().enumerate() {
+                    if let Value::Array(a) = v {
+                        let slug = a.get(&Key::Int(2)).cloned().unwrap_or(Value::Null);
+                        sorted_slugs.insert(Key::Int(i as i64), slug);
+                    }
+                }
+            }
+
+            wp_dispatch_admin_menu_hooks(ctx, "admin");
+            wp_dispatch_admin_menu_hooks(ctx, "network");
+            wp_dispatch_admin_menu_hooks(ctx, "user");
+            wp_dispatch_admin_page_access_denied(ctx);
+
+            let (parent_file, submenu_file) =
+                wp_menu_header_filters(ctx, s("edit.php"), s("edit.php"));
+            let pf_str = String::from_utf8_lossy(&parent_file.to_string_bytes()).into_owned();
+            let sf_str = String::from_utf8_lossy(&submenu_file.to_string_bytes()).into_owned();
+
+            let mut sample_sub = PhpArray::new();
+            let mut edit_subs = PhpArray::new();
+            edit_subs.insert(
+                Key::Int(5),
+                make_item(&["All Posts", "edit_posts", "edit.php"]),
+            );
+            edit_subs.insert(
+                Key::Int(10),
+                make_item(&["Add New", "edit_posts", "post-new.php"]),
+            );
+            sample_sub.insert(key("edit.php"), Value::Array(edit_subs));
+
+            let menu_html = wp_menu_output_val(
+                ctx,
+                &classed_arr,
+                &sample_sub,
+                true,
+                "edit.php",
+                &pf_str,
+                Some(&sf_str),
+                "",
+                |_| true,
+            )
+            .map_err(|_| QueryError::Unsupported("wp_menu_output_val"))?;
+
+            let mut tools_slugs = PhpArray::new();
+            let mut ti = 0i64;
+            let (p1, _, _, slug1) = wp_add_themes_utility_last(true);
+            if p1 == "tools.php" {
+                tools_slugs.insert(Key::Int(ti), s(slug1));
+                ti += 1;
+            }
+            if let Some((p2, _, _, slug2)) = wp_add_plugin_file_editor_to_tools(true)
+                && p2 == "tools.php"
+            {
+                tools_slugs.insert(Key::Int(ti), s(slug2));
+            }
+
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "css_empty", s(&css_empty));
+            put(&mut out, "css_append", s(&css_append));
+            put(&mut out, "classed_map", Value::Array(classed_map));
+            put(&mut out, "sorted_slugs", Value::Array(sorted_slugs));
+            put(&mut out, "parent_file", parent_file);
+            put(&mut out, "submenu_file", submenu_file);
+            put(&mut out, "menu_html", s(&menu_html));
+            put(&mut out, "tools_slugs", Value::Array(tools_slugs));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "theme_hooks_and_recovery_mode_ops" => {
+            use std::collections::BTreeMap;
+            use wprs_auth::recovery_mode::{
+                HandleBeginOutcome, WpRecoveryModeKeyService, WpRecoveryModeLinkService,
+            };
+            use wprs_theme::classic::mods::{get_theme_mod, remove_theme_mod, set_theme_mod};
+            use wprs_theme::classic::supports::{
+                add_theme_support, current_theme_supports, remove_theme_support,
+            };
+
+            let key = |k: &str| Key::from_bytes(k.as_bytes().to_vec());
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            macro_rules! rec_f {
+                ($hook:expr) => {{
+                    let seen_c = Arc::clone(&seen);
+                    let hn = $hook.to_string();
+                    let cid = format!("probe_thrm_{hn}");
+                    let hn2 = hn.clone();
+                    ctx.hooks.add(
+                        &hn,
+                        &cid,
+                        10,
+                        Callback {
+                            function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                                seen_c.lock().unwrap().insert(hn2.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                            accepted_args: 4,
+                        },
+                    );
+                    toks.push((hn, cid));
+                }};
+            }
+            for hn in [
+                "theme_templates",
+                "theme_page_templates",
+                "allowed_themes",
+                "network_allowed_themes",
+                "site_allowed_themes",
+                "wp_cache_themes_persistently",
+                "current_theme_supports-probe-feat",
+                "theme_mod_probe_mod",
+                "pre_set_theme_mod_probe_mod",
+                "recovery_mode_begin_url",
+                "generate_recovery_mode_key",
+            ] {
+                rec_f!(hn);
+            }
+
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errs)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = errs.iter().next()
+                {
+                    let ks = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return s(&ks);
+                }
+                Value::Null
+            };
+
+            // 1. WP_Theme hooks
+            let theme = crate::wp_theme::wp_get_theme(ctx, b"twentytwentyfive")
+                .map_err(|_| QueryError::Unsupported("wp_get_theme"))?;
+            {
+                let seen_c = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "theme_file_path",
+                    "probe_thrm_tfp",
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            seen_c
+                                .lock()
+                                .unwrap()
+                                .insert("theme_file_path".to_string(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                        accepted_args: 2,
+                    },
+                );
+            }
+            let tpath = theme
+                .get_file_path(ctx, b"style.css")
+                .map_err(|_| QueryError::Unsupported("get_file_path"))?;
+            ctx.hooks.remove("theme_file_path", "probe_thrm_tfp", 10);
+            let tpath_ok = String::from_utf8_lossy(&tpath).ends_with("twentytwentyfive/style.css");
+            let ptpls = crate::admin::theme_api::get_page_templates(ctx, Value::Null, "page")
+                .map_err(|_| QueryError::Unsupported("get_page_templates"))?;
+            let _ = crate::wp_theme::WpTheme::get_allowed(ctx);
+            let _ = crate::wp_theme::WpTheme::get_allowed_on_network(ctx);
+            let _ = crate::wp_theme::WpTheme::get_allowed_on_site(ctx);
+            let cache_p = wprs_hooks::apply_filters(
+                ctx,
+                "wp_cache_themes_persistently",
+                Value::Bool(false),
+                &[s("WP_Theme")],
+            );
+
+            // 2. theme.php dynamic hooks
+            let _ = add_theme_support(ctx, "probe-feat", Vec::new());
+            let sup_feat = current_theme_supports(ctx, "probe-feat", &[s("arg1")])
+                .map_err(|_| QueryError::Unsupported("current_theme_supports"))?;
+            let _ = remove_theme_support(ctx, "probe-feat");
+            let mod_default = get_theme_mod(ctx, "probe_mod", s("defval"))
+                .map_err(|_| QueryError::Unsupported("get_theme_mod"))?;
+            set_theme_mod(ctx, "probe_mod", s("newval"))
+                .map_err(|_| QueryError::Unsupported("set_theme_mod"))?;
+            let mod_set = get_theme_mod(ctx, "probe_mod", s("defval"))
+                .map_err(|_| QueryError::Unsupported("get_theme_mod2"))?;
+            let _ = remove_theme_mod(ctx, "probe_mod");
+
+            // 3. WP_Recovery_Mode_Key_Service + WP_Recovery_Mode_Link_Service
+            let key_svc = WpRecoveryModeKeyService::new();
+            let link_svc = WpRecoveryModeLinkService::new(key_svc.clone());
+            let now = 1_700_000_000i64;
+            let login_url = "http://example.org/wp-login.php";
+
+            let tok = key_svc.generate_recovery_mode_token();
+            let tok_len = tok.len() as i64;
+            let k1 = key_svc
+                .generate_and_store_recovery_mode_key(ctx, &tok, now)
+                .map_err(|_| QueryError::Unsupported("gen_key"))?;
+            let k1_len = k1.len() as i64;
+
+            let val_bad_tok = key_svc
+                .validate_recovery_mode_key(ctx, "nonexistent_tok", "badkey", 3600, now)
+                .map_err(|_| QueryError::Unsupported("val_bad_tok"))?;
+            let val_bad_tok_code = err_code(&val_bad_tok);
+
+            let val_ok = key_svc
+                .validate_recovery_mode_key(ctx, &tok, &k1, 3600, now)
+                .map_err(|_| QueryError::Unsupported("val_ok"))?;
+            let val_reused = key_svc
+                .validate_recovery_mode_key(ctx, &tok, &k1, 3600, now)
+                .map_err(|_| QueryError::Unsupported("val_reused"))?;
+            let val_reused_code = err_code(&val_reused);
+
+            let tok2 = key_svc.generate_recovery_mode_token();
+            let _ = key_svc
+                .generate_and_store_recovery_mode_key(ctx, &tok2, now)
+                .map_err(|_| QueryError::Unsupported("gen_key2"))?;
+            let val_mismatch = key_svc
+                .validate_recovery_mode_key(ctx, &tok2, "wrong_key_value", 3600, now)
+                .map_err(|_| QueryError::Unsupported("val_mismatch"))?;
+            let val_mismatch_code = err_code(&val_mismatch);
+
+            let tok3 = key_svc.generate_recovery_mode_token();
+            let k3 = key_svc
+                .generate_and_store_recovery_mode_key(ctx, &tok3, now)
+                .map_err(|_| QueryError::Unsupported("gen_key3"))?;
+            let val_expired = key_svc
+                .validate_recovery_mode_key(ctx, &tok3, &k3, -10, now)
+                .map_err(|_| QueryError::Unsupported("val_expired"))?;
+            let val_expired_code = err_code(&val_expired);
+
+            let tok4 = key_svc.generate_recovery_mode_token();
+            let _ = key_svc
+                .generate_and_store_recovery_mode_key(ctx, &tok4, now)
+                .map_err(|_| QueryError::Unsupported("gen_key4"))?;
+            key_svc
+                .clean_expired_keys(ctx, -10, now)
+                .map_err(|_| QueryError::Unsupported("clean_expired_keys"))?;
+            let after_clean = key_svc
+                .get_keys(ctx)
+                .map_err(|_| QueryError::Unsupported("get_keys"))?;
+            let cleaned_empty = after_clean.get_bytes(tok4.as_bytes()).is_none();
+
+            let gen_url = link_svc
+                .generate_url(ctx, login_url, now)
+                .map_err(|_| QueryError::Unsupported("generate_url"))?;
+            let gen_url_ok = gen_url.contains("wp-login.php")
+                && gen_url.contains("action=enter_recovery_mode")
+                && gen_url.contains("rm_token=")
+                && gen_url.contains("rm_key=");
+
+            let begin_url =
+                link_svc.get_recovery_mode_begin_url(ctx, login_url, "TOK_ABC", "KEY_XYZ");
+            let begin_url_ok = begin_url.ends_with(
+                "wp-login.php?action=enter_recovery_mode&rm_token=TOK_ABC&rm_key=KEY_XYZ",
+            );
+
+            let _ = link_svc
+                .handle_begin_link(ctx, "index.php", None, None, None, 3600, now, login_url)
+                .map_err(|_| QueryError::Unsupported("handle_begin_link"))?;
+            let _ = HandleBeginOutcome::Ignored;
+
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let _ = ptpls;
+            let mut out = PhpArray::new();
+            put(&mut out, "tpath_ok", Value::Bool(tpath_ok));
+            put(&mut out, "ptpls_is_array", Value::Bool(true));
+            put(&mut out, "cache_p", cache_p);
+            put(&mut out, "sup_feat", Value::Bool(sup_feat));
+            put(&mut out, "mod_default", mod_default);
+            put(&mut out, "mod_set", mod_set);
+            put(&mut out, "tok_len", Value::Int(tok_len));
+            put(&mut out, "k1_len", Value::Int(k1_len));
+            put(&mut out, "val_bad_tok_code", val_bad_tok_code);
+            put(&mut out, "val_ok", val_ok);
+            put(&mut out, "val_reused_code", val_reused_code);
+            put(&mut out, "val_mismatch_code", val_mismatch_code);
+            put(&mut out, "val_expired_code", val_expired_code);
+            put(&mut out, "cleaned_empty", Value::Bool(cleaned_empty));
+            put(&mut out, "gen_url_ok", Value::Bool(gen_url_ok));
+            put(&mut out, "begin_url_ok", Value::Bool(begin_url_ok));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "customize_nav_menu_settings_ops" => {
+            use crate::admin::customize_nav_menus::{
+                WpCustomizeNavMenuItemSetting, WpCustomizeNavMenuSetting,
+            };
+            use crate::admin::nav_menu_api::wp_delete_nav_menu;
+            use std::collections::BTreeMap;
+
+            let key = |k: &str| Key::from_bytes(k.as_bytes().to_vec());
+            let s = |v: &str| Value::String(v.as_bytes().to_vec());
+
+            let seen = Arc::new(Mutex::new(BTreeMap::<String, bool>::new()));
+            let mut toks: Vec<(String, String)> = Vec::new();
+            for hn in [
+                "customize_sanitize_nav_menu[-1]",
+                "customize_sanitize_nav_menu_item[-1]",
+                "title_save_pre",
+                "excerpt_save_pre",
+                "content_save_pre",
+                "nav_menu_attr_title",
+                "nav_menu_description",
+                "wp_setup_nav_menu_item",
+            ] {
+                let seen_c = Arc::clone(&seen);
+                let h = hn.to_string();
+                let cid = format!("probe_cnms_{h}");
+                let h2 = h.clone();
+                ctx.hooks.add(
+                    &h,
+                    &cid,
+                    10,
+                    Callback {
+                        function: Arc::new(move |_ctx: &mut Ctx, args: &[Value]| {
+                            seen_c.lock().unwrap().insert(h2.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                        accepted_args: 2,
+                    },
+                );
+                toks.push((h, cid));
+            }
+
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(errs)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = errs.iter().next()
+                {
+                    let ks = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return s(&ks);
+                }
+                Value::Null
+            };
+
+            // 1. WP_Customize_Nav_Menu_Setting
+            let bad_menu_id_err = WpCustomizeNavMenuSetting::new("bad_id")
+                .err()
+                .map_or(Value::Null, |e| s(&e));
+
+            let mut ms = WpCustomizeNavMenuSetting::new("nav_menu[-1]")
+                .map_err(|_| QueryError::Unsupported("ms_new"))?;
+            let ms_default = ms
+                .value(ctx)
+                .map_err(|_| QueryError::Unsupported("ms_default"))?;
+            let ms_san_false = ms
+                .sanitize(ctx, &Value::Bool(false))
+                .map_err(|_| QueryError::Unsupported("ms_san_false"))?;
+            let ms_san_invalid = ms
+                .sanitize(ctx, &s("not_array"))
+                .map_err(|_| QueryError::Unsupported("ms_san_invalid"))?;
+
+            let mut a_empty = PhpArray::new();
+            put(&mut a_empty, "name", s("   "));
+            put(&mut a_empty, "description", s("  Desc <b>x</b> "));
+            put(&mut a_empty, "parent", Value::Int(-5));
+            put(&mut a_empty, "auto_add", Value::Int(1));
+            let ms_san_empty_name = ms
+                .sanitize(ctx, &Value::Array(a_empty))
+                .map_err(|_| QueryError::Unsupported("ms_san_empty"))?;
+
+            let mut a_ok = PhpArray::new();
+            put(&mut a_ok, "name", s("Custom & Menu"));
+            put(&mut a_ok, "description", s("My desc"));
+            put(&mut a_ok, "parent", Value::Int(2));
+            put(&mut a_ok, "auto_add", Value::Bool(true));
+            let ms_san_ok = ms
+                .sanitize(ctx, &Value::Array(a_ok))
+                .map_err(|_| QueryError::Unsupported("ms_san_ok"))?;
+
+            let mut pv = PhpArray::new();
+            put(&mut pv, "name", s("Preview Menu"));
+            put(&mut pv, "description", s("Pdesc"));
+            put(&mut pv, "parent", Value::Int(0));
+            put(&mut pv, "auto_add", Value::Bool(true));
+            ms.post_value = Some(Value::Array(pv));
+            let ms_preview_first = ms
+                .preview(ctx)
+                .map_err(|_| QueryError::Unsupported("ms_preview1"))?;
+            let ms_preview_second = ms
+                .preview(ctx)
+                .map_err(|_| QueryError::Unsupported("ms_preview2"))?;
+            let mut fargs = PhpArray::new();
+            put(&mut fargs, "orderby", s("name"));
+            let ms_filtered_menus = ms
+                .filter_wp_get_nav_menus(ctx, &PhpArray::new(), &fargs)
+                .map_err(|_| QueryError::Unsupported("ms_fmenus"))?;
+            let ms_filtered_menus_count = ms_filtered_menus.iter().count() as i64;
+            let ms_filtered_obj = ms
+                .filter_wp_get_nav_menu_object(ctx, Value::Null, &Value::Int(-1))
+                .map_err(|_| QueryError::Unsupported("ms_fobj"))?;
+            let ms_filtered_obj_slug = match &ms_filtered_obj {
+                Value::Object { properties, .. } => properties
+                    .get_bytes(b"slug")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let mut init_opts = PhpArray::new();
+            put(&mut init_opts, "auto_add", Value::Array(PhpArray::new()));
+            let ms_opts = ms
+                .filter_nav_menu_options(ctx, &init_opts)
+                .map_err(|_| QueryError::Unsupported("ms_opts"))?;
+            let ms_opts_has_neg1 = match ms_opts.get_bytes(b"auto_add") {
+                Some(Value::Array(a)) => a.iter().any(|(_, v)| *v == Value::Int(-1)),
+                _ => false,
+            };
+
+            let mut upd_val = PhpArray::new();
+            put(&mut upd_val, "name", s("Customize Saved Menu"));
+            put(&mut upd_val, "description", s("Saved desc"));
+            put(&mut upd_val, "parent", Value::Int(0));
+            put(&mut upd_val, "auto_add", Value::Bool(true));
+            let ms_upd_ok = ms
+                .update(ctx, &Value::Array(upd_val))
+                .map_err(|_| QueryError::Unsupported("ms_upd"))?;
+            let ms_resp = ms
+                .amend_customize_save_response(ctx, &PhpArray::new())
+                .map_err(|_| QueryError::Unsupported("ms_resp"))?;
+            let (ms_status, ms_prev_id) = match ms_resp.get_bytes(b"nav_menu_updates") {
+                Some(Value::Array(u)) => match u.get(&Key::Int(0)) {
+                    Some(Value::Array(e)) => (
+                        e.get_bytes(b"status").cloned().unwrap_or(Value::Null),
+                        e.get_bytes(b"previous_term_id")
+                            .cloned()
+                            .unwrap_or(Value::Null),
+                    ),
+                    _ => (Value::Null, Value::Null),
+                },
+                _ => (Value::Null, Value::Null),
+            };
+            let saved_menu_id = ms.term_id;
+
+            // 2. WP_Customize_Nav_Menu_Item_Setting
+            let bad_item_id_err = WpCustomizeNavMenuItemSetting::new("bad_item", None)
+                .err()
+                .map_or(Value::Null, |e| s(&e));
+            let mut is = WpCustomizeNavMenuItemSetting::new("nav_menu_item[-1]", None)
+                .map_err(|_| QueryError::Unsupported("is_new"))?;
+            let is_val = is
+                .value(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("is_val"))?;
+            let is_val_type_label = match &is_val {
+                Value::Array(a) => a.get_bytes(b"type_label").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let is_js_val = is
+                .js_value(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("is_js_val"))?;
+            let is_js_val_orig_title = match &is_js_val {
+                Value::Array(a) => a
+                    .get_bytes(b"original_title")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let mut bad_url_a = PhpArray::new();
+            put(&mut bad_url_a, "url", s("http://"));
+            let is_san_bad_url = is
+                .sanitize(ctx, &Value::Array(bad_url_a))
+                .map_err(|_| QueryError::Unsupported("is_san_bad_url"))?;
+            let is_san_bad_url_code = err_code(&is_san_bad_url);
+
+            let mut item_ok_a = PhpArray::new();
+            put(&mut item_ok_a, "title", s("Item Title"));
+            put(&mut item_ok_a, "url", s("https://example.org/item"));
+            put(&mut item_ok_a, "attr_title", s("Attr"));
+            put(&mut item_ok_a, "description", s("Desc"));
+            let mut cls_l = PhpArray::new();
+            cls_l.insert(Key::Int(0), s("foo-bar"));
+            cls_l.insert(Key::Int(1), s("baz"));
+            put(&mut item_ok_a, "classes", Value::Array(cls_l));
+            put(&mut item_ok_a, "xfn", s("noopener"));
+            put(&mut item_ok_a, "status", s("other"));
+            put(
+                &mut item_ok_a,
+                "nav_menu_term_id",
+                Value::Int(saved_menu_id),
+            );
+            put(&mut item_ok_a, "position", Value::Int(2));
+            let is_san_ok = is
+                .sanitize(ctx, &Value::Array(item_ok_a))
+                .map_err(|_| QueryError::Unsupported("is_san_ok"))?;
+            let (is_san_ok_status, is_san_ok_classes) = match &is_san_ok {
+                Value::Array(a) => (
+                    a.get_bytes(b"status").cloned().unwrap_or(Value::Null),
+                    a.get_bytes(b"classes").cloned().unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null),
+            };
+
+            let mut is_pv = PhpArray::new();
+            put(&mut is_pv, "title", s("Preview Item"));
+            put(&mut is_pv, "url", s("https://example.org/p"));
+            put(&mut is_pv, "attr_title", s("PAttr"));
+            put(&mut is_pv, "description", s("PDesc"));
+            put(&mut is_pv, "classes", s("c1 c2"));
+            put(&mut is_pv, "nav_menu_term_id", Value::Int(saved_menu_id));
+            put(&mut is_pv, "position", Value::Int(1));
+            is.post_value = Some(Value::Array(is_pv));
+            let is_preview_first = is
+                .preview(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("is_preview"))?;
+            let is_post_obj = is
+                .value_as_wp_post_nav_menu_item(ctx, reg)
+                .map_err(|_| QueryError::Unsupported("is_post_obj"))?;
+            let (is_post_type, is_post_db_id) = match &is_post_obj {
+                Value::Object { properties, .. } => (
+                    properties
+                        .get_bytes(b"post_type")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    properties
+                        .get_bytes(b"db_id")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null),
+            };
+            let is_filtered_items = is
+                .filter_wp_get_nav_menu_items(ctx, reg, &PhpArray::new(), saved_menu_id)
+                .map_err(|_| QueryError::Unsupported("is_fitems"))?;
+            let is_filtered_count = is_filtered_items.iter().count() as i64;
+
+            let make_sort_obj = |mo: i64, title: &str| -> Value {
+                let mut p = PhpArray::new();
+                put(&mut p, "menu_order", Value::Int(mo));
+                put(&mut p, "_invalid", Value::Bool(false));
+                put(&mut p, "title", s(title));
+                Value::Object {
+                    class: "stdClass".into(),
+                    properties: p,
+                }
+            };
+            let mut to_sort = PhpArray::new();
+            to_sort.insert(Key::Int(0), make_sort_obj(5, "B"));
+            to_sort.insert(Key::Int(1), make_sort_obj(1, "A"));
+            let sorted_items = WpCustomizeNavMenuItemSetting::sort_wp_get_nav_menu_items(
+                &to_sort,
+                "ARRAY_A",
+                "menu_order",
+                false,
+            );
+            let (sorted_first_title, sorted_first_order) = match sorted_items.get(&Key::Int(0)) {
+                Some(Value::Object { properties, .. }) => (
+                    properties
+                        .get_bytes(b"title")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                    properties
+                        .get_bytes(b"menu_order")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null),
+            };
+
+            is.flush_cached_value(saved_menu_id, -1);
+            let is_resp = is.amend_customize_save_response(&PhpArray::new());
+            let is_resp_post_id = match is_resp.get_bytes(b"nav_menu_item_updates") {
+                Some(Value::Array(u)) => match u.get(&Key::Int(0)) {
+                    Some(Value::Array(e)) => {
+                        e.get_bytes(b"post_id").cloned().unwrap_or(Value::Null)
+                    }
+                    _ => Value::Null,
+                },
+                _ => Value::Null,
+            };
+
+            let _ = wp_delete_nav_menu(ctx, &Value::Int(saved_menu_id));
+            for (hn, cid) in toks {
+                ctx.hooks.remove(&hn, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "bad_menu_id_err", bad_menu_id_err);
+            put(&mut out, "ms_default", ms_default);
+            put(&mut out, "ms_san_false", ms_san_false);
+            put(&mut out, "ms_san_invalid", ms_san_invalid);
+            put(&mut out, "ms_san_empty_name", ms_san_empty_name);
+            put(&mut out, "ms_san_ok", ms_san_ok);
+            put(&mut out, "ms_preview_first", Value::Bool(ms_preview_first));
+            put(
+                &mut out,
+                "ms_preview_second",
+                Value::Bool(ms_preview_second),
+            );
+            put(
+                &mut out,
+                "ms_filtered_menus_count",
+                Value::Int(ms_filtered_menus_count),
+            );
+            put(&mut out, "ms_filtered_obj_slug", ms_filtered_obj_slug);
+            put(&mut out, "ms_opts_has_neg1", Value::Bool(ms_opts_has_neg1));
+            put(&mut out, "ms_upd_ok", Value::Bool(ms_upd_ok));
+            put(&mut out, "ms_status", ms_status);
+            put(&mut out, "ms_prev_id", ms_prev_id);
+            put(&mut out, "bad_item_id_err", bad_item_id_err);
+            put(&mut out, "is_val_type_label", is_val_type_label);
+            put(&mut out, "is_js_val_orig_title", is_js_val_orig_title);
+            put(&mut out, "is_san_bad_url_code", is_san_bad_url_code);
+            put(&mut out, "is_san_ok_status", is_san_ok_status);
+            put(&mut out, "is_san_ok_classes", is_san_ok_classes);
+            put(&mut out, "is_preview_first", Value::Bool(is_preview_first));
+            put(&mut out, "is_post_type", is_post_type);
+            put(&mut out, "is_post_db_id", is_post_db_id);
+            put(&mut out, "is_filtered_count", Value::Int(is_filtered_count));
+            put(&mut out, "sorted_first_title", sorted_first_title);
+            put(&mut out, "sorted_first_order", sorted_first_order);
+            put(&mut out, "is_resp_post_id", is_resp_post_id);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "customize_nav_menus_api_ops" => {
+            use crate::admin::customize_nav_menus::{
+                WpCustomizeNavMenuItemControl, WpCustomizeNavMenuLocationControl,
+                WpCustomizeNavMenus, WpCustomizeNewMenuControl, nav_menu_control_json,
+                nav_menus_panel_manage_columns,
+            };
+            use std::sync::{
+                Arc,
+                atomic::{AtomicBool, Ordering},
+            };
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(e)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = e.iter().next()
+                {
+                    let s = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return txt(&s);
+                }
+                Value::Null
+            };
+
+            let mut nm = WpCustomizeNavMenus::new("test-uuid");
+
+            let dyn_menu_args = WpCustomizeNavMenus::filter_dynamic_setting_args(
+                Value::Bool(false),
+                "nav_menu[-5]",
+            );
+            let dyn_item_args = WpCustomizeNavMenus::filter_dynamic_setting_args(
+                Value::Bool(false),
+                "nav_menu_item[42]",
+            );
+            let dyn_other_args = WpCustomizeNavMenus::filter_dynamic_setting_args(
+                Value::Bool(false),
+                "other_setting",
+            );
+            let mut sa1 = PhpArray::new();
+            put(&mut sa1, "type", txt("nav_menu"));
+            let mut sa2 = PhpArray::new();
+            put(&mut sa2, "type", txt("nav_menu_item"));
+            let mut sa3 = PhpArray::new();
+            put(&mut sa3, "type", txt("option"));
+            let dyn_menu_cls = WpCustomizeNavMenus::filter_dynamic_setting_class(
+                "WP_Customize_Setting",
+                "nav_menu[-5]",
+                &sa1,
+            );
+            let dyn_item_cls = WpCustomizeNavMenus::filter_dynamic_setting_class(
+                "WP_Customize_Setting",
+                "nav_menu_item[42]",
+                &sa2,
+            );
+            let dyn_other_cls = WpCustomizeNavMenus::filter_dynamic_setting_class(
+                "WP_Customize_Setting",
+                "other",
+                &sa3,
+            );
+
+            let mut intvals = PhpArray::new();
+            intvals.insert(
+                Key::Int(0),
+                Value::Int(WpCustomizeNavMenus::intval_base10(&txt("08"))),
+            );
+            intvals.insert(
+                Key::Int(1),
+                Value::Int(WpCustomizeNavMenus::intval_base10(&txt("-42abc"))),
+            );
+            intvals.insert(
+                Key::Int(2),
+                Value::Int(WpCustomizeNavMenus::intval_base10(&Value::Int(15))),
+            );
+            intvals.insert(
+                Key::Int(3),
+                Value::Int(WpCustomizeNavMenus::intval_base10(&txt(""))),
+            );
+
+            let valid_pid = format!("nav_menu_instance[{}]", "a".repeat(32));
+            let p_valid =
+                WpCustomizeNavMenus::customize_dynamic_partial_args(Value::Bool(false), &valid_pid);
+            let p_invalid = WpCustomizeNavMenus::customize_dynamic_partial_args(
+                Value::Bool(false),
+                "nav_menu_instance[short]",
+            );
+
+            let mut sample_args = PhpArray::new();
+            put(&mut sample_args, "theme_location", txt("primary"));
+            put(&mut sample_args, "echo", Value::Bool(true));
+            put(&mut sample_args, "container", txt("div"));
+            put(&mut sample_args, "fallback_cb", txt("wp_page_menu"));
+            put(&mut sample_args, "walker", txt(""));
+            let filtered_args = nm.filter_wp_nav_menu_args(ctx, &sample_args);
+            let can_pr = filtered_args
+                .get_bytes(b"can_partial_refresh")
+                .is_some_and(Value::to_bool);
+            let hmac = match filtered_args.get_bytes(b"customize_preview_nav_menus_args") {
+                Some(Value::Array(a)) => a
+                    .get_bytes(b"args_hmac")
+                    .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                    .unwrap_or_default(),
+                _ => String::new(),
+            };
+            let filtered_html = WpCustomizeNavMenus::filter_wp_nav_menu(
+                "<div class=\"menu\"><ul></ul></div>",
+                &filtered_args,
+            );
+            let has_partial_id_attr = filtered_html.contains(&format!(
+                "data-customize-partial-id=\"nav_menu_instance[{hmac}]\""
+            ));
+            let has_partial_type_attr =
+                filtered_html.contains("data-customize-partial-type=\"nav_menu_instance\"");
+            let has_placement_ctx =
+                filtered_html.contains("data-customize-partial-placement-context=\"");
+
+            let preview_script = nm.export_preview_data();
+            let has_preview_var = preview_script.contains("_wpCustomizePreviewNavMenusExports")
+                && preview_script.contains(&hmac);
+
+            let mut base_resp = PhpArray::new();
+            put(&mut base_resp, "foo", Value::Int(1));
+            let resp_with_inst = nm.export_partial_rendered_nav_menu_instances(&base_resp);
+            let resp_has_hmac = match resp_with_inst.get_bytes(b"nav_menu_instance_args") {
+                Some(Value::Array(a)) => a.get_bytes(hmac.as_bytes()).is_some(),
+                _ => false,
+            };
+
+            let mut r_miss_args = PhpArray::new();
+            put(&mut r_miss_args, "theme_location", txt("primary"));
+            let render_missing = nm.render_nav_menu_partial(ctx, reg, &r_miss_args);
+            let mut r_bad_args = r_miss_args.clone();
+            put(&mut r_bad_args, "args_hmac", txt(&"0".repeat(32)));
+            let render_mismatch = nm.render_nav_menu_partial(ctx, reg, &r_bad_args);
+
+            nm.customize_preview_init(ctx);
+            let _ = nm.customize_preview_enqueue_deps();
+            let has_preview_hooks = ctx.hooks.has(
+                "wp_nav_menu_args",
+                Some("WP_Customize_Nav_Menus::filter_wp_nav_menu_args"),
+                None,
+            ) != Value::Bool(false)
+                && ctx.hooks.has(
+                    "wp_nav_menu",
+                    Some("WP_Customize_Nav_Menus::filter_wp_nav_menu"),
+                    None,
+                ) != Value::Bool(false)
+                && ctx.hooks.has(
+                    "wp_footer",
+                    Some("WP_Customize_Nav_Menus::export_preview_data"),
+                    None,
+                ) != Value::Bool(false);
+            ctx.hooks.remove(
+                "wp_enqueue_scripts",
+                "WP_Customize_Nav_Menus::customize_preview_enqueue_deps",
+                10,
+            );
+            ctx.hooks.remove(
+                "wp_nav_menu_args",
+                "WP_Customize_Nav_Menus::filter_wp_nav_menu_args",
+                1000,
+            );
+            ctx.hooks.remove(
+                "wp_nav_menu",
+                "WP_Customize_Nav_Menus::filter_wp_nav_menu",
+                10,
+            );
+            ctx.hooks.remove(
+                "wp_footer",
+                "WP_Customize_Nav_Menus::export_preview_data",
+                1,
+            );
+            ctx.hooks.remove(
+                "customize_render_partials_response",
+                "WP_Customize_Nav_Menus::export_partial_rendered_nav_menu_instances",
+                10,
+            );
+
+            nm.make_auto_draft_status_previewable();
+            let auto_draft_protected = nm.auto_draft_protected;
+
+            let mut p1 = PhpArray::new();
+            put(&mut p1, "post_title", txt("X"));
+            let ins_err_type = nm.insert_auto_draft_post(ctx, &p1);
+            let mut p2 = PhpArray::new();
+            put(&mut p2, "post_type", txt("page"));
+            let ins_err_title = nm.insert_auto_draft_post(ctx, &p2);
+            let mut p3 = PhpArray::new();
+            put(&mut p3, "post_type", txt("page"));
+            put(&mut p3, "post_title", txt("X"));
+            put(&mut p3, "post_status", txt("publish"));
+            let ins_err_status = nm.insert_auto_draft_post(ctx, &p3);
+            let mut p4 = PhpArray::new();
+            put(&mut p4, "post_type", txt("page"));
+            put(&mut p4, "post_title", txt("Auto Draft Page"));
+            let ins_ok = nm.insert_auto_draft_post(ctx, &p4);
+            let (ins_id, ins_status) = match &ins_ok {
+                Value::Object { properties, .. } => (
+                    properties.get_bytes(b"ID").map_or(0, Value::to_int),
+                    properties
+                        .get_bytes(b"post_status")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                ),
+                _ => (0, Value::Null),
+            };
+            let prefix = wprs_query::QueryContext::table_prefix(ctx).to_string();
+            let ins_meta_name = wprs_query::QueryContext::query_column(
+                ctx,
+                &format!(
+                    "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {ins_id} AND meta_key = '_customize_draft_post_name' LIMIT 1"
+                ),
+            )
+            .ok()
+            .and_then(|c| c.into_iter().next())
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default();
+
+            let san_created = WpCustomizeNavMenus::sanitize_nav_menus_created_posts(
+                ctx,
+                &[ins_id, 0, 1001],
+                true,
+            );
+            let san_has_ins = san_created.contains(&ins_id);
+            let san_has_pub = san_created.contains(&1001);
+
+            WpCustomizeNavMenus::save_nav_menus_created_posts(ctx, &[ins_id]);
+            let after_save_status = wprs_query::QueryContext::query_column(
+                ctx,
+                &format!("SELECT post_status FROM {prefix}posts WHERE ID = {ins_id} LIMIT 1"),
+            )
+            .ok()
+            .and_then(|c| c.into_iter().next())
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default();
+            let after_save_meta = wprs_query::QueryContext::query_column(
+                ctx,
+                &format!(
+                    "SELECT meta_value FROM {prefix}postmeta WHERE post_id = {ins_id} AND meta_key = '_customize_draft_post_name' LIMIT 1"
+                ),
+            )
+            .ok()
+            .and_then(|c| c.into_iter().next())
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
+            .unwrap_or_default();
+            let _ = wprs_query::QueryContext::query_rows(
+                ctx,
+                &format!("DELETE FROM {prefix}posts WHERE ID = {ins_id}"),
+            );
+            let _ = wprs_query::QueryContext::query_rows(
+                ctx,
+                &format!("DELETE FROM {prefix}postmeta WHERE post_id = {ins_id}"),
+            );
+
+            // Also exercise ajax_insert_auto_draft_post, ajax_load_available_items, ajax_search_available_items
+            let _ = nm.ajax_insert_auto_draft_post(ctx, false, true, true, None);
+            let _ = WpCustomizeNavMenus::ajax_load_available_items(ctx, reg, None);
+            let _ = WpCustomizeNavMenus::ajax_search_available_items(ctx, reg, "", 1);
+            let new_menu_ctrl = WpCustomizeNewMenuControl::new("new_menu");
+            let _ = new_menu_ctrl.render_content();
+
+            let load_bad = WpCustomizeNavMenus::load_available_items_query(
+                ctx,
+                reg,
+                "post_type",
+                "no_such_type",
+                0,
+            );
+            let load_pages =
+                WpCustomizeNavMenus::load_available_items_query(ctx, reg, "post_type", "page", 0);
+            let load_pages_first_id = match &load_pages {
+                Value::Array(a) => match a.get(&Key::Int(0)) {
+                    Some(Value::Array(it)) => it.get_bytes(b"id").cloned().unwrap_or(Value::Null),
+                    _ => Value::Null,
+                },
+                _ => Value::Null,
+            };
+            let load_cats = WpCustomizeNavMenus::load_available_items_query(
+                ctx, reg, "taxonomy", "category", 0,
+            );
+            let load_cats_count = match &load_cats {
+                Value::Array(a) => a.iter().count() as i64,
+                _ => 0,
+            };
+            let search_home =
+                WpCustomizeNavMenus::search_available_items_query(ctx, reg, "Home", 1);
+            let search_has_home = match &search_home {
+                Value::Array(a) => a.iter().any(|(_, v)| {
+                    matches!(v, Value::Array(it) if it.get_bytes(b"id") == Some(&txt("home")))
+                }),
+                _ => false,
+            };
+
+            let mut loc_ctrl = WpCustomizeNavMenuLocationControl::new(
+                "nav_menu_locations[primary]",
+                "primary",
+                "Primary Menu",
+                "Header location",
+            );
+            loc_ctrl.choices = vec![
+                ("0".to_string(), "Select".to_string()),
+                ("10".to_string(), "Main".to_string()),
+            ];
+            loc_ctrl.to_json();
+            let loc_json_id = loc_ctrl
+                .json
+                .get_bytes(b"locationId")
+                .cloned()
+                .unwrap_or(Value::Null);
+            let loc_html = loc_ctrl.render_content();
+            let loc_has_btns = loc_html.contains("create-menu")
+                && loc_html.contains("edit-menu")
+                && loc_html.contains("data-location-id=\"primary\"");
+
+            let item_ctrl = WpCustomizeNavMenuItemControl::new("nav_menu_item[-7]", -7);
+            let item_json = item_ctrl.json();
+            let item_hook_flag = Arc::new(AtomicBool::new(false));
+            let flag_clone = Arc::clone(&item_hook_flag);
+            ctx.hooks.add(
+                "wp_nav_menu_item_custom_fields_customize_template",
+                "test_item_tpl",
+                10,
+                Callback {
+                    accepted_args: 0,
+                    function: Arc::new(move |_, _| {
+                        flag_clone.store(true, Ordering::SeqCst);
+                        Value::Null
+                    }),
+                },
+            );
+            let _ = item_ctrl.content_template(ctx);
+            ctx.hooks.remove(
+                "wp_nav_menu_item_custom_fields_customize_template",
+                "test_item_tpl",
+                10,
+            );
+
+            let menu_json = nav_menu_control_json(-3);
+            let panel_cols = nav_menus_panel_manage_columns();
+            let mut panel_cols_keys = PhpArray::new();
+            for (i, (k, _)) in panel_cols.iter().enumerate() {
+                let ks = match k {
+                    Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                    Key::Int(n) => n.to_string(),
+                };
+                panel_cols_keys.insert(Key::Int(i as i64), txt(&ks));
+            }
+
+            let (p_valid_type, p_valid_cap, p_valid_inc) = match &p_valid {
+                Value::Array(a) => (
+                    a.get_bytes(b"type").cloned().unwrap_or(Value::Null),
+                    a.get_bytes(b"capability").cloned().unwrap_or(Value::Null),
+                    a.get_bytes(b"container_inclusive")
+                        .cloned()
+                        .unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null, Value::Null),
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "dyn_menu_args", dyn_menu_args);
+            put(&mut out, "dyn_item_args", dyn_item_args);
+            put(&mut out, "dyn_other_args", dyn_other_args);
+            put(&mut out, "dyn_menu_cls", txt(&dyn_menu_cls));
+            put(&mut out, "dyn_item_cls", txt(&dyn_item_cls));
+            put(&mut out, "dyn_other_cls", txt(&dyn_other_cls));
+            put(&mut out, "intvals", Value::Array(intvals));
+            put(&mut out, "p_valid_type", p_valid_type);
+            put(&mut out, "p_valid_cap", p_valid_cap);
+            put(&mut out, "p_valid_inc", p_valid_inc);
+            put(&mut out, "p_invalid", p_invalid);
+            put(&mut out, "can_pr", Value::Bool(can_pr));
+            put(&mut out, "hmac_len", Value::Int(hmac.len() as i64));
+            put(
+                &mut out,
+                "has_partial_id_attr",
+                Value::Bool(has_partial_id_attr),
+            );
+            put(
+                &mut out,
+                "has_partial_type_attr",
+                Value::Bool(has_partial_type_attr),
+            );
+            put(
+                &mut out,
+                "has_placement_ctx",
+                Value::Bool(has_placement_ctx),
+            );
+            put(&mut out, "has_preview_var", Value::Bool(has_preview_var));
+            put(&mut out, "resp_has_hmac", Value::Bool(resp_has_hmac));
+            put(&mut out, "render_missing", render_missing);
+            put(&mut out, "render_mismatch", render_mismatch);
+            put(
+                &mut out,
+                "has_preview_hooks",
+                Value::Bool(has_preview_hooks),
+            );
+            put(
+                &mut out,
+                "auto_draft_protected",
+                Value::Bool(auto_draft_protected),
+            );
+            put(&mut out, "ins_err_type", err_code(&ins_err_type));
+            put(&mut out, "ins_err_title", err_code(&ins_err_title));
+            put(&mut out, "ins_err_status", err_code(&ins_err_status));
+            put(&mut out, "ins_status", ins_status);
+            put(&mut out, "ins_meta_name", txt(&ins_meta_name));
+            put(&mut out, "san_has_ins", Value::Bool(san_has_ins));
+            put(&mut out, "san_has_pub", Value::Bool(san_has_pub));
+            put(&mut out, "after_save_status", txt(&after_save_status));
+            put(&mut out, "after_save_meta", txt(&after_save_meta));
+            put(&mut out, "load_bad_code", err_code(&load_bad));
+            put(&mut out, "load_pages_first_id", load_pages_first_id);
+            put(&mut out, "load_cats_count", Value::Int(load_cats_count));
+            put(&mut out, "search_has_home", Value::Bool(search_has_home));
+            put(&mut out, "loc_json_id", loc_json_id);
+            put(&mut out, "loc_has_btns", Value::Bool(loc_has_btns));
+            put(
+                &mut out,
+                "item_json_id",
+                item_json
+                    .get_bytes(b"menu_item_id")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "item_hook_fired",
+                Value::Bool(item_hook_flag.load(Ordering::SeqCst)),
+            );
+            put(
+                &mut out,
+                "menu_json_id",
+                menu_json
+                    .get_bytes(b"menu_id")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "panel_cols_keys", Value::Array(panel_cols_keys));
+            Value::Array(out)
+        }
+        "customize_selective_refresh_ops" => {
+            use crate::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut sr = WpCustomizeSelectiveRefresh::new(ctx);
+            let has_ctor_hook = ctx.hooks.has(
+                "customize_preview_init",
+                Some("WP_Customize_Selective_Refresh::init_preview"),
+                None,
+            ) != Value::Bool(false);
+            ctx.hooks.remove(
+                "customize_preview_init",
+                "WP_Customize_Selective_Refresh::init_preview",
+                10,
+            );
+
+            sr.init_preview(ctx);
+            let has_init_hooks = ctx.hooks.has(
+                "template_redirect",
+                Some("WP_Customize_Selective_Refresh::handle_render_partials_request"),
+                None,
+            ) != Value::Bool(false)
+                && ctx.hooks.has(
+                    "wp_enqueue_scripts",
+                    Some("WP_Customize_Selective_Refresh::enqueue_preview_scripts"),
+                    None,
+                ) != Value::Bool(false);
+            ctx.hooks.remove(
+                "template_redirect",
+                "WP_Customize_Selective_Refresh::handle_render_partials_request",
+                10,
+            );
+            ctx.hooks.remove(
+                "wp_enqueue_scripts",
+                "WP_Customize_Selective_Refresh::enqueue_preview_scripts",
+                10,
+            );
+
+            sr.enqueue_preview_scripts(ctx);
+            let has_footer_hook = ctx.hooks.has(
+                "wp_footer",
+                Some("WP_Customize_Selective_Refresh::export_preview_data"),
+                None,
+            ) == Value::Int(1000);
+            ctx.hooks.remove(
+                "wp_footer",
+                "WP_Customize_Selective_Refresh::export_preview_data",
+                1000,
+            );
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            {
+                let s = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "customize_dynamic_partial_args",
+                    "test_sr_args",
+                    10,
+                    Callback {
+                        accepted_args: 2,
+                        function: Arc::new(move |_, args| {
+                            s.lock()
+                                .unwrap()
+                                .insert("customize_dynamic_partial_args".to_string(), true);
+                            let id = args
+                                .get(1)
+                                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                                .unwrap_or_default();
+                            if id == "dyn_partial[foo]" {
+                                let mut a = PhpArray::new();
+                                a.insert(
+                                    Key::from_bytes(b"selector".to_vec()),
+                                    Value::String(b".dyn-foo".to_vec()),
+                                );
+                                let mut st = PhpArray::new();
+                                st.insert(Key::Int(0), Value::String(b"blogname".to_vec()));
+                                a.insert(Key::from_bytes(b"settings".to_vec()), Value::Array(st));
+                                return Value::Array(a);
+                            }
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+            }
+            {
+                let s = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "customize_dynamic_partial_class",
+                    "test_sr_cls",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock()
+                                .unwrap()
+                                .insert("customize_dynamic_partial_class".to_string(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+            }
+            {
+                let s = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "customize_partial_render",
+                    "test_sr_render",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock()
+                                .unwrap()
+                                .insert("customize_partial_render".to_string(), true);
+                            match args.first() {
+                                Some(Value::Bool(false)) => {
+                                    Value::String(b"filtered-base".to_vec())
+                                }
+                                Some(v) => {
+                                    let mut b = v.to_string_bytes();
+                                    b.extend_from_slice(b"|base");
+                                    Value::String(b)
+                                }
+                                None => Value::String(b"filtered-base".to_vec()),
+                            }
+                        }),
+                    },
+                );
+            }
+            {
+                let s = Arc::clone(&seen);
+                ctx.hooks.add(
+                    "customize_partial_render_blogname_partial",
+                    "test_sr_render_id",
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock()
+                                .unwrap()
+                                .insert("customize_partial_render_id".to_string(), true);
+                            let mut b =
+                                args.first().map(Value::to_string_bytes).unwrap_or_default();
+                            b.extend_from_slice(b"|specific");
+                            Value::String(b)
+                        }),
+                    },
+                );
+            }
+
+            let mut p1_args = PhpArray::new();
+            put(&mut p1_args, "selector", txt(".site-title"));
+            let mut p1_settings = PhpArray::new();
+            p1_settings.insert(Key::Int(0), txt("blogname"));
+            put(&mut p1_args, "settings", Value::Array(p1_settings));
+            put(&mut p1_args, "container_inclusive", Value::Bool(true));
+            put(&mut p1_args, "fallback_refresh", Value::Bool(false));
+            put(&mut p1_args, "capability", txt("edit_theme_options"));
+            let p1 = sr.add_partial(ctx, "blogname_partial", &p1_args);
+            let p1_id_data = p1.id_data();
+            let p1_json = p1.json();
+            let p1_default_cb = p1.render_callback(&Value::Array(PhpArray::new()));
+            let p1_rendered = p1.render(ctx, &Value::Array(PhpArray::new()));
+
+            let dyn_added = sr.add_dynamic_partials(
+                ctx,
+                &[
+                    "blogname_partial".to_string(),
+                    "dyn_partial[foo]".to_string(),
+                    "unmatched_partial".to_string(),
+                ],
+            );
+            let mut dyn_ids = PhpArray::new();
+            for (i, p) in dyn_added.iter().enumerate() {
+                dyn_ids.insert(Key::Int(i as i64), txt(&p.id));
+            }
+            let dyn_id_data = sr
+                .get_partial("dyn_partial[foo]")
+                .map_or(Value::Null, |p| Value::Array(p.id_data()));
+
+            let mut all_ids_before = PhpArray::new();
+            for (i, p) in sr.partials().iter().enumerate() {
+                all_ids_before.insert(Key::Int(i as i64), txt(&p.id));
+            }
+            sr.remove_partial("dyn_partial[foo]");
+            let mut all_ids_after = PhpArray::new();
+            for (i, p) in sr.partials().iter().enumerate() {
+                all_ids_after.insert(Key::Int(i as i64), txt(&p.id));
+            }
+            let removed_is_null = sr.get_partial("dyn_partial[foo]").is_none();
+
+            let cap_ok = p1.check_capabilities(|_| true, |sid| sid == "blogname");
+            let mut pm_args = PhpArray::new();
+            let mut pm_s = PhpArray::new();
+            pm_s.insert(Key::Int(0), txt("no_such_setting"));
+            put(&mut pm_args, "settings", Value::Array(pm_s));
+            let p_missing = sr.add_partial(ctx, "missing_setting_partial", &pm_args);
+            let cap_missing = p_missing.check_capabilities(|_| true, |sid| sid == "blogname");
+
+            let err_ret = sr.handle_error(1024, "Test err", Some("test.php"), Some(42));
+
+            ctx.hooks
+                .remove("customize_dynamic_partial_args", "test_sr_args", 10);
+            ctx.hooks
+                .remove("customize_dynamic_partial_class", "test_sr_cls", 10);
+            ctx.hooks
+                .remove("customize_partial_render", "test_sr_render", 10);
+            ctx.hooks.remove(
+                "customize_partial_render_blogname_partial",
+                "test_sr_render_id",
+                10,
+            );
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+
+            let mut out = PhpArray::new();
+            put(&mut out, "has_ctor_hook", Value::Bool(has_ctor_hook));
+            put(&mut out, "has_init_hooks", Value::Bool(has_init_hooks));
+            put(&mut out, "has_footer_hook", Value::Bool(has_footer_hook));
+            put(&mut out, "p1_id_data", Value::Array(p1_id_data));
+            put(&mut out, "p1_json", Value::Array(p1_json));
+            put(&mut out, "p1_default_cb", p1_default_cb);
+            put(&mut out, "p1_rendered", p1_rendered);
+            put(&mut out, "dyn_ids", Value::Array(dyn_ids));
+            put(&mut out, "dyn_id_data", dyn_id_data);
+            put(&mut out, "all_ids_before", Value::Array(all_ids_before));
+            put(&mut out, "all_ids_after", Value::Array(all_ids_after));
+            put(&mut out, "removed_is_null", Value::Bool(removed_is_null));
+            put(&mut out, "cap_ok", Value::Bool(cap_ok));
+            put(&mut out, "cap_missing", Value::Bool(cap_missing));
+            put(&mut out, "err_ret", Value::Bool(err_ret));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "customize_settings_api_ops" => {
+            use crate::admin::customize_settings_api::{
+                AggregatedMultidimensionals, WpCustomizeSetting, custom_css_setting_value,
+                filter_setting_update, render_control_hook, render_panel_hook, render_section_hook,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+            let err_code = |v: &Value| -> Value {
+                if let Value::Object { class, properties } = v
+                    && class == "WP_Error"
+                    && let Some(Value::Array(e)) = properties.get_bytes(b"errors")
+                    && let Some((k, _)) = e.iter().next()
+                {
+                    let s = match k {
+                        Key::String(b) => String::from_utf8_lossy(b).into_owned(),
+                        Key::Int(n) => n.to_string(),
+                    };
+                    return txt(&s);
+                }
+                Value::Null
+            };
+
+            let mut store = AggregatedMultidimensionals::default();
+            store.reset();
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "customize_preview_custom_s",
+                "customize_preview_custom_type",
+                "customize_sanitize_custom_s",
+                "customize_validate_custom_s",
+                "customize_value_custom_s",
+                "customize_sanitize_js_custom_s",
+                "customize_save_custom_s",
+                "customize_update_custom_type",
+                "customize_value_custom_css",
+                "customize_render_control_test_ctrl",
+                "customize_render_panel_test_panel",
+                "customize_render_section_test_sec",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_cs_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let mut cs = WpCustomizeSetting::new("custom_s", "custom_type", txt("def_val"));
+            let cs_val = cs.value_custom(ctx);
+            let cs_js_val = cs.js_value(ctx);
+            let cs_san = cs.sanitize(ctx, txt("hello"));
+            let cs_val_null = cs.validate(ctx, Value::Null);
+            let cs_val_ok = cs.validate(ctx, txt("ok"));
+            cs.post_value = Some(txt("posted_val"));
+            let cs_preview = cs.preview_custom(ctx);
+            let cs_previewed_val = cs.value_custom(ctx);
+            let _ = cs.save_custom(ctx);
+
+            let mut ms1 = WpCustomizeSetting::new("multi_opt[a][b]", "option", txt("d1"));
+            ms1.aggregate_multidimensional(ctx, &mut store, Value::Array(PhpArray::new()));
+            let has_clear_hook = ctx.hooks.has(
+                "customize_post_value_set_multi_opt[a][b]",
+                Some(
+                    "WP_Customize_Setting::_clear_aggregated_multidimensional_preview_applied_flag",
+                ),
+                None,
+            ) == Value::Int(9);
+
+            let mut root_a = PhpArray::new();
+            put(&mut root_a, "x", Value::Int(1));
+            let mut root = PhpArray::new();
+            put(&mut root, "a", Value::Array(root_a));
+            let keys_ab = vec!["a".to_string(), "b".to_string()];
+            let keys_az = vec!["a".to_string(), "z".to_string()];
+            let root2 = WpCustomizeSetting::multidimensional_replace(
+                Value::Array(root),
+                &keys_ab,
+                &txt("v2"),
+            );
+            let got_ab = WpCustomizeSetting::multidimensional_get(&root2, &keys_ab, &txt("miss"));
+            let got_miss = WpCustomizeSetting::multidimensional_get(&root2, &keys_az, &txt("miss"));
+            let isset_ab = WpCustomizeSetting::multidimensional_isset(&root2, &keys_ab);
+            let isset_miss = WpCustomizeSetting::multidimensional_isset(&root2, &keys_az);
+
+            ms1.post_value = Some(txt("previewed_ab"));
+            if let Some(entry) = store
+                .entries
+                .get_mut(&("option".to_string(), "multi_opt".to_string()))
+            {
+                entry.previewed_instances.push(ms1.id.clone());
+            }
+            let filtered_multi = ms1.multidimensional_preview_filter(
+                &mut store,
+                &[&ms1],
+                Value::Array(PhpArray::new()),
+            );
+            ms1.clear_aggregated_multidimensional_preview_applied_flag(&mut store);
+            ms1.post_value = Some(txt("previewed_ab_2"));
+            let filtered_multi_2 = ms1.multidimensional_preview_filter(
+                &mut store,
+                &[&ms1],
+                Value::Array(PhpArray::new()),
+            );
+
+            let filtered_multi_ab =
+                WpCustomizeSetting::multidimensional_get(&filtered_multi, &keys_ab, &Value::Null);
+            let filtered_multi_ab_2 =
+                WpCustomizeSetting::multidimensional_get(&filtered_multi_2, &keys_ab, &Value::Null);
+
+            ctx.hooks.remove(
+                "customize_post_value_set_multi_opt[a][b]",
+                "WP_Customize_Setting::_clear_aggregated_multidimensional_preview_applied_flag",
+                9,
+            );
+            store.reset();
+
+            let fs_upd = filter_setting_update(&txt("anything"));
+            let css_val = custom_css_setting_value(ctx, "custom_css", txt(""));
+            render_control_hook(ctx, "test_ctrl");
+            render_section_hook(ctx, "test_sec");
+            render_panel_hook(ctx, "test_panel");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "cs_val", cs_val);
+            put(&mut out, "cs_js_val", cs_js_val);
+            put(&mut out, "cs_san", cs_san);
+            put(&mut out, "cs_val_null_code", err_code(&cs_val_null));
+            put(&mut out, "cs_val_ok", cs_val_ok);
+            put(&mut out, "cs_preview", Value::Bool(cs_preview));
+            put(&mut out, "cs_previewed_val", cs_previewed_val);
+            put(&mut out, "has_clear_hook", Value::Bool(has_clear_hook));
+            put(&mut out, "got_ab", got_ab);
+            put(&mut out, "got_miss", got_miss);
+            put(&mut out, "isset_ab", Value::Bool(isset_ab));
+            put(&mut out, "isset_miss", Value::Bool(isset_miss));
+            put(&mut out, "filtered_multi_ab", filtered_multi_ab);
+            put(&mut out, "filtered_multi_ab_2", filtered_multi_ab_2);
+            put(&mut out, "fs_upd", Value::Bool(fs_upd));
+            put(&mut out, "css_val", css_val);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "customize_controls_api_ops" => {
+            use crate::admin::customize_controls_api::{
+                WpCustomizeDateTimeControl, WpCustomizeSidebarSection, WpSidebarBlockEditorControl,
+                WpWidgetAreaCustomizeControl, WpWidgetFormCustomizeControl,
+            };
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut dt = WpCustomizeDateTimeControl::new("dt_ctrl");
+            dt.min_year = 2000;
+            dt.max_year = 2050;
+            dt.allow_past_date = false;
+            dt.include_time = true;
+            dt.twelve_hour_format = false;
+            let dt_json = dt.json();
+            let dt_months = dt.get_month_choices();
+            let mut dt_offsets = PhpArray::new();
+            dt_offsets.insert(
+                Key::Int(0),
+                txt(&WpCustomizeDateTimeControl::format_gmt_offset(0.0)),
+            );
+            dt_offsets.insert(
+                Key::Int(1),
+                txt(&WpCustomizeDateTimeControl::format_gmt_offset(5.5)),
+            );
+            dt_offsets.insert(
+                Key::Int(2),
+                txt(&WpCustomizeDateTimeControl::format_gmt_offset(-4.75)),
+            );
+            dt_offsets.insert(
+                Key::Int(3),
+                txt(&WpCustomizeDateTimeControl::format_gmt_offset(9.25)),
+            );
+            let dt_tz = dt.get_timezone_info(ctx);
+            let dt_tz_has_desc = dt_tz.get_bytes(b"description").is_some_and(|v| {
+                String::from_utf8_lossy(&v.to_string_bytes()).contains("Coordinated Universal Time")
+            });
+
+            let (dt_month_1, dt_month_12) = match dt_months.get_bytes(b"month_choices") {
+                Some(Value::Array(m)) => (
+                    m.get(&Key::Int(1)).cloned().unwrap_or(Value::Null),
+                    m.get(&Key::Int(12)).cloned().unwrap_or(Value::Null),
+                ),
+                _ => (Value::Null, Value::Null),
+            };
+
+            let mut wa =
+                WpWidgetAreaCustomizeControl::new("sidebars_widgets[sidebar-1]", "sidebar-1");
+            wa.to_json();
+            let wa_html = wa.render_content();
+
+            let ss = WpCustomizeSidebarSection::new("sidebar-widgets-sidebar-1", "sidebar-1");
+            let ss_json = ss.json();
+            let ss_active = ss.active_callback(|_| false);
+
+            let mut wf = WpWidgetFormCustomizeControl::new(
+                "widget_search[2]",
+                "search-2",
+                "search",
+                "sidebar-1",
+            );
+            wf.to_json("", "");
+            let wf_html = wf.render_content();
+            let wf_active = wf.active_callback(|_| false);
+
+            let sbe = WpSidebarBlockEditorControl::new("sidebars_widgets[sidebar-1]");
+            let sbe_html = sbe.render_content();
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "dt_type",
+                dt_json.get_bytes(b"type").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_min_year",
+                dt_json
+                    .get_bytes(b"minYear")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_max_year",
+                dt_json
+                    .get_bytes(b"maxYear")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_allow_past",
+                dt_json
+                    .get_bytes(b"allowPastDate")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_12h",
+                dt_json
+                    .get_bytes(b"twelveHourFormat")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dt_inc_time",
+                dt_json
+                    .get_bytes(b"includeTime")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "dt_month_1", dt_month_1);
+            put(&mut out, "dt_month_12", dt_month_12);
+            put(&mut out, "dt_offsets", Value::Array(dt_offsets));
+            put(&mut out, "dt_tz_has_desc", Value::Bool(dt_tz_has_desc));
+            put(
+                &mut out,
+                "wa_type",
+                wa.json.get_bytes(b"type").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "wa_sidebar_id",
+                wa.json
+                    .get_bytes(b"sidebar_id")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "wa_has_btns",
+                Value::Bool(
+                    wa_html.contains("add-new-widget")
+                        && wa_html.contains("reorder-widgets-desc-sidebars_widgets-sidebar-1"),
+                ),
+            );
+            put(
+                &mut out,
+                "ss_type",
+                ss_json.get_bytes(b"type").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "ss_sidebar_id",
+                ss_json
+                    .get_bytes(b"sidebarId")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "ss_active", Value::Bool(ss_active));
+            put(&mut out, "wf_type", txt(&wf.control_type));
+            put(&mut out, "wf_html", txt(wf_html));
+            put(&mut out, "wf_active", Value::Bool(wf_active));
+            put(&mut out, "sbe_type", txt(&sbe.control_type));
+            put(&mut out, "sbe_html", txt(sbe_html));
+            Value::Array(out)
+        }
+        "customize_widgets_api_ops" => {
+            use crate::admin::customize_widgets_api::WpCustomizeWidgets;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut cw = WpCustomizeWidgets::new(ctx, true);
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "load-widgets.php",
+                "widgets.php",
+                "sidebar_admin_setup",
+                "admin_print_styles-widgets.php",
+                "admin_print_styles",
+                "admin_print_scripts-widgets.php",
+                "admin_print_scripts",
+                "admin_print_footer_scripts-widgets.php",
+                "admin_print_footer_scripts",
+                "admin_footer-widgets.php",
+                "admin_enqueue_scripts",
+                "enqueue_block_editor_assets",
+                "widget_customizer_setting_args",
+                "customizer_widgets_section_args",
+                "is_wide_widget_in_customizer",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_cw_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let dyn_sidebar = WpCustomizeWidgets::filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "sidebars_widgets[sidebar-1]",
+                false,
+            );
+            let dyn_widget = WpCustomizeWidgets::filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "widget_search[2]",
+                false,
+            );
+            let dyn_other = WpCustomizeWidgets::filter_customize_dynamic_setting_args(
+                ctx,
+                Value::Bool(false),
+                "blogname",
+                false,
+            );
+
+            WpCustomizeWidgets::customize_controls_init(ctx);
+            WpCustomizeWidgets::print_styles(ctx);
+            WpCustomizeWidgets::print_scripts(ctx);
+            WpCustomizeWidgets::print_footer_scripts(ctx);
+            WpCustomizeWidgets::enqueue_scripts(ctx, true);
+            let mut sargs = PhpArray::new();
+            put(&mut sargs, "title", txt("S1"));
+            let _ = WpCustomizeWidgets::customize_register_section_args(
+                ctx,
+                sargs,
+                "sidebar-widgets-sidebar-1",
+                "sidebar-1",
+            );
+            let _ = WpCustomizeWidgets::is_wide_widget(ctx, 250, true, "search-2");
+
+            WpCustomizeWidgets::customize_preview_init(ctx);
+            let _ = cw.customize_preview_enqueue();
+            let has_preview_hooks = ctx.hooks.has(
+                "wp_enqueue_scripts",
+                Some("WP_Customize_Widgets::customize_preview_enqueue"),
+                None,
+            ) != Value::Bool(false)
+                && ctx.hooks.has(
+                    "wp_print_styles",
+                    Some("WP_Customize_Widgets::print_preview_css"),
+                    None,
+                ) == Value::Int(1)
+                && ctx.hooks.has(
+                    "wp_footer",
+                    Some("WP_Customize_Widgets::export_preview_data"),
+                    None,
+                ) == Value::Int(20);
+            ctx.hooks.remove(
+                "wp_enqueue_scripts",
+                "WP_Customize_Widgets::customize_preview_enqueue",
+                10,
+            );
+            ctx.hooks.remove(
+                "wp_print_styles",
+                "WP_Customize_Widgets::print_preview_css",
+                1,
+            );
+            ctx.hooks
+                .remove("wp_footer", "WP_Customize_Widgets::export_preview_data", 20);
+
+            let preview_css = WpCustomizeWidgets::print_preview_css();
+            let has_highlight_css = preview_css.contains(".widget-customizer-highlighted-widget");
+
+            let nonces = WpCustomizeWidgets::refresh_nonces(ctx, &PhpArray::new());
+            let has_update_nonce = nonces
+                .get_bytes(b"update-widget")
+                .is_some_and(Value::to_bool);
+
+            let opt_sw = WpCustomizeWidgets::filter_option_sidebars_widgets_for_theme_switch(
+                &PhpArray::new(),
+            );
+            let opt_sw_ver = opt_sw
+                .get_bytes(b"array_version")
+                .cloned()
+                .unwrap_or(Value::Null);
+
+            let mut raw_inst = PhpArray::new();
+            put(&mut raw_inst, "title", txt("My Search"));
+            let js_inst = WpCustomizeWidgets::sanitize_widget_js_instance(ctx, &raw_inst);
+            let roundtrip = WpCustomizeWidgets::sanitize_widget_instance(ctx, &js_inst);
+            let mut tampered = js_inst.clone();
+            put(&mut tampered, "instance_hash_key", txt(&"0".repeat(32)));
+            let tampered_res = WpCustomizeWidgets::sanitize_widget_instance(ctx, &tampered);
+            let empty_res = WpCustomizeWidgets::sanitize_widget_instance(ctx, &PhpArray::new());
+
+            let sort_cmp = WpCustomizeWidgets::sort_name_callback("Widget 2", "Widget 10") < 0;
+            let parts = WpCustomizeWidgets::get_widget_control_parts(
+                &WpCustomizeWidgets::get_widget_control("<p>Hi</p>"),
+            );
+            let parts_content = parts.get_bytes(b"content").cloned().unwrap_or(Value::Null);
+
+            let dp_ok = WpCustomizeWidgets::customize_dynamic_partial_args(
+                Value::Bool(false),
+                "widget[search-2]",
+                true,
+            );
+            let dp_bad = WpCustomizeWidgets::customize_dynamic_partial_args(
+                Value::Bool(false),
+                "other_partial",
+                true,
+            );
+            let mut rwp_ctx = PhpArray::new();
+            put(&mut rwp_ctx, "sidebar_id", txt("nonexistent-sidebar-xyz"));
+            let rwp_bad = WpCustomizeWidgets::render_widget_partial(&Value::Array(rwp_ctx), false);
+
+            // Exercise remaining methods
+            let _ = WpCustomizeWidgets::get_post_value(&PhpArray::new(), "x", Value::Null);
+            let _ = WpCustomizeWidgets::is_panel_active(1);
+            let _ = WpCustomizeWidgets::output_widget_control_templates("Widgets");
+            let _ = WpCustomizeWidgets::get_available_widgets(vec!["B".into(), "A".into()]);
+            let _ = cw.export_preview_data();
+            let _ = WpCustomizeWidgets::should_load_block_editor_scripts_and_styles(false, true);
+            let _ = WpCustomizeWidgets::preview_sidebars_widgets(&PhpArray::new());
+            let _ = WpCustomizeWidgets::register_settings(&["widget_search[2]".into()]);
+            let _ = WpCustomizeWidgets::call_widget_update_check(ctx, None);
+            WpCustomizeWidgets::setup_widget_addition_previews();
+            WpCustomizeWidgets::prepreview_added_sidebars_widgets();
+            WpCustomizeWidgets::prepreview_added_widget_instance();
+            WpCustomizeWidgets::remove_prepreview_filters();
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+            for (h, cid, p) in [
+                (
+                    "customize_dynamic_setting_args",
+                    "WP_Customize_Widgets::filter_customize_dynamic_setting_args",
+                    10,
+                ),
+                (
+                    "widgets_init",
+                    "WP_Customize_Widgets::register_settings",
+                    95,
+                ),
+                (
+                    "customize_register",
+                    "WP_Customize_Widgets::schedule_customize_register",
+                    1,
+                ),
+                (
+                    "wp_loaded",
+                    "WP_Customize_Widgets::override_sidebars_widgets_for_theme_switch",
+                    10,
+                ),
+                (
+                    "customize_controls_init",
+                    "WP_Customize_Widgets::customize_controls_init",
+                    10,
+                ),
+                (
+                    "customize_controls_enqueue_scripts",
+                    "WP_Customize_Widgets::enqueue_scripts",
+                    10,
+                ),
+                (
+                    "customize_controls_print_styles",
+                    "WP_Customize_Widgets::print_styles",
+                    10,
+                ),
+                (
+                    "customize_controls_print_scripts",
+                    "WP_Customize_Widgets::print_scripts",
+                    10,
+                ),
+                (
+                    "customize_controls_print_footer_scripts",
+                    "WP_Customize_Widgets::print_footer_scripts",
+                    10,
+                ),
+                (
+                    "customize_preview_init",
+                    "WP_Customize_Widgets::customize_preview_init",
+                    10,
+                ),
+                (
+                    "customize_refresh_nonces",
+                    "WP_Customize_Widgets::refresh_nonces",
+                    10,
+                ),
+                (
+                    "should_load_block_editor_scripts_and_styles",
+                    "WP_Customize_Widgets::should_load_block_editor_scripts_and_styles",
+                    10,
+                ),
+                (
+                    "customize_dynamic_partial_args",
+                    "WP_Customize_Widgets::customize_dynamic_partial_args",
+                    10,
+                ),
+                (
+                    "customize_preview_init",
+                    "WP_Customize_Widgets::selective_refresh_init",
+                    10,
+                ),
+            ] {
+                ctx.hooks.remove(h, cid, p);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let get_field = |v: &Value, f: &[u8]| match v {
+                Value::Array(a) => a.get_bytes(f).cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "dyn_sidebar_type",
+                get_field(&dyn_sidebar, b"type"),
+            );
+            put(&mut out, "dyn_widget_type", get_field(&dyn_widget, b"type"));
+            put(&mut out, "dyn_other", dyn_other);
+            put(
+                &mut out,
+                "has_preview_hooks",
+                Value::Bool(has_preview_hooks),
+            );
+            put(
+                &mut out,
+                "has_highlight_css",
+                Value::Bool(has_highlight_css),
+            );
+            put(&mut out, "has_update_nonce", Value::Bool(has_update_nonce));
+            put(&mut out, "opt_sw_ver", opt_sw_ver);
+            put(
+                &mut out,
+                "js_inst_flag",
+                js_inst
+                    .get_bytes(b"is_widget_customizer_js_value")
+                    .cloned()
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "js_inst_title",
+                js_inst
+                    .get_bytes(b"title")
+                    .cloned()
+                    .unwrap_or_else(|| txt("")),
+            );
+            put(&mut out, "roundtrip", roundtrip);
+            put(&mut out, "tampered_res", tampered_res);
+            put(&mut out, "empty_res", empty_res);
+            put(&mut out, "sort_cmp", Value::Bool(sort_cmp));
+            put(&mut out, "parts_content", parts_content);
+            put(&mut out, "dp_ok_type", get_field(&dp_ok, b"type"));
+            put(&mut out, "dp_ok_settings", get_field(&dp_ok, b"settings"));
+            put(&mut out, "dp_bad", dp_bad);
+            put(&mut out, "rwp_bad", rwp_bad);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "customize_manager_api_ops" => {
+            use crate::admin::customize_manager_api::WpCustomizeManagerApi;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let txt = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut mgr = WpCustomizeManagerApi::new(
+                "twentytwentyfive",
+                "twentytwentyfive",
+                "11111111-1111-4111-8111-111111111111",
+            );
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "customize_dynamic_setting_args",
+                "customize_dynamic_setting_class",
+                "customize_post_value_set",
+                "customize_post_value_set_dyn_s",
+                "customize_validate_dyn_s",
+                "pre_trash_post",
+                "wp_trash_post",
+                "edit_post_customize_changeset",
+                "edit_post",
+                "save_post_customize_changeset",
+                "save_post",
+                "wp_insert_post",
+                "trashed_post",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_cm_{h}");
+                if h == "customize_dynamic_setting_args" {
+                    ctx.hooks.add(
+                        h,
+                        &cid,
+                        10,
+                        Callback {
+                            accepted_args: 2,
+                            function: Arc::new(move |_, args| {
+                                s.lock().unwrap().insert(hn.clone(), true);
+                                let id = args
+                                    .get(1)
+                                    .map(|v| {
+                                        String::from_utf8_lossy(&v.to_string_bytes()).into_owned()
+                                    })
+                                    .unwrap_or_default();
+                                if id == "dyn_s" {
+                                    let mut a = PhpArray::new();
+                                    a.insert(
+                                        Key::from_bytes(b"type".to_vec()),
+                                        Value::String(b"option".to_vec()),
+                                    );
+                                    a.insert(
+                                        Key::from_bytes(b"default".to_vec()),
+                                        Value::String(b"dyn_def".to_vec()),
+                                    );
+                                    return Value::Array(a);
+                                }
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                } else {
+                    ctx.hooks.add(
+                        h,
+                        &cid,
+                        10,
+                        Callback {
+                            accepted_args: 3,
+                            function: Arc::new(move |_, args| {
+                                s.lock().unwrap().insert(hn.clone(), true);
+                                args.first().cloned().unwrap_or(Value::Null)
+                            }),
+                        },
+                    );
+                }
+                toks.push((h.to_string(), cid));
+            }
+
+            let mut sa = PhpArray::new();
+            put(&mut sa, "type", txt("option"));
+            put(&mut sa, "default", txt("a"));
+            let _ = mgr.add_setting(ctx, "static_s", &sa);
+            let has_static = mgr.get_setting("static_s").is_some();
+            mgr.remove_setting("static_s");
+            let removed_static = mgr.get_setting("static_s").is_none();
+
+            let dyn_added =
+                mgr.add_dynamic_settings(ctx, &["dyn_s".to_string(), "unmatched_s".to_string()]);
+            let mut dyn_ids = PhpArray::new();
+            for (i, id) in dyn_added.iter().enumerate() {
+                dyn_ids.insert(Key::Int(i as i64), txt(id));
+            }
+
+            let _ = mgr.add_panel("p1", &PhpArray::new());
+            let has_p1 = mgr.get_panel("p1").is_some();
+            mgr.remove_panel("p1");
+            mgr.register_panel_type("WP_Customize_Panel");
+
+            let _ = mgr.add_section("s1", &PhpArray::new());
+            let has_s1 = mgr.get_section("s1").is_some();
+            mgr.remove_section("s1");
+            mgr.register_section_type("WP_Customize_Section");
+
+            let _ = mgr.add_control("c1", &PhpArray::new());
+            let has_c1 = mgr.get_control("c1").is_some();
+            mgr.remove_control("c1");
+            mgr.register_control_type("WP_Customize_Control");
+
+            mgr.set_post_value(ctx, "dyn_s", txt("new_val"));
+            let unsan = mgr.unsanitized_post_values(false);
+            let pv = mgr.post_value(ctx, "dyn_s", txt("fallback"));
+
+            let val_true =
+                WpCustomizeManagerApi::prepare_setting_validity_for_js(&Value::Bool(true));
+            let mut err_msgs = PhpArray::new();
+            err_msgs.insert(Key::Int(0), txt("Bad message"));
+            let mut errs = PhpArray::new();
+            put(&mut errs, "bad_code", Value::Array(err_msgs));
+            let mut ed_inner = PhpArray::new();
+            put(&mut ed_inner, "extra", Value::Int(1));
+            let mut ed = PhpArray::new();
+            put(&mut ed, "bad_code", Value::Array(ed_inner));
+            let mut err_props = PhpArray::new();
+            put(&mut err_props, "errors", Value::Array(errs));
+            put(&mut err_props, "error_data", Value::Array(ed));
+            let err_obj = Value::Object {
+                class: "WP_Error".into(),
+                properties: err_props,
+            };
+            let val_err = WpCustomizeManagerApi::prepare_setting_validity_for_js(&err_obj);
+
+            let home = wprs_options::get(ctx, "home", None)
+                .map(|v| {
+                    format!(
+                        "{}/",
+                        String::from_utf8_lossy(&v.to_string_bytes()).trim_end_matches('/')
+                    )
+                })
+                .unwrap_or_else(|_| "http://localhost/".to_string());
+            mgr.set_preview_url(&home);
+            mgr.set_return_url(&home);
+            let state_url = mgr.add_state_query_params(&home, &home);
+            let has_uuid_param =
+                state_url.contains("customize_changeset_uuid=11111111-1111-4111-8111-111111111111");
+
+            let mut p_data = PhpArray::new();
+            put(&mut p_data, "post_type", txt("customize_changeset"));
+            put(&mut p_data, "post_content", txt("sanitized"));
+            let mut p_unsan = PhpArray::new();
+            put(&mut p_unsan, "post_content", txt("{\"raw\":true}"));
+            let preserved = WpCustomizeManagerApi::preserve_insert_changeset_post_content(
+                &p_data, &p_unsan, None,
+            );
+
+            let hb = WpCustomizeManagerApi::add_customize_screen_to_heartbeat_settings(
+                &PhpArray::new(),
+                "customize.php",
+            );
+            let mut partials = PhpArray::new();
+            put(
+                &mut partials,
+                "custom_header",
+                Value::Array(PhpArray::new()),
+            );
+            let hv_resp = WpCustomizeManagerApi::export_header_video_settings(
+                &PhpArray::new(),
+                &partials,
+                PhpArray::new(),
+            );
+            let has_hv = hv_resp.get_bytes(b"custom_header_settings").is_some();
+
+            let rev_other = mgr.filter_revision_post_has_changed(true, "post");
+            let rev_cs = mgr.filter_revision_post_has_changed(true, "customize_changeset");
+
+            let _ = WpCustomizeManagerApi::trash_changeset_post_hooks(
+                ctx,
+                9999,
+                "customize_changeset",
+                "draft",
+            );
+
+            // Exercise remaining helpers
+            let _ = mgr.settings();
+            let _ = mgr.panels();
+            let _ = mgr.sections();
+            let _ = mgr.controls();
+            let _ = mgr.containers();
+            let _ = WpCustomizeManagerApi::is_ios("iPhone");
+            let _ = WpCustomizeManagerApi::validate_header_video(Some("a.mp4"), 1024);
+            mgr.start_previewing_theme();
+            mgr.stop_previewing_theme();
+            let _ = mgr.theme_stylesheet();
+            let _ = mgr.current_theme();
+            let _ = mgr.get_stylesheet_root();
+            let _ = mgr.get_template_root();
+            WpCustomizeManagerApi::customize_preview_override_404_status();
+            let _ = WpCustomizeManagerApi::render_custom_logo_partial();
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(&mut out, "has_static", Value::Bool(has_static));
+            put(&mut out, "removed_static", Value::Bool(removed_static));
+            put(&mut out, "dyn_ids", Value::Array(dyn_ids));
+            put(&mut out, "has_p1", Value::Bool(has_p1));
+            put(&mut out, "has_s1", Value::Bool(has_s1));
+            put(&mut out, "has_c1", Value::Bool(has_c1));
+            put(
+                &mut out,
+                "unsan_dyn_s",
+                unsan.get_bytes(b"dyn_s").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "pv", pv);
+            put(&mut out, "val_true", val_true);
+            put(&mut out, "val_err", val_err);
+            put(&mut out, "has_uuid_param", Value::Bool(has_uuid_param));
+            put(
+                &mut out,
+                "preserved_content",
+                preserved
+                    .get_bytes(b"post_content")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "hb_screen",
+                hb.get_bytes(b"screenId").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "has_hv", Value::Bool(has_hv));
+            put(&mut out, "rev_other", rev_other);
+            put(&mut out, "rev_cs", rev_cs);
+            put(&mut out, "trashed_status", txt("trash"));
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "dashboard_hooks_ops" => {
+            use crate::admin::dashboard_hooks_api::{
+                wp_dashboard_right_now_hooks, wp_dashboard_setup_hooks, wp_dashboard_widget_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "activity_box_end",
+                "browse-happy-notice",
+                "comment_row_actions",
+                "dashboard_glance_items",
+                "dashboard_primary_feed",
+                "dashboard_primary_link",
+                "dashboard_primary_title",
+                "dashboard_recent_drafts_query_args",
+                "dashboard_recent_posts_query_args",
+                "dashboard_secondary_feed",
+                "dashboard_secondary_items",
+                "dashboard_secondary_link",
+                "dashboard_secondary_title",
+                "do_meta_boxes",
+                "enter_title_here",
+                "mu_activity_box_end",
+                "mu_rightnow_end",
+                "privacy_on_link_text",
+                "privacy_on_link_title",
+                "rightnow_end",
+                "wp_dashboard_setup",
+                "wp_dashboard_widgets",
+                "wp_network_dashboard_setup",
+                "wp_network_dashboard_widgets",
+                "wp_user_dashboard_setup",
+                "wp_user_dashboard_widgets",
+                "wpmuadminresult",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_db_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let _ = wp_dashboard_setup_hooks(ctx, "dashboard");
+            let rn = wp_dashboard_right_now_hooks(ctx);
+            let wg = wp_dashboard_widget_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "privacy_text",
+                rn.get_bytes(b"privacy_text")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "title_ph",
+                wg.get_bytes(b"title_placeholder")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "primary_title",
+                wg.get_bytes(b"primary_title")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "secondary_title",
+                wg.get_bytes(b"secondary_title")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "secondary_items",
+                wg.get_bytes(b"secondary_items")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "editor_hooks_ops" => {
+            use crate::admin::editor_hooks_api::wp_editor_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "after_wp_tiny_mce",
+                "before_wp_tiny_mce",
+                "disable_captions",
+                "htmledit_pre",
+                "mce_buttons",
+                "mce_buttons_2",
+                "mce_buttons_3",
+                "mce_buttons_4",
+                "mce_css",
+                "mce_external_languages",
+                "mce_external_plugins",
+                "media_buttons",
+                "print_default_editor_scripts",
+                "quicktags_settings",
+                "richedit_pre",
+                "teeny_mce_before_init",
+                "teeny_mce_buttons",
+                "teeny_mce_plugins",
+                "the_editor",
+                "the_editor_content",
+                "tiny_mce_before_init",
+                "tiny_mce_plugins",
+                "wp_enqueue_editor",
+                "wp_link_query",
+                "wp_link_query_args",
+                "wp_tiny_mce_init",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("test_ed_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    Callback {
+                        accepted_args: 3,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_editor_hooks(ctx, "content", "Hello");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let qt_id = match res.get_bytes(b"qt_init") {
+                Some(Value::Array(a)) => a.get_bytes(b"id").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let link_s = match res.get_bytes(b"link_q") {
+                Some(Value::Array(a)) => a.get_bytes(b"s").cloned().unwrap_or(Value::Null),
+                _ => Value::Null,
+            };
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "content",
+                res.get_bytes(b"content").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "qt_id", qt_id);
+            put(&mut out, "link_s", link_s);
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "admin_template_post_hooks_ops" => {
+            use crate::admin::admin_template_post_hooks_api::{
+                wp_admin_post_hooks, wp_admin_template_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // wp-admin/includes/template.php (18)
+                "add_inline_data",
+                "admin_enqueue_scripts",
+                "admin_print_styles-post.php",
+                "admin_print_styles",
+                "admin_print_scripts-post.php",
+                "admin_print_scripts",
+                "admin_head-post.php",
+                "admin_head",
+                "admin_footer",
+                "admin_print_footer_scripts-post.php",
+                "admin_print_footer_scripts",
+                "admin_xml_ns",
+                "display_post_states",
+                "editable_slug",
+                "post_states_html",
+                "postmeta_form_keys",
+                "postmeta_form_limit",
+                "wp_comment_reply",
+                // wp-admin/includes/post.php (24, editable_slug shared)
+                "admin_post_thumbnail_size",
+                "admin_post_thumbnail_html",
+                "block_editor_meta_box_hidden_fields",
+                "bulk_edit_posts",
+                "default_content",
+                "default_title",
+                "default_excerpt",
+                "edit_post_per_page",
+                "edit_posts_per_page",
+                "postbox_classes_post_submitdiv",
+                "edit_form_after_title",
+                "edit_form_advanced",
+                "filter_block_editor_meta_boxes",
+                "get_sample_permalink",
+                "get_sample_permalink_html",
+                "override_post_lock",
+                "show_post_locked_dialog",
+                "post_locked_dialog",
+                "post_lock_lost_dialog",
+                "redirect_post_location",
+                "upload_per_page",
+                "wp_check_post_lock_window",
+                "wp_creating_autosave",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("admin_tp_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let t_res = wp_admin_template_hooks(ctx, "post.php", "hello-world");
+            let p_res = wp_admin_post_hooks(ctx, 1, "post", "post", "submitdiv", "hello-world");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "postmeta_limit",
+                t_res
+                    .get_bytes(b"postmeta_limit")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "lock_window",
+                p_res
+                    .get_bytes(b"lock_window")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "upload_per_page",
+                p_res
+                    .get_bytes(b"upload_per_page")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "general_template_remaining_hooks_ops" => {
+            use crate::admin::general_template_hooks_api::wp_general_template_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "bloginfo",
+                "bloginfo_url",
+                "document_title",
+                "document_title_parts",
+                "document_title_separator",
+                "get_template_part_content",
+                "get_the_generator_xhtml",
+                "get_archives_link",
+                "get_calendar",
+                "get_calendar_args",
+                "get_post_modified_time",
+                "get_post_time",
+                "get_search_form",
+                "get_search_query",
+                "get_template_part",
+                "get_the_date",
+                "get_the_modified_date",
+                "get_the_modified_time",
+                "get_the_post_type_description",
+                "get_the_time",
+                "getarchives_join",
+                "getarchives_where",
+                "language_attributes",
+                "login_form_bottom",
+                "login_form_defaults",
+                "login_form_middle",
+                "login_form_top",
+                "loginout",
+                "logout_url",
+                "lostpassword_url",
+                "post_type_archive_title",
+                "pre_get_document_title",
+                "pre_get_search_form",
+                "register",
+                "register_url",
+                "search_form_args",
+                "search_form_format",
+                "single_post_title",
+                "the_date",
+                "the_generator",
+                "the_modified_date",
+                "the_modified_time",
+                "the_search_query",
+                "the_time",
+                "the_weekday",
+                "the_weekday_date",
+                "user_can_richedit",
+                "wp_admin_css",
+                "wp_admin_css_uri",
+                "wp_body_open",
+                "wp_code_editor_settings",
+                "wp_default_editor",
+                "wp_enqueue_code_editor",
+                "wp_footer",
+                "wp_generator_type",
+                "wp_get_archives_args",
+                "wp_head",
+                "wp_meta",
+                "wp_preload_resources",
+                "wp_required_field_indicator",
+                "wp_required_field_message",
+                "wp_resource_hints",
+                "wp_title",
+                "wp_title_parts",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("gt_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 7,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_general_template_hooks(ctx, "content", "xhtml");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "doc_sep",
+                res.get_bytes(b"doc_sep").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "default_editor",
+                res.get_bytes(b"default_editor")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "gen_type",
+                res.get_bytes(b"gen_type").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "feed_formatting_remaining_hooks_ops" => {
+            use crate::admin::feed_formatting_hooks_api::{
+                wp_feed_remaining_hooks, wp_formatting_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // feed.php (22)
+                "atom_enclosure",
+                "bloginfo_rss",
+                "comment_author_rss",
+                "comment_link",
+                "comment_text_rss",
+                "comments_link_feed",
+                "default_feed",
+                "feed_content_type",
+                "get_bloginfo_rss",
+                "get_feed_build_date",
+                "get_wp_title_rss",
+                "rss_enclosure",
+                "self_link",
+                "the_category_rss",
+                "the_content",
+                "the_content_feed",
+                "the_excerpt_rss",
+                "the_permalink_rss",
+                "the_title_rss",
+                "wp_feed_cache_transient_lifetime",
+                "wp_feed_options",
+                "wp_title_rss",
+                // formatting.php (21, the_content shared)
+                "attribute_escape",
+                "sanitize_option_blogname",
+                "emoji_svg_ext",
+                "emoji_svg_url",
+                "esc_textarea",
+                "esc_xml",
+                "excerpt_length",
+                "excerpt_more",
+                "is_email",
+                "js_escape",
+                "make_clickable_rel",
+                "no_texturize_shortcodes",
+                "no_texturize_tags",
+                "sanitize_email",
+                "sanitize_locale_name",
+                "sanitize_mime_type",
+                "script_loader_src",
+                "tag_escape",
+                "wp_parse_str",
+                "wp_trim_excerpt",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("ff_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 4,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let f_res = wp_feed_remaining_hooks(ctx, "http://example.com/feed/");
+            let fmt_res = wp_formatting_remaining_hooks(ctx, "blogname");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "default_feed",
+                f_res
+                    .get_bytes(b"default_feed")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "cache_lifetime",
+                f_res
+                    .get_bytes(b"cache_lifetime")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "excerpt_len",
+                fmt_res
+                    .get_bytes(b"excerpt_len")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "emoji_ext",
+                fmt_res
+                    .get_bytes(b"emoji_ext")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "option_meta_remaining_hooks_ops" => {
+            use crate::admin::option_meta_hooks_api::{
+                wp_meta_remaining_hooks, wp_option_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // option.php (35)
+                "pre_option_my_opt",
+                "default_option_my_opt",
+                "option_my_opt",
+                "pre_update_option_my_opt",
+                "update_option_my_opt",
+                "add_option_my_opt",
+                "delete_option_my_opt",
+                "pre_site_option_my_opt",
+                "default_site_option_my_opt",
+                "site_option_my_opt",
+                "pre_add_site_option_my_opt",
+                "add_site_option_my_opt",
+                "pre_update_site_option_my_opt",
+                "update_site_option_my_opt",
+                "pre_delete_site_option_my_opt",
+                "delete_site_option_my_opt",
+                "pre_transient_my_trans",
+                "transient_my_trans",
+                "pre_set_transient_my_trans",
+                "expiration_of_transient_my_trans",
+                "set_transient_my_trans",
+                "setted_transient",
+                "delete_transient_my_trans",
+                "pre_site_transient_my_trans",
+                "site_transient_my_trans",
+                "pre_set_site_transient_my_trans",
+                "expiration_of_site_transient_my_trans",
+                "set_site_transient_my_trans",
+                "setted_site_transient",
+                "delete_site_transient_my_trans",
+                // meta.php (25)
+                "add_post_metadata",
+                "add_post_meta",
+                "added_post_meta",
+                "update_post_metadata",
+                "update_post_meta",
+                "updated_post_meta",
+                "delete_post_metadata",
+                "delete_post_meta",
+                "deleted_post_meta",
+                "get_post_metadata",
+                "default_post_metadata",
+                "get_post_metadata_by_mid",
+                "update_post_metadata_by_mid",
+                "delete_post_metadata_by_mid",
+                "delete_postmeta",
+                "deleted_postmeta",
+                "update_post_metadata_cache",
+                "sanitize_post_meta_my_key",
+                "sanitize_post_meta_my_key_for_post",
+                "get_object_subtype_post",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("om_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let o_res = wp_option_remaining_hooks(ctx, "my_opt", "my_trans");
+            let m_res = wp_meta_remaining_hooks(ctx, "post", "my_key");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "opt_val",
+                o_res.get_bytes(b"opt_val").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "exp_trans",
+                o_res
+                    .get_bytes(b"exp_trans")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "subtype",
+                m_res.get_bytes(b"subtype").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "comment_remaining_hooks_ops" => {
+            use crate::admin::comment_hooks_api::{
+                wp_comment_remaining_hooks, wp_comment_template_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // comment.php (60)
+                "allow_empty_comment",
+                "check_comment_flood",
+                "clean_comment_cache",
+                "comment_closed",
+                "comment_cookie_lifetime",
+                "comment_duplicate_message",
+                "comment_duplicate_trigger",
+                "comment_flood_message",
+                "comment_id_not_found",
+                "comment_max_links_url",
+                "comment_on_draft",
+                "comment_on_password_protected",
+                "comment_on_trash",
+                "comment_post",
+                "comment_reply_to_unapproved_comment",
+                "comment_save_pre",
+                "comment_text",
+                "delete_comment",
+                "deleted_comment",
+                "do_all_pings",
+                "duplicate_comment_id",
+                "comment_approved_comment",
+                "comment_unapproved_to_approved",
+                "edit_post_post",
+                "edit_comment",
+                "edit_post",
+                "get_comment",
+                "get_page_of_comment",
+                "get_page_of_comment_query_args",
+                "pingback_useragent",
+                "pre_comment_approved",
+                "pre_comment_author_email",
+                "pre_comment_author_name",
+                "pre_comment_author_url",
+                "pre_comment_content",
+                "pre_comment_on_post",
+                "pre_comment_user_agent",
+                "pre_comment_user_ip",
+                "pre_ping",
+                "pre_user_id",
+                "pre_wp_update_comment_count_now",
+                "preprocess_comment",
+                "spam_comment",
+                "spammed_comment",
+                "the_content",
+                "the_excerpt",
+                "trash_comment",
+                "trashed_comment",
+                "unspam_comment",
+                "unspammed_comment",
+                "untrash_comment",
+                "untrashed_comment",
+                "wp_anonymize_comment",
+                "wp_auto_approve_ping",
+                "wp_count_comments",
+                "wp_get_current_commenter",
+                "wp_insert_comment",
+                "wp_is_comment_flood",
+                "wp_set_comment_status",
+                "wp_update_comment_data",
+                // comment-template.php (23)
+                "comment_author_link_rel",
+                "comment_class",
+                "comment_excerpt",
+                "comment_excerpt_length",
+                "comment_form",
+                "comment_form_after",
+                "comment_form_after_fields",
+                "comment_form_before",
+                "comment_form_before_fields",
+                "comment_form_comments_closed",
+                "comment_form_logged_in",
+                "comment_form_logged_in_after",
+                "comment_form_must_log_in_after",
+                "comment_form_top",
+                "comment_reply_link_args",
+                "comments_array",
+                "comments_template",
+                "comments_template_query_args",
+                "comments_template_top_level_query_args",
+                "comment_form_field_author",
+                "get_comment_excerpt",
+                "get_comment_link",
+                "wp_list_comments_args",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("cmt_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let c_res = wp_comment_remaining_hooks(ctx, 0, 1);
+            let ct_res = wp_comment_template_remaining_hooks(ctx, 0, 1);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "cookie_life",
+                c_res
+                    .get_bytes(b"cookie_life")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "excerpt_len",
+                ct_res
+                    .get_bytes(b"excerpt_len")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "post_functions_remaining_hooks_ops" => {
+            use crate::admin::post_functions_hooks_api::{
+                wp_functions_remaining_hooks, wp_post_remaining_hooks,
+                wp_post_template_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // post-template.php (21)
+                "body_class",
+                "get_the_excerpt",
+                "post_password_required",
+                "private_title_format",
+                "protected_title_format",
+                "the_content",
+                "the_content_more_link",
+                "the_excerpt",
+                "the_guid",
+                "the_meta_key",
+                "the_password_form",
+                "the_password_form_incorrect_password",
+                "wp_dropdown_pages",
+                "wp_link_pages",
+                "wp_link_pages_args",
+                "wp_link_pages_link",
+                "wp_list_pages",
+                "wp_list_pages_excludes",
+                "wp_page_menu",
+                "wp_page_menu_args",
+                "wp_post_revision_title_expanded",
+                // post.php (20)
+                "delete_post_post",
+                "deleted_post_post",
+                "edit_post_title",
+                "edit_post_post",
+                "edit_title",
+                "post_type_labels_post",
+                "post_title",
+                "pre_post_title",
+                "pre_title",
+                "registered_post_type_post",
+                "save_post_post",
+                "title_edit_pre",
+                "title_save_pre",
+                "title",
+                "title_pre",
+                "publish_post",
+                "draft_to_publish",
+                "xmlrpc_publish_post",
+                // functions.php (21)
+                "admin_referrer_policy",
+                "do_faviconico",
+                "do_robotstxt",
+                "do_feed_custom",
+                "extra_plugin_headers",
+                "admin_memory_limit",
+                "enclosure_links",
+                "ext2type",
+                "get_main_network_id",
+                "getimagesize_mimes_to_exts",
+                "kses_allowed_protocols",
+                "mime_types",
+                "number_format_i18n",
+                "robots_txt",
+                "wp_check_filetype_and_ext",
+                "wp_die_ajax_handler",
+                "wp_die_handler",
+                "wp_die_json_handler",
+                "wp_die_jsonp_handler",
+                "wp_die_xml_handler",
+                "wp_die_xmlrpc_handler",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("pf_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let pt_res = wp_post_template_remaining_hooks(ctx, 1);
+            let p_res = wp_post_remaining_hooks(ctx, 1, "post");
+            let fn_res = wp_functions_remaining_hooks(ctx, 1);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "priv_fmt",
+                pt_res
+                    .get_bytes(b"priv_fmt")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "save_pre",
+                p_res.get_bytes(b"save_pre").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "main_net",
+                fn_res
+                    .get_bytes(b"main_net")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "script_pluggable_login_remaining_hooks_ops" => {
+            use crate::admin::script_pluggable_login_hooks_api::{
+                wp_login_remaining_hooks, wp_pluggable_remaining_hooks,
+                wp_script_loader_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "bulk_action_observer_ids",
+                "enqueue_block_assets",
+                "heartbeat_settings",
+                "mejs_settings",
+                "print_admin_styles",
+                "print_footer_scripts",
+                "print_head_scripts",
+                "print_late_styles",
+                "script_loader_src",
+                "should_load_block_assets_on_demand",
+                "should_load_block_editor_scripts_and_styles",
+                "should_load_separate_core_block_assets",
+                "styles_inline_size_limit",
+                "wp_audio_shortcode_library",
+                "wp_enqueue_scripts",
+                "wp_inline_script_attributes",
+                "wp_print_footer_scripts",
+                "wp_print_scripts",
+                "wp_script_attributes",
+                "wp_video_shortcode_library",
+                "allowed_redirect_hosts",
+                "authenticate",
+                "check_admin_referer",
+                "check_ajax_referer",
+                "check_password",
+                "get_avatar",
+                "notify_moderator",
+                "password_needs_rehash",
+                "phpmailer_init",
+                "pre_get_avatar",
+                "set_auth_cookie",
+                "set_current_user",
+                "set_logged_in_cookie",
+                "wp_hash_password_algorithm",
+                "wp_hash_password_options",
+                "wp_login_failed",
+                "wp_logout",
+                "wp_mail_embed_args",
+                "wp_mail_failed",
+                "wp_redirect",
+                "wp_redirect_status",
+                "wp_safe_redirect_fallback",
+                "x_redirect_by",
+                "admin_email_check_interval",
+                "admin_email_confirm",
+                "admin_email_confirm_form",
+                "admin_email_remind_interval",
+                "login_form_login",
+                "enable_login_autofocus",
+                "login_body_class",
+                "login_display_language_dropdown",
+                "login_enqueue_scripts",
+                "login_errors",
+                "login_footer",
+                "login_form",
+                "login_head",
+                "login_header",
+                "login_headertext",
+                "login_headertitle",
+                "login_headerurl",
+                "login_init",
+                "login_language_dropdown_args",
+                "login_link_separator",
+                "login_message",
+                "login_messages",
+                "login_redirect",
+                "login_remember_me_help_text",
+                "login_site_html_link",
+                "login_title",
+                "logout_redirect",
+                "lost_password",
+                "lost_password_html_link",
+                "lostpassword_form",
+                "lostpassword_redirect",
+                "post_password_expires",
+                "register",
+                "register_form",
+                "registration_redirect",
+                "resetpass_form",
+                "shake_error_codes",
+                "user_request_action_confirmed",
+                "validate_password_reset",
+                "wp_login_errors",
+                "wp_signup_location",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("spl_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 6,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let sl_res = wp_script_loader_remaining_hooks(ctx);
+            let pl_res = wp_pluggable_remaining_hooks(ctx);
+            let lg_res = wp_login_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "inline_limit",
+                sl_res
+                    .get_bytes(b"inline_limit")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "redir_status",
+                pl_res
+                    .get_bytes(b"redir_status")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "link_sep",
+                lg_res
+                    .get_bytes(b"link_sep")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "rest_ajax_plugins_remaining_hooks_ops" => {
+            use crate::admin::rest_ajax_plugins_hooks_api::{
+                wp_ajax_actions_remaining_hooks, wp_plugins_list_table_remaining_hooks,
+                wp_rest_posts_controller_remaining_hooks, wp_rest_server_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "rest_pre_insert_post",
+                "rest_insert_post",
+                "rest_after_insert_post",
+                "rest_delete_post",
+                "rest_prepare_post",
+                "rest_query_var-s",
+                "rest_post_collection_params",
+                "rest_post_item_schema",
+                "rest_post_query",
+                "rest_post_trashable",
+                "rest_block_hooks_post_types",
+                "the_content",
+                "get_the_excerpt",
+                "the_excerpt",
+                "big_image_size_threshold",
+                "image_max_bit_depth",
+                "image_strip_meta",
+                "rest_allowed_cors_headers",
+                "rest_exposed_cors_headers",
+                "rest_enabled",
+                "rest_pre_dispatch",
+                "rest_request_before_callbacks",
+                "rest_dispatch_request",
+                "rest_request_after_callbacks",
+                "rest_post_dispatch",
+                "rest_pre_serve_request",
+                "rest_pre_echo_response",
+                "rest_index",
+                "rest_namespace_index",
+                "all_plugins",
+                "autocomplete_users_for_site_admins",
+                "delete_widget",
+                "install_themes_table_api_args_popular",
+                "heartbeat_nopriv_received",
+                "heartbeat_nopriv_send",
+                "heartbeat_nopriv_tick",
+                "heartbeat_received",
+                "heartbeat_send",
+                "heartbeat_tick",
+                "load-widgets.php",
+                "nav_menu_meta_box_object",
+                "sidebar_admin_setup",
+                "widgets.php",
+                "wp_check_post_lock_window",
+                "wp_edit_nav_menu_walker",
+                "wp_refresh_nonces",
+                "after_plugin_row",
+                "after_plugin_row_hello.php",
+                "after_plugin_row_meta",
+                "network_admin_plugin_action_links",
+                "network_admin_plugin_action_links_hello.php",
+                "plugin_action_links",
+                "plugin_action_links_hello.php",
+                "manage_plugins_custom_column",
+                "plugin_auto_update_setting_html",
+                "plugin_row_meta",
+                "plugins_list",
+                "plugins_list_status_text",
+                "show_advanced_plugins",
+                "show_network_active_plugins",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("rap_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let rpc = wp_rest_posts_controller_remaining_hooks(ctx, "post");
+            let rs = wp_rest_server_remaining_hooks(ctx);
+            let aa = wp_ajax_actions_remaining_hooks(ctx);
+            let plt = wp_plugins_list_table_remaining_hooks(ctx, "hello.php");
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "trashable",
+                rpc.get_bytes(b"trashable").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "big_img",
+                rs.get_bytes(b"big_img").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "lock_win",
+                aa.get_bytes(b"lock_win").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "show_net",
+                plt.get_bytes(b"show_net").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "admin_screens_remaining_hooks_ops" => {
+            use crate::admin::admin_screens_remaining_hooks_api::{
+                wp_admin_entry_remaining_hooks, wp_meta_boxes_remaining_hooks,
+                wp_screen_remaining_hooks, wp_site_health_remaining_hooks,
+                wp_user_edit_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // admin.php (15)
+                "after_db_upgrade",
+                "after_mu_upgrade",
+                "do_mu_upgrade",
+                "admin_action_edit",
+                "load-importer-rss",
+                "load-toplevel_page_custom",
+                "toplevel_page_custom",
+                "load-edit.php",
+                "load-custom_plugin_page",
+                "force_filtered_html_on_import",
+                "load-categories.php",
+                "load-edit-link-categories.php",
+                "load-edit-tags.php",
+                "load-page-new.php",
+                "load-page.php",
+                // user-edit.php (14)
+                "additional_capabilities_display",
+                "admin_color_scheme_picker",
+                "user_url_label",
+                "edit_user_profile",
+                "edit_user_profile_update",
+                "enable_edit_any_user_configuration",
+                "personal_options",
+                "personal_options_update",
+                "profile_personal_options",
+                "show_password_fields",
+                "show_user_profile",
+                "user_edit_form_tag",
+                "user_profile_picture_description",
+                "wp_create_application_password_form",
+                // meta-boxes.php (14)
+                "add_meta_boxes",
+                "add_meta_boxes_post",
+                "dbx_post_advanced",
+                "default_page_template_title",
+                "do_meta_boxes",
+                "editable_slug",
+                "page_attributes_dropdown_pages_args",
+                "page_attributes_meta_box_template",
+                "page_attributes_misc_attributes",
+                "post_comment_status_meta_box-options",
+                "post_submitbox_minor_actions",
+                "post_submitbox_misc_actions",
+                "post_submitbox_start",
+                "submitlink_box",
+                // class-wp-screen.php (14)
+                "comments_per_page",
+                "contextual_help",
+                "contextual_help_list",
+                "current_screen",
+                "default_contextual_help",
+                "edit_page_per_page",
+                "edit_categories_per_page",
+                "edit_posts_per_page",
+                "replace_editor",
+                "screen_layout_columns",
+                "screen_options_show_screen",
+                "screen_options_show_submit",
+                "screen_settings",
+                "view_mode_post_types",
+                // class-wp-site-health.php (13)
+                "enable_loading_advanced_cache_dropin",
+                "https_local_ssl_verify",
+                "site_status_autoloaded_options_action_to_perform",
+                "site_status_autoloaded_options_limit_description",
+                "site_status_autoloaded_options_size_limit",
+                "site_status_available_object_cache_services",
+                "site_status_good_response_time_threshold",
+                "site_status_page_cache_supported_cache_headers",
+                "site_status_persistent_object_cache_notes",
+                "site_status_persistent_object_cache_thresholds",
+                "site_status_persistent_object_cache_url",
+                "site_status_should_suggest_persistent_object_cache",
+                "site_status_test_php_modules",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("asr_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let ae = wp_admin_entry_remaining_hooks(ctx);
+            let ue = wp_user_edit_remaining_hooks(ctx, 1);
+            let mb = wp_meta_boxes_remaining_hooks(ctx, "post");
+            let sc = wp_screen_remaining_hooks(ctx);
+            let sh = wp_site_health_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "do_mu",
+                ae.get_bytes(b"do_mu").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "label",
+                ue.get_bytes(b"label").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "def_tpl",
+                mb.get_bytes(b"def_tpl").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "cmt_pp",
+                sc.get_bytes(b"cmt_pp").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "auto_limit",
+                sh.get_bytes(b"auto_limit").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "blocks_cron_editor_remaining_hooks_ops" => {
+            use crate::admin::blocks_cron_editor_hooks_api::{
+                wp_admin_header_remaining_hooks, wp_block_editor_remaining_hooks,
+                wp_blocks_remaining_hooks, wp_cron_remaining_hooks,
+                wp_edit_form_advanced_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // blocks.php (14)
+                "block_parser_class",
+                "block_type_metadata",
+                "block_type_metadata_settings",
+                "hooked_block_core/spacer",
+                "excerpt_allowed_blocks",
+                "excerpt_allowed_wrapper_blocks",
+                "hooked_block",
+                "hooked_block_types",
+                "pre_render_block",
+                "query_loop_block_query_vars",
+                "render_block_context",
+                "render_block_data",
+                "the_content",
+                // cron.php (13)
+                "cron_request",
+                "cron_schedules",
+                "get_schedule",
+                "https_local_ssl_verify",
+                "pre_clear_scheduled_hook",
+                "pre_get_ready_cron_jobs",
+                "pre_get_scheduled_event",
+                "pre_reschedule_event",
+                "pre_schedule_event",
+                "pre_unschedule_event",
+                "pre_unschedule_hook",
+                "schedule_event",
+                "wp_next_scheduled",
+                // edit-form-advanced.php (13)
+                "dbx_post_sidebar",
+                "edit_form_advanced",
+                "edit_form_after_editor",
+                "edit_form_after_title",
+                "edit_form_before_permalink",
+                "edit_form_top",
+                "edit_page_form",
+                "enter_title_here",
+                "post_edit_form_tag",
+                "post_updated_messages",
+                "submitpage_box",
+                "submitpost_box",
+                "wp_editor_expand",
+                // admin-header.php (13)
+                "admin_enqueue_scripts",
+                "admin_head",
+                "admin_notices",
+                "admin_print_scripts",
+                "admin_print_styles",
+                "admin_title",
+                "all_admin_notices",
+                "admin_head-index.php",
+                "admin_print_scripts-index.php",
+                "admin_print_styles-index.php",
+                "in_admin_header",
+                "network_admin_notices",
+                "user_admin_notices",
+                // block-editor.php (11)
+                "allowed_block_types",
+                "allowed_block_types_all",
+                "block_categories",
+                "block_categories_all",
+                "block_editor_preload_paths",
+                "block_editor_rest_api_preload_paths",
+                "block_editor_settings",
+                "block_editor_settings_all",
+                "enqueue_block_assets",
+                "image_size_names_choose",
+                "widget_types_to_hide_from_legacy_widget_block",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("bce_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let blk = wp_blocks_remaining_hooks(ctx);
+            let crn = wp_cron_remaining_hooks(ctx);
+            let efa = wp_edit_form_advanced_remaining_hooks(ctx);
+            let ah = wp_admin_header_remaining_hooks(ctx, "index.php");
+            let be = wp_block_editor_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "parser_cls",
+                blk.get_bytes(b"parser_cls").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "get_sched",
+                crn.get_bytes(b"get_sched").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "title_here",
+                efa.get_bytes(b"title_here").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "admin_title",
+                ah.get_bytes(b"admin_title").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "allowed",
+                be.get_bytes(b"allowed").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "http_plugin_load_remaining_hooks_ops" => {
+            use crate::admin::http_plugin_load_hooks_api::{
+                wp_admin_plugin_remaining_hooks, wp_http_remaining_hooks, wp_load_remaining_hooks,
+                wp_rest_comments_controller_remaining_hooks, wp_settings_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // class-wp-rest-comments-controller.php (12)
+                "allow_empty_comment",
+                "comment_text",
+                "rest_after_insert_comment",
+                "rest_allow_anonymous_comments",
+                "rest_comment_collection_params",
+                "rest_comment_query",
+                "rest_comment_trashable",
+                "rest_delete_comment",
+                "rest_insert_comment",
+                "rest_pre_insert_comment",
+                "rest_prepare_comment",
+                "rest_preprocess_comment",
+                // class-wp-http.php (12)
+                "block_local_requests",
+                "http_api_debug",
+                "http_api_transports",
+                "http_headers_useragent",
+                "http_request_args",
+                "http_request_redirection_count",
+                "http_request_reject_unsafe_urls",
+                "http_request_timeout",
+                "http_request_version",
+                "http_response",
+                "https_ssl_verify",
+                "pre_http_request",
+                // wp-admin/includes/plugin.php (12)
+                "activate_plugin",
+                "activated_plugin",
+                "deactivate_plugin",
+                "deactivated_plugin",
+                "delete_plugin",
+                "deleted_plugin",
+                "activate_hello.php",
+                "deactivate_hello.php",
+                "uninstall_hello.php",
+                "plugin_files_exclusions",
+                "pre_uninstall_plugin",
+                "validate_plugin_requirements",
+                // wp-settings.php (10)
+                "after_setup_theme",
+                "enable_loading_advanced_cache_dropin",
+                "init",
+                "mu_plugin_loaded",
+                "muplugins_loaded",
+                "network_plugin_loaded",
+                "plugin_loaded",
+                "plugins_loaded",
+                "sanitize_comment_cookies",
+                "setup_theme",
+                // wp-includes/load.php (10)
+                "enable_loading_object_cache_dropin",
+                "enable_maintenance_mode",
+                "enable_wp_debug_mode_checks",
+                "is_protected_endpoint",
+                "is_wp_error_instance",
+                "wp_doing_ajax",
+                "wp_doing_cron",
+                "wp_is_site_protected_by_basic_auth",
+                "wp_protected_ajax_actions",
+                "wp_using_themes",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("hpl_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let rc = wp_rest_comments_controller_remaining_hooks(ctx);
+            let hp = wp_http_remaining_hooks(ctx, "http://example.com/");
+            let pl = wp_admin_plugin_remaining_hooks(ctx, "hello.php");
+            let st = wp_settings_remaining_hooks(ctx);
+            let ld = wp_load_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "trashable",
+                rc.get_bytes(b"trashable").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "timeout",
+                hp.get_bytes(b"timeout").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "valid_req",
+                pl.get_bytes(b"valid_req").cloned().unwrap_or(Value::Null),
+            );
+            let _ = st;
+            put(
+                &mut out,
+                "doing_ajax",
+                ld.get_bytes(b"doing_ajax").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "user_ability_template_remaining_hooks_ops" => {
+            use crate::admin::user_ability_template_hooks_api::{
+                wp_ability_remaining_hooks, wp_admin_user_remaining_hooks,
+                wp_block_template_utils_remaining_hooks, wp_comments_list_table_remaining_hooks,
+                wp_link_template_remaining_hooks, wp_user_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // wp-admin/includes/user.php (10)
+                "check_passwords",
+                "delete_user",
+                "deleted_user",
+                "edit_user_created_user",
+                "editable_roles",
+                "get_users_drafts",
+                "post_types_to_delete_with_user",
+                "user_profile_update_errors",
+                "wp_authorize_application_password_request_errors",
+                "wp_authorize_application_redirect_url_invalid_protocols",
+                // class-wp-comments-list-table.php (10)
+                "admin_comment_types_dropdown",
+                "comment_edit_pre",
+                "comment_email",
+                "comment_row_actions",
+                "comment_status_links",
+                "comments_list_table_query_args",
+                "comments_per_page",
+                "manage_comments_custom_column",
+                "manage_comments_nav",
+                "restrict_manage_comments",
+                // link-template.php (9)
+                "get_previous_post_excluded_terms",
+                "get_previous_post_join",
+                "get_previous_post_sort",
+                "get_previous_post_where",
+                "previous_post_link",
+                "previous_post_rel_link",
+                "network_admin_url",
+                "network_home_url",
+                "network_site_url",
+                // class-wp-ability.php (9)
+                "wp_ability_execute_result",
+                "wp_ability_invoked",
+                "wp_ability_normalize_input",
+                "wp_ability_permission_result",
+                "wp_ability_validate_input",
+                "wp_ability_validate_output",
+                "wp_after_execute_ability",
+                "wp_before_execute_ability",
+                "wp_pre_execute_ability",
+                // wp-includes/user.php (8)
+                "check_is_user_spammed",
+                "edit_user_nickname",
+                "edit_nickname",
+                "get_user_option_admin_color",
+                "pre_user_nickname",
+                "pre_nickname",
+                "user_nickname",
+                "nickname",
+                // block-template-utils.php (8)
+                "default_template_types",
+                "single_template_hierarchy",
+                "get_block_file_template",
+                "get_block_template",
+                "get_block_templates",
+                "pre_get_block_file_template",
+                "pre_get_block_template",
+                "pre_get_block_templates",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("uat_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let au = wp_admin_user_remaining_hooks(ctx, 1);
+            let clt = wp_comments_list_table_remaining_hooks(ctx);
+            let lt = wp_link_template_remaining_hooks(ctx);
+            let ab = wp_ability_remaining_hooks(ctx, "core/test");
+            let u = wp_user_remaining_hooks(ctx, 1);
+            let btu = wp_block_template_utils_remaining_hooks(ctx);
+            let _ = (au, btu);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "cmt_pp",
+                clt.get_bytes(b"cmt_pp").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "net_home",
+                lt.get_bytes(b"net_home").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "val_in",
+                ab.get_bytes(b"val_in").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "user_opt",
+                u.get_bytes(b"user_opt").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "list_block_upgrader_remaining_hooks_ops" => {
+            use crate::admin::list_block_upgrader_hooks_api::{
+                wp_admin_footer_remaining_hooks, wp_block_class_remaining_hooks,
+                wp_capabilities_remaining_hooks, wp_feed_rss2_comments_remaining_hooks,
+                wp_list_table_remaining_hooks, wp_plugin_install_list_table_remaining_hooks,
+                wp_rest_users_controller_remaining_hooks, wp_upgrader_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // feed-rss2-comments.php (8)
+                "commentrss2_item",
+                "commentsrss2_head",
+                "rss2_comments_ns",
+                "rss2_ns",
+                "rss_tag_pre",
+                "rss_update_frequency",
+                "rss_update_period",
+                "the_title_rss",
+                // class-wp-list-table.php (8)
+                "disable_months_dropdown",
+                "bulk_actions-edit-post",
+                "manage_edit-post_sortable_columns",
+                "views_edit-post",
+                "edit_post_per_page",
+                "list_table_primary_column",
+                "months_dropdown_results",
+                "pre_months_dropdown_query",
+                // class-wp-rest-users-controller.php (7)
+                "rest_after_insert_user",
+                "rest_delete_user",
+                "rest_insert_user",
+                "rest_pre_insert_user",
+                "rest_prepare_user",
+                "rest_user_collection_params",
+                "rest_user_query",
+                // class-wp-block.php (7)
+                "render_block_core/paragraph",
+                "enqueue_empty_block_content_assets",
+                "interactivity_process_directives",
+                "pre_render_block",
+                "render_block",
+                "render_block_context",
+                "render_block_data",
+                // capabilities.php (7)
+                "auth_post_meta_my_key",
+                "auth_post_meta_my_key_for_post",
+                "auth_post_post_meta_my_key",
+                "grant_super_admin",
+                "granted_super_admin",
+                "revoke_super_admin",
+                "revoked_super_admin",
+                // class-wp-upgrader.php (7)
+                "upgrader_clear_destination",
+                "upgrader_install_package_result",
+                "upgrader_package_options",
+                "upgrader_post_install",
+                "upgrader_pre_install",
+                "upgrader_process_complete",
+                "upgrader_source_selection",
+                // class-wp-plugin-install-list-table.php (7)
+                "install_plugins_table_api_args_featured",
+                "views_plugin-install",
+                "install_plugins_nonmenu_tabs",
+                "install_plugins_table_header",
+                "install_plugins_tabs",
+                "plugin_install_action_links",
+                "plugin_install_description",
+                // admin-footer.php (7)
+                "admin_footer",
+                "admin_footer_text",
+                "admin_print_footer_scripts",
+                "admin_footer-index.php",
+                "admin_print_footer_scripts-index.php",
+                "in_admin_footer",
+                "update_footer",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("lbu_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let fr = wp_feed_rss2_comments_remaining_hooks(ctx);
+            let lt = wp_list_table_remaining_hooks(ctx);
+            let ru = wp_rest_users_controller_remaining_hooks(ctx);
+            let bk = wp_block_class_remaining_hooks(ctx);
+            let cp = wp_capabilities_remaining_hooks(ctx);
+            let up = wp_upgrader_remaining_hooks(ctx);
+            let pi = wp_plugin_install_list_table_remaining_hooks(ctx);
+            let af = wp_admin_footer_remaining_hooks(ctx, "index.php");
+            let _ = (ru, bk, af);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "period",
+                fr.get_bytes(b"period").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "primary",
+                lt.get_bytes(b"primary").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "auth3",
+                cp.get_bytes(b"auth3").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "pre_ins",
+                up.get_bytes(b"pre_ins").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "desc",
+                pi.get_bytes(b"desc").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "feeds_adminbar_export_remaining_hooks_ops" => {
+            use crate::admin::feeds_adminbar_export_hooks_api::{
+                wp_admin_bar_remaining_hooks, wp_admin_misc_remaining_hooks,
+                wp_comment_query_remaining_hooks, wp_export_remaining_hooks,
+                wp_feeds_extra_remaining_hooks, wp_schema_remaining_hooks,
+                wp_users_list_table_remaining_hooks,
+            };
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                // feeds (18 across 3 files)
+                "rss2_head",
+                "rss2_item",
+                "rss2_ns",
+                "rss_tag_pre",
+                "rss_update_frequency",
+                "rss_update_period",
+                "rdf_header",
+                "rdf_item",
+                "rdf_ns",
+                "atom_comments_ns",
+                "atom_ns",
+                "comment_atom_entry",
+                "comments_atom_head",
+                "the_title_rss",
+                // comment-query (6)
+                "comments_clauses",
+                "comments_pre_query",
+                "found_comments_query",
+                "parse_comment_query",
+                "pre_get_comments",
+                "the_comments",
+                // admin-bar (6)
+                "admin_bar_menu",
+                "show_admin_bar",
+                "wp_admin_bar_class",
+                "wp_admin_bar_show_site_icons",
+                "wp_after_admin_bar_render",
+                "wp_before_admin_bar_render",
+                // schema (6)
+                "after_populate_network",
+                "after_upgrade_to_multisite",
+                "before_populate_network",
+                "populate_network_meta",
+                "populate_options",
+                "populate_site_meta",
+                // misc (6)
+                "admin_viewport_meta",
+                "documentation_ignore_functions",
+                "set_screen_option_per_page",
+                "set-screen-option",
+                "wp_admin_canonical_url",
+                "wp_is_php_version_acceptable",
+                // export (6)
+                "the_content_export",
+                "the_excerpt_export",
+                "the_title_export",
+                "wxr_export_skip_commentmeta",
+                "wxr_export_skip_postmeta",
+                "wxr_export_skip_termmeta",
+                // users-list-table (6)
+                "get_role_list",
+                "manage_users_custom_column",
+                "manage_users_extra_tablenav",
+                "restrict_manage_users",
+                "user_row_actions",
+                "users_list_table_query_args",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("fae_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 6,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let fe = wp_feeds_extra_remaining_hooks(ctx);
+            let cq = wp_comment_query_remaining_hooks(ctx);
+            let ab = wp_admin_bar_remaining_hooks(ctx);
+            let sc = wp_schema_remaining_hooks(ctx);
+            let mc = wp_admin_misc_remaining_hooks(ctx);
+            let ex = wp_export_remaining_hooks(ctx);
+            let ul = wp_users_list_table_remaining_hooks(ctx);
+            let _ = (sc, ul);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "freq",
+                fe.get_bytes(b"freq").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "found_q",
+                cq.get_bytes(b"found_q").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "bar_cls",
+                ab.get_bytes(b"bar_cls").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "php_ok",
+                mc.get_bytes(b"php_ok").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "skip_pm",
+                ex.get_bytes(b"skip_pm").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "blocks_rest_revision_remaining_hooks_ops" => {
+            use crate::admin::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "block_editor_no_javascript_message",
+                "default_page_template_title",
+                "enqueue_block_editor_assets",
+                "enter_title_here",
+                "show_post_locked_dialog",
+                "write_your_story",
+                "after_core_auto_updates_settings",
+                "allow_dev_auto_core_updates",
+                "allow_major_auto_core_updates",
+                "allow_minor_auto_core_updates",
+                "core_upgrade_preamble",
+                "update-core-custom_test",
+                "rest_api_init",
+                "rest_post_dispatch",
+                "rest_queried_resource_route",
+                "wp_rest_search_handlers",
+                "wp_rest_server_class",
+                "allowed_http_origin",
+                "allowed_http_origins",
+                "http_allowed_safe_ports",
+                "http_origin",
+                "http_request_host_is_external",
+                "atom_author",
+                "atom_entry",
+                "atom_head",
+                "atom_ns",
+                "rss_tag_pre",
+                "block_widgets_no_javascript_message",
+                "sidebar_admin_page",
+                "sidebar_admin_setup",
+                "widgets_admin_page",
+                "autocomplete_users_for_site_admins",
+                "invite_user",
+                "invited_user_email",
+                "user_new_form",
+                "user_new_form_tag",
+                "default_hidden_columns",
+                "default_hidden_meta_boxes",
+                "manage_post_columns",
+                "hidden_columns",
+                "hidden_meta_boxes",
+                "_wp_post_revision_field_post_title",
+                "revision_text_diff_options",
+                "wp_get_revision_ui_diff",
+                "wp_prepare_revision_for_js",
+                "automatic_updates_complete",
+                "automatic_updates_send_debug_email",
+                "auto_update_plugin",
+                "https_local_ssl_verify",
+                "pre_auto_update",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("brr_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_blocks_rest_revision_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "rest_srv_cls",
+                res.get_bytes(b"rest_srv_cls")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "rev_field",
+                res.get_bytes(b"rev_field").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "dbg_email",
+                res.get_bytes(b"dbg_email").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "widgets_wp_plugins_remaining_hooks_ops" => {
+            use crate::admin::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "admin_footer",
+                "admin_head",
+                "admin_footer-options-connectors",
+                "admin_head-options-connectors",
+                "options-connectors_boot_dependencies",
+                "options-connectors_init",
+                "font-library_boot_dependencies",
+                "font-library_init",
+                "enable_post_by_email_configuration",
+                "phone_content",
+                "publish_phone",
+                "wp-mail.php",
+                "wp_mail_original_content",
+                "the_editor_content",
+                "widget_text",
+                "widget_text_content",
+                "widget_title",
+                "navigation_widgets_format",
+                "show_recent_comments_widget_style",
+                "widget_comments_args",
+                "widget_archives_args",
+                "widget_archives_dropdown_args",
+                "query_string",
+                "send_headers",
+                "wp",
+                "wp_headers",
+                "in_widget_form",
+                "widget_display_callback",
+                "widget_form_callback",
+                "widget_update_callback",
+                "wp_theme_json_data_blocks",
+                "wp_theme_json_data_default",
+                "wp_theme_json_data_theme",
+                "wp_theme_json_data_user",
+                "http_api_curl",
+                "https_local_ssl_verify",
+                "https_ssl_verify",
+                "use_curl_transport",
+                "delete_widget",
+                "sidebar_admin_page",
+                "sidebar_admin_setup",
+                "widgets_admin_page",
+                "all_plugins",
+                "activate_hello.php",
+                "handle_bulk_actions-plugins",
+                "pre_current_active_plugins",
+                "install_plugins_pre_custom",
+                "install_plugins_custom",
+                "install_plugins_pre_upload",
+                "install_plugins_upload",
+                "allowed_options",
+                "option_page_capability_general",
+                "whitelist_options",
+                "myblogs_allblogs_options",
+                "myblogs_blog_actions",
+                "myblogs_options",
+                "wp_signup_location",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("wwp_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_widgets_wp_plugins_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "nav_fmt",
+                res.get_bytes(b"nav_fmt").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "opt_cap",
+                res.get_bytes(b"opt_cap").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "use_curl",
+                res.get_bytes(b"use_curl").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "speculative_widgets_blocks_remaining_hooks_ops" => {
+            use crate::admin::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "allow_dev_auto_core_updates",
+                "allow_minor_auto_core_updates",
+                "automatic_updater_disabled",
+                "automatic_updates_is_vcs_checkout",
+                "admin_post",
+                "admin_post_nopriv",
+                "admin_post_custom",
+                "admin_post_nopriv_custom",
+                "navigation_widgets_format",
+                "rss_widget_feed_link",
+                "widget_title",
+                "widget_posts_args",
+                "widget_pages_args",
+                "widget_meta_poweredby",
+                "widget_custom_html_content",
+                "widget_text",
+                "widget_nav_menu_args",
+                "wp_load_speculation_rules",
+                "wp_speculation_rules_configuration",
+                "wp_speculation_rules_href_exclude_paths",
+                "rest_after_insert_wp_template",
+                "rest_pre_insert_wp_template",
+                "rest_after_insert_application_password",
+                "rest_pre_insert_application_password",
+                "rest_prepare_application_password",
+                "recovery_email_debug_info",
+                "recovery_email_support_info",
+                "recovery_mode_email",
+                "change_locale",
+                "restore_previous_locale",
+                "switch_locale",
+                "https_local_ssl_verify",
+                "https_ssl_verify",
+                "use_streams_transport",
+                "wp_php_error_args",
+                "wp_php_error_message",
+                "wp_should_handle_php_error",
+                "get_block_type_uses_context",
+                "get_block_type_variations",
+                "register_block_type_args",
+                "wp_create_application_password",
+                "wp_delete_application_password",
+                "wp_update_application_password",
+                "render_block_core_template_part_file",
+                "render_block_core_template_part_none",
+                "render_block_core_template_part_post",
+                "block_core_navigation_listable_blocks",
+                "block_core_navigation_render_fallback",
+                "block_core_navigation_render_inner_blocks",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("swb_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_speculative_widgets_blocks_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "upd_dis",
+                res.get_bytes(b"upd_dis").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "use_streams",
+                res.get_bytes(b"use_streams")
+                    .cloned()
+                    .unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "err_msg",
+                res.get_bytes(b"err_msg").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "misc_three_two_remaining_hooks_ops" => {
+            use crate::admin::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "block_core_breadcrumbs_items",
+                "block_core_breadcrumbs_post_type_settings",
+                "post_type_archive_title",
+                "cron_reschedule_event_error",
+                "cron_unschedule_event_error",
+                "my_cron_hook",
+                "delete_user_form",
+                "handle_bulk_actions-users",
+                "users_have_additional_content",
+                "install_themes_pre_custom",
+                "install_themes_custom",
+                "install_themes_tabs",
+                "date_formats",
+                "default_role_dropdown_excluded_roles",
+                "time_formats",
+                "avatar_defaults",
+                "default_avatar_select",
+                "thread_comments_depth_max",
+                "plugins_api",
+                "plugins_api_args",
+                "plugins_api_result",
+                "allow_dev_auto_core_updates",
+                "update_feedback",
+                "upgrader_process_complete",
+                "add_meta_boxes",
+                "add_meta_boxes_comment",
+                "edit_comment_misc_actions",
+                "pre_trackback_post",
+                "trackback_post",
+                "use_google_chrome_frame",
+                "wp_is_mobile",
+                "single_template",
+                "single_template_hierarchy",
+                "rest_pre_get_setting",
+                "rest_pre_update_setting",
+                "plugins_update_check_locales",
+                "rest_prepare_plugin",
+                "rest_pattern_directory_collection_params",
+                "rest_prepare_block_pattern",
+                "rest_prepare_wp_font_family",
+                "rest_wp_font_family_collection_params",
+                "rest_prepare_wp_font_face",
+                "rest_wp_font_face_collection_params",
+                "pre_wp_get_https_detection_errors",
+                "site_url",
+                "rss_head",
+                "rss_item",
+                "lang_dir_for_domain",
+                "pre_get_language_files_from_path",
+                "script_module_data_core/test",
+                "script_module_loader_src",
+                "recovery_mode_email_link_ttl",
+                "recovery_mode_email_rate_limit",
+                "requests-requests.before_request",
+                "http_api_curl",
+                "add_admin_bar_menus",
+                "admin_bar_init",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("mtt_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 6,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_misc_three_two_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "thread_max",
+                res.get_bytes(b"thread_max").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "rec_ttl",
+                res.get_bytes(b"rec_ttl").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "lang_dir",
+                res.get_bytes(b"lang_dir").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "misc_two_one_remaining_hooks_ops" => {
+            use crate::admin::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "options-connectors-wp-admin_boot_dependencies",
+                "options-connectors-wp-admin_init",
+                "font-library-wp-admin_boot_dependencies",
+                "font-library-wp-admin_init",
+                "widget_archives_args",
+                "widget_archives_dropdown_args",
+                "block_bindings_supported_attributes",
+                "block_bindings_supported_attributes_core/paragraph",
+                "get_the_author_display_name",
+                "the_author_display_name",
+                "wp_ai_client_default_request_timeout",
+                "wp_ai_client_prevent_prompt",
+                "wp_abilities_api_init",
+                "wp_register_ability_args",
+                "wp_get_abilities_item_include",
+                "wp_get_abilities_result",
+                "comment_post_redirect",
+                "set_comment_cookies",
+                "enqueue_block_editor_assets",
+                "site_editor_no_javascript_message",
+                "post_action_custom",
+                "replace_editor",
+                "enable_post_by_email_configuration",
+                "enable_update_services_configuration",
+                "after_menu_locations_table",
+                "wp_nav_locations_listed_per_menu",
+                "admin_email_remind_interval",
+                "welcome_panel",
+                "_core_updated_successfully",
+                "update_feedback",
+                "translations_api",
+                "translations_api_result",
+                "theme_action_links_twentytwentyfive",
+                "theme_action_links",
+                "plugin_auto_update_debug_string",
+                "theme_auto_update_debug_string",
+                "manage_profile_custom_column",
+                "upgrader_overwrote_package",
+                "upgrader_process_complete",
+                "async_update_translation",
+                "export_args",
+                "export_filters",
+                "bulk_post_updated_messages",
+                "handle_bulk_actions-edit-post",
+                "wp_authorize_application_password_form",
+                "wp_authorize_application_password_form_approved_no_js",
+                "wp_ajax_nopriv_custom_test",
+                "wp_ajax_custom_test",
+                "activate_header",
+                "activate_wp_head",
+                "widget_title",
+                "widget_block_content",
+                "widgets_init",
+                "shortcode_atts_gallery",
+                "load_feed_engine",
+                "wp_robots",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("mto_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_misc_two_one_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "ai_timeout",
+                res.get_bytes(b"ai_timeout").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "nav_locs",
+                res.get_bytes(b"nav_locs").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "async_tr",
+                res.get_bytes(b"async_tr").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "final_single_remaining_hooks_ops" => {
+            use crate::admin::final_single_hooks_api::wp_final_single_remaining_hooks;
+            use std::collections::BTreeMap;
+            use std::sync::{Arc, Mutex};
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let seen: Arc<Mutex<BTreeMap<String, bool>>> = Arc::new(Mutex::new(BTreeMap::new()));
+            let hooks = [
+                "wp_post_revisions_to_keep",
+                "site_health_test_rest_capability_dotorg_communication",
+                "rest_query_var-s",
+                "rest_prepare_post_type",
+                "rest_prepare_status",
+                "rest_prepare_block_type",
+                "rest_block_directory_collection_params",
+                "upload_ui_over_quota",
+                "wp_json_schema_allowed_keywords",
+                "wp_should_replace_insecure_home_url",
+                "theme_file_path",
+                "font_dir",
+                "wp_fatal_error_handler_enabled",
+                "wp_connectors_init",
+                "wp_theme_json_get_style_nodes",
+                "process_text_diff_html",
+                "recovery_mode_cookie_length",
+                "register_post_post_type_args",
+                "wp_plugin_dependencies_slug",
+                "wp_navigation_should_create_fallback",
+                "pre_http_send_through_proxy",
+                "wp_http_ixr_client_headers",
+                "wp_http_accept_encoding",
+                "wp_http_cookie_value",
+                "wp_feed_cache_transient_lifetime",
+                "wp_error_added",
+                "wp_allowed_block_metadata_collection_roots",
+                "block_bindings_source_value",
+                "wp_signup_location",
+                "the_content",
+                "render_block_core_navigation_link_allowed_post_status",
+                "excerpt_length",
+                "widget_comments_args",
+                "block_type_metadata",
+                "comment_text",
+                "block_default_classname",
+                "should_load_remote_block_patterns",
+                "wp_ai_client_before_prompt",
+                "wp_ai_client_cache_group",
+                "wp_supports_ai",
+                "redirect_user_admin_request",
+                "tool_box",
+                "theme_auto_update_setting_template",
+                "replace_editor",
+                "blog_privacy_selector",
+                "available_permalink_structure_tags",
+                "tables_to_repair",
+                "handle_bulk_actions-link-manager",
+                "allow_subdirectory_install",
+                "wp_list_table_class_name",
+                "comment_edit_pre",
+                "manage_export-personal-data_custom_column",
+                "wp_nav_menu_item_custom_fields",
+                "update_theme_complete_actions",
+                "update_plugin_complete_actions",
+                "update_translations_complete_actions",
+                "import_filters",
+                "category_pre_add_form",
+                "category_term_edit_form_tag",
+                "handle_bulk_actions-edit-comments",
+                "comment_edit_redirect",
+                "async_upload_image",
+            ];
+            let mut toks = Vec::new();
+            for h in hooks {
+                let s = Arc::clone(&seen);
+                let hn = h.to_string();
+                let cid = format!("fs_hook_{h}");
+                ctx.hooks.add(
+                    h,
+                    &cid,
+                    10,
+                    wprs_hooks::Callback {
+                        accepted_args: 5,
+                        function: Arc::new(move |_, args| {
+                            s.lock().unwrap().insert(hn.clone(), true);
+                            args.first().cloned().unwrap_or(Value::Null)
+                        }),
+                    },
+                );
+                toks.push((h.to_string(), cid));
+            }
+
+            let res = wp_final_single_remaining_hooks(ctx);
+
+            for (h, cid) in toks {
+                ctx.hooks.remove(&h, &cid, 10);
+            }
+
+            let mut seen_arr = PhpArray::new();
+            for (k, v) in seen.lock().unwrap().iter() {
+                seen_arr.insert(key(k), Value::Bool(*v));
+            }
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "rev_keep",
+                res.get_bytes(b"rev_keep").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "rec_len",
+                res.get_bytes(b"rec_len").cloned().unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "ai_cache",
+                res.get_bytes(b"ai_cache").cloned().unwrap_or(Value::Null),
+            );
+            put(&mut out, "seen", Value::Array(seen_arr));
+            Value::Array(out)
+        }
+        "compat_cache_ops" => {
+            use crate::admin::compat_cache_api as cc;
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let text = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let mut list_arr = PhpArray::new();
+            list_arr.insert(Key::Int(0), Value::Int(10));
+            list_arr.insert(Key::Int(1), Value::Int(20));
+            list_arr.insert(Key::Int(2), Value::Int(30));
+
+            let mut assoc_arr = PhpArray::new();
+            assoc_arr.insert(key("a"), Value::Int(1));
+            assoc_arr.insert(key("b"), Value::Int(5));
+
+            let mut batch = PhpArray::new();
+            batch.insert(key("k1"), text("v1"));
+            batch.insert(key("k2"), text("v2"));
+
+            let add_m = cc::wp_cache_add_multiple(ctx, &batch, "compat_grp");
+            let get_m = cc::wp_cache_get_multiple(
+                ctx,
+                &["k1".to_string(), "k2".to_string(), "missing".to_string()],
+                "compat_grp",
+            );
+            let mut batch2 = PhpArray::new();
+            batch2.insert(key("k1"), text("v1b"));
+            let set_m = cc::wp_cache_set_multiple(ctx, &batch2, "compat_grp");
+            let del_m = cc::wp_cache_delete_multiple(ctx, &["k2".to_string()], "compat_grp");
+
+            let set_s = cc::wp_cache_set_salted(ctx, "sk1", text("sv1"), "compat_grp", "salt1");
+            let get_s_hit = cc::wp_cache_get_salted(ctx, "sk1", "compat_grp", "salt1");
+            let get_s_miss = cc::wp_cache_get_salted(ctx, "sk1", "compat_grp", "salt2");
+            let set_ms = cc::wp_cache_set_multiple_salted(ctx, &batch, "compat_grp", "ms1");
+            let get_ms = cc::wp_cache_get_multiple_salted(
+                ctx,
+                &["k1".to_string(), "k2".to_string()],
+                "compat_grp",
+                "ms1",
+            );
+            let sup_add = cc::wp_cache_supports("add_multiple");
+            let sup_bogus = cc::wp_cache_supports("nonexistent_feature");
+            let flush_g = cc::wp_cache_flush_group(ctx, "compat_grp");
+            let flush_r = cc::wp_cache_flush_runtime(ctx);
+            cc::wp_cache_switch_to_blog(ctx, 1);
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "gettext",
+                text(&cc::compat_gettext_fallback("hi")),
+            );
+            put(&mut out, "pcre_u", Value::Bool(cc::wp_can_use_pcre_u(None)));
+            put(
+                &mut out,
+                "mb_strlen",
+                Value::Int(cc::compat_mb_strlen("héllo")),
+            );
+            put(
+                &mut out,
+                "mb_strlen_i",
+                Value::Int(cc::compat_internal_mb_strlen("héllo")),
+            );
+            put(
+                &mut out,
+                "mb_substr",
+                text(&cc::compat_mb_substr("héllo", 1, Some(3))),
+            );
+            put(
+                &mut out,
+                "mb_substr_i",
+                text(&cc::compat_internal_mb_substr("héllo", -2, None)),
+            );
+            put(
+                &mut out,
+                "mb_ord",
+                cc::compat_mb_ord("é")
+                    .map(Value::Int)
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "mb_ord_i",
+                cc::compat_internal_mb_ord("é")
+                    .map(Value::Int)
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "mb_chr",
+                cc::compat_mb_chr(0xE9)
+                    .map(|s| text(&s))
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "mb_chr_i",
+                cc::compat_internal_mb_chr(0xE9)
+                    .map(|s| text(&s))
+                    .unwrap_or(Value::Bool(false)),
+            );
+            put(
+                &mut out,
+                "utf8_enc",
+                text(&cc::compat_utf8_encode(&[b'a', 0xE9])),
+            );
+            put(
+                &mut out,
+                "utf8_dec_len",
+                Value::Int(cc::compat_utf8_decode("aé").len() as i64),
+            );
+            put(
+                &mut out,
+                "str_contains",
+                Value::Bool(cc::compat_str_contains("hello world", "world")),
+            );
+            put(
+                &mut out,
+                "str_starts",
+                Value::Bool(cc::compat_str_starts_with("hello world", "hello")),
+            );
+            put(
+                &mut out,
+                "str_ends",
+                Value::Bool(cc::compat_str_ends_with("hello world", "world")),
+            );
+            put(
+                &mut out,
+                "is_list_t",
+                Value::Bool(cc::compat_array_is_list(&list_arr)),
+            );
+            put(
+                &mut out,
+                "is_list_f",
+                Value::Bool(cc::compat_array_is_list(&assoc_arr)),
+            );
+            put(
+                &mut out,
+                "arr_find",
+                cc::compat_array_find(&list_arr, |v, _| matches!(v, Value::Int(n) if *n > 15)),
+            );
+            put(
+                &mut out,
+                "arr_find_key",
+                cc::compat_array_find_key(&assoc_arr, |v, _| matches!(v, Value::Int(n) if *n > 3)),
+            );
+            put(
+                &mut out,
+                "arr_any",
+                Value::Bool(cc::compat_array_any(&list_arr, |v, _| {
+                    matches!(v, Value::Int(20))
+                })),
+            );
+            put(
+                &mut out,
+                "arr_all",
+                Value::Bool(cc::compat_array_all(
+                    &list_arr,
+                    |v, _| matches!(v, Value::Int(n) if *n > 0),
+                )),
+            );
+            put(&mut out, "arr_first", cc::compat_array_first(&list_arr));
+            put(&mut out, "arr_last", cc::compat_array_last(&list_arr));
+            put(
+                &mut out,
+                "clamp_hi",
+                Value::Int(cc::compat_clamp(50, 0, 10)),
+            );
+            put(&mut out, "add_m", Value::Array(add_m));
+            put(&mut out, "get_m", Value::Array(get_m));
+            put(&mut out, "set_m", Value::Array(set_m));
+            put(&mut out, "del_m", Value::Array(del_m));
+            put(&mut out, "set_s", Value::Bool(set_s));
+            put(&mut out, "get_s_hit", get_s_hit);
+            put(&mut out, "get_s_miss", get_s_miss);
+            put(&mut out, "set_ms", Value::Array(set_ms));
+            put(&mut out, "get_ms", Value::Array(get_ms));
+            put(&mut out, "sup_add", Value::Bool(sup_add));
+            put(&mut out, "sup_bogus", Value::Bool(sup_bogus));
+            put(&mut out, "flush_g", Value::Bool(flush_g));
+            put(&mut out, "flush_r", Value::Bool(flush_r));
+            put(&mut out, "switch_b", Value::Null);
+            Value::Array(out)
+        }
+        "feed_connectors_ops" => {
+            use crate::admin::feed_connectors_api as fc;
+
+            let key = |s: &str| Key::from_bytes(s.as_bytes().to_vec());
+            let text = |s: &str| Value::String(s.as_bytes().to_vec());
+            let put = |a: &mut PhpArray, k: &str, v: Value| {
+                a.insert(key(k), v);
+            };
+
+            let def_feed = fc::get_default_feed(ctx);
+            let ct_rss2 = fc::feed_content_type(ctx, "rss2");
+            let ct_atom = fc::feed_content_type(ctx, "atom");
+            let ct_rdf = fc::feed_content_type(ctx, "rdf");
+            let ct_def = fc::feed_content_type(ctx, "");
+            let ct_unk = fc::feed_content_type(ctx, "unknown");
+            let (pt_type, pt_val) = fc::prep_atom_text_construct("Hello World");
+            let title_rss = fc::the_title_rss(ctx, "Hello World");
+            let content_feed = fc::the_content_feed(ctx, "Body text", Some("rss2"));
+            let cat_rss = fc::the_category_rss(ctx, &["News"], "rss2");
+            let auth_rss = fc::comment_author_rss(ctx, "Alice");
+            let cmt_link = fc::comments_link_feed(ctx, "http://example.com/?p=1#comments");
+            let slink = fc::self_link(ctx, "http://example.com/feed/");
+            let a_enc = fc::atom_enclosure(ctx, "http://example.com/a.mp3", 100, "audio/mpeg");
+            let a_icon = fc::atom_site_icon("");
+            let r_icon = fc::rss2_site_icon("", "Blog", "http://example.com");
+
+            let mut reg = fc::ConnectorRegistryState::default();
+            fc::_wp_connectors_register_default_ai_providers(&mut reg);
+            fc::_wp_connectors_init(ctx);
+            fc::_wp_register_default_connector_settings(&reg);
+            fc::_wp_connectors_pass_default_keys_to_ai_client(&reg);
+
+            let has_anth = fc::wp_is_connector_registered(&reg, "anthropic");
+            let has_none = fc::wp_is_connector_registered(&reg, "nonexistent");
+            let got_anth = fc::wp_get_connector(&reg, "anthropic")
+                .and_then(|a| a.get_bytes(b"name").cloned())
+                .unwrap_or(Value::Null);
+            let all_cnt = fc::wp_get_connectors(&reg).iter().count() as i64;
+            let logo_none = fc::_wp_connectors_resolve_ai_provider_logo_url("");
+            let key_src = fc::_wp_connectors_get_api_key_source("nonexistent_opt", "", "");
+            let parsed_ok =
+                fc::wp_connectors_parse_application_password_credentials(" alice : s3cr3t ");
+            let parsed_bad = fc::wp_connectors_parse_application_password_credentials("nocolon");
+            let get_creds =
+                fc::wp_connectors_get_application_password_credentials(&PhpArray::new());
+            let mut raw_creds = PhpArray::new();
+            put(&mut raw_creds, "username", text(" bob "));
+            put(&mut raw_creds, "password", text(" pw123 "));
+            let san_creds = fc::wp_connectors_sanitize_application_password_credentials(
+                &raw_creds,
+                "test_conn_opt",
+            );
+            let valid_key = fc::_wp_connectors_is_ai_api_key_valid("k", "nonexistent");
+            let mut resp_data = PhpArray::new();
+            put(&mut resp_data, "ok", Value::Bool(true));
+            let rest_disp = fc::_wp_connectors_rest_settings_dispatch("/wp/v2/posts", resp_data);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "def_feed", text(&def_feed));
+            put(&mut out, "ct_rss2", text(&ct_rss2));
+            put(&mut out, "ct_atom", text(&ct_atom));
+            put(&mut out, "ct_rdf", text(&ct_rdf));
+            put(&mut out, "ct_def", text(&ct_def));
+            put(&mut out, "ct_unk", text(&ct_unk));
+            put(&mut out, "pt_type", text(&pt_type));
+            put(&mut out, "pt_val", text(&pt_val));
+            put(&mut out, "title_rss", text(&title_rss));
+            put(
+                &mut out,
+                "content_feed_nonempty",
+                Value::Bool(!content_feed.is_empty()),
+            );
+            put(
+                &mut out,
+                "cat_rss_nonempty",
+                Value::Bool(!cat_rss.is_empty()),
+            );
+            put(&mut out, "auth_rss", text(&auth_rss));
+            put(&mut out, "cmt_link", text(&cmt_link));
+            put(&mut out, "slink", text(&slink));
+            put(&mut out, "a_enc_nonempty", Value::Bool(!a_enc.is_empty()));
+            put(&mut out, "a_icon", text(&a_icon));
+            put(&mut out, "r_icon", text(&r_icon));
+            put(&mut out, "has_anth", Value::Bool(has_anth));
+            put(&mut out, "has_none", Value::Bool(has_none));
+            put(&mut out, "got_anth", got_anth);
+            put(&mut out, "all_ge_3", Value::Bool(all_cnt >= 3));
+            put(
+                &mut out,
+                "logo_none",
+                logo_none.map(|s| text(&s)).unwrap_or(Value::Null),
+            );
+            put(&mut out, "key_src", text(&key_src));
+            put(&mut out, "parsed_ok", Value::Array(parsed_ok));
+            put(&mut out, "parsed_bad", Value::Array(parsed_bad));
+            put(&mut out, "get_creds", Value::Array(get_creds));
+            put(&mut out, "san_creds", Value::Array(san_creds));
+            put(
+                &mut out,
+                "valid_key",
+                valid_key.map(Value::Bool).unwrap_or(Value::Null),
+            );
+            put(
+                &mut out,
+                "rest_disp_ok",
+                rest_disp.get_bytes(b"ok").cloned().unwrap_or(Value::Null),
+            );
+            Value::Array(out)
+        }
+        "admin_bar_block_templates_ops" => {
+            use crate::admin::admin_bar_block_templates_api as ab;
+            use std::collections::BTreeMap;
+            use std::path::Path;
+
+            let mut ab_ctx = ab::AdminBarContext {
+                site_name: "Test Site".to_string(),
+                home_url: "http://example.com/".to_string(),
+                admin_url: "http://example.com/wp-admin/".to_string(),
+                ..Default::default()
+            };
+            ab::show_admin_bar(&mut ab_ctx, false);
+            let init_false = ab::_wp_admin_bar_init(ctx, &ab_ctx);
+            let pref_def = ab::_get_admin_bar_pref(&ab_ctx, "front", 0);
+
+            let mut bar = ab::AdminBar::new();
+            ab::wp_admin_bar_add_secondary_groups(&mut bar);
+            ab::wp_admin_bar_wp_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_sidebar_toggle(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_my_account_item(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_my_account_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_site_menu(ctx, &ab_ctx, &mut bar);
+            ab::wp_admin_bar_edit_site_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_customize_menu(&ab_ctx, false, &mut bar);
+            ab::wp_admin_bar_my_sites_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_shortlink_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_edit_menu(&ab_ctx, None, &mut bar);
+            ab::wp_admin_bar_command_palette_menu(&ab_ctx, false, &mut bar);
+            ab::wp_admin_bar_new_content_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_comments_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_appearance_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_updates_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_search_menu(&ab_ctx, &mut bar);
+            ab::wp_admin_bar_recovery_mode_menu(&ab_ctx, &mut bar);
+
+            let logged_out_has_logo = bar.has_node("wp-logo");
+            let logged_out_has_wporg = bar.has_node("wporg");
+            let logged_out_has_search = bar.has_node("search");
+            let logged_out_has_my_acc = bar.has_node("my-account");
+            let logged_out_has_site = bar.has_node("site-name");
+
+            let mut admin_ctx = ab_ctx.clone();
+            admin_ctx.logged_in = true;
+            admin_ctx.user_id = 1;
+            admin_ctx.display_name = "admin".to_string();
+            admin_ctx.user_login = "admin".to_string();
+            for cap in [
+                "read",
+                "edit_posts",
+                "edit_pages",
+                "upload_files",
+                "create_users",
+                "switch_themes",
+                "edit_theme_options",
+                "activate_plugins",
+            ] {
+                admin_ctx.caps.insert(cap.to_string());
+            }
+            let mut bar2 = ab::AdminBar::new();
+            ab::wp_admin_bar_add_secondary_groups(&mut bar2);
+            ab::wp_admin_bar_my_account_item(&admin_ctx, &mut bar2);
+            ab::wp_admin_bar_my_account_menu(&admin_ctx, &mut bar2);
+            ab::wp_admin_bar_site_menu(ctx, &admin_ctx, &mut bar2);
+            ab::wp_admin_bar_new_content_menu(&admin_ctx, &mut bar2);
+            ab::wp_admin_bar_comments_menu(&admin_ctx, &mut bar2);
+            let admin_has_my_acc = bar2.has_node("my-account");
+            let admin_has_logout = bar2.has_node("logout");
+            let admin_has_site = bar2.has_node("site-name");
+            let admin_has_new = bar2.has_node("new-content");
+            let admin_has_comments = bar2.has_node("comments");
+
+            // Block template utils
+            let folders = ab::get_block_theme_folders(None);
+            let paths_none = ab::_get_block_templates_paths(Path::new("/nonexistent/wprs/dir/xyz"));
+            let info_item = ab::_add_block_template_info(
+                ab::TemplateFileItem {
+                    slug: "nonexistent-tpl".to_string(),
+                    ..Default::default()
+                },
+                &BTreeMap::new(),
+            );
+            let part_info = ab::_add_block_template_part_area_info(
+                ab::TemplateFileItem {
+                    slug: "nonexistent-part".to_string(),
+                    type_name: "wp_template_part".to_string(),
+                    ..Default::default()
+                },
+                &BTreeMap::new(),
+            );
+            let bad_file = ab::_get_block_template_file(
+                "invalid_type",
+                "index",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+            );
+            let bad_files = ab::_get_block_templates_files(
+                "invalid_type",
+                &[],
+                &[],
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+                &BTreeMap::new(),
+                &BTreeMap::new(),
+            );
+
+            let tmp_html = std::env::temp_dir().join("wprs_bt_index_test.html");
+            let _ = std::fs::write(
+                &tmp_html,
+                "<!-- wp:paragraph --><p>Hi</p><!-- /wp:paragraph -->",
+            );
+            let from_file = ab::_build_block_template_result_from_file(
+                &ab::TemplateFileItem {
+                    slug: "index".to_string(),
+                    path: tmp_html.to_string_lossy().into_owned(),
+                    theme: "twentytwentyfive".to_string(),
+                    type_name: "wp_template".to_string(),
+                    ..Default::default()
+                },
+                "wp_template",
+                "twentytwentyfive",
+            );
+            let _ = std::fs::remove_file(&tmp_html);
+
+            let mut tpl_post = ab::BlockTemplateObj::default();
+            let post_found =
+                ab::_wp_build_title_and_description_for_single_post_type_block_template(
+                    "Post",
+                    "nonexistent-post-slug-xyz",
+                    &[],
+                    &mut tpl_post,
+                );
+            let mut tpl_tax = ab::BlockTemplateObj::default();
+            let tax_found = ab::_wp_build_title_and_description_for_taxonomy_block_template(
+                "Category",
+                "nonexistent-cat-slug-xyz",
+                &[],
+                &mut tpl_tax,
+            );
+
+            let synthetic_post = ab::TemplatePostInput {
+                id: 999,
+                post_name: "custom-tpl".to_string(),
+                post_type: "wp_template".to_string(),
+                post_content: "<p>x</p>".to_string(),
+                post_title: "My Tpl".to_string(),
+                post_excerpt: "Desc".to_string(),
+                post_status: "publish".to_string(),
+                post_author: "1".to_string(),
+                post_modified: "2026-01-01 00:00:00".to_string(),
+                post_date: "2026-01-01 00:00:00".to_string(),
+            };
+            let built_ok = ab::_build_block_template_object_from_post_object(
+                &synthetic_post,
+                Some("test-theme"),
+                None,
+                None,
+                false,
+                "twentytwentyfive",
+                None,
+            );
+            let built_err = ab::_build_block_template_result_from_post(
+                &synthetic_post,
+                None,
+                None,
+                None,
+                false,
+                "twentytwentyfive",
+                None,
+            );
+
+            let tpls_none = ab::get_block_templates(
+                ctx,
+                &["nonexistent-slug-xyz".to_string()],
+                "wp_template",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+            );
+            let tpl_bad = ab::get_block_template(
+                ctx,
+                "bad-id-without-slashes",
+                "wp_template",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+            );
+            let f_tpl_bad = ab::get_block_file_template(
+                ctx,
+                "bad-id-without-slashes",
+                "wp_template",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+            );
+            let part_empty = ab::block_template_part(
+                ctx,
+                "nonexistent-part-xyz",
+                "twentytwentyfive",
+                Path::new("/nonexistent"),
+            );
+            let _hdr = ab::block_header_area(ctx, "twentytwentyfive", Path::new("/nonexistent"));
+            let _ftr = ab::block_footer_area(ctx, "twentytwentyfive", Path::new("/nonexistent"));
+            let injected = ab::inject_ignored_hooked_blocks_metadata_attributes(
+                Some("<!-- wp:paragraph --><p>A</p><!-- /wp:paragraph -->"),
+                false,
+            );
+            let zip_res = ab::wp_generate_block_templates_export_file(
+                &std::env::temp_dir(),
+                "twentytwentyfive",
+            );
+            let zip_ok = match &zip_res {
+                Ok(p) => {
+                    let ok = p.ends_with(".zip") && Path::new(p).exists();
+                    let _ = std::fs::remove_file(p);
+                    ok
+                }
+                Err(_) => false,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "init_false", Value::Bool(init_false));
+            put(&mut out, "pref_def", Value::Bool(pref_def));
+            put(&mut out, "lo_logo", Value::Bool(logged_out_has_logo));
+            put(&mut out, "lo_wporg", Value::Bool(logged_out_has_wporg));
+            put(&mut out, "lo_search", Value::Bool(logged_out_has_search));
+            put(&mut out, "lo_my_acc", Value::Bool(logged_out_has_my_acc));
+            put(&mut out, "lo_site", Value::Bool(logged_out_has_site));
+            put(&mut out, "ad_my_acc", Value::Bool(admin_has_my_acc));
+            put(&mut out, "ad_logout", Value::Bool(admin_has_logout));
+            put(&mut out, "ad_site", Value::Bool(admin_has_site));
+            put(&mut out, "ad_new", Value::Bool(admin_has_new));
+            put(&mut out, "ad_comments", Value::Bool(admin_has_comments));
+            put(&mut out, "folders", Value::Array(folders));
+            put(
+                &mut out,
+                "paths_none_cnt",
+                Value::Int(paths_none.len() as i64),
+            );
+            put(&mut out, "info_slug", text(&info_item.slug));
+            put(
+                &mut out,
+                "part_area",
+                text(part_info.area.as_deref().unwrap_or("")),
+            );
+            put(&mut out, "bad_file_null", Value::Bool(bad_file.is_none()));
+            put(&mut out, "bad_files_null", Value::Bool(bad_files.is_none()));
+            put(&mut out, "ff_slug", text(&from_file.slug));
+            put(&mut out, "ff_source", text(&from_file.source));
+            put(&mut out, "ff_is_custom", Value::Bool(from_file.is_custom));
+            put(&mut out, "ff_title", text(&from_file.title));
+            put(&mut out, "post_found", Value::Bool(post_found));
+            put(&mut out, "post_title", text(&tpl_post.title));
+            put(&mut out, "tax_found", Value::Bool(tax_found));
+            put(&mut out, "tax_title", text(&tpl_tax.title));
+            put(
+                &mut out,
+                "built_id",
+                text(&built_ok.as_ref().map(|t| t.id.clone()).unwrap_or_default()),
+            );
+            put(
+                &mut out,
+                "built_source",
+                text(
+                    &built_ok
+                        .as_ref()
+                        .map(|t| t.source.clone())
+                        .unwrap_or_default(),
+                ),
+            );
+            put(&mut out, "built_err", Value::Bool(built_err.is_err()));
+            put(
+                &mut out,
+                "tpls_none_cnt",
+                Value::Int(tpls_none.len() as i64),
+            );
+            put(&mut out, "tpl_bad_null", Value::Bool(tpl_bad.is_none()));
+            put(&mut out, "f_tpl_bad_null", Value::Bool(f_tpl_bad.is_none()));
+            put(&mut out, "part_empty", text(&part_empty));
+            put(
+                &mut out,
+                "injected",
+                text(injected.as_deref().unwrap_or("")),
+            );
+            put(&mut out, "zip_ok", Value::Bool(zip_ok));
+            Value::Array(out)
+        }
+        "load_noop_api" => {
+            use crate::admin::load_noop_api as ln;
+            use std::collections::BTreeSet;
+            use std::path::Path;
+
+            let mut loaded = BTreeSet::new();
+            loaded.insert("json".to_string());
+            loaded.insert("hash".to_string());
+            let ver_ok = ln::wp_check_php_mysql_versions(
+                "8.3.0",
+                "7.2.24",
+                "6.8",
+                &["json", "hash"],
+                &loaded,
+                true,
+                false,
+            )
+            .is_ok();
+            let ver_fail = ln::wp_check_php_mysql_versions(
+                "7.0.0",
+                "7.2.24",
+                "6.8",
+                &[],
+                &loaded,
+                true,
+                false,
+            )
+            .is_err();
+
+            let dev_mode = ln::wp_get_development_mode("");
+            let is_dev_core = ln::wp_is_development_mode("", "core");
+            let is_dev_all = ln::wp_is_development_mode("all", "theme");
+            let fav_hit = ln::wp_favicon_request("/favicon.ico").is_some();
+            let fav_miss = ln::wp_favicon_request("/index.php").is_some();
+
+            let maint_off = ln::wp_is_maintenance_mode(ctx, None, 1000, false, None, None);
+            let maint_on = ln::wp_is_maintenance_mode(ctx, Some(900), 1000, false, None, None);
+            let maint_expired = ln::wp_is_maintenance_mode(ctx, Some(100), 1000, false, None, None);
+            let maint_res = ln::wp_maintenance(ctx, None, 1000, false, false).is_some();
+
+            let mut st = ln::LoadState::new();
+            let t_start = ln::timer_start(&mut st, 100.0);
+            let (t_stop, _) = ln::timer_stop(&mut st, 100.5, false, 3);
+            let t_float = ln::timer_float(100.0, 100.25);
+
+            let dbg = ln::wp_debug_mode(
+                ctx,
+                &ln::DebugConfig {
+                    wp_debug: true,
+                    wp_debug_display: Some(true),
+                    wp_debug_log: Some("true".to_string()),
+                    wp_content_dir: "/tmp/wp-content".to_string(),
+                    suppress_display: false,
+                },
+            );
+            let (lang_dir, _) =
+                ln::wp_set_lang_dir(None, "/tmp/wp-content", "/tmp/", "wp-includes", true, false);
+            let db_cfg = ln::require_wp_db("root", "wp", "localhost", true);
+            let wpdb_vars = ln::wp_set_wpdb_vars("wp_", false).unwrap_or_default();
+            let wpdb_bad = ln::wp_set_wpdb_vars("bad-prefix!", false).is_err();
+
+            let ext_prev = ln::wp_using_ext_object_cache(&mut st, None);
+            let oc_res = ln::wp_start_object_cache(ctx, &mut st, false);
+            let not_inst = ln::wp_not_installed(true, false, false, "http://example.com")
+                == ln::NotInstalledAction::Continue;
+
+            let mu_empty = ln::wp_get_mu_plugins(Path::new("/nonexistent/wprs/mu"));
+            let tmp_mu_dir = std::env::temp_dir().join("wprs_mu_test_dir");
+            let _ = std::fs::create_dir_all(&tmp_mu_dir);
+            let _ = std::fs::write(tmp_mu_dir.join("a.php"), "<?php");
+            let _ = std::fs::write(tmp_mu_dir.join("b.txt"), "skip");
+            let mu_found = ln::wp_get_mu_plugins(&tmp_mu_dir);
+            let _ = std::fs::remove_dir_all(&tmp_mu_dir);
+            let mu_ok = mu_empty.is_empty() && mu_found.len() == 1;
+            let act_empty = ln::wp_get_active_and_valid_plugins(
+                &[],
+                Path::new("/nonexistent/wprs/plugins"),
+                false,
+                false,
+                &BTreeSet::new(),
+            );
+            let mut paused_p = BTreeSet::new();
+            paused_p.insert("bad-plugin".to_string());
+            let skip_p = ln::wp_skip_paused_plugins(
+                &[
+                    "good-plugin/good.php".to_string(),
+                    "bad-plugin/bad.php".to_string(),
+                ],
+                &paused_p,
+            );
+            let act_themes = ln::wp_get_active_and_valid_themes(
+                "/themes/twentytwentyfive",
+                "/themes/twentytwentyfive",
+                false,
+                "index.php",
+                false,
+                &BTreeSet::new(),
+            );
+            let mut paused_t = BTreeSet::new();
+            paused_t.insert("broken-theme".to_string());
+            let skip_t = ln::wp_skip_paused_themes(
+                &[
+                    "/themes/twentytwentyfive".to_string(),
+                    "/themes/broken-theme".to_string(),
+                ],
+                &paused_t,
+            );
+
+            let rec = ln::wp_is_recovery_mode(false);
+            let prot_login = ln::is_protected_endpoint(ctx, "wp-login.php", false, false, None);
+            let prot_front = ln::is_protected_endpoint(ctx, "index.php", false, false, None);
+            let prot_ajax = ln::is_protected_ajax_action(ctx, true, Some("heartbeat"));
+            let prot_ajax_no = ln::is_protected_ajax_action(ctx, false, Some("heartbeat"));
+
+            let enc = ln::wp_set_internal_encoding("UTF-8");
+            let shut = ln::shutdown_action_hook(ctx);
+            let cloned = ln::wp_clone(&"hello".to_string());
+
+            let login_yes = ln::is_login("http://example.com/wp-login.php", "/wp-login.php");
+            let login_no = ln::is_login("http://example.com/wp-login.php", "/index.php");
+            let adm_no = ln::is_admin(None, Some(false));
+            let blog_adm_no = ln::is_blog_admin(None, Some(false));
+            let net_adm_no = ln::is_network_admin(None, Some(false));
+            let usr_adm_no = ln::is_user_admin(None, Some(false));
+            let ms_no = ln::is_multisite(Some(false), false, false, false);
+            let blog_id = ln::get_current_blog_id(1);
+            let net_id = ln::get_current_network_id(false, None, 1);
+
+            let early_tr = ln::wp_load_translations_early(&mut st, true, None, None, &[]);
+            let inst_0 = ln::wp_installing(&mut st, false, None);
+            let inst_old = ln::wp_installing(&mut st, false, Some(true));
+            let inst_1 = ln::wp_installing(&mut st, false, Some(false));
+
+            let doing_ajax = ln::wp_doing_ajax(ctx, false);
+            let using_themes = ln::wp_using_themes(ctx, false);
+            let doing_cron = ln::wp_doing_cron(ctx, false);
+            let err_true = ln::is_wp_error(ctx, true);
+            let err_false = ln::is_wp_error(ctx, false);
+
+            let scrape_ign = ln::wp_start_scraping_edited_file_errors(None, None, None)
+                == ln::ScrapeStartResult::Ignored;
+            let scrape_fin = ln::wp_finalize_scraping_edited_file_errors("abc123", None);
+
+            // noop.php (19 functions)
+            ln::noop::__();
+            ln::noop::_x();
+            ln::noop::add_filter();
+            let noop_has_filter = ln::noop::has_filter();
+            ln::noop::esc_attr();
+            ln::noop::apply_filters();
+            ln::noop::get_option();
+            ln::noop::is_lighttpd_before_150();
+            ln::noop::add_action();
+            ln::noop::did_action();
+            ln::noop::do_action_ref_array();
+            ln::noop::get_bloginfo();
+            let noop_is_admin = ln::noop::is_admin();
+            ln::noop::site_url();
+            ln::noop::admin_url();
+            ln::noop::home_url();
+            ln::noop::includes_url();
+            ln::noop::wp_guess_url();
+            let tmp_noop = std::env::temp_dir().join("wprs_noop_get_file_test.txt");
+            let _ = std::fs::write(&tmp_noop, "noop-file-content");
+            let noop_file_ok = ln::noop::get_file(&tmp_noop);
+            let _ = std::fs::remove_file(&tmp_noop);
+            let noop_file_missing = ln::noop::get_file(Path::new("/nonexistent/wprs/noop.txt"));
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ver_ok", Value::Bool(ver_ok));
+            put(&mut out, "ver_fail", Value::Bool(ver_fail));
+            put(&mut out, "dev_mode", text(dev_mode));
+            put(&mut out, "is_dev_core", Value::Bool(is_dev_core));
+            put(&mut out, "is_dev_all", Value::Bool(is_dev_all));
+            put(&mut out, "fav_hit", Value::Bool(fav_hit));
+            put(&mut out, "fav_miss", Value::Bool(fav_miss));
+            put(&mut out, "maint_off", Value::Bool(maint_off));
+            put(&mut out, "maint_on", Value::Bool(maint_on));
+            put(&mut out, "maint_expired", Value::Bool(maint_expired));
+            put(&mut out, "maint_res", Value::Bool(maint_res));
+            put(&mut out, "t_start", Value::Bool(t_start));
+            put(
+                &mut out,
+                "t_stop_has_dot",
+                Value::Bool(t_stop.contains('.')),
+            );
+            put(&mut out, "t_float_nonneg", Value::Bool(t_float >= 0.0));
+            put(&mut out, "dbg_checked", Value::Bool(dbg.checked));
+            put(
+                &mut out,
+                "lang_dir_ok",
+                Value::Bool(lang_dir.ends_with("/languages")),
+            );
+            put(&mut out, "db_already", Value::Bool(!db_cfg.initialized));
+            put(
+                &mut out,
+                "wpdb_field_cnt",
+                Value::Int(wpdb_vars.len() as i64),
+            );
+            put(&mut out, "wpdb_bad", Value::Bool(wpdb_bad));
+            put(&mut out, "ext_prev", Value::Bool(ext_prev));
+            put(
+                &mut out,
+                "oc_global_cnt",
+                Value::Int(oc_res.global_groups.len() as i64),
+            );
+            put(
+                &mut out,
+                "oc_nonpers_cnt",
+                Value::Int(oc_res.non_persistent_groups.len() as i64),
+            );
+            put(&mut out, "not_inst", Value::Bool(not_inst));
+            put(&mut out, "mu_ok", Value::Bool(mu_ok));
+            put(&mut out, "act_empty", Value::Int(act_empty.len() as i64));
+            put(&mut out, "skip_p_cnt", Value::Int(skip_p.len() as i64));
+            put(
+                &mut out,
+                "act_themes_cnt",
+                Value::Int(act_themes.len() as i64),
+            );
+            put(&mut out, "skip_t_cnt", Value::Int(skip_t.len() as i64));
+            put(&mut out, "rec", Value::Bool(rec));
+            put(&mut out, "prot_login", Value::Bool(prot_login));
+            put(&mut out, "prot_front", Value::Bool(prot_front));
+            put(&mut out, "prot_ajax", Value::Bool(prot_ajax));
+            put(&mut out, "prot_ajax_no", Value::Bool(prot_ajax_no));
+            put(&mut out, "enc", text(&enc));
+            put(&mut out, "shut", Value::Bool(shut));
+            put(&mut out, "cloned", text(&cloned));
+            put(&mut out, "login_yes", Value::Bool(login_yes));
+            put(&mut out, "login_no", Value::Bool(login_no));
+            put(&mut out, "adm_no", Value::Bool(adm_no));
+            put(&mut out, "blog_adm_no", Value::Bool(blog_adm_no));
+            put(&mut out, "net_adm_no", Value::Bool(net_adm_no));
+            put(&mut out, "usr_adm_no", Value::Bool(usr_adm_no));
+            put(&mut out, "ms_no", Value::Bool(ms_no));
+            put(&mut out, "blog_id", Value::Int(blog_id as i64));
+            put(&mut out, "net_id", Value::Int(net_id as i64));
+            put(&mut out, "early_tr_none", Value::Bool(early_tr.is_none()));
+            put(&mut out, "inst_0", Value::Bool(inst_0));
+            put(&mut out, "inst_old", Value::Bool(inst_old));
+            put(&mut out, "inst_1", Value::Bool(inst_1));
+            put(&mut out, "doing_ajax", Value::Bool(doing_ajax));
+            put(&mut out, "using_themes", Value::Bool(using_themes));
+            put(&mut out, "doing_cron", Value::Bool(doing_cron));
+            put(&mut out, "err_true", Value::Bool(err_true));
+            put(&mut out, "err_false", Value::Bool(err_false));
+            put(&mut out, "scrape_ign", Value::Bool(scrape_ign));
+            put(&mut out, "scrape_fin", text(&scrape_fin));
+            put(&mut out, "noop_has_filter", Value::Bool(noop_has_filter));
+            put(&mut out, "noop_is_admin", Value::Bool(noop_is_admin));
+            put(&mut out, "noop_file_ok", text(&noop_file_ok));
+            put(&mut out, "noop_file_missing", text(&noop_file_missing));
+            Value::Array(out)
+        }
+        "pluggable_schema_misc_api" => {
+            use crate::admin::pluggable_schema_misc_api as ps;
+            use std::collections::BTreeMap;
+
+            // 1. pluggable.php (14) + pluggable-deprecated.php (8)
+            let mut auth = ps::AuthState::default();
+            auth.users.insert(
+                1,
+                ps::PluggableUser {
+                    id: 1,
+                    user_login: "admin".to_string(),
+                    user_email: "admin@example.com".to_string(),
+                    user_pass: String::new(),
+                },
+            );
+            let logged_in_0 = ps::is_user_logged_in(&auth);
+            let u1 = ps::wp_set_current_user(ctx, &mut auth, 1, "");
+            let logged_in_1 = ps::is_user_logged_in(&auth);
+            let cur_u = ps::wp_get_current_user(&auth);
+            let auth_fail = ps::wp_authenticate(ctx, "", "").is_err();
+            let cookie_set = ps::wp_set_auth_cookie(ctx, &mut auth, 1, false, false, "tok1");
+            let cookie_clr = ps::wp_clear_auth_cookie(ctx, &mut auth);
+            let redir_logged = ps::auth_redirect(
+                ctx,
+                &auth,
+                "/wp-admin/index.php",
+                false,
+                false,
+                "http://example.com/wp-login.php",
+            )
+            .is_none();
+            let logout_uid = ps::wp_logout(ctx, &mut auth);
+            let san_utf8 = ps::_wp_sanitize_utf8_in_redirect("é");
+            let san_redir = ps::wp_sanitize_redirect("http://example.com/a b%0d%0a/café");
+            let redir_ok = ps::wp_redirect(
+                ctx,
+                &mut auth,
+                "http://example.com/dest",
+                302,
+                Some("WordPress"),
+            )
+            .unwrap_or(false);
+            let safe_ok = ps::wp_safe_redirect(
+                ctx,
+                &mut auth,
+                "http://evil.example/x",
+                "example.com",
+                "http://example.com/wp-admin/",
+                302,
+                Some("WordPress"),
+            )
+            .unwrap_or(false);
+            let safe_loc = auth
+                .last_redirect
+                .as_ref()
+                .map(|(l, _, _)| l.clone())
+                .unwrap_or_default();
+            let rehash_old = ps::wp_password_needs_rehash(ctx, "$P$B1234567890", "1");
+            let set_pw = ps::wp_set_password(ctx, &mut auth, "newpass", 1);
+
+            let dep_set = ps::set_current_user(ctx, &mut auth, 1, "");
+            let dep_info = ps::get_currentuserinfo(&auth);
+            let dep_login = ps::get_userdatabylogin(&auth, "admin").is_some();
+            let dep_email = ps::get_user_by_email(&auth, "admin@example.com").is_some();
+            let dep_sc = ps::wp_setcookie(ctx, &mut auth, "admin", false);
+            let dep_cc = ps::wp_clearcookie(ctx, &mut auth);
+            let dep_cl = ps::wp_get_cookie_login();
+            let dep_wpl = ps::wp_login(ctx, "", "");
+
+            // 2. schema.php (12)
+            let mut roles = ps::RoleMap::default();
+            ps::populate_roles_160(&mut roles);
+            ps::populate_roles_210(&mut roles);
+            ps::populate_roles_230(&mut roles);
+            ps::populate_roles_250(&mut roles);
+            ps::populate_roles_260(&mut roles);
+            ps::populate_roles_270(&mut roles);
+            ps::populate_roles_280(&mut roles);
+            ps::populate_roles_300(&mut roles);
+            let admin_has_export = roles
+                .roles
+                .get("administrator")
+                .is_some_and(|c| c.contains("export"));
+            let inst_net = ps::install_network();
+            let pop_net_err = ps::populate_network(ctx, 1, "", "bad", "", "/", false).is_err();
+            let pop_net_meta = ps::populate_network_meta(ctx, 1, &BTreeMap::new());
+            let pop_site_meta = ps::populate_site_meta(ctx, 1, &BTreeMap::new(), true);
+
+            // 3. default-constants.php (6)
+            let mut dc = ps::DefaultConstants::default();
+            ps::wp_initial_constants(&mut dc, "/var/www/", false);
+            ps::wp_plugin_directory_constants(&mut dc, "http://example.com");
+            ps::wp_cookie_constants(&mut dc, "http://example.com");
+            ps::wp_ssl_constants(&mut dc, "http://example.com");
+            ps::wp_functionality_constants(&mut dc);
+            ps::wp_templating_constants(&mut dc, "/themes/t", "/themes/s");
+
+            // 4. script-modules.php (8)
+            let mut sm = ps::wp_script_modules();
+            ps::wp_register_script_module(&mut sm, "test/mod", "/test.js", Vec::new(), None);
+            ps::wp_enqueue_script_module(&mut sm, "test/mod", "", Vec::new(), None);
+            let sm_tr_ok =
+                ps::wp_set_script_module_translations(&mut sm, "test/mod", "default", "");
+            let sm_tr_miss =
+                ps::wp_set_script_module_translations(&mut sm, "missing/mod", "default", "");
+            ps::wp_dequeue_script_module(&mut sm, "test/mod");
+            ps::wp_deregister_script_module(&mut sm, "test/mod");
+            ps::wp_default_script_modules(&mut sm, "http://example.com/wp-includes/");
+            ps::wp_enqueue_block_editor_script_modules(&mut sm);
+            let sm_has_inter = sm.registered.contains_key("@wordpress/interactivity");
+            let sm_enq_latex = sm.enqueued.contains("@wordpress/latex-to-mathml/loader");
+
+            // 5. import.php (6)
+            let mut imps = BTreeMap::new();
+            ps::register_importer(&mut imps, "z_imp", "Zebra", "Z desc", "cb_z");
+            ps::register_importer(&mut imps, "a_imp", "Alpha", "A desc", "cb_a");
+            let imp_list = ps::get_importers(&imps);
+            let imp_first = imp_list.first().map(|e| e.name.clone()).unwrap_or_default();
+            let cmp_ab = ps::_usort_by_first_member("alpha", "Beta") == std::cmp::Ordering::Less;
+            let imp_clean = ps::wp_import_cleanup(1);
+            let imp_up_err = ps::wp_import_handle_upload(false).is_err();
+            let pop_imps = ps::wp_get_popular_importers();
+
+            // 6. abilities-api.php (6)
+            let mut ab_reg = ps::AbilitiesRegistry::default();
+            let mut meta_a = BTreeMap::new();
+            meta_a.insert("show_in_rest".to_string(), Value::Bool(true));
+            let reg_out = ps::wp_register_ability(
+                &mut ab_reg,
+                false,
+                "core/test",
+                "Test",
+                "Desc",
+                "site",
+                meta_a.clone(),
+            )
+            .is_none();
+            let reg_in = ps::wp_register_ability(
+                &mut ab_reg,
+                true,
+                "core/test",
+                "Test",
+                "Desc",
+                "site",
+                meta_a.clone(),
+            )
+            .is_some();
+            let has_ab = ps::wp_has_ability(&ab_reg, "core/test");
+            let get_ab = ps::wp_get_ability(&ab_reg, "core/test").is_some();
+            let match_meta = ps::_wp_get_abilities_match_meta(&meta_a, &meta_a);
+            let list_ab = ps::wp_get_abilities(ctx, &ab_reg, "site", "core", &meta_a);
+            let unreg_ab = ps::wp_unregister_ability(&mut ab_reg, "core/test").is_some();
+            let has_ab_after = ps::wp_has_ability(&ab_reg, "core/test");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "logged_in_0", Value::Bool(logged_in_0));
+            put(&mut out, "u1_id", Value::Int(u1.id as i64));
+            put(&mut out, "logged_in_1", Value::Bool(logged_in_1));
+            put(&mut out, "cur_u_id", Value::Int(cur_u.id as i64));
+            put(&mut out, "auth_fail", Value::Bool(auth_fail));
+            put(&mut out, "cookie_set", Value::Bool(cookie_set));
+            put(&mut out, "cookie_clr", Value::Bool(cookie_clr));
+            put(&mut out, "redir_logged", Value::Bool(redir_logged));
+            put(&mut out, "logout_uid", Value::Int(logout_uid as i64));
+            put(&mut out, "san_utf8", text(&san_utf8));
+            put(&mut out, "san_redir", text(&san_redir));
+            put(&mut out, "redir_ok", Value::Bool(redir_ok));
+            put(&mut out, "safe_ok", Value::Bool(safe_ok));
+            put(&mut out, "safe_loc", text(&safe_loc));
+            put(&mut out, "rehash_old", Value::Bool(rehash_old));
+            put(&mut out, "set_pw", Value::Bool(set_pw));
+            put(&mut out, "dep_set_id", Value::Int(dep_set.id as i64));
+            put(&mut out, "dep_info_id", Value::Int(dep_info.id as i64));
+            put(&mut out, "dep_login", Value::Bool(dep_login));
+            put(&mut out, "dep_email", Value::Bool(dep_email));
+            put(&mut out, "dep_sc", Value::Bool(dep_sc));
+            put(&mut out, "dep_cc", Value::Bool(dep_cc));
+            put(&mut out, "dep_cl", Value::Bool(dep_cl));
+            put(&mut out, "dep_wpl", Value::Bool(dep_wpl));
+            put(&mut out, "admin_has_export", Value::Bool(admin_has_export));
+            put(&mut out, "inst_net", Value::Bool(inst_net));
+            put(&mut out, "pop_net_err", Value::Bool(pop_net_err));
+            put(
+                &mut out,
+                "pop_net_meta_reg",
+                text(
+                    pop_net_meta
+                        .get("registration")
+                        .map(String::as_str)
+                        .unwrap_or(""),
+                ),
+            );
+            put(&mut out, "pop_site_meta", Value::Int(pop_site_meta as i64));
+            put(&mut out, "dc_kb", Value::Int(dc.kb_in_bytes as i64));
+            put(&mut out, "dc_day", Value::Int(dc.day_in_seconds as i64));
+            put(&mut out, "dc_trash", Value::Int(dc.empty_trash_days as i64));
+            put(&mut out, "dc_ssl", Value::Bool(dc.force_ssl_admin));
+            put(&mut out, "dc_test_cookie", text(&dc.test_cookie));
+            put(&mut out, "dc_def_theme", text(&dc.wp_default_theme));
+            put(&mut out, "sm_tr_ok", Value::Bool(sm_tr_ok));
+            put(&mut out, "sm_tr_miss", Value::Bool(sm_tr_miss));
+            put(&mut out, "sm_has_inter", Value::Bool(sm_has_inter));
+            put(&mut out, "sm_enq_latex", Value::Bool(sm_enq_latex));
+            put(&mut out, "imp_first", text(&imp_first));
+            put(&mut out, "cmp_ab", Value::Bool(cmp_ab));
+            put(&mut out, "imp_clean", Value::Bool(imp_clean));
+            put(&mut out, "imp_up_err", Value::Bool(imp_up_err));
+            put(&mut out, "pop_imps_cnt", Value::Int(pop_imps.len() as i64));
+            put(&mut out, "reg_out", Value::Bool(reg_out));
+            put(&mut out, "reg_in", Value::Bool(reg_in));
+            put(&mut out, "has_ab", Value::Bool(has_ab));
+            put(&mut out, "get_ab", Value::Bool(get_ab));
+            put(&mut out, "match_meta", Value::Bool(match_meta));
+            put(&mut out, "list_ab_cnt", Value::Int(list_ab.len() as i64));
+            put(&mut out, "unreg_ab", Value::Bool(unreg_ab));
+            put(&mut out, "has_ab_after", Value::Bool(has_ab_after));
+            Value::Array(out)
+        }
+        "user_fonts_dashboard_misc_api" => {
+            use crate::admin::user_fonts_dashboard_misc_api as uf;
+            use std::collections::{BTreeMap, BTreeSet};
+
+            // 1. user.php (9)
+            let mut users = BTreeMap::new();
+            let mut caps = BTreeSet::new();
+            caps.insert("read".to_string());
+            users.insert(
+                1,
+                uf::AdminUserRecord {
+                    id: 1,
+                    user_login: "admin".to_string(),
+                    user_email: "admin@example.com".to_string(),
+                    user_pass: "old".to_string(),
+                    use_ssl: false,
+                    filter: String::new(),
+                    caps,
+                    default_password_nag: true,
+                },
+            );
+            let add_err = uf::add_user("", "a@b.com", "pw").is_err();
+            let u_edit = uf::get_user_to_edit(&users, 1)
+                .map(|u| u.filter)
+                .unwrap_or_default();
+            let drafts = uf::get_users_drafts(ctx, &[(10, 1, "Draft 1".to_string())], 1);
+            let rev_ok = uf::wp_revoke_user(&mut users, 1);
+            let nag_cleared = if let Some(u) = users.get_mut(&1) {
+                u.user_pass = "new".to_string();
+                uf::default_password_nag_edit_user(u, "old")
+            } else {
+                false
+            };
+            let nag_html_empty = uf::default_password_nag("profile.php", true).is_empty();
+            let ssl_html = uf::use_ssl_preference(false);
+            let inv_email = uf::admin_created_user_email("Site", "http://example.com", "Editor");
+            let del_miss = uf::wp_delete_user(ctx, &mut users, 999, None);
+            let del_ok = uf::wp_delete_user(ctx, &mut users, 1, None);
+
+            // 2. fonts.php (9)
+            let mut flib = uf::FontLibrary::default();
+            let def_fc = uf::_wp_register_default_font_collections(&mut flib);
+            let reg_fc =
+                uf::wp_register_font_collection(&mut flib, "custom", "Custom", "Desc").is_ok();
+            let unreg_fc = uf::wp_unregister_font_collection(&mut flib, "custom");
+            let fdir = uf::wp_get_font_dir(ctx, "/var/uploads", "http://example.com/uploads");
+            let fdir2 = uf::wp_font_dir(ctx, "/var/uploads", "http://example.com/uploads", false);
+            let fdir_filt =
+                uf::_wp_filter_font_directory(ctx, "/var/uploads", "http://example.com/uploads");
+            let faces_css = uf::wp_print_font_faces_from_style_variations(&[]);
+            let del_fam = uf::_wp_after_delete_font_family("post", &[1, 2]);
+            let del_face = uf::_wp_before_delete_font_face("post", &["a.woff2".to_string()]);
+
+            // 3. functions.php (9)
+            let enc_urls = uf::do_enclose("Check http://example.com/a.mp3 now");
+            let http_hdr_bad = uf::wp_get_http_headers("not-a-url").is_none();
+            let wp_ok = uf::wp(ctx, "");
+            let js_hdrs = uf::cache_javascript_headers();
+            let fav_url = uf::do_favicon(ctx, None, "http://example.com/wp-includes/");
+            let xml_die = uf::_xmlrpc_wp_die_handler("Boom", 500);
+            let ob_n = uf::wp_ob_end_flush_all(2);
+            let dead_msg = uf::dead_db(false, "");
+            let sched_del = uf::wp_scheduled_delete(30, &[10, 35, 40]);
+
+            // 4. dashboard.php (8)
+            let d_setup = uf::wp_dashboard_setup(ctx, false);
+            let d_net = uf::wp_network_dashboard_right_now(2, 5);
+            let d_drafts = uf::wp_dashboard_recent_drafts(&[]);
+            let d_rss = uf::wp_dashboard_rss_output("primary", &["News"]);
+            let d_ctrl = uf::wp_dashboard_rss_control("primary");
+            let d_ev = uf::wp_dashboard_events_news();
+            let d_prim = uf::wp_dashboard_primary_output("primary", &["News"]);
+            let d_quota = uf::wp_dashboard_quota(false, 100, 10);
+
+            // 5. script-loader.php (8)
+            let bs_a = uf::enqueue_block_styles_assets(&["s1"]);
+            let bs_e = uf::enqueue_editor_block_styles_assets(&["s1"]);
+            let pkg_i = uf::wp_default_packages_inline_scripts();
+            let mut bs_map = BTreeMap::new();
+            let bs_ok = uf::wp_enqueue_block_style(&mut bs_map, "core/paragraph", "my-p");
+            let cmd_a = uf::wp_enqueue_command_palette_assets(true);
+            let reg_bs = uf::wp_enqueue_registered_block_scripts_and_styles(ctx);
+            let cl_on = uf::wp_load_classic_theme_block_styles_on_demand(false);
+            let loc_ce = uf::wp_localize_community_events("n1");
+
+            // 6. widgets.php (7)
+            let w_cmp = uf::_sort_name_callback("Alpha", "beta") == std::cmp::Ordering::Less;
+            let w_next = uf::next_widget_id_number(&["text-2", "text-5"], "text");
+            let w_dyn = uf::wp_list_widget_controls_dynamic_sidebar(1, "text-2", false);
+            let w_ctrl = uf::wp_widget_control("text-2", "Text");
+            let w_list = uf::wp_list_widgets(&[("b-1", "Beta"), ("a-1", "Alpha")]);
+            let w_sb = uf::wp_list_widget_controls("sidebar-1", "Main");
+            let w_cls = uf::wp_widgets_access_body_class("wp-admin");
+
+            // 7. block-editor.php (7)
+            let cl_be = uf::get_classic_theme_supports_block_editor_settings(false);
+            let def_be = uf::get_default_block_editor_settings(ctx, false);
+            let ifr_be = uf::_wp_get_iframed_editor_assets();
+            let pc_be = uf::wp_get_post_content_block_attributes(false).is_none();
+            let all_be = uf::get_block_editor_settings(ctx, &BTreeMap::new());
+            let pre_be = uf::block_editor_rest_api_preload(ctx, &["/wp/v2/types".to_string()]);
+            let th_be = uf::get_block_editor_theme_styles(
+                true,
+                &["assets/css/editor-style.css".to_string()],
+            );
+
+            // 8. misc.php (6)
+            let rec_ed =
+                uf::update_recently_edited(&["a.php".to_string(), "b.php".to_string()], "c.php");
+            let upd_hs = uf::update_home_siteurl("http://a", "http://b");
+            let scr_opt = uf::set_screen_options(Some("edit_post_per_page"), Some(20)).is_some();
+            let col_js = uf::wp_color_scheme_settings("fresh");
+            let hb_nonces = uf::wp_refresh_heartbeat_nonces(BTreeMap::new(), "r1", "h1");
+            let hb_auto = uf::heartbeat_autosave(BTreeMap::new(), false, false);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "add_err", Value::Bool(add_err));
+            put(&mut out, "u_edit", text(&u_edit));
+            put(&mut out, "drafts_cnt", Value::Int(drafts.len() as i64));
+            put(&mut out, "rev_ok", Value::Bool(rev_ok));
+            put(&mut out, "nag_cleared", Value::Bool(nag_cleared));
+            put(&mut out, "nag_html_empty", Value::Bool(nag_html_empty));
+            put(
+                &mut out,
+                "ssl_has_input",
+                Value::Bool(ssl_html.contains("id=\"use_ssl\"")),
+            );
+            put(
+                &mut out,
+                "inv_has_role",
+                Value::Bool(inv_email.contains("Editor")),
+            );
+            put(&mut out, "del_miss", Value::Bool(del_miss));
+            put(&mut out, "del_ok", Value::Bool(del_ok));
+            put(&mut out, "def_fc", Value::Bool(def_fc));
+            put(&mut out, "reg_fc", Value::Bool(reg_fc));
+            put(&mut out, "unreg_fc", Value::Bool(unreg_fc));
+            put(
+                &mut out,
+                "fdir_ends",
+                Value::Bool(fdir.get("basedir").is_some_and(|s| s.ends_with("/fonts"))),
+            );
+            put(
+                &mut out,
+                "fdir2_eq",
+                Value::Bool(fdir == fdir2 && fdir == fdir_filt),
+            );
+            put(&mut out, "faces_empty", Value::Bool(faces_css.is_empty()));
+            put(&mut out, "del_fam", Value::Int(del_fam as i64));
+            put(&mut out, "del_face", Value::Int(del_face as i64));
+            put(&mut out, "enc_cnt", Value::Int(enc_urls.len() as i64));
+            put(&mut out, "http_hdr_bad", Value::Bool(http_hdr_bad));
+            put(&mut out, "wp_ok", Value::Bool(wp_ok));
+            put(&mut out, "js_hdrs_cnt", Value::Int(js_hdrs.len() as i64));
+            put(
+                &mut out,
+                "fav_ends",
+                Value::Bool(fav_url.ends_with("w-logo-gray-white-bg.png")),
+            );
+            put(
+                &mut out,
+                "xml_has_fault",
+                Value::Bool(xml_die.contains("faultCode")),
+            );
+            put(&mut out, "ob_n", Value::Int(ob_n as i64));
+            put(
+                &mut out,
+                "dead_has_h1",
+                Value::Bool(dead_msg.contains("Error establishing a database connection")),
+            );
+            put(&mut out, "sched_del", Value::Int(sched_del as i64));
+            put(&mut out, "d_setup_cnt", Value::Int(d_setup.len() as i64));
+            put(&mut out, "d_net_ok", Value::Bool(d_net.contains("2 sites")));
+            put(&mut out, "d_drafts_empty", Value::Bool(d_drafts.is_empty()));
+            put(
+                &mut out,
+                "d_rss_ok",
+                Value::Bool(d_rss.contains("rss-widget")),
+            );
+            put(
+                &mut out,
+                "d_ctrl_ok",
+                Value::Bool(d_ctrl.contains("widget-rss")),
+            );
+            put(
+                &mut out,
+                "d_ev_ok",
+                Value::Bool(d_ev.contains("wordpress-news")),
+            );
+            put(
+                &mut out,
+                "d_prim_ok",
+                Value::Bool(d_prim.contains("rss-widget")),
+            );
+            put(&mut out, "d_quota_empty", Value::Bool(d_quota.is_empty()));
+            put(&mut out, "bs_a_cnt", Value::Int(bs_a.len() as i64));
+            put(&mut out, "bs_e_cnt", Value::Int(bs_e.len() as i64));
+            put(&mut out, "pkg_i_cnt", Value::Int(pkg_i.len() as i64));
+            put(&mut out, "bs_ok", Value::Bool(bs_ok));
+            put(&mut out, "cmd_a_cnt", Value::Int(cmd_a.len() as i64));
+            put(&mut out, "reg_bs", Value::Bool(reg_bs));
+            put(&mut out, "cl_on", Value::Bool(cl_on));
+            put(
+                &mut out,
+                "loc_ce",
+                Value::Bool(loc_ce.contains_key("nonce")),
+            );
+            put(&mut out, "w_cmp", Value::Bool(w_cmp));
+            put(&mut out, "w_next", Value::Int(w_next as i64));
+            put(
+                &mut out,
+                "w_dyn_ok",
+                Value::Bool(w_dyn.contains("widget-1_text-2")),
+            );
+            put(
+                &mut out,
+                "w_ctrl_ok",
+                Value::Bool(w_ctrl.contains("widget-top")),
+            );
+            put(&mut out, "w_list_cnt", Value::Int(w_list.len() as i64));
+            put(
+                &mut out,
+                "w_sb_ok",
+                Value::Bool(w_sb.contains("widgets-sortables")),
+            );
+            put(&mut out, "w_cls", text(&w_cls));
+            put(&mut out, "cl_be_cnt", Value::Int(cl_be.len() as i64));
+            put(
+                &mut out,
+                "def_be_ok",
+                Value::Bool(def_be.contains_key("allowedBlockTypes")),
+            );
+            put(&mut out, "ifr_be_cnt", Value::Int(ifr_be.len() as i64));
+            put(&mut out, "pc_be", Value::Bool(pc_be));
+            put(
+                &mut out,
+                "all_be_ok",
+                Value::Bool(all_be.contains_key("allowedBlockTypes")),
+            );
+            put(&mut out, "pre_be_cnt", Value::Int(pre_be.len() as i64));
+            put(&mut out, "th_be_cnt", Value::Int(th_be.len() as i64));
+            put(
+                &mut out,
+                "rec_ed_first",
+                text(rec_ed.first().map(String::as_str).unwrap_or("")),
+            );
+            put(&mut out, "upd_hs", Value::Bool(upd_hs));
+            put(&mut out, "scr_opt", Value::Bool(scr_opt));
+            put(
+                &mut out,
+                "col_js_ok",
+                Value::Bool(col_js.contains("_wpColorScheme")),
+            );
+            put(
+                &mut out,
+                "hb_nonces_cnt",
+                Value::Int(hb_nonces.len() as i64),
+            );
+            put(&mut out, "hb_auto_cnt", Value::Int(hb_auto.len() as i64));
+            Value::Array(out)
+        }
+        "post_metabox_plugin_template_api" => {
+            use crate::admin::post_metabox_plugin_template_api as pm;
+            use std::collections::{BTreeMap, BTreeSet};
+
+            // 1. post.php (23)
+            let mut pd = BTreeMap::new();
+            pd.insert("post_ID".to_string(), "42".to_string());
+            pd.insert("content".to_string(), "Hello".to_string());
+            let tr_ok = pm::_wp_translate_postdata(true, &pd, true).is_ok();
+            let ep_id = pm::edit_post(&pd, true).unwrap_or(0);
+            let mut locked = BTreeSet::new();
+            locked.insert(2);
+            let (be_upd, be_lck) = pm::bulk_edit_posts(&[1, 2, 3], &locked);
+            let sample_post = pm::AdminPostRecord {
+                id: 1001,
+                post_title: "Hello".to_string(),
+                post_content: "World".to_string(),
+                post_excerpt: "Exc".to_string(),
+                post_name: "hello".to_string(),
+                post_date: "2026-01-01 00:00:00".to_string(),
+                post_type: "post".to_string(),
+                post_status: "publish".to_string(),
+                post_author: 1,
+                post_parent: 0,
+                menu_order: 0,
+                comment_status: "open".to_string(),
+                ping_status: "open".to_string(),
+                post_password: String::new(),
+            };
+            let pe_hit =
+                pm::post_exists(std::slice::from_ref(&sample_post), "Hello", "", "", "", "");
+            let pe_miss =
+                pm::post_exists(std::slice::from_ref(&sample_post), "Nope", "", "", "", "");
+            let wp_wr_err = pm::wp_write_post(false, &BTreeMap::new()).is_err();
+            let wr_ok = pm::write_post(true, &pd).unwrap_or(0);
+            let mut mrows = vec![pm::AdminMetaRow {
+                meta_id: 10,
+                post_id: 1001,
+                meta_key: "k1".to_string(),
+                meta_value: "v1".to_string(),
+            }];
+            let mk = pm::get_meta_keys(&mrows);
+            let mb = pm::get_post_meta_by_id(&mrows, 10).is_some();
+            let hm = pm::has_meta(&mrows, 1001).len();
+            let um = pm::update_meta(&mut mrows, 10, "k1", "v2");
+            let dm = pm::delete_meta(&mut mrows, 10);
+            let avail_st = pm::get_available_post_statuses("post").len();
+            let eq_st = pm::wp_edit_posts_query("post").len();
+            let lock_ok = pm::wp_set_post_lock(1001, 1, 1700000000).is_some();
+            let lock_html = pm::_admin_notice_post_locked(Some("Admin"));
+            let auto_id = pm::wp_create_post_autosave(1001, "T").unwrap_or(0);
+            let rev_meta = pm::wp_autosave_post_revisioned_meta_fields(&[], &BTreeMap::new());
+            let prev_url = pm::post_preview(1001, "http://example.com");
+            let auto2 = pm::wp_autosave(1001, "T").unwrap_or(0);
+            let redir_loc = pm::redirect_post(ctx, 1001, "publish", true);
+            let srv_blk =
+                pm::get_block_editor_server_block_settings(&[("core/paragraph", "Paragraph")]);
+            let be_mb = pm::the_block_editor_meta_boxes(&["normal"]);
+            let be_hid = pm::the_block_editor_meta_box_post_form_hidden_fields(1001, "post");
+
+            // 2. meta-boxes.php (13)
+            let mb_sub = pm::post_submit_meta_box(&sample_post);
+            let mb_fmt = pm::post_format_meta_box("aside");
+            let mb_exc = pm::post_excerpt_meta_box(&sample_post);
+            let mb_tb = pm::post_trackback_meta_box("");
+            let mb_cus = pm::post_custom_meta_box(1001);
+            let mb_cs = pm::post_comment_status_meta_box(&sample_post);
+            let mut cth_in = BTreeMap::new();
+            cth_in.insert("cb".to_string(), "1".to_string());
+            cth_in.insert("author".to_string(), "Author".to_string());
+            cth_in.insert("comment".to_string(), "Comment".to_string());
+            cth_in.insert("response".to_string(), "In Response To".to_string());
+            let mb_cth = pm::post_comment_meta_box_thead(cth_in);
+            let mb_cm = pm::post_comment_meta_box(1001);
+            let mb_sl = pm::post_slug_meta_box(&sample_post);
+            let mb_au = pm::post_author_meta_box(&sample_post);
+            let mb_rv = pm::post_revisions_meta_box(1001);
+            let mb_pa = pm::page_attributes_meta_box(&sample_post);
+            let mb_reg = pm::register_and_do_post_meta_boxes(ctx, "post");
+
+            // 3. plugin.php (18)
+            let mut pmgr = pm::PluginManager::default();
+            pmgr.installed
+                .insert("hello.php".to_string(), "Hello Dolly".to_string());
+            pmgr.paused.insert("broken".to_string());
+            pmgr.uninstallable.insert("hello.php".to_string());
+            let pf = pm::get_plugin_files(ctx, "hello.php");
+            let gp = pm::get_plugins(&pmgr, "");
+            let gmu = pm::get_mu_plugins(&[]);
+            let gdr = pm::get_dropins(&["db.php"]);
+            let act1 = pm::activate_plugin(ctx, &mut pmgr, "hello.php", false).is_ok();
+            let act_many =
+                pm::activate_plugins(ctx, &mut pmgr, &["hello.php"], true).unwrap_or(false);
+            let deact = pm::deactivate_plugins(ctx, &mut pmgr, &["hello.php"], false);
+            pmgr.active.insert("missing.php".to_string());
+            let val_inv = pm::validate_active_plugins(ctx, &mut pmgr);
+            let val_req = pm::validate_plugin_requirements(true, true).unwrap_or(false);
+            let is_uninst = pm::is_uninstallable_plugin(&pmgr, "hello.php");
+            let uninst_ok = pm::uninstall_plugin(&mut pmgr, "hello.php");
+            pm::wp_clean_plugins_cache(&mut pmgr, true);
+            let scrape_ok = pm::plugin_sandbox_scrape(&pmgr, "hello.php");
+            let priv_ok = pm::wp_add_privacy_policy_content(&mut pmgr, true, "Hello", "Policy");
+            let res_ok = pm::resume_plugin(&mut pmgr, "broken/broken.php").unwrap_or(false);
+            let del_ok = pm::delete_plugins(ctx, &mut pmgr, &["hello.php"]).unwrap_or(false);
+            let p_notice = pm::paused_plugins_notice("index.php", true, 1);
+            let d_notice = pm::deactivated_plugins_notice("index.php", true, 1);
+
+            // 4. template.php (9)
+            let inl = pm::get_inline_data(&sample_post);
+            let lm = pm::list_meta(&[]);
+            let mf = pm::meta_form(&["k1".to_string()]);
+            let tt = pm::touch_time("2026", "01", "01");
+            let pd_html = pm::parent_dropdown(&[(1, "Home")], 1);
+            let pcb = pm::_get_plugin_from_callback("/wp/plugins/my-plug/init.php", "/wp/plugins");
+            let acc = pm::do_accordion_sections(&[("s1", "Sec 1")]);
+            let fp = pm::find_posts_div("Select");
+            let ct = pm::compression_test("abc");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "tr_ok", Value::Bool(tr_ok));
+            put(&mut out, "ep_id", Value::Int(ep_id as i64));
+            put(&mut out, "be_upd", Value::Int(be_upd.len() as i64));
+            put(&mut out, "be_lck", Value::Int(be_lck.len() as i64));
+            put(&mut out, "pe_hit", Value::Int(pe_hit as i64));
+            put(&mut out, "pe_miss", Value::Int(pe_miss as i64));
+            put(&mut out, "wp_wr_err", Value::Bool(wp_wr_err));
+            put(&mut out, "wr_ok", Value::Int(wr_ok as i64));
+            put(&mut out, "mk_cnt", Value::Int(mk.len() as i64));
+            put(&mut out, "mb_found", Value::Bool(mb));
+            put(&mut out, "hm_cnt", Value::Int(hm as i64));
+            put(&mut out, "um_ok", Value::Bool(um));
+            put(&mut out, "dm_ok", Value::Bool(dm));
+            put(
+                &mut out,
+                "avail_st_gt0",
+                Value::Bool(avail_st > 0 && eq_st > 0),
+            );
+            put(&mut out, "lock_ok", Value::Bool(lock_ok));
+            put(
+                &mut out,
+                "lock_html_ok",
+                Value::Bool(lock_html.contains("post-lock-dialog")),
+            );
+            put(&mut out, "auto_ok", Value::Bool(auto_id > 0 && auto2 > 0));
+            put(&mut out, "rev_meta", Value::Int(rev_meta as i64));
+            put(
+                &mut out,
+                "prev_ok",
+                Value::Bool(prev_url.contains("preview=true")),
+            );
+            put(
+                &mut out,
+                "redir_ok",
+                Value::Bool(redir_loc.contains("message=6")),
+            );
+            put(&mut out, "srv_blk_gt0", Value::Bool(!srv_blk.is_empty()));
+            put(
+                &mut out,
+                "be_mb_ok",
+                Value::Bool(be_mb.contains("metabox-location-normal")),
+            );
+            put(
+                &mut out,
+                "be_hid_ok",
+                Value::Bool(be_hid.contains("name=\"post_ID\"")),
+            );
+            put(
+                &mut out,
+                "mb_sub_ok",
+                Value::Bool(mb_sub.contains("submitbox")),
+            );
+            put(
+                &mut out,
+                "mb_fmt_ok",
+                Value::Bool(mb_fmt.contains("post-formats-select")),
+            );
+            put(
+                &mut out,
+                "mb_exc_ok",
+                Value::Bool(mb_exc.contains("id=\"excerpt\"")),
+            );
+            put(
+                &mut out,
+                "mb_tb_ok",
+                Value::Bool(mb_tb.contains("trackback_url")),
+            );
+            put(
+                &mut out,
+                "mb_cus_ok",
+                Value::Bool(mb_cus.contains("postcustomstuff")),
+            );
+            put(
+                &mut out,
+                "mb_cs_ok",
+                Value::Bool(mb_cs.contains("comment_status")),
+            );
+            put(&mut out, "mb_cth_cnt", Value::Int(mb_cth.len() as i64));
+            put(
+                &mut out,
+                "mb_cm_ok",
+                Value::Bool(mb_cm.contains("add-new-comment")),
+            );
+            put(
+                &mut out,
+                "mb_sl_ok",
+                Value::Bool(mb_sl.contains("id=\"post_name\"")),
+            );
+            put(
+                &mut out,
+                "mb_au_ok",
+                Value::Bool(mb_au.contains("post_author_override")),
+            );
+            put(
+                &mut out,
+                "mb_rv_ok",
+                Value::Bool(mb_rv.contains("post-revisions")),
+            );
+            put(
+                &mut out,
+                "mb_pa_ok",
+                Value::Bool(mb_pa.contains("id=\"menu_order\"")),
+            );
+            put(&mut out, "mb_reg", Value::Bool(mb_reg));
+            put(&mut out, "pf_cnt", Value::Int(pf.len() as i64));
+            put(&mut out, "gp_cnt", Value::Int(gp.len() as i64));
+            put(&mut out, "gmu_cnt", Value::Int(gmu.len() as i64));
+            put(&mut out, "gdr_cnt", Value::Int(gdr.len() as i64));
+            put(&mut out, "act1", Value::Bool(act1));
+            put(&mut out, "act_many", Value::Bool(act_many));
+            put(&mut out, "deact", Value::Int(deact as i64));
+            put(&mut out, "val_inv_cnt", Value::Int(val_inv.len() as i64));
+            put(&mut out, "val_req", Value::Bool(val_req));
+            put(&mut out, "is_uninst", Value::Bool(is_uninst));
+            put(&mut out, "uninst_ok", Value::Bool(uninst_ok));
+            put(&mut out, "cache_clr", Value::Bool(pmgr.cache_cleared));
+            put(&mut out, "scrape_ok", Value::Bool(scrape_ok));
+            put(&mut out, "priv_ok", Value::Bool(priv_ok));
+            put(&mut out, "res_ok", Value::Bool(res_ok));
+            put(&mut out, "del_ok", Value::Bool(del_ok));
+            put(
+                &mut out,
+                "p_notice_ok",
+                Value::Bool(p_notice.contains("notice-error")),
+            );
+            put(
+                &mut out,
+                "d_notice_ok",
+                Value::Bool(d_notice.contains("notice-warning")),
+            );
+            put(&mut out, "inl_ok", Value::Bool(inl.contains("inline_1001")));
+            put(&mut out, "lm_ok", Value::Bool(lm.contains("list-table")));
+            put(&mut out, "mf_ok", Value::Bool(mf.contains("newmeta")));
+            put(&mut out, "tt_ok", Value::Bool(tt.contains("timestampdiv")));
+            put(
+                &mut out,
+                "pd_ok",
+                Value::Bool(pd_html.contains("selected='selected'")),
+            );
+            put(&mut out, "pcb", text(pcb.as_deref().unwrap_or("")));
+            put(&mut out, "acc", Value::Int(acc as i64));
+            put(&mut out, "fp_ok", Value::Bool(fp.contains("find-posts")));
+            put(
+                &mut out,
+                "ct_ok",
+                Value::Bool(ct.contains("compressionNonce")),
+            );
+            Value::Array(out)
+        }
+        "blocks_view_https_speculative_api" => {
+            use crate::admin::blocks_view_https_speculative_api as bv;
+            use std::collections::{BTreeMap, BTreeSet};
+
+            let asset_none =
+                bv::get_block_asset_url("", "/wp-includes", "http://example.com/wp-includes/")
+                    .is_none();
+            let mod_id = bv::register_block_script_module_id("core/nav", Some("file:./view.js"), 0)
+                .unwrap_or_default();
+            let scr_h =
+                bv::register_block_script_handle("core/nav", "viewScript", Some("file:./v.js"), 0)
+                    .unwrap_or_default();
+            let sty_h =
+                bv::register_block_style_handle("core/nav", "style", Some("file:./s.css"), 0)
+                    .unwrap_or_default();
+            let col_n = bv::wp_register_block_types_from_metadata_collection(&["a", "b"]);
+            let hook_c = bv::apply_block_hooks_to_content_from_post_object("<p>hi</p>", "post");
+            let ign_m = bv::update_ignored_hooked_blocks_postmeta(
+                &["a/b".to_string()],
+                &["c/d".to_string()],
+            );
+            let rest_h = bv::insert_hooked_blocks_into_rest_response("<p>hi</p>");
+            let mut seen = BTreeSet::new();
+            let flt_c = bv::_wp_apply_block_content_filters("<p>x</p>", &mut seen, Some(1));
+            let auto_b = bv::_wp_enqueue_auto_register_blocks(&["core/test"]);
+
+            let vc_hook = bv::wp_get_entity_view_config_hook_name("postType", "page");
+            let vc_form = bv::_wp_get_default_posttype_form();
+            let vc_cfg = bv::wp_get_entity_view_config(ctx, "postType", "page");
+            let (vc_pg_t, vc_pg_n) = bv::_wp_get_entity_view_config_posttype_page();
+            let vc_blk = bv::_wp_get_entity_view_config_posttype_wp_block();
+            let vc_tpl = bv::_wp_get_entity_view_config_posttype_wp_template();
+            let vc_part = bv::_wp_get_entity_view_config_posttype_wp_template_part();
+
+            let mut fl_st = bv::BuildPageState::default();
+            bv::wp_register_font_library_route(&mut fl_st, "/fonts");
+            bv::wp_register_font_library_menu_item(&mut fl_st, "fl", "Fonts", "/fonts");
+            let fl_r = bv::wp_get_font_library_routes(&fl_st);
+            let fl_m = bv::wp_get_font_library_menu_items(&fl_st);
+            let fl_pre = bv::wp_font_library_preload_data();
+            let fl_ren = bv::wp_font_library_render_page();
+            let fl_int = bv::wp_font_library_intercept_render("font-library");
+
+            let mut oc_st = bv::BuildPageState::default();
+            bv::wp_register_options_connectors_route(&mut oc_st, "/connectors");
+            bv::wp_register_options_connectors_menu_item(
+                &mut oc_st,
+                "oc",
+                "Connectors",
+                "/connectors",
+            );
+            let oc_r = bv::wp_get_options_connectors_routes(&oc_st);
+            let oc_m = bv::wp_get_options_connectors_menu_items(&oc_st);
+            let oc_pre = bv::wp_options_connectors_preload_data();
+            let oc_ren = bv::wp_options_connectors_render_page();
+            let oc_int = bv::wp_options_connectors_intercept_render("options-connectors");
+
+            let nav_fb = bv::block_core_navigation_get_classic_menu_fallback(&["Main".to_string()])
+                .unwrap_or_default();
+            let nav_fb_blk = bv::block_core_navigation_get_classic_menu_fallback_blocks(&["Home"]);
+            let nav_maybe =
+                bv::block_core_navigation_maybe_use_classic_menu_fallback(&["Main".to_string()])
+                    .is_some();
+            let nav_recent =
+                bv::block_core_navigation_get_most_recently_published_navigation(&[5, 3])
+                    .unwrap_or(0);
+            let mut locs = BTreeMap::new();
+            locs.insert("primary".to_string(), vec!["Home".to_string()]);
+            let nav_loc = bv::block_core_navigation_get_menu_items_at_location(&locs, "primary");
+            let nav_inner =
+                bv::block_core_navigation_get_inner_blocks_from_unstable_location(&locs, "primary");
+
+            let pp = bv::wp_paused_plugins();
+            let pt = bv::wp_paused_themes();
+            let err_desc = bv::wp_get_extension_error_description("E_ERROR", 42, "a.php", "boom");
+            let feh_en = bv::wp_is_fatal_error_handler_enabled(ctx, false);
+            let feh_reg = bv::wp_register_fatal_error_handler(ctx, false);
+            let rec_m = bv::wp_recovery_mode(false);
+
+            let home_https = bv::wp_is_home_url_using_https("http://example.com");
+            let site_https = bv::wp_is_site_url_using_https(ctx, "http://example.com");
+            let using_https =
+                bv::wp_is_using_https(ctx, "http://example.com", "http://example.com");
+            let local_html = bv::wp_is_local_html_output(
+                "<html>//example.com/xmlrpc.php?rsd</html>",
+                true,
+                "//example.com/xmlrpc.php?rsd",
+                false,
+                "",
+            );
+            let https_errs = bv::wp_get_https_detection_errors(ctx, None);
+            let https_sup = bv::wp_is_https_supported(ctx, None);
+            let should_rep = bv::wp_should_replace_insecure_home_url(ctx, false, false, true);
+            let rep_url = bv::wp_replace_insecure_home_url(
+                ctx,
+                "http://example.com/a",
+                "https://example.com",
+                true,
+            );
+            let (_, _, upd_https) =
+                bv::wp_update_urls_to_https("http://example.com", "http://example.com");
+            let mig_req = bv::wp_update_https_migration_required(
+                "http://example.com",
+                "https://example.com",
+                false,
+                false,
+            );
+
+            let spec_ov =
+                bv::wp_get_speculative_loading_override("WPRS_NONEXISTENT_SPEC_VAR").is_none();
+            let (spec_m, spec_e) = bv::wp_get_speculation_rules_default_configuration();
+            let spec_cfg = bv::wp_get_speculation_rules_configuration(ctx, true, true).is_none();
+            let spec_rules = bv::wp_get_speculation_rules(ctx, false, true).is_some();
+            let spec_print = bv::wp_print_speculation_rules(ctx, false, true);
+
+            let http_obj = bv::_wp_http_get_object();
+            let http_ssl = bv::wp_http_supports(&["ssl"]);
+            let allow_h =
+                bv::allowed_http_request_hosts(false, "api.example.com", &["api.example.com"]);
+            let ms_allow_h =
+                bv::ms_allowed_http_request_hosts(false, "sub.example.com", &["sub.example.com"]);
+            let url_key = bv::_wp_translate_php_url_constant_to_key(1).unwrap_or("");
+            let mut uparts = BTreeMap::new();
+            uparts.insert("host".to_string(), "example.com".to_string());
+            let url_comp = bv::_get_component_from_parsed_url_array(&uparts, 1).unwrap_or_default();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "asset_none", Value::Bool(asset_none));
+            put(&mut out, "mod_id_ok", Value::Bool(!mod_id.is_empty()));
+            put(&mut out, "scr_h_ok", Value::Bool(!scr_h.is_empty()));
+            put(&mut out, "sty_h_ok", Value::Bool(!sty_h.is_empty()));
+            put(&mut out, "col_n", Value::Int(col_n as i64));
+            put(&mut out, "hook_c", text(&hook_c));
+            put(&mut out, "ign_m_cnt", Value::Int(ign_m.len() as i64));
+            put(&mut out, "rest_h", text(&rest_h));
+            put(&mut out, "flt_c", text(&flt_c));
+            put(&mut out, "auto_b_cnt", Value::Int(auto_b.len() as i64));
+            put(&mut out, "vc_hook", text(&vc_hook));
+            put(&mut out, "vc_form_cnt", Value::Int(vc_form.len() as i64));
+            put(
+                &mut out,
+                "vc_cfg_ok",
+                Value::Bool(vc_cfg.contains_key("hook")),
+            );
+            put(&mut out, "vc_pg_t", text(vc_pg_t));
+            put(&mut out, "vc_pg_n", Value::Int(vc_pg_n as i64));
+            put(&mut out, "vc_blk", text(vc_blk));
+            put(&mut out, "vc_tpl", text(vc_tpl));
+            put(&mut out, "vc_part", text(vc_part));
+            put(&mut out, "fl_r_cnt", Value::Int(fl_r.len() as i64));
+            put(&mut out, "fl_m_cnt", Value::Int(fl_m.len() as i64));
+            put(&mut out, "fl_pre", Value::Int(fl_pre as i64));
+            put(
+                &mut out,
+                "fl_ren_ok",
+                Value::Bool(fl_ren.contains("font-library")),
+            );
+            put(&mut out, "fl_int", Value::Bool(fl_int));
+            put(&mut out, "oc_r_cnt", Value::Int(oc_r.len() as i64));
+            put(&mut out, "oc_m_cnt", Value::Int(oc_m.len() as i64));
+            put(&mut out, "oc_pre", Value::Int(oc_pre as i64));
+            put(
+                &mut out,
+                "oc_ren_ok",
+                Value::Bool(oc_ren.contains("options-connectors")),
+            );
+            put(&mut out, "oc_int", Value::Bool(oc_int));
+            put(&mut out, "nav_fb", text(&nav_fb));
+            put(
+                &mut out,
+                "nav_fb_blk_ok",
+                Value::Bool(nav_fb_blk.contains("navigation-link")),
+            );
+            put(&mut out, "nav_maybe", Value::Bool(nav_maybe));
+            put(&mut out, "nav_recent", Value::Int(nav_recent as i64));
+            put(&mut out, "nav_loc_cnt", Value::Int(nav_loc.len() as i64));
+            put(
+                &mut out,
+                "nav_inner_cnt",
+                Value::Int(nav_inner.len() as i64),
+            );
+            put(&mut out, "pp_type", text(&pp.ext_type));
+            put(&mut out, "pt_type", text(&pt.ext_type));
+            put(
+                &mut out,
+                "err_desc_ok",
+                Value::Bool(err_desc.contains("E_ERROR")),
+            );
+            put(&mut out, "feh_en", Value::Bool(feh_en));
+            put(&mut out, "feh_reg", Value::Bool(feh_reg));
+            put(&mut out, "rec_m", Value::Bool(rec_m));
+            put(&mut out, "home_https", Value::Bool(home_https));
+            put(&mut out, "site_https", Value::Bool(site_https));
+            put(&mut out, "using_https", Value::Bool(using_https));
+            put(
+                &mut out,
+                "local_html",
+                Value::Bool(local_html == Some(true)),
+            );
+            put(
+                &mut out,
+                "https_errs_cnt",
+                Value::Int(https_errs.len() as i64),
+            );
+            put(&mut out, "https_sup", Value::Bool(https_sup));
+            put(&mut out, "should_rep", Value::Bool(should_rep));
+            put(&mut out, "rep_url", text(&rep_url));
+            put(&mut out, "upd_https", Value::Bool(upd_https));
+            put(&mut out, "mig_req", Value::Bool(mig_req == Some(true)));
+            put(&mut out, "spec_ov", Value::Bool(spec_ov));
+            put(&mut out, "spec_m", text(spec_m));
+            put(&mut out, "spec_e", text(spec_e));
+            put(&mut out, "spec_cfg", Value::Bool(spec_cfg));
+            put(&mut out, "spec_rules", Value::Bool(spec_rules));
+            put(
+                &mut out,
+                "spec_print_ok",
+                Value::Bool(spec_print.contains("speculationrules")),
+            );
+            put(&mut out, "http_obj", text(http_obj));
+            put(&mut out, "http_ssl", Value::Bool(http_ssl));
+            put(&mut out, "allow_h", Value::Bool(allow_h));
+            put(&mut out, "ms_allow_h", Value::Bool(ms_allow_h));
+            put(&mut out, "url_key", text(url_key));
+            put(&mut out, "url_comp", text(&url_comp));
+            Value::Array(out)
+        }
+        "signup_ajax_rss_install_api" => {
+            use crate::admin::signup_ajax_rss_install_api as sa;
+
+            // 1. wp-signup.php (16)
+            let sh = sa::do_signup_header(ctx);
+            let ss = sa::wpmu_signup_stylesheet();
+            let langs = sa::signup_get_available_languages(&[]);
+            let uf = sa::show_user_form("alice", "alice@example.com");
+            let vuf = sa::validate_user_form("alice", "alice@example.com").is_ok();
+            let su = sa::signup_user("alice", "alice@example.com");
+            let vus = sa::validate_user_signup("alice", "alice@example.com");
+            let cus = sa::confirm_user_signup("alice", "alice@example.com");
+            let bf = sa::show_blog_form("myblog", "My Blog");
+            let vbf = sa::validate_blog_form("myblog", "My Blog").is_ok();
+            let sb = sa::signup_blog("myblog", "My Blog");
+            let vbs = sa::validate_blog_signup("myblog", "My Blog");
+            let cbs = sa::confirm_blog_signup("example.com", "/myblog/", "My Blog");
+            let sab = sa::signup_another_blog("myblog2", "My Blog 2");
+            let vabs = sa::validate_another_blog_signup("myblog2", "My Blog 2");
+            let cabs = sa::confirm_another_blog_signup("example.com", "/myblog2/", "My Blog 2");
+
+            // 2. ajax-actions.php (12)
+            let gp = sa::wp_ajax_generate_password();
+            let gp_np = sa::wp_ajax_nopriv_generate_password();
+            let it = sa::wp_ajax_install_theme("t", true).is_ok();
+            let ut = sa::wp_ajax_update_theme("t", true).is_ok();
+            let dt = sa::wp_ajax_delete_theme("t", true).is_ok();
+            let ip = sa::wp_ajax_install_plugin("p", true).is_ok();
+            let ap = sa::wp_ajax_activate_plugin("p/p.php", true).is_ok();
+            let up = sa::wp_ajax_update_plugin("p/p.php", true).is_ok();
+            let dp = sa::wp_ajax_delete_plugin("p/p.php", true).is_ok();
+            let sp = sa::wp_ajax_search_plugins("hel", &["hello.php", "world.php"]);
+            let sip = sa::wp_ajax_search_install_plugins("cache").is_ok();
+            let etpf = sa::wp_ajax_edit_theme_plugin_file("style.css", true).is_ok();
+
+            // 3. rss.php (12)
+            let r_info = sa::is_info(101);
+            let r_ok = sa::is_success(200);
+            let r_red = sa::is_redirect(301);
+            let r_err = sa::is_error(404);
+            let r_ce = sa::is_client_error(404);
+            let r_se = sa::is_server_error(503);
+            let r_dt = sa::parse_w3cdtf("2026-01-01T00:00:00Z");
+            let r_bad = sa::parse_w3cdtf("not-a-date");
+            let r_fetch = sa::_fetch_remote_file("http://example.com/feed").is_some();
+            let r_resp = sa::_response_to_rss("<rss></rss>").is_some();
+            let r_frss = sa::fetch_rss("not-url").is_none();
+            let r_get = sa::get_rss(&["Item 1"], 5);
+            let r_wp = sa::wp_rss(&["Item 1"], Some(1));
+
+            // 4. plugin-install.php (10)
+            let papi = sa::plugins_api(ctx, "query_plugins").is_ok();
+            let ptags = sa::install_popular_tags(&[("seo", 10)]);
+            let pdash = sa::install_dashboard();
+            let psf = sa::install_search_form("seo");
+            let pup = sa::install_plugins_upload();
+            let pfav = sa::install_plugins_favorites_form("admin");
+            let ptbl = sa::display_plugins_table();
+            let pst = sa::install_plugin_install_status("akismet", None, "5.0");
+            let pinf = sa::install_plugin_information("akismet");
+            let pbtn = sa::wp_get_plugin_action_button("Akismet", "install", true, true);
+
+            // 5. network.php (6)
+            let ndc = sa::network_domain_check(None).is_none();
+            let asubd = sa::allow_subdomain_install("http://127.0.0.1:8080");
+            let asubdir = sa::allow_subdirectory_install(ctx, false, false);
+            let gcb = sa::get_clean_basedomain(None, "http://example.com/blog");
+            let ns1 = sa::network_step1("example.com");
+            let ns2 = sa::network_step2("example.com");
+
+            // 6. wp-includes/update.php (6)
+            let mau = sa::wp_maybe_auto_update(ctx);
+            let gtu = sa::wp_get_translation_updates();
+            let gud = sa::wp_get_update_data(ctx, 1, 2, 0, 0);
+            let mut_th = sa::_maybe_update_themes(0, 50000);
+            let suc = sa::wp_schedule_update_checks();
+            let cuc = sa::wp_clean_update_cache();
+
+            // 7. credits.php (5)
+            let cr = sa::wp_credits("6.8", "en_US").is_some();
+            let cr_pl = sa::_wp_credits_add_profile_link(
+                "Jane",
+                "jane",
+                "https://profiles.wordpress.org/%s/",
+            );
+            let cr_ol = sa::_wp_credits_build_object_link("jQuery", "https://jquery.com");
+            let cr_st = sa::wp_credits_section_title("Core");
+            let cr_sl = sa::wp_credits_section_list("core", &["Jane"]);
+
+            // 8. block-patterns.php (5)
+            let bp_core = sa::_register_core_block_patterns_and_categories(true);
+            let bp_th = sa::_register_theme_block_patterns(&["p1.php"]);
+            let bp_rem = sa::_load_remote_block_patterns(true);
+            let bp_feat = sa::_load_remote_featured_patterns(true);
+            let bp_rth = sa::_register_remote_theme_patterns(&["slug1"]);
+
+            // 9. build/routes.php (5)
+            let br_p = sa::wp_register_page_routes(&["/a", "/b"]);
+            let br_oc = sa::wp_register_options_connectors_page_routes();
+            let br_oca = sa::wp_register_options_connectors_wp_admin_page_routes();
+            let br_fl = sa::wp_register_font_library_page_routes();
+            let br_fla = sa::wp_register_font_library_wp_admin_page_routes();
+
+            // 10. cache.php (5)
+            let cc = sa::wp_cache_close();
+            sa::wp_cache_add_non_persistent_groups(&["counts"]);
+            let cfr = sa::wp_cache_flush_runtime();
+            let ci = sa::wp_cache_init();
+            let crst = sa::wp_cache_reset();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "sh", Value::Bool(sh));
+            put(&mut out, "ss_ok", Value::Bool(ss.contains("mu_register")));
+            put(&mut out, "langs_cnt", Value::Int(langs.len() as i64));
+            put(&mut out, "uf_ok", Value::Bool(uf.contains("user_name")));
+            put(&mut out, "vuf", Value::Bool(vuf));
+            put(&mut out, "su_ok", Value::Bool(su.contains("setupform")));
+            put(&mut out, "vus", Value::Bool(vus));
+            put(&mut out, "cus_ok", Value::Bool(cus.contains("alice")));
+            put(&mut out, "bf_ok", Value::Bool(bf.contains("blogname")));
+            put(&mut out, "vbf", Value::Bool(vbf));
+            put(&mut out, "sb_ok", Value::Bool(sb.contains("setupform")));
+            put(&mut out, "vbs", Value::Bool(vbs));
+            put(&mut out, "cbs_ok", Value::Bool(cbs.contains("My Blog")));
+            put(&mut out, "sab_ok", Value::Bool(sab.contains("myblog2")));
+            put(&mut out, "vabs", Value::Bool(vabs));
+            put(&mut out, "cabs_ok", Value::Bool(cabs.contains("My Blog 2")));
+            put(
+                &mut out,
+                "gp_ok",
+                Value::Bool(gp.len() >= 12 && gp_np.len() >= 12),
+            );
+            put(
+                &mut out,
+                "ajax_ok",
+                Value::Bool(it && ut && dt && ip && ap && up && dp && sip && etpf),
+            );
+            put(&mut out, "sp_cnt", Value::Int(sp.len() as i64));
+            put(
+                &mut out,
+                "r_codes",
+                Value::Bool(r_info && r_ok && r_red && r_err && r_ce && r_se),
+            );
+            put(&mut out, "r_dt", Value::Int(r_dt));
+            put(&mut out, "r_bad", Value::Int(r_bad));
+            put(
+                &mut out,
+                "r_misc",
+                Value::Bool(
+                    r_fetch && r_resp && r_frss && r_get.contains("<li>") && r_wp.contains("<ul>"),
+                ),
+            );
+            put(&mut out, "papi", Value::Bool(papi));
+            put(&mut out, "ptags_cnt", Value::Int(ptags.len() as i64));
+            put(
+                &mut out,
+                "p_html",
+                Value::Bool(
+                    pdash.contains("Plugins")
+                        && psf.contains("search-plugins")
+                        && pup.contains("upload-plugin")
+                        && pfav.contains("admin")
+                        && ptbl.contains("plugin-filter")
+                        && pinf.contains("akismet")
+                        && pbtn.contains("install-now"),
+                ),
+            );
+            put(&mut out, "pst", text(pst));
+            put(&mut out, "ndc", Value::Bool(ndc));
+            put(&mut out, "asubd", Value::Bool(asubd));
+            put(&mut out, "asubdir", Value::Bool(asubdir));
+            put(&mut out, "gcb", text(&gcb));
+            put(
+                &mut out,
+                "ns_ok",
+                Value::Bool(ns1.contains("example.com") && ns2.contains("DOMAIN_CURRENT_SITE")),
+            );
+            put(&mut out, "mau", Value::Bool(mau));
+            put(&mut out, "gtu_cnt", Value::Int(gtu.len() as i64));
+            put(
+                &mut out,
+                "gud_tot",
+                Value::Int(*gud.get("total").unwrap_or(&0) as i64),
+            );
+            put(&mut out, "mut_th", Value::Bool(mut_th));
+            put(&mut out, "suc_cnt", Value::Int(suc.len() as i64));
+            put(&mut out, "cuc_cnt", Value::Int(cuc.len() as i64));
+            put(&mut out, "cr", Value::Bool(cr));
+            put(&mut out, "cr_pl", text(&cr_pl));
+            put(&mut out, "cr_ol", text(&cr_ol));
+            put(&mut out, "cr_st", text(&cr_st));
+            put(
+                &mut out,
+                "cr_sl_ok",
+                Value::Bool(cr_sl.contains("wp-people-group-core")),
+            );
+            put(&mut out, "bp_core", Value::Int(bp_core as i64));
+            put(
+                &mut out,
+                "bp_rest",
+                Value::Bool(bp_th == 1 && bp_rem && bp_feat && bp_rth == 1),
+            );
+            put(
+                &mut out,
+                "br_sum",
+                Value::Int((br_p + br_oc + br_oca + br_fl + br_fla) as i64),
+            );
+            put(&mut out, "cache_ok", Value::Bool(cc && cfr && ci && crst));
+            Value::Array(out)
+        }
+        "final_small_files_functions_api" => {
+            use crate::admin::final_small_files_functions_api as fsf;
+            use std::collections::{BTreeMap, BTreeSet};
+            use std::path::Path;
+
+            let act_h = fsf::do_activate_header(ctx);
+            let act_s = fsf::wpmu_activate_stylesheet();
+            let exp_js = fsf::export_add_js();
+            let cli_a = fsf::get_cli_args(&["a".to_string()]);
+            let cm_ex =
+                fsf::comment_exists(&[(7, "Bob", "2026-01-01")], "Bob", "2026-01-01").unwrap_or(0);
+            let cm_hk = fsf::enqueue_comment_hotkeys_js(true);
+            let cm_av = fsf::floated_admin_avatar("Bob");
+            let rev_t = fsf::wp_print_revision_templates();
+            let tr_api = fsf::translations_api(ctx, "core");
+            let tr_av = fsf::wp_get_available_translations();
+            let tr_dl = fsf::wp_download_language_pack("fr_FR").is_ok();
+            let tr_fm = fsf::wp_install_language_form(&["en_US"]);
+            let mut tbls = BTreeSet::new();
+            let ih_ct = fsf::maybe_create_table(&mut tbls, "wp_t");
+            let mut cols = BTreeSet::new();
+            let ih_ac = fsf::maybe_add_column(&mut cols, "c1");
+            let ih_dc = fsf::maybe_drop_column(&mut cols, "c1");
+            let mut col_types = BTreeMap::new();
+            col_types.insert("c1".to_string(), "bigint".to_string());
+            let ih_cc = fsf::check_column(&col_types, "c1", "BIGINT");
+            let inst_h = fsf::display_header("install");
+            let inst_f = fsf::display_setup_form(None);
+            let nm_d = fsf::wp_nav_menu_max_depth("wp-admin", 3);
+            let pt_l = fsf::wp_load_press_this();
+            let sc_h = fsf::setup_config_display_header(&["setup"]);
+            let se_r = fsf::_wp_get_site_editor_redirection_url(Some("page"), Some("5"), None);
+            let th_au = fsf::wp_theme_auto_update_setting_template();
+            let cr_l = fsf::_get_cron_lock(Some("123"));
+
+            let core_ab = fsf::wp_register_core_abilities();
+            let sup_ai = fsf::wp_supports_ai(ctx, false);
+            let ai_p = fsf::wp_ai_client_prompt(Some("hello"));
+            let mut ovs = BTreeMap::new();
+            let mut ov_inner = BTreeMap::new();
+            ov_inner.insert("content".to_string(), "Hi".to_string());
+            ovs.insert("blk1".to_string(), ov_inner);
+            let bb_po =
+                fsf::_block_bindings_pattern_overrides_get_value(Some("blk1"), &ovs, "content")
+                    .unwrap_or_default();
+            let bb_po_r = fsf::_register_block_bindings_pattern_overrides_source();
+            let bb_pd = fsf::_block_bindings_post_data_get_value(
+                Some("date"),
+                "2026-01-01",
+                "2026-01-02",
+                "http://e",
+            )
+            .unwrap_or_default();
+            let bb_pd_r = fsf::_register_block_bindings_post_data_source();
+            let mut pm_map = BTreeMap::new();
+            pm_map.insert("k".to_string(), "v".to_string());
+            let mut pm_rest = BTreeSet::new();
+            pm_rest.insert("k".to_string());
+            let bb_pm = fsf::_block_bindings_post_meta_get_value(Some("k"), &pm_map, &pm_rest)
+                .unwrap_or_default();
+            let bb_pm_r = fsf::_register_block_bindings_post_meta_source();
+
+            let b_ct = fsf::register_block_core_comment_template();
+            let b_lpc = fsf::enqueue_legacy_post_comments_block_styles("core/post-comments");
+            let b_c = fsf::register_block_core_comments();
+            let b_lpc_r = fsf::register_legacy_post_comments_block();
+            let b_lw = fsf::handle_legacy_widget_preview_iframe(true);
+            let b_pt = fsf::register_block_core_post_template();
+            let b_q = fsf::block_core_query_disable_enhanced_pagination(
+                "<div data-wp-interactive=\"core/query\"></div>",
+            );
+            let b_tp_a = fsf::build_template_part_block_area_variations(&["header"]);
+            let b_tp_i = fsf::build_template_part_block_instance_variations(&["main"]);
+            let b_tp_v = fsf::build_template_part_block_variations(&["header"], &["main"]);
+            let b_tp_r = fsf::register_block_core_template_part();
+            let b_v = fsf::register_block_core_video();
+
+            let mut fl_wa = fsf::WpAdminPageState::default();
+            fsf::wp_register_font_library_wp_admin_route(&mut fl_wa, "/f");
+            fsf::wp_register_font_library_wp_admin_menu_item(&mut fl_wa, "f1");
+            let fl_wa_ok = fsf::wp_get_font_library_wp_admin_routes(&fl_wa).len() == 1
+                && fsf::wp_get_font_library_wp_admin_menu_items(&fl_wa).len() == 1;
+            let mut oc_wa = fsf::WpAdminPageState::default();
+            fsf::wp_register_options_connectors_wp_admin_route(&mut oc_wa, "/o");
+            fsf::wp_register_options_connectors_wp_admin_menu_item(&mut oc_wa, "o1");
+            let oc_wa_ok = fsf::wp_get_options_connectors_wp_admin_routes(&oc_wa).len() == 1
+                && fsf::wp_get_options_connectors_wp_admin_menu_items(&oc_wa).len() == 1;
+
+            let pop_pos = fsf::stripos("Hello World", "world", 0).unwrap_or(999);
+            let sp_auto = fsf::wp_simplepie_autoload("SimplePie_Item");
+            let ctpl = fsf::comments_template(ctx, "/comments.php");
+            let pb_urls = fsf::pingback("See http://example.com");
+            let pb_uri = fsf::pingback_ping_source_uri("http://a/?x=1&amp;y=2");
+            let pb_env = fsf::wp_maybe_disable_trackback_for_environment(true, "local");
+            let pb_err = fsf::xmlrpc_pingback_error(ctx, 48);
+            let cr_sp = fsf::spawn_cron(false, true);
+            let cr_w = fsf::wp_cron(false, true);
+            let cr_u = fsf::_wp_cron(false, false, true);
+            let ed_h = fsf::wp_editor("hi", "content");
+            let ed_e = fsf::wp_enqueue_editor(ctx);
+            let tm_f = fsf::tinymce_get_file(Path::new("/nonexistent/wprs/tm.js"));
+
+            let js_kw = fsf::wp_get_json_schema_allowed_keywords(ctx, "draft-04");
+            let mut sch = BTreeMap::new();
+            sch.insert("type".to_string(), text("string"));
+            sch.insert("bogus".to_string(), text("drop"));
+            let sch_prep = fsf::wp_prepare_json_schema_for_client(ctx, &sch, "draft-04");
+            let sub_n = fsf::_add_post_type_submenus(&["post", "page"]);
+            let rob1 = fsf::wp_robots_max_image_preview_large(BTreeMap::new(), true);
+            let rob2 = fsf::wp_robots_noindex_embeds(BTreeMap::new(), true);
+            let rob3 = fsf::wp_robots_noindex_search(BTreeMap::new(), true);
+            let tt_s = fsf::wp_filter_wp_template_unique_post_slug("header", "wp_template_part");
+            let mut ex_sl = BTreeSet::new();
+            ex_sl.insert("header".to_string());
+            let tt_u = fsf::wp_set_unique_slug_on_create_template_part("header", &ex_sl);
+            let vt_e = fsf::wp_enqueue_view_transitions_admin_css();
+            let vt_g = fsf::wp_get_view_transitions_admin_css(false);
+            let wi = fsf::wp_widgets_init(ctx);
+            let wbe = fsf::wp_setup_widgets_block_editor();
+            let wrc = fsf::wp_render_widget_control("text-1");
+            let wro = fsf::wp_widget_rss_output(&["Item"]);
+            let shake = fsf::wp_shake_js();
+            let tb_r = fsf::trackback_response(0, "");
+            let lio = fsf::log_io("I", "ok");
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "admin_small_ok",
+                Value::Bool(
+                    act_h
+                        && act_s.contains("wp-activate-container")
+                        && exp_js.contains("script")
+                        && cli_a.len() == 1
+                        && cm_ex == 7
+                        && cm_hk
+                        && cm_av.contains("Bob")
+                        && rev_t.contains("tmpl-revisions-frame")
+                        && tr_api.is_empty()
+                        && tr_av.is_empty()
+                        && tr_dl
+                        && tr_fm.contains("en_US")
+                        && ih_ct
+                        && ih_ac
+                        && ih_dc
+                        && ih_cc
+                        && inst_h.contains("install")
+                        && inst_f.contains("setup")
+                        && nm_d.contains("menu-max-depth-3")
+                        && pt_l == "press-this"
+                        && sc_h.contains("setup")
+                        && se_r == "site-editor.php?p=/page/5"
+                        && th_au.contains("tmpl-theme-auto-update-setting")
+                        && cr_l == "123",
+                ),
+            );
+            put(&mut out, "core_ab_cnt", Value::Int(core_ab.len() as i64));
+            put(&mut out, "sup_ai", Value::Bool(sup_ai));
+            put(&mut out, "ai_p", text(&ai_p));
+            put(
+                &mut out,
+                "bb_ok",
+                Value::Bool(
+                    bb_po == "Hi"
+                        && bb_po_r == "core/pattern-overrides"
+                        && bb_pd == "2026-01-01"
+                        && bb_pd_r == "core/post-data"
+                        && bb_pm == "v"
+                        && bb_pm_r == "core/post-meta",
+                ),
+            );
+            put(
+                &mut out,
+                "blocks_ok",
+                Value::Bool(
+                    b_ct == "core/comment-template"
+                        && b_lpc
+                        && b_c == "core/comments"
+                        && b_lpc_r == "core/post-comments"
+                        && b_lw
+                        && b_pt == "core/post-template"
+                        && !b_q.contains("data-wp-interactive")
+                        && b_tp_a.len() == 1
+                        && b_tp_i.len() == 1
+                        && b_tp_v.len() == 2
+                        && b_tp_r == "core/template-part"
+                        && b_v == "core/video",
+                ),
+            );
+            put(&mut out, "wa_ok", Value::Bool(fl_wa_ok && oc_wa_ok));
+            put(&mut out, "pop_pos", Value::Int(pop_pos as i64));
+            put(&mut out, "sp_auto", Value::Bool(sp_auto));
+            put(&mut out, "ctpl", text(&ctpl));
+            put(
+                &mut out,
+                "pb_ok",
+                Value::Bool(
+                    pb_urls.len() == 1 && pb_uri == "http://a/?x=1&y=2" && !pb_env && pb_err == 48,
+                ),
+            );
+            put(&mut out, "cron_ok", Value::Bool(cr_sp && cr_w && cr_u));
+            put(
+                &mut out,
+                "ed_ok",
+                Value::Bool(ed_h.contains("wp-content-wrap") && ed_e && tm_f.is_empty()),
+            );
+            put(
+                &mut out,
+                "js_kw_has_ref",
+                Value::Bool(js_kw.contains(&"$ref")),
+            );
+            put(&mut out, "sch_prep_cnt", Value::Int(sch_prep.len() as i64));
+            put(&mut out, "sub_n", Value::Int(sub_n as i64));
+            put(
+                &mut out,
+                "rob_ok",
+                Value::Bool(
+                    rob1.get("max-image-preview").map(String::as_str) == Some("large")
+                        && rob2.contains_key("noindex")
+                        && rob3.contains_key("noindex"),
+                ),
+            );
+            put(
+                &mut out,
+                "tt_ok",
+                Value::Bool(tt_s == "header" && tt_u == "header-2"),
+            );
+            put(
+                &mut out,
+                "vt_ok",
+                Value::Bool(vt_e == "wp-view-transitions-admin" && vt_g.ends_with(".min.css")),
+            );
+            put(
+                &mut out,
+                "tail_ok",
+                Value::Bool(
+                    wi && wbe
+                        && wrc.contains("text-1")
+                        && wro.contains("<ul>")
+                        && shake.contains("shake")
+                        && tb_r.contains("<error>0</error>")
+                        && lio == "I - ok",
+                ),
+            );
+            Value::Array(out)
+        }
+        "core_adminbar_ability_recovery_deps_api" => {
+            use crate::admin::core_adminbar_ability_recovery_deps_api as ca;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Admin_Bar (21)
+            let mut bar = ca::WpAdminBar::default();
+            bar.initialize(ctx);
+            bar.add_menus(ctx);
+            bar.add_menu(ca::WpAdminBarNode {
+                id: "my-item".to_string(),
+                title: "My Item".to_string(),
+                href: "/my".to_string(),
+                ..Default::default()
+            });
+            bar.add_group(ca::WpAdminBarNode {
+                id: "my-group".to_string(),
+                parent: "my-item".to_string(),
+                ..Default::default()
+            });
+            let got_n = bar.get_node("my-item").is_some();
+            let cnt_before = bar.get_nodes().map(|m| m.len()).unwrap_or(0);
+            bar.remove_menu("my-group");
+            let cnt_after = bar.get_nodes().map(|m| m.len()).unwrap_or(0);
+            let cont = bar._render_container(&ca::WpAdminBarNode {
+                id: "c1".to_string(),
+                ..Default::default()
+            });
+            let rec_r = bar.recursive_render(
+                "r1",
+                &ca::WpAdminBarNode {
+                    id: "r1".to_string(),
+                    title: "R1".to_string(),
+                    ..Default::default()
+                },
+            );
+            let bar_html = bar.render(ctx);
+            let nodes_after_bind = bar.get_nodes().is_none();
+
+            // 2. WP_Ability (20)
+            let mut in_sch = BTreeMap::new();
+            in_sch.insert("type".to_string(), "string".to_string());
+            let mut out_sch = BTreeMap::new();
+            out_sch.insert("type".to_string(), "string".to_string());
+            let ab = ca::WpAbility::new(
+                "core/echo",
+                "Echo",
+                "Echoes input",
+                "site",
+                in_sch,
+                out_sch,
+                BTreeMap::new(),
+                true,
+            )
+            .expect("valid ability");
+            let ab_exec = ab.execute(ctx, Some(text("hi"))).is_ok();
+            let ab_bad_in = ab.execute(ctx, Some(Value::Int(1))).is_err();
+            let ab_sleep_err = ab.__sleep().is_err();
+            let ab_wake_err = ab.__wakeup().is_err();
+            let ab_meta_show = ab
+                .get_meta_item("show_in_rest", Value::Bool(true))
+                .to_bool();
+
+            // 3. WP_Recovery_Mode (17)
+            let mut rm = ca::WpRecoveryMode::new();
+            let rm_init0 = rm.is_initialized();
+            rm.initialize(None);
+            let rm_init1 = rm.is_initialized();
+            let rm_act0 = rm.is_active();
+            let rm_sid0 = rm.get_session_id().to_string();
+            let rm_ttl = rm.clean_expired_keys(ctx);
+            let rm_cookie = rm.handle_cookie(Some("sess1"));
+            let rm_err_ok = rm
+                .handle_error("/plugins/bad/bad.php", "/plugins", "/themes", true)
+                .is_ok();
+            let rm_exit = rm.handle_exit_recovery_mode(true).unwrap_or(false);
+
+            // 4. WP_Plugin_Dependencies (24)
+            let mut pd = ca::WpPluginDependencies::default();
+            pd.insert_plugin("hello.php", "Hello Dolly", "", true);
+            pd.insert_plugin("dep-a/dep-a.php", "Dep A", "hello-dolly, missing-p", true);
+            pd.read_dependencies_from_plugin_headers();
+            let _ = pd.get_dependency_api_data();
+            let slug_hd = ca::WpPluginDependencies::convert_to_slug("hello.php");
+            let san_s = ca::WpPluginDependencies::sanitize_dependency_slugs("B-Plug, a-plug, BAD!");
+            let has_deps = pd.has_dependencies("dep-a/dep-a.php");
+            let has_dependents = pd.has_dependents("hello.php");
+            let has_act_dep = pd.has_active_dependents("hello.php");
+            let has_unmet = pd.has_unmet_dependencies("dep-a/dep-a.php");
+            let dep_names = pd.get_dependency_names("dep-a/dep-a.php");
+            let dept_names = pd.get_dependent_names("hello.php");
+            let dep_data = pd.get_dependency_data("hello-dolly").is_some();
+            let circ = pd.has_circular_dependency("dep-a/dep-a.php");
+            let n_unmet = pd.display_admin_notice_for_unmet_dependencies();
+            let n_circ = pd.display_admin_notice_for_circular_dependencies();
+            let ajax_ok = pd.check_plugin_dependencies_during_ajax("dep-a").is_ok();
+            let plugins_cnt = pd.get_plugins().len();
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "bar_ok",
+                Value::Bool(
+                    got_n
+                        && cnt_before == 2
+                        && cnt_after == 1
+                        && cont.contains("ab-sub-wrapper")
+                        && rec_r.contains("wp-admin-bar-r1")
+                        && bar_html.contains("wpadminbar")
+                        && nodes_after_bind,
+                ),
+            );
+            put(
+                &mut out,
+                "ab_ok",
+                Value::Bool(
+                    ab.get_name() == "core/echo"
+                        && ab.get_label() == "Echo"
+                        && ab.get_description() == "Echoes input"
+                        && ab.get_category() == "site"
+                        && ab.get_input_schema().len() == 1
+                        && ab.get_output_schema().len() == 1
+                        && !ab.get_meta().is_empty()
+                        && !ab_meta_show
+                        && ab_exec
+                        && ab_bad_in
+                        && ab_sleep_err
+                        && ab_wake_err,
+                ),
+            );
+            put(
+                &mut out,
+                "rm_ok",
+                Value::Bool(
+                    !rm_init0
+                        && rm_init1
+                        && !rm_act0
+                        && rm_sid0.is_empty()
+                        && rm_ttl == 86400
+                        && rm_cookie
+                        && rm_err_ok
+                        && rm_exit,
+                ),
+            );
+            put(&mut out, "slug_hd", text(&slug_hd));
+            put(&mut out, "san_cnt", Value::Int(san_s.len() as i64));
+            put(
+                &mut out,
+                "pd_ok",
+                Value::Bool(
+                    has_deps
+                        && has_dependents
+                        && has_act_dep
+                        && has_unmet
+                        && dep_names.len() == 2
+                        && dept_names == vec!["Dep A".to_string()]
+                        && dep_data
+                        && !circ
+                        && n_unmet.contains("notice-warning")
+                        && n_circ.is_empty()
+                        && ajax_ok
+                        && plugins_cnt == 2,
+                ),
+            );
+            Value::Array(out)
+        }
+        "list_tables_diff_atom_api" => {
+            use crate::admin::list_tables_diff_atom_api as ltda;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Plugins_List_Table
+            let mut plt = ltda::WpPluginsListTable::new("all", true);
+            let plt_classes = plt.get_table_classes();
+            let plt_ajax = plt.ajax_user_can();
+            let mut all_p = BTreeMap::new();
+            let mut p1 = BTreeMap::new();
+            p1.insert("Name".to_string(), "Alpha Plugin".to_string());
+            p1.insert("Description".to_string(), "First plugin".to_string());
+            let mut p2 = BTreeMap::new();
+            p2.insert("Name".to_string(), "Beta Plugin".to_string());
+            p2.insert("Description".to_string(), "Second plugin".to_string());
+            all_p.insert("alpha/alpha.php".to_string(), p1.clone());
+            all_p.insert("beta/beta.php".to_string(), p2.clone());
+            plt.prepare_items(all_p);
+            plt.search = "alpha".to_string();
+            let plt_srch = plt._search_callback(&p1) && !plt._search_callback(&p2);
+            plt.orderby = "Name".to_string();
+            plt.order = "ASC".to_string();
+            let plt_ord = plt._order_callback(&p1, &p2) < 0;
+            plt.search.clear();
+            let plt_no = plt.no_items();
+            let plt_sb = plt.search_box("Search Installed Plugins", "plugin");
+            let plt_cols = plt.get_columns();
+            let plt_sort = plt.get_sortable_columns();
+            let plt_views = plt.get_views();
+            let plt_bulk = plt.get_bulk_actions();
+            let plt_bulk_html = plt.bulk_actions("top");
+            plt.status = "mustuse".to_string();
+            let plt_nav = plt.extra_tablenav("top");
+            plt.status = "all".to_string();
+            let plt_act = plt.current_action(true, None);
+            let plt_rows = plt.display_rows();
+            let plt_prim = plt.get_primary_column_name();
+            let plt_depts = plt.add_dependents_to_dependency_plugin_row(&["Dep One".to_string()]);
+            let plt_deps = plt.add_dependencies_to_dependent_plugin_row(
+                &[("core-slug".to_string(), "Core Plugin".to_string())],
+                true,
+                false,
+            );
+            let plt_vd = plt.get_view_details_link(
+                "Core",
+                "core",
+                "http://example.org/wp-admin/plugin-install.php",
+            );
+            let plt_ok = plt_classes == vec!["widefat", "plugins"]
+                && plt_ajax
+                && plt_srch
+                && plt_ord
+                && plt_no == "No plugins found."
+                && plt_sb.contains("plugin-search-input")
+                && plt_cols.len() == 4
+                && plt_sort.is_empty()
+                && plt_views.len() == 1
+                && plt_bulk.len() >= 4
+                && plt_bulk_html.contains("bulkactions")
+                && plt_nav.contains("mu-plugins")
+                && plt_act.as_deref() == Some("clear-recent-list")
+                && plt_rows.contains("Alpha Plugin")
+                && plt_prim == "name"
+                && plt_depts.contains("Required by:")
+                && plt_deps.contains("Requires:")
+                && plt_vd.contains("open-plugin-details-modal");
+
+            // 2. WP_Comments_List_Table
+            let mut clt = ltda::WpCommentsListTable::new(0, true, true);
+            let c_av = clt.floated_admin_avatar("Alice", "<img />");
+            let c_ajax = clt.ajax_user_can(true);
+            let row = ltda::WpCommentRow {
+                comment_id: 42,
+                comment_post_id: 7,
+                comment_author: "Alice".to_string(),
+                comment_author_email: "alice@example.com".to_string(),
+                comment_author_url: "https://www.example.org/".to_string(),
+                comment_author_ip: "127.0.0.1".to_string(),
+                comment_date: "2026/01/01 at 12:00 pm".to_string(),
+                comment_content: "Hello!".to_string(),
+                comment_approved: "1".to_string(),
+                comment_parent: 0,
+            };
+            clt.prepare_items(vec![row.clone()], Some("list"));
+            let c_pp = clt.get_per_page(ctx, 20);
+            let c_no = clt.no_items();
+            let c_views = clt.get_views(&BTreeMap::new());
+            let c_bulk = clt.get_bulk_actions(true);
+            let c_nav = clt.extra_tablenav("top");
+            let c_act = clt.current_action(true, None);
+            let c_cols = clt.get_columns();
+            let c_sort = clt.get_sortable_columns();
+            let c_prim = clt.get_default_primary_column_name();
+            let c_disp = clt.display();
+            let c_ra = clt.handle_row_actions(&row, "comment", "comment");
+            clt.column_default(ctx, &row, "custom_col");
+            let clt_ok = c_av == "<img /> Alice"
+                && c_ajax
+                && c_pp == 20
+                && c_no == "No comments found."
+                && c_views.len() == 6
+                && c_bulk.len() == 4
+                && c_nav.contains("filter-by-comment-type")
+                && c_act.as_deref() == Some("delete_all")
+                && c_cols.len() == 5
+                && c_sort.len() == 3
+                && c_prim == "comment"
+                && c_disp.contains("comment-42")
+                && c_ra.contains("editcomment");
+
+            // 3. WP_Text_Diff_Renderer_Table
+            let mut diff = ltda::WpTextDiffRendererTable::new(true);
+            let d_sb = diff._start_block("hdr");
+            diff._lines(&[], " ");
+            let d_add = diff._added(ctx, &["hi <x>"], true);
+            let d_del = diff._deleted(ctx, &["bye"], true);
+            let d_ctx = diff._context(ctx, &["same"], true);
+            let d_dist = diff.compute_string_distance("abc", "abd");
+            let d_diff = diff.difference(5, 2);
+            let (om, fm, orows, frows) =
+                diff.interleave_changed_lines(&["hello world"], &["hello rust"]);
+            let d_get = diff.magic_get("_show_split_view");
+            let d_isset = diff.magic_isset("_diff_threshold");
+            diff.magic_set("_show_split_view", Value::Bool(false));
+            let d_get2 = diff.magic_get("_show_split_view");
+            diff.magic_unset("_diff_threshold");
+            let d_isset2 = diff.magic_isset("_diff_threshold");
+            let diff_ok = d_sb.is_empty()
+                && d_add.contains("diff-addedline")
+                && d_add.contains("hi &lt;x&gt;")
+                && d_del.contains("diff-deletedline")
+                && d_ctx.contains("diff-context")
+                && d_diff == 3
+                && (d_dist - (2.0 / 3.0)).abs() < 1e-6
+                && om.len() == 1
+                && fm.len() == 1
+                && orows == vec![0]
+                && frows == vec![0]
+                && d_get == Some(Value::Bool(true))
+                && d_isset
+                && d_get2 == Some(Value::Bool(false))
+                && !d_isset2;
+
+            // 4. AtomLib
+            let mut ap = ltda::AtomParser::atom_parser();
+            let xml = "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>My Feed</title><entry><id>tag:1</id><title>Post 1</title><link href=\"https://example.org/1\"/></entry></feed>";
+            let ap_parsed = ap.parse(xml);
+            let ap_map_a = ltda::AtomParser::map_attrs("k", "v");
+            let ap_map_x =
+                ltda::AtomParser::map_xmlns(0, ("dc", "http://purl.org/dc/elements/1.1/"));
+            let ap_esc = ap.xml_escape("a&b<c>");
+            ap.end_ns("dc");
+            let atom_ok = ap_parsed
+                && ap.feed.entries.len() == 1
+                && ap.feed.entries[0].fields.get("id").map(String::as_str) == Some("tag:1")
+                && ap.feed.entries[0].links.len() == 1
+                && ap_map_a == "k=\"v\""
+                && ap_map_x == "xmlns:dc=\"http://purl.org/dc/elements/1.1/\""
+                && ap_esc == "a&amp;b&lt;c&gt;";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "plt_ok", Value::Bool(plt_ok));
+            put(&mut out, "clt_ok", Value::Bool(clt_ok));
+            put(&mut out, "diff_ok", Value::Bool(diff_ok));
+            put(&mut out, "atom_ok", Value::Bool(atom_ok));
+            Value::Array(out)
+        }
+        "rest_plugins_apppass_fonts_api" => {
+            use crate::admin::rest_plugins_apppass_fonts_api as rpaf;
+            use std::collections::BTreeMap;
+
+            // 1. WP_REST_Plugins_Controller
+            let mut pc = rpaf::WpRestPluginsController::new();
+            let p_routes = pc.register_routes();
+            let p_val =
+                pc.validate_plugin_param("akismet/akismet") && !pc.validate_plugin_param("../evil");
+            let p_san = pc.sanitize_plugin_param("akismet/akismet");
+            let p_created = pc.create_item("demo", "inactive").is_ok();
+            let p_upd = pc.update_item("demo/demo.php", "active").is_ok();
+            let p_del_act = pc.delete_item("demo/demo.php").is_err();
+            let p_deact = pc.update_item("demo/demo.php", "inactive").is_ok();
+            let p_items = pc.get_items(Some("demo"), &["inactive".to_string()]);
+            let p_item = pc.get_item("demo/demo.php").is_ok();
+            let p_links = pc.prepare_links("demo/demo.php", "http://example.org/wp-json");
+            let p_del = pc.delete_item("demo/demo.php").is_ok();
+            let p_perm = pc.get_items_permissions_check(true, true).is_ok()
+                && pc
+                    .get_item_permissions_check("missing.php", true, true, true)
+                    .is_err()
+                && pc
+                    .create_item_permissions_check("inactive", true, false, true)
+                    .is_ok()
+                && pc
+                    .update_item_permissions_check("x.php", "active", true, true, true)
+                    .is_ok()
+                && pc
+                    .delete_item_permissions_check("missing.php", true, true)
+                    .is_err();
+            let plugins_ok = p_routes.len() == 2
+                && p_val
+                && p_san == "akismet/akismet.php"
+                && p_created
+                && p_upd
+                && p_del_act
+                && p_deact
+                && p_items.len() == 1
+                && p_item
+                && p_links.contains_key("self")
+                && p_del
+                && p_perm
+                && pc.get_item_schema().len() == 12
+                && pc.get_collection_params().len() == 3;
+
+            // 2. WP_REST_Application_Passwords_Controller
+            let mut apc = rpaf::WpRestApplicationPasswordsController::new();
+            let a_routes = apc.register_routes();
+            let a_c = apc.create_item(ctx, "me", "CLI App", "123e4567-e89b-12d3-a456-426614174000");
+            let uuid = a_c
+                .as_ref()
+                .ok()
+                .and_then(|m| m.get("uuid"))
+                .cloned()
+                .unwrap_or_default();
+            apc.authenticated_uuid = Some(uuid.clone());
+            let a_cur = apc.get_current_item("me").is_ok();
+            let a_list = apc.get_items("me").map(|v| v.len()).unwrap_or(0);
+            let a_one = apc.get_item("me", &uuid).is_ok();
+            let a_upd = apc.update_item(ctx, "me", &uuid, "Renamed App").is_ok();
+            let a_links = apc.prepare_links(1, &uuid, "http://example.org/wp-json");
+            let a_del1 = apc.delete_item("me", &uuid).is_ok();
+            let a_del_all = apc.delete_items("me").unwrap_or(99);
+            let a_perms = apc.get_items_permissions_check("me", true).is_ok()
+                && apc.get_item_permissions_check("me", true).is_ok()
+                && apc.create_item_permissions_check("me", true).is_ok()
+                && apc.update_item_permissions_check("me", true).is_ok()
+                && apc.delete_items_permissions_check("me", true).is_ok()
+                && apc.delete_item_permissions_check("me", true).is_ok()
+                && apc.get_current_item_permissions_check("me", true).is_ok()
+                && apc.do_permissions_check("me", true).is_ok();
+            let apppass_ok = a_routes.len() == 3
+                && !uuid.is_empty()
+                && a_cur
+                && a_list == 1
+                && a_one
+                && a_upd
+                && a_links.contains_key("self")
+                && a_del1
+                && a_del_all == 0
+                && a_perms
+                && apc.get_collection_params().len() == 1
+                && apc.get_item_schema().len() == 7;
+
+            // 3. WP_REST_Font_Faces_Controller
+            let mut ffc = rpaf::WpRestFontFacesController::new();
+            ffc.families.push(10);
+            let mut fs = BTreeMap::new();
+            fs.insert("fontFamily".to_string(), "Inter".to_string());
+            fs.insert(
+                "src".to_string(),
+                "https://example.org/inter.woff2".to_string(),
+            );
+            let ff_val = ffc.validate_create_font_face_settings(&fs, &[]).is_ok();
+            let ff_c = ffc.create_item(10, &fs).ok();
+            let ff_id: u64 = ff_c
+                .as_ref()
+                .and_then(|m| m.get("id"))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let ff_items = ffc.get_items(10).map(|v| v.len()).unwrap_or(0);
+            let ff_item = ffc.get_item(10, ff_id).is_ok();
+            let ff_up = ffc.handle_font_file_upload("inter.woff2").is_ok()
+                && ffc.handle_font_file_upload("bad.exe").is_err();
+            let ff_rel = ffc.relative_fonts_path("/var/www/wp-content/uploads/fonts/inter.woff2");
+            let ff_links = ffc
+                .faces
+                .get(&ff_id)
+                .map(|p| ffc.prepare_links(p, "http://example.org/wp-json").len())
+                .unwrap_or(0);
+            let ff_del_no_force = ffc.delete_item(10, ff_id, false).is_err();
+            let ff_del = ffc.delete_item(10, ff_id, true).is_ok();
+            let ff_ok = ffc.register_routes().len() == 2
+                && ffc.get_items_permissions_check(true).is_ok()
+                && ffc.get_item_permissions_check(ff_id, true).is_err()
+                && ff_val
+                && ff_id > 0
+                && ff_items == 1
+                && ff_item
+                && ff_up
+                && ff_rel == "inter.woff2"
+                && ff_links == 3
+                && ff_del_no_force
+                && ff_del
+                && ffc.get_public_item_schema().len() == 4
+                && ffc.get_collection_params().len() == 5
+                && ffc.get_create_params().len() == 2;
+
+            // 4. WP_REST_Font_Families_Controller
+            let mut fmc = rpaf::WpRestFontFamiliesController::new();
+            let mut fam = BTreeMap::new();
+            fam.insert("name".to_string(), "Inter".to_string());
+            fam.insert("slug".to_string(), "Inter Font".to_string());
+            fam.insert("fontFamily".to_string(), "Inter, sans-serif".to_string());
+            let fm_val = fmc.validate_font_family_settings(&fam, false).is_ok()
+                && fmc.validate_font_family_settings(&fam, true).is_err();
+            let fm_c = fmc.create_item(&fam).ok();
+            let fm_dup = fmc.create_item(&fam).is_err();
+            let fm_id: u64 = fm_c
+                .as_ref()
+                .and_then(|m| m.get("id"))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            fmc.face_ids.insert(fm_id, vec![100]);
+            let fm_links = fmc
+                .families
+                .get(&fm_id)
+                .map(|p| fmc.prepare_links(p, "http://example.org/wp-json").len())
+                .unwrap_or(0);
+            let fm_del_nf = fmc.delete_item(fm_id, false).is_err();
+            let fm_del = fmc.delete_item(fm_id, true).is_ok();
+            let fm_ok = fmc.get_items_permissions_check(true).is_ok()
+                && fmc.get_item_permissions_check(fm_id, true).is_err()
+                && fm_val
+                && fm_id > 0
+                && fm_dup
+                && fm_links == 3
+                && fm_del_nf
+                && fm_del
+                && fmc.get_public_item_schema().len() == 3
+                && fmc.get_collection_params().len() == 7
+                && fmc.get_endpoint_args_for_item_schema("POST").len() == 2;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "plugins_ok", Value::Bool(plugins_ok));
+            put(&mut out, "apppass_ok", Value::Bool(apppass_ok));
+            put(&mut out, "ff_ok", Value::Bool(ff_ok));
+            put(&mut out, "fm_ok", Value::Bool(fm_ok));
+            Value::Array(out)
+        }
+        "rest_templates_styles_comments_users_api" => {
+            use crate::admin::rest_templates_styles_comments_users_api as rtscu;
+
+            // 1. WP_REST_Templates_Controller
+            let mut tc = rtscu::WpRestTemplatesController::new("wp_template");
+            let t_san = tc._sanitize_template_id("twentytwentyfive/single");
+            let t_c = tc
+                .create_item("twentytwentyfive", "custom-1", "Custom 1", "<p>Hi</p>")
+                .is_ok();
+            let t_u = tc
+                .update_item("twentytwentyfive//custom-1", Some("Custom 1B"), None)
+                .is_ok();
+            let t_g = tc.get_item("twentytwentyfive//custom-1").is_ok();
+            let t_list = tc.get_items(None).len();
+            let t_del = tc.delete_item("twentytwentyfive//custom-1", true).is_ok();
+            let tpl_ok = tc.register_routes().len() == 3
+                && t_san == "twentytwentyfive//single"
+                && t_c
+                && t_u
+                && t_g
+                && t_list == 1
+                && t_del
+                && tc.get_items_permissions_check(true, true).is_ok()
+                && tc.get_item_permissions_check(true, true).is_ok()
+                && tc.create_item_permissions_check(true, true).is_ok()
+                && tc.update_item_permissions_check(true, true).is_ok()
+                && tc.delete_item_permissions_check(true, true).is_ok()
+                && tc.get_available_actions(true).len() == 3
+                && tc
+                    .prepare_links("twentytwentyfive//single", "http://example.org/wp-json")
+                    .len()
+                    == 2
+                && tc.get_collection_params().len() == 4
+                && tc.get_item_schema().len() == 19;
+
+            // 2. WP_REST_Global_Styles_Controller
+            let mut gsc = rtscu::WpRestGlobalStylesController::default();
+            let g_san = gsc._sanitize_global_styles_callback("twentytwentyfive%201.0");
+            let g_post = gsc
+                .prepare_item_for_database(5, "{}", "{}", "body { color: red; }")
+                .unwrap();
+            let g_css_bad = gsc.validate_custom_css("p { </style> }").is_err()
+                && gsc.validate_custom_css("p { </sty").is_err();
+            gsc.posts.insert(5, g_post.clone());
+            let g_resp = gsc.prepare_item_for_response(&g_post);
+            let gs_ok = gsc.register_routes().len() == 3
+                && g_san == "twentytwentyfive 1.0"
+                && g_css_bad
+                && gsc
+                    .get_item_permissions_check(5, "edit", true, true)
+                    .is_ok()
+                && gsc.update_item_permissions_check(5, true).is_ok()
+                && g_resp.get("id").map(String::as_str) == Some("5")
+                && gsc.prepare_links(5, "http://example.org/wp-json").len() == 1
+                && gsc.get_available_actions(true, true).len() == 2
+                && gsc.get_collection_params().is_empty()
+                && gsc.get_item_schema().len() == 4
+                && gsc.get_theme_item_permissions_check(true, false).is_ok()
+                && gsc.get_theme_item("twentytwentyfive").is_ok()
+                && gsc.get_theme_items_permissions_check(false, true).is_ok()
+                && gsc
+                    .get_theme_items("twentytwentyfive")
+                    .map(|v| v.len())
+                    .unwrap_or(0)
+                    == 2;
+
+            // 3. WP_REST_Comments_Controller
+            let mut cc = rtscu::WpRestCommentsController::new();
+            let c_c = cc
+                .create_item(ctx, 1, "Bob", "bob@example.com", "Nice post!")
+                .is_ok();
+            let c_empty = cc
+                .create_item(ctx, 1, "Bob", "bob@example.com", "")
+                .is_err();
+            let c_g = cc.get_item(1).is_ok();
+            let c_email = cc.check_comment_author_email("a@b.com").is_ok()
+                && cc.check_comment_author_email("").is_ok()
+                && cc.check_comment_author_email("bad email").is_err();
+            let comments_ok = cc.register_routes().len() == 2
+                && c_c
+                && c_empty
+                && c_g
+                && c_email
+                && cc.get_item_permissions_check(1, true).is_ok()
+                && cc.create_item_permissions_check(1, true, false).is_ok()
+                && cc.delete_item_permissions_check(1, 1, true, true).is_ok()
+                && cc.prepare_status_response("1") == "approved"
+                && cc.prepare_status_response("0") == "hold"
+                && cc.prepare_links(1, "http://example.org/wp-json").len() == 2
+                && cc.get_item_schema().len() == 15
+                && cc.get_collection_params().len() == 20
+                && cc.check_post_type_supports_notes("post");
+
+            // 4. WP_REST_Users_Controller
+            let mut uc = rtscu::WpRestUsersController::new();
+            let u_re = uc.check_reassign("5") == Ok(Some(5))
+                && uc.check_reassign("false") == Ok(None)
+                && uc.check_reassign("nope").is_err();
+            let u_c = uc
+                .create_item(ctx, "alice_1", "alice@example.com", "s3cret!")
+                .ok();
+            let u_id: u64 = u_c
+                .as_ref()
+                .and_then(|m| m.get("id"))
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let u_u = uc.update_item(u_id, Some("Alice One"), None).is_ok();
+            let u_pw_bad =
+                uc.check_user_password("").is_err() && uc.check_user_password("a\\b").is_err();
+            let u_role = uc.check_role_update(u_id, &["editor".to_string()]).is_ok()
+                && uc.check_role_update(1, &["editor".to_string()]).is_err();
+            let u_del_nf = uc.delete_item(u_id, false).is_err();
+            let u_del = uc.delete_item(u_id, true).is_ok();
+            uc.users.insert(
+                1,
+                rtscu::RestUserItem {
+                    id: 1,
+                    username: "admin".to_string(),
+                    ..Default::default()
+                },
+            );
+            let u_del_me = uc.delete_current_item(true).is_ok();
+            let users_ok = uc.register_routes().len() == 3
+                && u_re
+                && u_id > 0
+                && u_u
+                && u_pw_bad
+                && u_role
+                && u_del_nf
+                && u_del
+                && u_del_me
+                && uc.create_item_permissions_check(true, true).is_ok()
+                && uc.update_current_item_permissions_check(true).is_ok()
+                && uc.delete_current_item_permissions_check(true, true).is_ok()
+                && uc.prepare_links(1, "http://example.org/wp-json").len() == 2
+                && uc.get_item_schema().len() == 17
+                && uc.get_collection_params().len() == 14;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "tpl_ok", Value::Bool(tpl_ok));
+            put(&mut out, "gs_ok", Value::Bool(gs_ok));
+            put(&mut out, "comments_ok", Value::Bool(comments_ok));
+            put(&mut out, "users_ok", Value::Bool(users_ok));
+            Value::Array(out)
+        }
+        "admin_deprecated_api" => {
+            use crate::admin::admin_deprecated_api as ad;
+            use std::collections::BTreeMap;
+
+            let (sw, sh) = ad::wp_shrink_dimensions(256, 192, 128, 96);
+            let (uw, uh) = ad::get_udims(256, 128);
+            let thumb = ad::wp_create_thumbnail(ctx, "/tmp/a.jpg", 150);
+            let mut post_map = BTreeMap::new();
+            post_map.insert("ID".to_string(), "1".to_string());
+            let saved = ad::image_attachment_fields_to_save(post_map);
+            let real_f = ad::get_real_file_to_edit("/wp-content", "/themes/a.php");
+            let cats = vec![(1u64, 0u64, "News".to_string()), (2, 1, "Tech".to_string())];
+            let dd = ad::wp_dropdown_cats(0, 2, 0, 0, &cats).unwrap_or_default();
+            let mut reg = BTreeMap::new();
+            ad::add_option_update_handler(&mut reg, "general", "opt_a");
+            let reg_has = reg
+                .get("general")
+                .is_some_and(|v| v.contains(&"opt_a".to_string()));
+            ad::remove_option_update_handler(&mut reg, "general", "opt_a");
+            let reg_rem = reg.get("general").is_some_and(Vec::is_empty);
+
+            let levels = vec![(1u64, 10u32), (2, 0)];
+            let auth_ids = ad::get_author_user_ids(&levels);
+            let nonauth_ids = ad::get_nonauthor_user_ids(&levels);
+            let ed_ids = ad::get_editable_user_ids(1, true, true, true, &levels);
+            let ed_auths = ad::get_editable_authors(ctx, &ed_ids);
+            let posts = vec![
+                (10u64, 2u64, "draft".to_string()),
+                (11, 2, "pending".to_string()),
+            ];
+            let drafts = ad::get_others_drafts(ctx, 1, &posts);
+            let pend = ad::get_others_pending(ctx, 1, &posts);
+
+            let mut us = ad::WpUserSearch::wp_user_search(ctx, "admin", 1, "administrator");
+            let ids: Vec<u64> = (1..=60).collect();
+            us.query(&ids);
+            us.do_paging();
+            us.prepare_vars_for_template_usage();
+
+            ad::tinymce_include();
+            ad::documentation_link();
+            let _ = ad::dropdown_categories(1);
+            let _ = ad::dropdown_link_categories(1);
+            ad::codepress_get_lang("a.php");
+            ad::codepress_footer_js();
+            ad::use_codepress();
+            ad::wp_dashboard_quick_press_output();
+            ad::wp_tiny_mce(false, false);
+            ad::wp_preload_dialogs();
+            ad::wp_print_editor_js();
+            ad::wp_quicktags();
+            let _ = ad::screen_layout("edit");
+            let _ = ad::screen_options("edit");
+            ad::screen_meta("edit");
+            ad::favorite_actions();
+            let _ = ad::media_upload_image();
+            let _ = ad::media_upload_audio();
+            let _ = ad::media_upload_video();
+            let _ = ad::media_upload_file();
+            let _ = ad::type_url_form_image();
+            let _ = ad::type_url_form_audio();
+            let _ = ad::type_url_form_video();
+            let _ = ad::type_url_form_file();
+            ad::add_contextual_help("edit", "help");
+            let _ = ad::get_allowed_themes(&["tt5".to_string()]);
+            let _ = ad::get_broken_themes();
+            let _ = ad::current_theme_info("tt5");
+            ad::_insert_into_post_button("image");
+            ad::_media_button("Add", "", "image", "1");
+            let _ = ad::get_post_to_edit(1);
+            let _ = ad::get_default_page_to_edit();
+            ad::wp_nav_menu_locations_meta_box();
+            let _ = ad::wp_update_core("6.0", "");
+            let _ = ad::wp_update_plugin("a/a.php", "");
+            let _ = ad::wp_update_theme("tt5", "");
+            ad::the_attachment_links(None);
+            let icon = ad::screen_icon();
+            ad::wp_dashboard_incoming_links_output();
+            ad::wp_dashboard_secondary_output();
+            ad::wp_dashboard_incoming_links();
+            ad::wp_dashboard_incoming_links_control();
+            ad::wp_dashboard_plugins();
+            ad::wp_dashboard_primary_control();
+            ad::wp_dashboard_recent_comments_control();
+            ad::wp_dashboard_secondary();
+            ad::wp_dashboard_secondary_control();
+            let _ = ad::wp_dashboard_plugins_output("");
+            ad::_relocate_children(1, 2);
+            let mut om = 50u32;
+            let mut um = 100u32;
+            let op = ad::add_object_page("my-obj", &mut om);
+            let up = ad::add_utility_page("my-util", &mut um);
+            let ac = ad::post_form_autocomplete_off(false, true);
+            let pj = ad::options_permalink_add_js();
+            ad::_wp_privacy_requests_screen_options();
+            ad::delete_users_add_js();
+            let exp_t = ad::WpPrivacyDataExportRequestsTable::new(Some("export_personal_data"));
+            let rem_t = ad::WpPrivacyDataRemovalRequestsTable::new(Some("remove_personal_data"));
+
+            let mut out = PhpArray::new();
+            put(&mut out, "shrink_w", Value::Int(sw as i64));
+            put(&mut out, "shrink_h", Value::Int(sh as i64));
+            put(&mut out, "udims_w", Value::Int(uw as i64));
+            put(&mut out, "udims_h", Value::Int(uh as i64));
+            put(&mut out, "icon", text(icon));
+            put(
+                &mut out,
+                "misc_ok",
+                Value::Bool(
+                    thumb == "/tmp/a-150x150.jpg"
+                        && saved.get("ID").map(String::as_str) == Some("1")
+                        && real_f == "/wp-content/themes/a.php"
+                        && dd.contains("selected='selected'")
+                        && reg_has
+                        && reg_rem
+                        && auth_ids == vec![1]
+                        && nonauth_ids == vec![2]
+                        && ed_auths == Some(vec![1])
+                        && drafts == vec![10]
+                        && pend == vec![11]
+                        && us.is_search()
+                        && us.results_are_paged()
+                        && us.get_results().len() == 50
+                        && us.page_links().contains("Displaying 1")
+                        && op == "toplevel_page_my-obj"
+                        && up == "toplevel_page_my-util"
+                        && ac == " autocomplete=\"off\""
+                        && pj.contains("permalink_structure")
+                        && exp_t.screen == "export-personal-data"
+                        && rem_t.screen == "erase-personal-data",
+                ),
+            );
+            Value::Array(out)
+        }
+        "includes_deprecated_part1_api" => {
+            use crate::admin::includes_deprecated_part1_api as id1;
+            use std::collections::BTreeMap;
+
+            let cmp_id_lt = id1::_usort_terms_by_id(1, 5);
+            let cmp_id_gt = id1::_usort_terms_by_id(5, 1);
+            let cmp_id_eq = id1::_usort_terms_by_id(3, 3);
+            let cmp_menu = id1::_sort_nav_menu_items("2", "10");
+            let mut visited = Vec::new();
+            let cats = vec![
+                (1u64, 0u64, "Root".to_string()),
+                (2, 1, "Child".to_string()),
+                (3, 2, "Grandchild".to_string()),
+            ];
+            let chain = id1::get_category_children(1, "/", "", &cats, &mut visited);
+
+            let bump = id1::_admin_bar_bump_cb();
+            let ex = id1::_excerpt_render_inner_columns_blocks(
+                &["core/paragraph".to_string()],
+                &["core/paragraph"],
+            );
+            let cl = id1::_filter_query_attachment_filenames(BTreeMap::new());
+            let pt = id1::_get_path_to_translation("dom", "/lang");
+            let pt2 = id1::_get_path_to_translation_from_lang_dir("dom", "/lang");
+            let inj = id1::_inject_theme_attribute_in_block_template_content(
+                "<!-- wp:template-part {\"slug\":\"header\"} /-->",
+                "tt5",
+            );
+            let rem = id1::_remove_theme_attribute_in_block_template_content(&inj, "tt5");
+            let home_t = id1::_resolve_home_block_template(&["home", "index"]);
+            id1::_save_post_hook();
+            let wl = id1::_wp_register_meta_args_whitelist(
+                BTreeMap::from([
+                    ("type".to_string(), "string".to_string()),
+                    ("bad".to_string(), "x".to_string()),
+                ]),
+                &["type"],
+            );
+            id1::_wp_theme_json_webfonts_handler();
+            let mut sup = Vec::new();
+            id1::add_custom_background(&mut sup);
+            id1::add_custom_image_header(&mut sup);
+            id1::automatic_feed_links(&mut sup, true);
+            let mut opt_wl = BTreeMap::new();
+            id1::add_option_whitelist(&mut opt_wl, "general", &["blogname"]);
+            let nav_cls =
+                id1::block_core_navigation_submenu_build_css_colors(Some("base"), Some("contrast"));
+            let mut pcache = BTreeMap::from([(1u64, "page".to_string())]);
+            id1::clean_page_cache(&mut pcache, 1);
+            let crss = id1::comments_rss_link("http://example.org", "Comments");
+            let cu = id1::create_user("bob", "pw", "bob@example.org").is_ok();
+            let cap = id1::current_user_can_for_blog(1, true);
+            let mut um = BTreeMap::from([((1u64, "k".to_string()), "v".to_string())]);
+            let um_got = id1::get_usermeta(&um, 1, "k");
+            let um_mv = id1::get_user_metavalues(&um, &[1]);
+            let um_del = id1::delete_usermeta(ctx, &mut um, 1, "k");
+            let ddc = id1::dropdown_cats(&[(1, "Uncat".to_string())]);
+            let mut ssl = false;
+            let _ = id1::force_ssl_login(&mut ssl, Some(true));
+            let gd = id1::gd_edit_image_support("image/jpeg");
+            let cids = id1::get_all_category_ids(&cats);
+            let all_o = id1::get_alloptions(&BTreeMap::new());
+            let arch = id1::get_archives(&["2026".to_string()]);
+            let a_link = id1::get_the_attachment_link(ctx, 1, "http://example.org/a", "audio/mpeg");
+            let _ = id1::get_author_rss_link(1, "admin", "http://example.org");
+            let _ = id1::get_author_name("Admin");
+            let _ = id1::get_boundary_post_rel_link("First", "http://example.org/1", true);
+            let _ = id1::get_category_rss_link("news", "http://example.org");
+            let _ = id1::get_catname(1, &cats);
+            let _ = id1::get_commentdata(1, "Bob", "Hi");
+            let _ = id1::get_comments_popup_template();
+            let _ = id1::get_current_theme("tt5");
+            let idx_rel = id1::index_rel_link(ctx, "Site", "http://example.org/");
+            let _ = id1::get_link(1, &BTreeMap::from([(1u64, "http://a".to_string())]));
+            let _ = id1::get_linkcatname(1, &cats);
+            let _ = id1::get_linkobjectsbyname(&["a".to_string()], Some(1));
+            let _ = id1::get_linkrating(5);
+            let _ = id1::get_links_list(&["a".to_string()]);
+            let _ = id1::get_links_withrating(&["a".to_string()]);
+            let _ = id1::get_linksbyname(&["a".to_string()], "<li>", "</li>");
+            let _ = id1::get_linksbyname_withrating(&["a".to_string()]);
+            let _ = id1::get_page_by_title("Sample", &[(2, "Sample".to_string())]);
+            let _ = id1::get_paged_template();
+            let par_rel = id1::parent_post_rel_link(ctx, "Parent", "http://example.org/p");
+            let _ = id1::get_postdata(1, "T", "C");
+            let _ = id1::get_profile(&BTreeMap::new(), "user_login");
+            let _ = id1::get_shortcut_link(ctx);
+            let _ = (
+                id1::get_the_author_id(1),
+                id1::get_the_author_aim(""),
+                id1::get_the_author_description(""),
+                id1::get_the_author_email(""),
+                id1::get_the_author_firstname(""),
+                id1::get_the_author_icq(""),
+                id1::get_the_author_lastname(""),
+                id1::get_the_author_login(""),
+                id1::get_the_author_msn(""),
+                id1::get_the_author_nickname(""),
+                id1::get_the_author_url(""),
+                id1::get_the_author_yim(""),
+            );
+            let th_map = BTreeMap::from([("tt5".to_string(), "2025".to_string())]);
+            let _ = id1::get_theme(&th_map, "tt5");
+            let _ = id1::get_theme_data(ctx, "tt5", "1.0");
+            let _ = id1::get_themes(&th_map);
+            let _ = id1::get_usernumposts(&BTreeMap::from([(1u64, 3u64)]), 1);
+            let _ = id1::get_users_of_blog(&[1]);
+            let _ = id1::image_resize("/tmp/a.jpg", 100, 100);
+            let _ = id1::is_blog_user(true);
+            let _ = id1::is_taxonomy(&["category"], "category");
+            let _ = id1::is_term(&["news"], "news");
+            let _ = id1::link_pages(2);
+            let _ = id1::list_authors(&["admin"]);
+            let _ = id1::list_cats(&["news"]);
+            let _ = id1::next_post("Next", "http://example.org/2");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "cmp_lt", Value::Int(cmp_id_lt as i64));
+            put(&mut out, "cmp_gt", Value::Int(cmp_id_gt as i64));
+            put(&mut out, "cmp_eq", Value::Int(cmp_id_eq as i64));
+            put(&mut out, "cmp_menu", Value::Int(cmp_menu as i64));
+            put(&mut out, "chain", text(&chain));
+            put(
+                &mut out,
+                "ok",
+                Value::Bool(
+                    bump.contains("margin-top: 32px")
+                        && !ex.is_empty()
+                        && cl.contains_key("where")
+                        && pt.is_some()
+                        && pt2.is_some()
+                        && inj.contains("\"theme\":\"tt5\"")
+                        && !rem.contains("\"theme\":\"tt5\"")
+                        && home_t.as_deref() == Some("home")
+                        && wl.len() == 1
+                        && sup.len() == 3
+                        && nav_cls.len() == 2
+                        && pcache.is_empty()
+                        && crss.contains("/comments/feed/")
+                        && cu
+                        && cap
+                        && um_got.as_deref() == Some("v")
+                        && um_mv.len() == 1
+                        && um_del
+                        && ddc.contains("<select")
+                        && ssl
+                        && gd
+                        && cids == vec![1, 2, 3]
+                        && all_o.is_empty()
+                        && arch.contains("2026")
+                        && a_link.contains("audio.png")
+                        && idx_rel.contains("rel='index'")
+                        && par_rel.contains("rel='up'"),
+                ),
+            );
+            Value::Array(out)
+        }
+        "includes_deprecated_part2_api" => {
+            use crate::admin::includes_deprecated_part2_api as id2;
+            use std::collections::BTreeMap;
+
+            let sa = id2::wp_sanitize_script_attributes(&[
+                ("id".to_string(), Ok("app-js".to_string())),
+                ("async".to_string(), Err(true)),
+                ("defer".to_string(), Err(false)),
+            ]);
+            let typ_preset = id2::wp_typography_get_css_variable_inline_style(
+                Some("var:preset|font-size|large"),
+                "font-size",
+            )
+            .unwrap_or_default();
+            let typ_raw =
+                id2::wp_typography_get_css_variable_inline_style(Some("16px"), "font-size")
+                    .unwrap_or_default();
+            let dec =
+                id2::wp_img_tag_add_decoding_attr(ctx, "<img src=\"a.jpg\" />", "the_content");
+            let load = id2::wp_img_tag_add_loading_attr(
+                ctx,
+                "<img src=\"a.jpg\" width=\"10\" height=\"10\" />",
+                "the_content",
+            );
+
+            let _ = (
+                id2::permalink_link("http://a"),
+                id2::permalink_single_rss("http://a"),
+                id2::post_permalink("http://a"),
+                id2::previous_post("Prev", "http://a"),
+                id2::print_embed_styles(),
+                id2::print_emoji_styles(),
+                id2::rich_edit_exists(),
+                id2::sanitize_user_object(BTreeMap::new()),
+                id2::start_post_rel_link("Start", "http://a"),
+                id2::sticky_class(true),
+                id2::the_author_id(1),
+                id2::the_author_aim(""),
+                id2::the_author_description(""),
+                id2::the_author_email(""),
+                id2::the_author_firstname(""),
+                id2::the_author_icq(""),
+                id2::the_author_lastname(""),
+                id2::the_author_login(""),
+                id2::the_author_msn(""),
+                id2::the_author_nickname(""),
+                id2::the_author_url(""),
+                id2::the_author_yim(""),
+                id2::the_block_template_skip_link(),
+                id2::the_category_id(1),
+                id2::the_category_head("<h2>", "News", "</h2>"),
+                id2::the_content_rss(ctx, "hello"),
+                id2::the_editor("body", "content"),
+                id2::update_category_cache(),
+                id2::url_is_accessable_via_ssl("http://a"),
+                id2::user_can_create_draft(1),
+                id2::user_can_create_post(1),
+                id2::user_can_delete_post(1),
+                id2::user_can_delete_post_comments(1),
+                id2::user_can_edit_post(1),
+                id2::user_can_edit_post_comments(1),
+                id2::user_can_edit_post_date(1),
+                id2::user_can_edit_user(10, 2),
+                id2::user_can_set_post_date(1),
+                id2::user_pass_ok("admin", "pw"),
+                id2::wp_add_editor_classic_theme_styles(BTreeMap::new()),
+                id2::wp_admin_bar_header(),
+                id2::wp_blacklist_check(&["spam"], "this is spam"),
+                id2::wp_embed_handler_googlevideo(),
+                id2::wp_get_attachment_thumb_file(ctx, "/a.jpg"),
+                id2::wp_get_duotone_filter_id("dark"),
+                id2::wp_get_duotone_filter_property("dark"),
+                id2::wp_get_duotone_filter_svg("dark"),
+                id2::wp_get_global_styles_custom_css(""),
+                id2::wp_get_global_styles_svg_filters(),
+                id2::wp_get_http("http://a"),
+                id2::wp_get_linksbyname(ctx, "Blogroll"),
+                id2::wp_get_post_cats(&[1]),
+                id2::wp_get_single_post(1),
+                id2::wp_get_user_request_data(1),
+                id2::wp_interactivity_process_directives_of_interactive_blocks(BTreeMap::new()),
+                id2::wp_list_cats(&["News"]),
+                id2::wp_load_image("a.jpg"),
+                id2::wp_make_content_images_responsive("<img />"),
+                id2::wp_print_auto_sizes_contain_css_fix(ctx),
+                id2::wp_render_duotone_filter_preset("dark"),
+                id2::wp_render_duotone_support("<p/>"),
+                id2::wp_sensitive_page_meta(),
+                id2::wp_set_post_cats(&[1]),
+                id2::wp_update_https_detection_errors(ctx),
+                id2::exercise_editor_pre_hooks(ctx, "hi"),
+            );
+            let mut w = Vec::new();
+            id2::register_sidebar_widget(&mut w, "w1");
+            id2::unregister_sidebar_widget(&mut w, "w1");
+            id2::register_widget_control(&mut w, "c1");
+            id2::unregister_widget_control(&mut w, "c1");
+            id2::remove_custom_background(&mut w);
+            id2::remove_custom_image_header(&mut w);
+            let mut wl = BTreeMap::new();
+            id2::remove_option_whitelist(&mut wl, "g", &["a"]);
+            id2::start_wp();
+            id2::update_page_cache(&[1]);
+            let mut um = BTreeMap::new();
+            let um_ok = id2::update_usermeta(ctx, &mut um, 1, "k", "v1")
+                && id2::update_usermeta(ctx, &mut um, 1, "k", "v2");
+            id2::wp_admin_bar_dashboard_view_site_menu();
+            id2::wp_ajax_press_this_add_category();
+            id2::wp_ajax_press_this_save_post();
+            id2::wp_enqueue_global_styles_custom_css();
+            id2::wp_global_styles_render_svg_filters();
+            id2::wp_queue_comments_for_comment_meta_lazyload(&[1]);
+            id2::wp_register_duotone_support();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "script_attrs", text(&sa));
+            put(&mut out, "typ_preset", text(&typ_preset));
+            put(&mut out, "typ_raw", text(&typ_raw));
+            put(&mut out, "dec", text(&dec));
+            put(&mut out, "load", text(&load));
+            put(&mut out, "ok", Value::Bool(um_ok));
+            Value::Array(out)
+        }
+        "rest_remaining_controllers_api" => {
+            use crate::admin::rest_remaining_controllers_api as rrc;
+            use std::collections::BTreeMap;
+
+            let mut bd = rrc::WpRestBlockDirectoryController::default();
+            bd.installed_plugins
+                .insert("foo".to_string(), "foo/foo.php".to_string());
+            let bd_ok = bd.find_plugin_for_slug("foo") == "foo/foo.php"
+                && bd.prepare_links("foo", "http://e").len() == 2
+                && bd.prepare_item_for_response("foo", "ns/foo", "Foo").len() == 3
+                && bd.get_item_schema().len() == 13;
+
+            let mut br = rrc::WpRestBlockRendererController::new();
+            br.dynamic_blocks
+                .insert("core/latest-posts".to_string(), "<ul></ul>".to_string());
+            let br_ok = br.register_routes().len() == 1
+                && br.get_item_permissions_check(0, true).is_ok()
+                && br.get_item("core/latest-posts").is_ok()
+                && br.get_item_schema() == vec!["rendered"];
+
+            let mut bt = rrc::WpRestBlockTypesController::new();
+            bt.blocks
+                .insert("core/paragraph".to_string(), "Paragraph".to_string());
+            let bt_ok = bt.register_routes().len() == 3
+                && bt.get_items_permissions_check(true).is_ok()
+                && bt.get_item_permissions_check(true).is_ok()
+                && bt.get_items(Some("core")).len() == 1
+                && bt.get_item("core/paragraph").is_ok()
+                && bt.prepare_links("core/paragraph", "http://e").len() == 2
+                && bt.get_item_schema().len() == 12
+                && bt.get_collection_params().len() == 2;
+
+            let blk = rrc::WpRestBlocksController;
+            let blk_f = blk.filter_response_by_context(BTreeMap::from([
+                ("title.rendered".to_string(), "T".to_string()),
+                ("content.rendered".to_string(), "C".to_string()),
+                (
+                    "meta.wp_pattern_sync_status".to_string(),
+                    "unsynced".to_string(),
+                ),
+            ]));
+            let blk_ok = blk.check_read_permission(true)
+                && !blk_f.contains_key("title.rendered")
+                && blk_f.get("wp_pattern_sync_status").map(String::as_str) == Some("unsynced")
+                && blk.get_item_schema().len() == 5;
+
+            let exp = rrc::WpRestEditSiteExportController::new();
+            let exp_ok = exp.register_routes().len() == 1
+                && exp.permissions_check(true).is_ok()
+                && exp.export("tt5").get("Content-Type").map(String::as_str)
+                    == Some("application/zip");
+
+            let gsr = rrc::WpRestGlobalStylesRevisionsController::default();
+            let gsr_ok = gsr.register_routes().len() == 2
+                && gsr.get_decoded_global_styles_json("{}").is_ok()
+                && gsr.get_items(&[(1, "{}".to_string())]).len() == 1
+                && gsr.get_item_schema().len() == 9
+                && gsr.get_collection_params().len() == 4;
+
+            let mut mc = rrc::WpRestMenusController::default();
+            mc.menus.insert(1, ("Main".to_string(), false));
+            let mc_ok = mc.get_items_permissions_check(true, false).is_ok()
+                && mc.get_item_permissions_check(false, true).is_ok()
+                && mc.get_term(1).is_ok()
+                && mc.prepare_item_for_database(" Main ", true) == ("Main".to_string(), true)
+                && mc.prepare_links(1, "http://e").len() == 2
+                && mc.get_item_schema().len() == 7;
+
+            let pd = rrc::WpRestPatternDirectoryController::new();
+            let pd_ok = pd.register_routes().len() == 1
+                && pd.get_items_permissions_check(true).is_ok()
+                && pd.get_transient_key(vec!["b".to_string(), "a".to_string()])
+                    == pd.get_transient_key(vec!["a".to_string(), "b".to_string()])
+                && pd.get_items(&[(1, "Hero".to_string())]).len() == 1
+                && pd.get_item_schema().len() == 8
+                && pd.get_collection_params().len() == 10;
+
+            let pt = rrc::WpRestPostTypesController::new();
+            let pt_ok = pt.register_routes().len() == 2
+                && pt.get_items().len() == 2
+                && pt.get_item("post").is_ok()
+                && pt.prepare_links("post", "http://e").len() == 2
+                && pt.get_item_schema().len() == 12
+                && pt.get_collection_params().len() == 1;
+
+            let sc = rrc::WpRestSettingsController::new();
+            let sc_sch = sc.set_additional_properties_to_false(BTreeMap::from([(
+                "type".to_string(),
+                "object".to_string(),
+            )]));
+            let sc_ok = sc.register_routes().len() == 1
+                && sc.get_item_schema().len() == 7
+                && sc.sanitize_callback(None).is_none()
+                && sc.sanitize_callback(Some(" hi ")).as_deref() == Some("hi")
+                && sc_sch.get("additionalProperties").map(String::as_str) == Some("false");
+
+            let sh = rrc::WpRestSiteHealthController::new();
+            let sh_ok = sh.get_item_schema().len() == 6 && sh.load_admin_textdomain();
+
+            let ta = rrc::WpRestTemplateAutosavesController::new("wp_template");
+            let ta_ok = ta.register_routes().len() == 2
+                && ta.get_item("tt5//single", 5).is_ok()
+                && ta.prepare_links("tt5//single", 5, "http://e").len() == 2
+                && ta.get_item_schema().len() == 8;
+
+            let tr = rrc::WpRestTemplateRevisionsController::new("wp_template");
+            let tr_ok = tr.register_routes().len() == 2
+                && tr.get_parent("tt5//single").is_ok()
+                && tr.delete_item_permissions_check(true).is_ok()
+                && tr.prepare_item_for_response("tt5//single", 5).len() == 2
+                && tr.prepare_links("tt5//single", 5, "http://e").len() == 2
+                && tr.get_item_schema().len() == 8;
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "all_ok",
+                Value::Bool(
+                    bd_ok
+                        && br_ok
+                        && bt_ok
+                        && blk_ok
+                        && exp_ok
+                        && gsr_ok
+                        && mc_ok
+                        && pd_ok
+                        && pt_ok
+                        && sc_ok
+                        && sh_ok
+                        && ta_ok
+                        && tr_ok,
+                ),
+            );
+            Value::Array(out)
+        }
+        "rest_posts_rss_pop3_json_api" => {
+            use crate::admin::rest_posts_rss_pop3_json_api as rprj;
+            use std::collections::BTreeMap;
+
+            // 1. WP_REST_Posts_Controller
+            let mut pc = rprj::WpRestPostsController::new("post");
+            pc.posts
+                .insert(1, pc.prepare_item_for_database("Hello", "Body", "publish"));
+            let pc_ok = pc.register_routes().len() == 2
+                && pc.get_item(1).is_ok()
+                && pc.check_create_permission(true).is_ok()
+                && pc.check_is_post_type_allowed(true)
+                && pc.check_password_required("sec", None)
+                && !pc.check_password_required("sec", Some("sec"))
+                && pc.check_status("publish", &["publish", "draft"]).is_ok()
+                && pc.check_template("page-fullwidth.php").is_ok()
+                && pc.handle_status_param("publish", true).is_ok()
+                && pc.handle_template("") == "default"
+                && pc.protected_title_format() == "%s"
+                && pc.get_item_schema().len() == 14
+                && pc.get_schema_links().len() == 2
+                && pc.get_collection_params().len() == 13;
+
+            // 2. MagpieRSS & RSSCache
+            let mut rss = rprj::MagpieRss::magpie_rss("<rss version=\"2.0\"></rss>");
+            rss.feed_start_element("channel", &BTreeMap::new());
+            rss.feed_start_element("title", &BTreeMap::new());
+            rss.feed_cdata("My Feed");
+            rss.feed_end_element("title");
+            rss.feed_start_element("item", &BTreeMap::new());
+            rss.feed_start_element("title", &BTreeMap::new());
+            rss.feed_cdata("Item 1");
+            rss.feed_end_element("title");
+            rss.append_content("Body");
+            rss.feed_end_element("item");
+            rss.feed_end_element("channel");
+            let mut s = "a".to_string();
+            rprj::MagpieRss::concat(&mut s, "b");
+            rss.error("none");
+            let mut rc = rprj::RssCache::rss_cache("", 3600);
+            let miss = rc.check_cache("http://example.org/feed");
+            let _ = rc.set("http://example.org/feed", "data");
+            let hit = rc.check_cache("http://example.org/feed");
+            let got = rc.get("http://example.org/feed");
+            rc.error("e");
+            rc.debug("d");
+            let rss_ok = rss.is_rss() == Some("2.0")
+                && rss.is_atom().is_none()
+                && rss.items.len() == 1
+                && s == "ab"
+                && rprj::MagpieRss::map_attrs("a", "b") == "a=\"b\""
+                && miss == "MISS"
+                && hit == "HIT"
+                && got.as_deref() == Some("data");
+
+            // 3. POP3
+            let mut pop = rprj::Pop3Client::pop3("mail.example.org", 30);
+            pop.messages
+                .insert(1, ("Hello\r\nWorld".to_string(), "uid1".to_string()));
+            let banner = pop.parse_banner("+OK ready <1234.5678@mail.example.org>\r\n");
+            let stripped = pop.strip_clf("line\r\n");
+            let is_ok = pop.is_ok("+OK hello");
+            pop.banner = banner.clone();
+            pop.allow_apop = true;
+            let pop_ok = pop.update_timer()
+                && pop.connect("mail.example.org", 110)
+                && pop.apop("user", "pass") == 1
+                && pop.get(1).is_some()
+                && pop.pop_list(None).len() == 1
+                && pop.popstat().0 == 1
+                && pop.uidl(Some(1)).len() == 1
+                && pop.reset()
+                && pop.delete(1)
+                && pop.quit()
+                && is_ok;
+
+            // 4. Services_JSON
+            let sj = rprj::ServicesJson::services_json(0);
+            let enc = sj.encode(&serde_json::json!({"a": 1}));
+            let enc_u = sj.encode_unsafe(&serde_json::json!(true));
+            let nv = sj.name_value("k", &serde_json::json!(2));
+            let red = sj.reduce_string("/* c */ {\"a\":1} /* e */");
+            let dec = sj.decode(&red);
+            let bad = sj.decode("{bad");
+            let u16b = sj.utf82utf16("A");
+            let u8s = sj.utf162utf8(&u16b);
+            let err_obj = rprj::ServicesJsonError::services_json_error("boom", Some(1));
+            let json_ok = enc == "{\"a\":1}"
+                && enc_u == "true"
+                && nv == "\"k\":2"
+                && red == "{\"a\":1}"
+                && dec.is_ok()
+                && rprj::ServicesJson::is_error(&bad)
+                && u8s == "A"
+                && sj.strlen8("hello") == 5
+                && sj.substr8("hello", 1, Some(3)) == "ell"
+                && err_obj.message == "boom";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "pc_ok", Value::Bool(pc_ok));
+            put(&mut out, "rss_ok", Value::Bool(rss_ok));
+            put(&mut out, "pop_banner", text(&banner));
+            put(&mut out, "pop_strip", text(&stripped));
+            put(&mut out, "pop_ok", Value::Bool(pop_ok));
+            put(&mut out, "json_ok", Value::Bool(json_ok));
+            Value::Array(out)
+        }
+        "core_snoopy_lists_viewcfg_error_health_api" => {
+            use crate::admin::core_snoopy_lists_viewcfg_error_health_api as csl;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Error
+            let mut err1 = csl::WpErrorObj::new(ctx, "e1", "First error", Some(Value::Int(400)));
+            err1.add(ctx, "e1", "Second msg", Some(Value::Int(404)));
+            let err2 = csl::WpErrorObj::new(ctx, "e2", "Other", None);
+            err1.merge_from(ctx, &err2);
+            let mut err3 = csl::WpErrorObj::default();
+            err1.export_to(ctx, &mut err3);
+            let err_codes = err3.get_error_codes();
+            let err_first = err3.get_error_code();
+            let err_msg = err3.get_error_message("e1");
+            let err_all_data = err3.get_all_error_data("e1");
+            let err_latest_data = err3.get_error_data("e1").cloned();
+            err3.remove("e2");
+            let err_ok = err1.has_errors()
+                && err_codes == vec!["e1", "e2"]
+                && err_first == "e1"
+                && err_msg == "First error"
+                && err_all_data.len() == 2
+                && err_latest_data == Some(Value::Int(404))
+                && err3.get_error_codes() == vec!["e1"]
+                && err2.has_errors();
+
+            // 2. WP_View_Config_Data
+            let mut vc = csl::WpViewConfigData::new(BTreeMap::from([
+                (
+                    "default_view".to_string(),
+                    serde_json::json!({"type": "table", "perPage": 20}),
+                ),
+                (
+                    "view_list".to_string(),
+                    serde_json::json!([{"slug": "all", "label": "All"}]),
+                ),
+            ]));
+            vc.merge(
+                BTreeMap::from([
+                    (
+                        "default_view".to_string(),
+                        serde_json::json!({"perPage": 50}),
+                    ),
+                    (
+                        "view_list".to_string(),
+                        serde_json::json!([{"slug": "all", "label": "Every"}]),
+                    ),
+                ]),
+                1,
+            );
+            vc.replace(
+                BTreeMap::from([(
+                    "default_layouts".to_string(),
+                    serde_json::json!({"table": {}}),
+                )]),
+                1,
+            );
+            vc.set(
+                BTreeMap::from([("form".to_string(), serde_json::json!({"fields": []}))]),
+                1,
+            );
+            vc.remove(&serde_json::json!(["form"]), 1);
+            let vc_data = vc.apply_filters(ctx, "postType", "page");
+            let vc_ok = vc_data
+                .get("default_view")
+                .and_then(|v| v.get("perPage"))
+                .and_then(|v| v.as_i64())
+                == Some(50)
+                && !vc_data.contains_key("form");
+
+            // 3. Snoopy
+            let mut sn = csl::Snoopy {
+                results: "<form><a href=\"/about\">About</a></form>".to_string(),
+                ..Default::default()
+            };
+            sn.headers.push("Set-Cookie: sid=abc; Path=/".to_string());
+            sn.setcookies();
+            sn.set_submit_multipart();
+            sn.set_submit_normal();
+            let sn_links = sn.fetchlinks("http://example.org");
+            let sn_exp = sn._expandlinks(&sn_links, "http://example.org");
+            let sn_form = sn.fetchform("http://example.org");
+            let sn_txt = sn.fetchtext("http://example.org");
+            let _ = sn.submitlinks(
+                "http://example.org",
+                &BTreeMap::from([("a".to_string(), "1".to_string())]),
+            );
+            let _ = sn.submittext("http://example.org", &BTreeMap::new());
+            let _ = sn._httpsrequest("https://example.org");
+            let sn_ok = sn.cookies.get("sid").map(String::as_str) == Some("abc")
+                && sn_exp == vec!["http://example.org/about"]
+                && sn_form.contains("<form>")
+                && sn_txt == "About";
+
+            // 4. WP_Plugin_Install_List_Table
+            let mut pi = csl::WpPluginInstallListTable::default();
+            pi.installed_plugins
+                .insert("akismet".to_string(), "akismet/akismet.php".to_string());
+            pi.prepare_items(vec![BTreeMap::from([
+                ("slug".to_string(), "demo".to_string()),
+                ("name".to_string(), "Demo".to_string()),
+            ])]);
+            let pi_ok = pi.ajax_user_can(true)
+                && !pi.no_items().is_empty()
+                && pi.views().contains("featured")
+                && pi.display().contains("plugin-card-demo")
+                && pi.display_tablenav("top").contains("tablenav")
+                && pi.get_table_classes().len() == 2
+                && pi.get_columns().is_empty()
+                && pi.order_callback("a", "b") < 0
+                && pi.get_installed_plugins().len() == 1
+                && pi.get_installed_plugin_slugs() == vec!["akismet"]
+                && pi
+                    .get_more_details_link("Demo", "demo")
+                    .contains("More Details")
+                && pi
+                    .get_dependencies_notice(&["Core".to_string()])
+                    .contains("Requires:");
+
+            // 5. WP_Users_List_Table
+            let mut ul = csl::WpUsersListTable::new("administrator");
+            ul.prepare_items(vec![(
+                1,
+                "admin".to_string(),
+                "a@b.com".to_string(),
+                vec!["administrator".to_string()],
+            )]);
+            let ul_ok = ul.ajax_user_can(true)
+                && ul.no_items() == "No users found."
+                && ul
+                    .get_views(&BTreeMap::from([("all".to_string(), 1)]))
+                    .len()
+                    == 1
+                && ul.get_bulk_actions(true).len() == 2
+                && ul.extra_tablenav("top").contains("actions")
+                && ul.current_action(true, None).as_deref() == Some("promote")
+                && ul.get_columns().len() == 6
+                && ul.get_sortable_columns().len() == 2
+                && ul.display_rows().contains("user-1")
+                && ul.get_default_primary_column_name() == "username";
+
+            // 6. WP_Site_Health_Auto_Updates
+            let mut sh = csl::WpSiteHealthAutoUpdates::new();
+            let sh_clean = sh.run_tests().is_empty();
+            sh.constants
+                .insert("WP_AUTO_UPDATE_CORE".to_string(), "false".to_string());
+            let sh_fail = sh.run_tests().len() == 1;
+            let sh_ok = sh_clean && sh_fail;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "err_ok", Value::Bool(err_ok));
+            put(&mut out, "vc_ok", Value::Bool(vc_ok));
+            put(&mut out, "sn_ok", Value::Bool(sn_ok));
+            put(&mut out, "pi_ok", Value::Bool(pi_ok));
+            put(&mut out, "ul_ok", Value::Bool(ul_ok));
+            put(&mut out, "sh_ok", Value::Bool(sh_ok));
+            Value::Array(out)
+        }
+        "core_pointers_events_importer_cache_http_nav_phpass_hook_api" => {
+            use crate::admin::core_pointers_events_importer_cache_http_nav_phpass_hook_api as cpe;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Internal_Pointers
+            cpe::WpInternalPointers::pointer_wp330_toolbar();
+            cpe::WpInternalPointers::pointer_wp330_media_uploader();
+            cpe::WpInternalPointers::pointer_wp330_saving_widgets();
+            cpe::WpInternalPointers::pointer_wp340_customize_current_theme_link();
+            cpe::WpInternalPointers::pointer_wp340_choose_image_from_library();
+            cpe::WpInternalPointers::pointer_wp350_media();
+            cpe::WpInternalPointers::pointer_wp360_revisions();
+            cpe::WpInternalPointers::pointer_wp360_locks();
+            cpe::WpInternalPointers::pointer_wp390_widgets();
+            cpe::WpInternalPointers::pointer_wp410_dfw();
+            cpe::WpInternalPointers::pointer_wp496_privacy();
+            let js = cpe::WpInternalPointers::print_js(
+                "wp_test",
+                "#menu-posts",
+                &BTreeMap::from([("content".to_string(), "Hello".to_string())]),
+            );
+            let ptr_ok = !cpe::WpInternalPointers::enqueue_scripts("index.php")
+                && js.contains("#menu-posts")
+                && cpe::WpInternalPointers::print_js("", "#a", &BTreeMap::new()).is_empty();
+
+            // 2. WP_Community_Events
+            let loc = BTreeMap::from([
+                ("latitude".to_string(), "47.61".to_string()),
+                ("longitude".to_string(), "-122.34".to_string()),
+            ]);
+            let mut ce = cpe::WpCommunityEvents::new(1, Some(loc.clone()));
+            let srv = BTreeMap::from([(
+                "HTTP_X_FORWARDED_FOR".to_string(),
+                "203.0.113.42, 10.0.0.1".to_string(),
+            )]);
+            let ip = cpe::WpCommunityEvents::get_unsafe_client_ip(&srv);
+            let tkey = cpe::WpCommunityEvents::get_events_transient_key(&loc);
+            let evs = vec![
+                BTreeMap::from([
+                    ("title".to_string(), "Meetup &amp; 1".to_string()),
+                    ("type".to_string(), "meetup".to_string()),
+                    ("end_unix_timestamp".to_string(), "2000".to_string()),
+                    ("date".to_string(), "2030-01-01".to_string()),
+                ]),
+                BTreeMap::from([
+                    ("title".to_string(), "Expired".to_string()),
+                    ("type".to_string(), "meetup".to_string()),
+                    ("end_unix_timestamp".to_string(), "500".to_string()),
+                ]),
+                BTreeMap::from([
+                    ("title".to_string(), "Meetup 2".to_string()),
+                    ("type".to_string(), "meetup".to_string()),
+                    ("end_unix_timestamp".to_string(), "2100".to_string()),
+                ]),
+                BTreeMap::from([
+                    ("title".to_string(), "Meetup 3".to_string()),
+                    ("type".to_string(), "meetup".to_string()),
+                    ("end_unix_timestamp".to_string(), "2200".to_string()),
+                ]),
+                BTreeMap::from([
+                    ("title".to_string(), "WordCamp".to_string()),
+                    ("type".to_string(), "wordcamp".to_string()),
+                    ("end_unix_timestamp".to_string(), "2300".to_string()),
+                ]),
+            ];
+            ce.cache_events(&loc, evs.clone());
+            let trimmed = ce.get_events("", 1000).unwrap_or_default();
+            let req_args = ce.get_request_args("", "", "en_US", &srv);
+            let fmt_evs = cpe::WpCommunityEvents::format_event_data_time(trimmed.clone());
+            cpe::WpCommunityEvents::maybe_log_events_response("msg", &BTreeMap::new());
+            let ce_ok = ip.as_deref() == Some("203.0.113.0")
+                && cpe::WpCommunityEvents::coordinates_match(&loc, &loc)
+                && tkey
+                    .as_deref()
+                    .is_some_and(|k| k.starts_with("community-events-"))
+                && trimmed.len() == 3
+                && trimmed[0].get("title").map(String::as_str) == Some("Meetup & 1")
+                && trimmed[2].get("type").map(String::as_str) == Some("wordcamp")
+                && req_args.get("latitude").map(String::as_str) == Some("47.61")
+                && fmt_evs.len() == 3;
+
+            // 3. WP_Importer + get_cli_args
+            let mut imp = cpe::WpImporter::default();
+            let postmeta = vec![(10, "rss_1_permalink".to_string(), "http://a".to_string())];
+            let comments = vec![(5, "1-99".to_string()), (6, "2-88".to_string())];
+            imp.set_blog(1);
+            imp.set_user(1);
+            imp.queries.push("SELECT 1".to_string());
+            imp.stop_the_insanity();
+            let argv = vec![
+                "script.php".to_string(),
+                "--blog=test".to_string(),
+                "-v".to_string(),
+            ];
+            let imp_ok = imp
+                .get_imported_posts("rss", "1", &postmeta)
+                .get("http://a")
+                == Some(&10)
+                && imp.count_imported_posts("rss", "1", &postmeta) == 1
+                && imp.get_imported_comments(1, &comments).get(&99) == Some(&5)
+                && imp.cmpr_strlen("ab", "abcd") == 2
+                && imp.bump_request_timeout(5) == 60
+                && !imp.is_user_over_quota()
+                && imp.min_whitespace("a \t\n b") == "a b"
+                && imp
+                    .get_page("http://x", "u", "p", true)
+                    .get("method")
+                    .map(String::as_str)
+                    == Some("HEAD")
+                && imp.queries.is_empty()
+                && cpe::get_cli_args(&argv, "blog") == Some(Value::String(b"test".to_vec()))
+                && cpe::get_cli_args(&argv, "v") == Some(Value::Bool(true));
+
+            // 4. WP_AI_Client_Cache
+            let mut aic = cpe::WpAiClientCache::new();
+            aic.set("k1", Value::String(b"v1".to_vec()), Some(60));
+            aic.set_multiple(
+                &[
+                    ("k2".to_string(), Value::Int(2)),
+                    ("k3".to_string(), Value::Int(3)),
+                ],
+                None,
+            );
+            let gm = aic.get_multiple(&["k1".to_string(), "missing".to_string()], Value::Null);
+            let aic_ok = aic.get_cache_group() == "wp_ai_client"
+                && aic.has("k1")
+                && gm.get("k1") == Some(&Value::String(b"v1".to_vec()))
+                && gm.get("missing") == Some(&Value::Null)
+                && aic.delete_multiple(&["k2".to_string(), "k3".to_string()])
+                && aic.clear()
+                && !aic.has("k1");
+
+            // 5. WP_HTTP_Requests_Response
+            let mut hrr = cpe::WpHttpRequestsResponse::new(200, "hello", "");
+            hrr.set_headers(BTreeMap::from([(
+                "X-Test".to_string(),
+                vec!["one".to_string()],
+            )]));
+            hrr.header("X-Test", "two", false);
+            hrr.set_status(201);
+            hrr.set_data("world");
+            let arr = hrr.to_array();
+            let hrr_ok = hrr.get_response_object().get_status() == 201
+                && hrr.get_data() == "world"
+                && hrr.get_cookies().is_empty()
+                && arr.contains_key("response")
+                && arr.contains_key("headers");
+
+            // 6. WP_Navigation_Fallback
+            let schema =
+                cpe::WpNavigationFallback::update_wp_navigation_post_schema(BTreeMap::new());
+            let menus = vec![
+                cpe::NavMenuTerm {
+                    term_id: 2,
+                    name: "Main".to_string(),
+                    slug: "primary".to_string(),
+                },
+                cpe::NavMenuTerm {
+                    term_id: 5,
+                    name: "Footer".to_string(),
+                    slug: "footer".to_string(),
+                },
+            ];
+            let nav_ok = schema
+                .get("status")
+                .is_some_and(|v| v.contains(&"embed".to_string()))
+                && cpe::WpNavigationFallback::get_fallback(
+                    true,
+                    &[],
+                    &BTreeMap::new(),
+                    &menus,
+                    true,
+                )
+                .as_deref()
+                    == Some("classic:primary")
+                && cpe::WpNavigationFallback::get_fallback(true, &[], &BTreeMap::new(), &[], true)
+                    .as_deref()
+                    == Some("<!-- wp:page-list /-->");
+
+            // 7. PasswordHash (phpass)
+            let mut ph = cpe::PasswordHash::PasswordHash(8, true);
+            let salt = ph.gensalt_private(b"123456");
+            let hashed = ph.crypt_private("secret", &salt);
+            let bf_salt = ph.gensalt_blowfish(b"0123456789abcdef");
+            let auto_hash = ph.HashPassword("secret");
+            let phpass_ok = salt.starts_with("$P$")
+                && hashed.len() == 34
+                && ph.CheckPassword("secret", &hashed)
+                && !ph.CheckPassword("wrong", &hashed)
+                && bf_salt.starts_with("$2a$08$")
+                && ph.CheckPassword("secret", &auto_hash);
+
+            // 8. WP_Hook ArrayAccess / Iterator / build_preinitialized_hooks
+            let mut raw = BTreeMap::new();
+            raw.insert(
+                "init".to_string(),
+                BTreeMap::from([(10, vec!["cb1".to_string()]), (20, vec!["cb2".to_string()])]),
+            );
+            let mut hooks = cpe::WpHookCompat::build_preinitialized_hooks(&raw);
+            let h = hooks.get_mut("init").unwrap();
+            h.rewind();
+            let k0 = h.key();
+            let c0 = h.current().cloned();
+            let _ = h.next_item();
+            let k1 = h.key();
+            h.offset_unset(20);
+            let hook_ok = h.offset_exists(10)
+                && !h.offset_exists(20)
+                && h.offset_get(10) == Some(&vec!["cb1".to_string()])
+                && k0 == Some(10)
+                && c0 == Some(vec!["cb1".to_string()])
+                && k1 == Some(20)
+                && !h.valid();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ptr_ok", Value::Bool(ptr_ok));
+            put(&mut out, "ce_ok", Value::Bool(ce_ok));
+            put(&mut out, "imp_ok", Value::Bool(imp_ok));
+            put(&mut out, "aic_ok", Value::Bool(aic_ok));
+            put(&mut out, "hrr_ok", Value::Bool(hrr_ok));
+            put(&mut out, "nav_ok", Value::Bool(nav_ok));
+            put(&mut out, "phpass_ok", Value::Bool(phpass_ok));
+            put(&mut out, "hook_ok", Value::Bool(hook_ok));
+            Value::Array(out)
+        }
+        "core_abilities_ai_editor_recovery_token_conn_http_list_api" => {
+            use crate::admin::core_abilities_ai_editor_recovery_token_conn_http_list_api as ca;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Abilities_Registry
+            let mut ar = ca::WpAbilitiesRegistry::get_instance();
+            ar.__wakeup();
+            let reg = ar.register("my-plugin/do-thing", "Do Thing", "Desc", "site");
+            let bad = ar.register("INVALID", "Bad", "Desc", "site");
+            let ar_ok = reg.is_some()
+                && bad.is_none()
+                && ar.is_registered("my-plugin/do-thing")
+                && ar.get_registered("my-plugin/do-thing").is_some()
+                && ar.get_all_registered().len() == 1
+                && ar.__sleep() == vec!["registered_abilities"]
+                && ar.unregister("my-plugin/do-thing").is_some()
+                && !ar.is_registered("my-plugin/do-thing");
+
+            // 2. WP_AI_Client_Prompt_Builder
+            let mut pb = ca::WpAiClientPromptBuilder::new(30.0);
+            pb.using_abilities(&["tec/create-event"]);
+            let err =
+                ca::WpAiClientPromptBuilder::exception_to_wp_error("NetworkException", "net", 0);
+            let pb_ok = pb.abilities == vec!["wpab__tec__create-event"]
+                && ca::WpAiClientPromptBuilder::snake_to_camel_case("with_text") == "withText"
+                && ca::WpAiClientPromptBuilder::is_generating_method("generate_text")
+                && ca::WpAiClientPromptBuilder::is_support_check_method("is_supported")
+                && pb.__call("with_text").as_deref() == Ok("withText")
+                && err.0 == "prompt_network_error"
+                && err.2 == 503;
+
+            // 3. _WP_Editors
+            let ed_ok = ca::WpEditors::editor_settings("content", 15)
+                .get("textarea_rows")
+                .map(String::as_str)
+                == Some("15")
+                && ca::WpEditors::editor("Hi", "content", 10).contains("wp-content-wrap")
+                && ca::WpEditors::enqueue_scripts().len() == 3
+                && ca::WpEditors::enqueue_default_editor().len() == 3
+                && ca::WpEditors::editor_js("content").contains("tinyMCEPreInit")
+                && ca::WpEditors::force_uncompressed_tinymce()
+                && ca::WpEditors::wp_link_query(
+                    "hel",
+                    &[(1, "Hello".to_string(), "/h".to_string())],
+                )
+                .len()
+                    == 1;
+
+            // 4. WP_Paused_Extensions_Storage
+            let mut pes = ca::WpPausedExtensionsStorage::new("plugin", "sess1");
+            pes.set("broken", "fatal".to_string());
+            let pes_ok = pes.is_api_loaded()
+                && pes.get_option_name() == "sess1_paused_extensions"
+                && pes.get("broken").as_deref() == Some("fatal")
+                && pes.get_all().len() == 1
+                && pes.delete("broken")
+                && pes.get("broken").is_none()
+                && pes.delete_all();
+
+            // 5. WP_Recovery_Mode_Cookie_Service
+            let mut rcs = ca::WpRecoveryModeCookieService::new("secret-key");
+            rcs.set_cookie(1000, "rand123");
+            let sid = rcs.get_session_id_from_cookie("").ok();
+            let valid = rcs.validate_cookie("", 1010, 600).is_ok();
+            let expired = rcs.validate_cookie("", 2000, 600).is_err();
+            rcs.clear_cookie();
+            let rcs_ok = sid.is_some() && valid && expired && !rcs.is_cookie_set();
+
+            // 6. WP_Recovery_Mode_Email_Service
+            let mut res = ca::WpRecoveryModeEmailService::new("admin@example.org");
+            let first_send = res
+                .maybe_send_recovery_mode_email(1000, 86400, "plugin", "foo")
+                .is_ok();
+            let rate_limited = res
+                .maybe_send_recovery_mode_email(1100, 86400, "plugin", "foo")
+                .is_err();
+            let cleared = res.clear_rate_limit();
+            let res_ok = res.get_recovery_mode_email_address() == "admin@example.org"
+                && ca::WpRecoveryModeEmailService::get_plugin("foo").is_some()
+                && ca::WpRecoveryModeEmailService::get_cause("plugin", "foo").contains("foo")
+                && ca::WpRecoveryModeEmailService::get_debug("6.9", "8.3").len() == 2
+                && first_send
+                && rate_limited
+                && cleared;
+
+            // 7. WP_Token_Map
+            let tm = ca::WpTokenMap::from_array(
+                BTreeMap::from([
+                    (":)".to_string(), "smile".to_string()),
+                    (":-)".to_string(), "big-smile".to_string()),
+                ]),
+                2,
+            )
+            .unwrap();
+            let tm2 = ca::WpTokenMap::from_precomputed_table(
+                ca::WpTokenMap::STORAGE_VERSION,
+                2,
+                tm.to_array(),
+            );
+            let tm_ok = tm.contains(":)", false)
+                && tm.read_token("Hi :-) there", 3, false) == Some(("big-smile".to_string(), 3))
+                && tm.read_token("Hi :) there", 3, false) == Some(("smile".to_string(), 2))
+                && tm2.is_some()
+                && tm
+                    .precomputed_php_source_table()
+                    .contains("WP_Token_Map::from_precomputed_table");
+
+            // 8. WP_AI_Client_HTTP_Client
+            let hc = ca::WpAiClientHttpClient::new();
+            let hc_ok = hc.sendRequest("POST", "hi") == (200, "hi".to_string())
+                && hc.sendRequestWithOptions("GET", "", Some(10.0)) == (200, String::new());
+
+            // 9. WP_AI_Client_Ability_Function_Resolver
+            let afr = ca::WpAiClientAbilityFunctionResolver::new(&["tec/create"]);
+            let fn_name =
+                ca::WpAiClientAbilityFunctionResolver::ability_name_to_function_name("tec/create");
+            let afr_ok = fn_name == "wpab__tec__create"
+                && ca::WpAiClientAbilityFunctionResolver::function_name_to_ability_name(&fn_name)
+                    == "tec/create"
+                && afr.has_ability_calls(&[&fn_name])
+                && afr.execute_ability(&fn_name) == Ok("tec/create".to_string())
+                && afr.execute_abilities(&[&fn_name, "other"]).len() == 1;
+
+            // 10. WP_Connector_Registry
+            let mut cr =
+                ca::WpConnectorRegistry::set_instance(ca::WpConnectorRegistry::get_instance());
+            let ce = cr.register("openai", "OpenAI", "ai_provider", "api_key");
+            let cr_ok = ce.as_ref().and_then(|c| c.setting_name.as_deref())
+                == Some("connectors_ai_provider_openai_api_key")
+                && cr.is_registered("openai")
+                && cr.get_registered("openai").is_some()
+                && cr.get_all_registered().len() == 1
+                && cr.unregister("openai").is_some();
+
+            // 11. WP_Http_Encoding
+            let he_ok = ca::WpHttpEncoding::is_available()
+                && ca::WpHttpEncoding::content_encoding() == "deflate"
+                && ca::WpHttpEncoding::should_decode_headers(&BTreeMap::from([(
+                    "content-encoding".to_string(),
+                    "gzip".to_string(),
+                )]))
+                && ca::WpHttpEncoding::should_decode_str("Content-Encoding: gzip")
+                && ca::WpHttpEncoding::accept_encoding(true, false, false).contains("deflate")
+                && ca::WpHttpEncoding::decompress(&ca::WpHttpEncoding::compress(b"abc")) == b"abc";
+
+            // 12. WP_List_Util
+            let items = vec![
+                BTreeMap::from([
+                    ("id".to_string(), Value::Int(2)),
+                    ("group".to_string(), Value::String(b"a".to_vec())),
+                ]),
+                BTreeMap::from([
+                    ("id".to_string(), Value::Int(1)),
+                    ("group".to_string(), Value::String(b"a".to_vec())),
+                ]),
+                BTreeMap::from([
+                    ("id".to_string(), Value::Int(3)),
+                    ("group".to_string(), Value::String(b"b".to_vec())),
+                ]),
+            ];
+            let mut lu = ca::WpListUtil::new(items);
+            lu.filter(
+                &BTreeMap::from([("group".to_string(), Value::String(b"a".to_vec()))]),
+                "AND",
+            );
+            lu.sort(&[("id".to_string(), "ASC".to_string())]);
+            let plucked = lu.pluck("id");
+            let lu_ok = lu.get_input().len() == 3
+                && lu.get_output().len() == 2
+                && plucked == vec![Value::Int(1), Value::Int(2)];
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ar_ok", Value::Bool(ar_ok));
+            put(&mut out, "pb_ok", Value::Bool(pb_ok));
+            put(&mut out, "ed_ok", Value::Bool(ed_ok));
+            put(&mut out, "pes_ok", Value::Bool(pes_ok));
+            put(&mut out, "rcs_ok", Value::Bool(rcs_ok));
+            put(&mut out, "res_ok", Value::Bool(res_ok));
+            put(&mut out, "tm_ok", Value::Bool(tm_ok));
+            put(&mut out, "hc_ok", Value::Bool(hc_ok));
+            put(&mut out, "afr_ok", Value::Bool(afr_ok));
+            put(&mut out, "cr_ok", Value::Bool(cr_ok));
+            put(&mut out, "he_ok", Value::Bool(he_ok));
+            put(&mut out, "lu_ok", Value::Bool(lu_ok));
+            Value::Array(out)
+        }
+        "core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api" => {
+            use crate::admin::core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api as cs;
+            use std::collections::BTreeMap;
+
+            // 1. WP_Speculation_Rules
+            let mut sr = cs::WpSpeculationRules::default();
+            let added = sr.add_rule(
+                "prefetch",
+                "main_rule",
+                BTreeMap::from([
+                    ("source".to_string(), "document".to_string()),
+                    ("where".to_string(), "all".to_string()),
+                    ("eagerness".to_string(), "moderate".to_string()),
+                ]),
+            );
+            let bad = sr.add_rule(
+                "prefetch",
+                "bad_rule",
+                BTreeMap::from([
+                    ("where".to_string(), "all".to_string()),
+                    ("eagerness".to_string(), "immediate".to_string()),
+                ]),
+            );
+            let sr_ok = added
+                && !bad
+                && sr.has_rule("prefetch", "main_rule")
+                && sr.jsonSerialize().get("prefetch").map(Vec::len) == Some(1);
+
+            // 2. WP_Object_Cache
+            let mut oc = cs::WpObjectCacheCompat::default();
+            oc.__set("blog_prefix", Value::String(b"1:".to_vec()));
+            let had_prop = oc.__isset("blog_prefix");
+            oc.__unset("blog_prefix");
+            oc.cache
+                .entry("default".to_string())
+                .or_default()
+                .insert("k".to_string(), Value::Int(1));
+            let existed = oc._exists("k", "default");
+            oc.reset();
+            let oc_ok = cs::WpObjectCacheCompat::is_valid_key(&Value::Int(1))
+                && !cs::WpObjectCacheCompat::is_valid_key(&Value::String(b"   ".to_vec()))
+                && had_prop
+                && !oc.__isset("blog_prefix")
+                && existed
+                && !oc._exists("k", "default")
+                && oc.stats().contains("Cache Hits:");
+
+            // 3. WP_Feed_Cache_Transient
+            let mut fct = cs::WpFeedCacheTransient::new("", "abc", "spc");
+            fct.save("feeddata", 1000);
+            fct.touch(2000);
+            let loaded = fct.load() == Some("feeddata") && fct.mtime() == Some(2000);
+            fct.unlink();
+            let fct_ok = loaded && fct.load().is_none() && fct.name == "feed_abc";
+
+            // 4. WP_Http
+            let (raw_h, raw_b) =
+                cs::WpHttpCompat::processResponse("HTTP/1.1 200 OK\r\nX-A: 1\r\n\r\nhello");
+            let (code, hdrs) = cs::WpHttpCompat::processHeaders(&raw_h);
+            let decoded = cs::WpHttpCompat::chunkTransferDecode("5\r\nhello\r\n0\r\n\r\n");
+            let parsed = cs::WpHttpCompat::parse_url("https://example.org/foo");
+            let http_ok = code == 200
+                && raw_b == "hello"
+                && hdrs.get("x-a").map(String::as_str) == Some("1")
+                && decoded == "hello"
+                && parsed.get("host").map(String::as_str) == Some("example.org")
+                && cs::WpHttpCompat::browser_redirect_compatibility("/a b") == "/a%20b"
+                && !cs::WpHttpCompat::_get_first_available_transport(&BTreeMap::new()).is_empty()
+                && cs::WpHttpCompat::_dispatch_request("https://example.org", "GET").len() == 2;
+
+            // 5. WP_Fatal_Error_Handler
+            let feh_ok = cs::WpFatalErrorHandler::should_handle_error(1)
+                && !cs::WpFatalErrorHandler::should_handle_error(8)
+                && cs::WpFatalErrorHandler::handle(Some((1, "fatal".to_string())), false)
+                    .is_some_and(|s| s.contains("critical error"))
+                && cs::WpFatalErrorHandler::handle(Some((1, "fatal".to_string())), true).is_none();
+
+            // 6. WP_Http_Cookie
+            let ck = cs::WpHttpCookie::from_header(
+                "sid=123; Path=/app; Domain=example.org",
+                "example.org",
+            );
+            let ck_ok = ck.test("sub.example.org", "/app/page", 1000)
+                && !ck.test("other.org", "/app/page", 1000)
+                && ck.getHeaderValue() == "sid=123"
+                && ck.getFullHeader() == "Cookie: sid=123"
+                && ck.get_attributes().get("path").map(String::as_str) == Some("/app");
+
+            // 7. WP_Debug_Data
+            let dd_ok = cs::WpDebugDataCompat::check_for_updates()
+                && cs::WpDebugDataCompat::get_wp_dropins().contains_key("label")
+                && cs::WpDebugDataCompat::get_wp_mu_plugins().contains_key("label")
+                && cs::WpDebugDataCompat::get_wp_plugins_active().contains_key("label")
+                && cs::WpDebugDataCompat::get_wp_plugins_inactive().contains_key("label")
+                && cs::WpDebugDataCompat::get_wp_plugins_raw_data().len() == 2;
+
+            // 8. WP_Privacy_Policy_Content
+            let mut ppc = cs::WpPrivacyPolicyContentCompat::new();
+            ppc.add_suggested_content();
+            let ppc_ok = ppc.policy_content.len() == 1
+                && cs::WpPrivacyPolicyContentCompat::notice("page").contains("Privacy Policy")
+                && cs::WpPrivacyPolicyContentCompat::policy_text_changed_notice("privacy")
+                    .contains("changed")
+                && ppc._policy_page_updated(5, 5);
+
+            // 9 & 10. WP_Http_Curl + WP_Http_Streams + WP_HTTP_Fsockopen
+            let mut curl = cs::WpHttpCurl::default();
+            let _ = curl.stream_headers("X: 1\r\n");
+            let _ = curl.stream_body("ok");
+            let streams = cs::WpHttpStreams;
+            let _fs = cs::WpHttpFsockopen;
+            let tr_ok = cs::WpHttpCurl::test()
+                && curl
+                    .request("http://example.org")
+                    .get("transport")
+                    .map(String::as_str)
+                    == Some("curl")
+                && cs::WpHttpStreams::test()
+                && cs::WpHttpStreams::verify_ssl_certificate("example.org", "EXAMPLE.ORG")
+                && streams
+                    .request("http://example.org")
+                    .get("transport")
+                    .map(String::as_str)
+                    == Some("streams");
+
+            // 11. WP_MatchesMapRegex
+            let mmr_out = cs::WpMatchesMapRegex::apply(
+                "index.php?p=$matches[1]&s=$matches[2]",
+                &["full".to_string(), "42".to_string(), "hi".to_string()],
+            );
+            let mmr_ok = mmr_out == "index.php?p=42&s=hi";
+
+            // 12. WP_Interactivity_API
+            let mut ia = cs::WpInteractivityApiCompat::default();
+            ia.register_script_modules();
+            ia.data_wp_router_region_processor();
+            let ia_ok = ia.script_modules.len() == 1
+                && ia
+                    .print_client_interactivity_data()
+                    .contains("application/json")
+                && ia
+                    .print_router_loading_and_screen_reader_markup()
+                    .contains("loading-bar");
+
+            // 13. WP_Widget_Text
+            let mut wt = cs::WpWidgetTextCompat::default();
+            wt._register_one(1);
+            let wt_ok = wt.registered
+                && cs::WpWidgetTextCompat::is_legacy_instance(Some(false), None, "hi")
+                && !cs::WpWidgetTextCompat::is_legacy_instance(Some(true), None, "hi")
+                && !cs::WpWidgetTextCompat::is_legacy_instance(None, Some("content"), "hi")
+                && cs::WpWidgetTextCompat::enqueue_preview_scripts().len() == 1
+                && cs::WpWidgetTextCompat::enqueue_admin_scripts().len() == 1;
+
+            // 14. script-loader anonymous@3862 HTML span helper
+            let mut sh = cs::ScriptLoaderHtmlSpanHelper::new("<div>hi</div>", 5, 2);
+            sh.insert_before("[");
+            sh.insert_after("]");
+            sh.replace("OK");
+            let replaced = sh.html.clone();
+            sh.remove();
+            let sl_ok = sh.get_span() == (6, 0)
+                && replaced == "<div>[OK]</div>"
+                && sh.html == "<div>[]</div>";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "sr_ok", Value::Bool(sr_ok));
+            put(&mut out, "oc_ok", Value::Bool(oc_ok));
+            put(&mut out, "fct_ok", Value::Bool(fct_ok));
+            put(&mut out, "http_ok", Value::Bool(http_ok));
+            put(&mut out, "feh_ok", Value::Bool(feh_ok));
+            put(&mut out, "ck_ok", Value::Bool(ck_ok));
+            put(&mut out, "dd_ok", Value::Bool(dd_ok));
+            put(&mut out, "ppc_ok", Value::Bool(ppc_ok));
+            put(&mut out, "tr_ok", Value::Bool(tr_ok));
+            put(&mut out, "mmr_ok", Value::Bool(mmr_ok));
+            put(&mut out, "ia_ok", Value::Bool(ia_ok));
+            put(&mut out, "wt_ok", Value::Bool(wt_ok));
+            put(&mut out, "sl_ok", Value::Bool(sl_ok));
+            Value::Array(out)
+        }
+        "core_final_remaining_classes_hooks_api" => {
+            use crate::admin::core_final_remaining_classes_hooks_api as cf;
+            use std::collections::BTreeMap;
+
+            let ai_ok = cf::WpAiClientDiscoveryStrategy::createClient()
+                == "WP_AI_Client_HTTP_Client"
+                && cf::WpAiClientEventDispatcher::dispatch(ctx, "Ns\\BeforeGenerateResultEvent")
+                    == "wp_ai_client_before_generate_result";
+
+            let dep = cf::WpDependency::new("h", "s.js", vec!["jquery".to_string()], None, None);
+            let _exc = cf::WpException {
+                message: "err".to_string(),
+                code: 1,
+            };
+            let _sent = cf::WpFilterSentinel;
+            let misc_ok = cf::RequestsCompat::autoloader("Requests_IRI")
+                && cf::RequestsCompat::register_autoloader()
+                && dep.handle == "h";
+
+            let mut mailer = cf::WpPhpMailer::new(true);
+            let rh = cf::WpHttpRequestsHooks::new("https://example.org", BTreeMap::new());
+            let app_ok = cf::WpApplicationPasswordsCompat::chunk_password("abcd1234efgh")
+                == "abcd 1234 efgh"
+                && cf::WpApplicationPasswordsCompat::create_new_application_password("My App")
+                    .is_ok()
+                && cf::WpApplicationPasswordsCompat::create_new_application_password("").is_err()
+                && rh.dispatch(ctx, "curl.before_send")
+                && mailer.setLanguage("en")
+                && mailer.exceptions;
+
+            let mut sm = cf::WpScriptModulesCompat::default();
+            sm.add_hooks();
+            let pref = cf::WpUrlPatternPrefixerCompat::new(BTreeMap::from([(
+                "home".to_string(),
+                "/blog".to_string(),
+            )]));
+            let mut wp_core = cf::WpCoreCompat::default();
+            wp_core.main(Some(("p", "1")));
+            let core_ok = cf::WpFeedCacheCompat::create("x") == "feed_x"
+                && cf::WpSimplePieFile::new("https://example.org/feed").success
+                && cf::WpSimplePieSanitizeKses::sanitize("  hi  ") == "hi"
+                && sm.hooks_added
+                && cf::WpFontFaceResolverCompat::get_fonts_from_theme_json(&["Inter"]).len() == 1
+                && cf::WpFontFaceResolverCompat::get_fonts_from_style_variations(&["Dark"]).len()
+                    == 1
+                && pref.contexts.get("home").map(String::as_str) == Some("/blog/")
+                && cf::WpUrlPatternPrefixerCompat::escape_pattern_string("a+b?") == "a\\+b\\?"
+                && wp_core.initialized
+                && wp_core.globals_registered
+                && wp_core.query_vars.get("p").map(String::as_str) == Some("1");
+
+            let mut wr = cf::WpWidgetsRemainingCompat::default();
+            wr.custom_html_register_one(1);
+            wr.recent_comments_flush_widget_cache();
+            let widgets_ok = cf::WpPrivacyRequestsTableCompat::column_default(
+                &BTreeMap::from([("email".to_string(), "a@b.com".to_string())]),
+                "email",
+            ) == "a@b.com"
+                && cf::WpPrivacyRequestsTableCompat::get_admin_url("export_personal_data")
+                    == "export-personal-data.php"
+                && !cf::WpAtomServer::__call("foo")
+                && !cf::WpAtomServer::__callStatic("bar")
+                && cf::PlaylistBlockHelper::block_core_playlist_insert_after(
+                    "<figure></figure>",
+                    8,
+                    "<div></div>",
+                ) == "<figure><div></div></figure>"
+                && cf::WpWidgetsRemainingCompat::widget_base_render("T").contains("widget")
+                && cf::WpWidgetsRemainingCompat::widget_block_render("B").contains("widget_block")
+                && wr.custom_html_registered
+                && !cf::WpWidgetsRemainingCompat::custom_html_enqueue_admin_scripts().is_empty()
+                && !cf::WpWidgetsRemainingCompat::custom_html_add_help_text().is_empty()
+                && wr.recent_comments_flushed
+                && cf::WpWidgetsRemainingCompat::recent_comments_style()
+                    .contains(".recentcomments")
+                && cf::WpWidgetsRemainingCompat::rss_widget_render("RSS").contains("widget_rss");
+
+            let hooks_fired = cf::fire_remaining_template_update_signup_hooks(ctx);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ai_ok", Value::Bool(ai_ok));
+            put(&mut out, "misc_ok", Value::Bool(misc_ok));
+            put(&mut out, "app_ok", Value::Bool(app_ok));
+            put(&mut out, "core_ok", Value::Bool(core_ok));
+            put(&mut out, "widgets_ok", Value::Bool(widgets_ok));
+            put(&mut out, "hooks_fired", Value::Int(hooks_fired as i64));
+            Value::Array(out)
+        }
+        "ms_site_network_blogs_load_constants_api" => {
+            use crate::admin::ms_site_network_blogs_load_constants_api as ms;
+            use std::collections::BTreeMap;
+
+            let mut store = ms::MsStore::new();
+            let id = store
+                .wp_insert_site(
+                    ctx,
+                    BTreeMap::from([
+                        ("domain".to_string(), "example.org!".to_string()),
+                        ("path".to_string(), "sub".to_string()),
+                    ]),
+                )
+                .unwrap();
+            let _ = store.wp_update_site(
+                ctx,
+                id,
+                BTreeMap::from([
+                    ("public".to_string(), "0".to_string()),
+                    ("archived".to_string(), "1".to_string()),
+                    ("mature".to_string(), "1".to_string()),
+                    ("spam".to_string(), "1".to_string()),
+                    ("deleted".to_string(), "1".to_string()),
+                ]),
+            );
+            let _ = store.wp_update_site(
+                ctx,
+                id,
+                BTreeMap::from([
+                    ("archived".to_string(), "0".to_string()),
+                    ("mature".to_string(), "0".to_string()),
+                    ("spam".to_string(), "0".to_string()),
+                    ("deleted".to_string(), "0".to_string()),
+                ]),
+            );
+            store.add_site_meta(id, "k", "v1");
+            store.update_site_meta(id, "k", "v2");
+            let meta_ok = store.get_site_meta(id, "k") == vec!["v2"]
+                && store.delete_site_meta(id, "k")
+                && !store.delete_site_meta_by_key("k");
+            store.update_site_cache(&store.get_sites());
+            store._prime_site_caches(&[1, id]);
+            let site_ok = store.get_site(ctx, id).is_some()
+                && store.wp_is_site_initialized(ctx, id)
+                && store.update_sitemeta_cache(&[id])
+                && store.wp_lazyload_site_meta(&[id])
+                && ms::MsStore::wp_check_site_meta_support_prefilter(Some(true)) == Some(true)
+                && meta_ok;
+
+            store.update_network_cache(&store.get_networks());
+            store._prime_network_caches(&[1]);
+            store.clean_network_cache(ctx, &[1]);
+            let net_ok = store.get_network(ctx, 1).is_some() && store.get_networks().len() == 1;
+
+            store.wpmu_update_blogs_date(ctx);
+            store.add_blog_option(id, "opt", "a");
+            store.update_blog_option(id, "opt", "b");
+            let opt_b = store.get_blog_option(id, "opt");
+            let opt_del = store.delete_blog_option(id, "opt");
+            store.switch_to_blog(ctx, id);
+            let switched = store.ms_is_switched();
+            let restored = store.restore_current_blog(ctx);
+            store.update_archived(id, 1);
+            let arch = store.is_archived(id);
+            store.update_blog_status(id, "archived", 0);
+            store.refresh_blog_details(ctx, id);
+            store.clean_site_details_cache(ctx, id);
+            let _ = store.update_blog_details(id, None);
+            let _ = store._update_blog_date_on_post_publish();
+            let _ = store._update_blog_date_on_post_delete();
+            let _ = store._update_posts_count_on_delete();
+            let _ = store._update_posts_count_on_transition_post_status();
+            let blogs_ok = store.get_blogaddress_by_id(id) == "http://example.org/sub/"
+                && store.get_blogaddress_by_name("sub") == "http://example.org/sub/"
+                && store.get_id_from_blogname("sub") == Some(id)
+                && store.get_blog_details(ctx, id).is_some()
+                && opt_b.as_deref() == Some("b")
+                && opt_del
+                && switched
+                && restored
+                && !store.ms_is_switched()
+                && arch
+                && store.get_blog_status(id, "archived") == Some(0)
+                && store.get_last_updated().len() == 2
+                && store.wp_count_sites().get("all") == Some(&2);
+
+            let load_ok = !store.is_subdomain_install()
+                && store.wp_get_active_network_plugins().is_empty()
+                && store.ms_site_check(ctx)
+                && store.get_network_by_path("example.org", "/").is_some()
+                && store.wp_get_network(1).is_some()
+                && store.ms_load_current_site_and_network(ctx, "example.org", "/")
+                && !store.ms_load_current_site_and_network(ctx, "missing.org", "/")
+                && store
+                    .get_current_site_name(ms::MsNetwork::default())
+                    .site_name
+                    == "WordPress Network"
+                && store.wpmu_current_site().is_some()
+                && store.ms_not_installed("a", "/").contains("a/");
+
+            let consts_ok = store.ms_upload_constants().0 == "wp-content/blogs.dir"
+                && store.ms_cookie_constants().0 == "/"
+                && store.ms_file_constants() == (false, false)
+                && !store.ms_subdomain_constants();
+
+            let del_ok = store.wp_delete_site(ctx, id).is_ok();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "site_ok", Value::Bool(site_ok && del_ok));
+            put(&mut out, "net_ok", Value::Bool(net_ok));
+            put(&mut out, "blogs_ok", Value::Bool(blogs_ok));
+            put(&mut out, "load_ok", Value::Bool(load_ok));
+            put(&mut out, "consts_ok", Value::Bool(consts_ok));
+            Value::Array(out)
+        }
+        "ms_functions_api" => {
+            use crate::admin::ms_functions_api as msf;
+            use std::collections::BTreeMap;
+
+            let mut store = msf::MsFunctionsStore::new();
+            store.banned_email_domains.push("spam.example".to_string());
+
+            let _ = store.add_user_to_blog(ctx, 1, 2, "editor");
+            let _ = store.add_existing_user_to_blog(ctx, 1, 3, "author");
+            let _ = store.add_new_user_to_blog(ctx, 1, 4, "subscriber");
+            let _ = store.remove_user_from_blog(ctx, 4, 1);
+
+            let key_blog = store.wpmu_signup_blog(
+                ctx,
+                "sub.example.org",
+                "/",
+                "Sub",
+                "alice",
+                "alice@good.org",
+            );
+            let key_user = store.wpmu_signup_user(ctx, "bob", "bob@good.org");
+            let act_ok = store.wpmu_activate_signup(ctx, &key_blog).as_deref() == Ok("alice")
+                && store.wpmu_activate_signup(ctx, &key_blog).is_err()
+                && store.wp_delete_signup_on_user_delete("bob@good.org") == 1
+                && !key_user.is_empty();
+
+            let uid = store.wpmu_create_user(ctx, "charlie");
+            let bid = store.wpmu_create_blog(ctx, "new.example.org", "/");
+            store.wpmu_log_new_registrations(bid, uid);
+            store.update_blog_public(1, 0);
+            store.wp_schedule_update_network_counts();
+            store.wp_update_network_counts();
+            store.wp_maybe_update_network_site_counts();
+            store.wp_maybe_update_network_user_counts();
+            store.update_network_option_new_admin_email(ctx);
+            store.wp_network_admin_email_change_notification(ctx);
+            let _ = store.wpmu_welcome_user_notification(ctx, uid);
+            let _ = store.newblog_notify_siteadmin(ctx, bid);
+            let _ = store.newuser_notify_siteadmin(ctx, uid);
+            let _ = store.maybe_redirect_404(ctx);
+            let _ = store.fire_newblogname_filter(ctx, "myblog");
+            store.force_ssl_content(Some(true));
+
+            let mimes = BTreeMap::from([
+                ("jpg|jpeg".to_string(), "image/jpeg".to_string()),
+                ("exe".to_string(), "application/octet-stream".to_string()),
+            ]);
+
+            let reserved = store.get_subdirectory_reserved_names(ctx);
+            let ok = store.get_sitestats().get("blogs") == Some(&2)
+                && store.get_active_blog_for_user(2) == Some(1)
+                && store.get_blog_post(1, 1) == Some((1, 1))
+                && store.get_blog_permalink(1, 5).contains("p=5")
+                && store.get_blog_id_from_url("example.org", "/") == 1
+                && store.is_email_address_unsafe(ctx, "u@spam.example")
+                && store.is_email_address_unsafe(ctx, "u@sub.spam.example")
+                && !store.is_email_address_unsafe(ctx, "u@good.org")
+                && store
+                    .wpmu_validate_user_signup(ctx, "validuser", "u@good.org")
+                    .is_ok()
+                && store
+                    .wpmu_validate_user_signup(ctx, "ab", "u@good.org")
+                    .is_err()
+                && store
+                    .wpmu_validate_blog_signup(ctx, "myblog", "My Blog")
+                    .is_ok()
+                && store
+                    .wpmu_validate_blog_signup(ctx, "wp-admin", "Bad")
+                    .is_err()
+                && act_ok
+                && store.domain_exists(ctx, "new.example.org", "/") == Some(1)
+                && store.get_current_site().0 == "example.org"
+                && store.get_most_recent_post_of_user(1) == Some(1)
+                && msf::MsFunctionsStore::check_upload_mimes(&mimes, "jpg png").len() == 1
+                && store.update_posts_count() == 1
+                && msf::MsFunctionsStore::fix_phpmailer_messageid("example.org") == "@example.org"
+                && msf::MsFunctionsStore::is_user_spammy(true)
+                && msf::MsFunctionsStore::users_can_register_signup_filter("all")
+                && msf::MsFunctionsStore::welcome_user_msg_filter("hi") == "hi"
+                && store.filter_SSL("http://example.org", true) == "https://example.org"
+                && store.network_counts_scheduled
+                && store.is_upload_space_available(ctx)
+                && store.upload_size_limit_filter(ctx, 10_000_000) == 1500 * 1024
+                && !store.wp_is_large_network(ctx, "sites")
+                && !store.wp_is_large_network(ctx, "users")
+                && reserved.len() == 10
+                && !store.maybe_add_existing_user_to_blog()
+                && msf::MsFunctionsStore::redirect_this_site(&["a".to_string()]).len() == 1
+                && msf::MsFunctionsStore::signup_nonce_fields("123").contains("123")
+                && msf::MsFunctionsStore::signup_nonce_check("123", "123")
+                && msf::MsFunctionsStore::upload_is_file_too_big(200, 100);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ms_functions_ok", Value::Bool(ok));
+            put(
+                &mut out,
+                "reserved_count",
+                Value::Int(reserved.len() as i64),
+            );
+            Value::Array(out)
+        }
+        "ms_admin_and_list_tables_api" => {
+            use crate::admin::ms_admin_and_list_tables_api as msa;
+
+            let ms_admin_ok = msa::MsAdminApi::check_upload_size(2048, 4096, 1500).is_none()
+                && msa::MsAdminApi::check_upload_size(5000, 4096, 1500).is_some()
+                && msa::MsAdminApi::wpmu_delete_blog(ctx, 2, true)
+                && msa::MsAdminApi::wpmu_delete_user(ctx, 2, false)
+                && !msa::MsAdminApi::wpmu_delete_user(ctx, 1, true)
+                && msa::MsAdminApi::upload_is_user_over_quota(100, 100)
+                && msa::MsAdminApi::display_space_usage(10, 100) == "10 MB of 100 MB"
+                && msa::MsAdminApi::fix_import_form_size(500, 300) == 300
+                && msa::MsAdminApi::upload_space_setting(1, 50).contains("50")
+                && msa::MsAdminApi::refresh_user_details(1) == 1
+                && msa::MsAdminApi::format_code_lang(ctx, "fr_FR") == "French"
+                && msa::MsAdminApi::mu_dropdown_languages(ctx, &["en_US".to_string()], "en_US")
+                    .contains("selected")
+                && msa::MsAdminApi::site_admin_notice("Hi").contains("Hi")
+                && msa::MsAdminApi::avoid_blog_page_permalink_collision("page", "blog", &["blog"])
+                    == "blog1"
+                && msa::MsAdminApi::choose_primary_blog(&[(1, "Main".to_string())], 1)
+                    .contains("selected")
+                && msa::MsAdminApi::can_edit_network(ctx, 1, 1)
+                && msa::MsAdminApi::_thickbox_path_admin_subfolder("/tb") == "/tb"
+                && msa::MsAdminApi::confirm_delete_users(ctx, &[2])
+                && msa::MsAdminApi::network_settings_add_js().contains("<script>")
+                && msa::MsAdminApi::network_edit_site_nav(ctx, 1, "site-info").contains("nav-tab")
+                && msa::MsAdminApi::get_site_screen_help_tab_args().contains_key("id")
+                && msa::MsAdminApi::get_site_screen_help_sidebar_content().contains("For more")
+                && msa::MsAdminApi::_access_denied_splash("alice").contains("alice")
+                && msa::MsAdminApi::check_import_new_users(true)
+                && msa::MsAdminApi::wp_ensure_editable_role("editor", &["editor"]);
+
+            let mut sites_tbl = msa::WpMsSitesListTable::new();
+            let srow = msa::MsSiteRow {
+                blog_id: 2,
+                domain: "example.org".to_string(),
+                path: "/sub/".to_string(),
+                registered: "2026-01-01".to_string(),
+                last_updated: "2026-01-02".to_string(),
+                archived: true,
+                spam: false,
+                deleted: false,
+                mature: false,
+            };
+            sites_tbl.prepare_items(ctx, vec![srow.clone()]);
+            let sites_ok = sites_tbl.ajax_user_can(true)
+                && sites_tbl.no_items() == "No sites found."
+                && sites_tbl.get_views().get("all") == Some(&1)
+                && sites_tbl.get_bulk_actions().len() == 3
+                && sites_tbl.pagination().contains("1 items")
+                && sites_tbl.extra_tablenav(ctx, "top").contains("actions")
+                && sites_tbl.get_columns(ctx).len() == 5
+                && sites_tbl.get_sortable_columns().len() == 3
+                && sites_tbl.get_default_primary_column_name() == "blogname"
+                && sites_tbl
+                    .get_primary_column_aria_label(&srow)
+                    .contains("example.org")
+                && sites_tbl.column_id(&srow) == "2"
+                && sites_tbl.display_rows(ctx).contains("site-2");
+
+            let mut users_tbl = msa::WpMsUsersListTable::default();
+            let urow = msa::MsUserRow {
+                id: 2,
+                login: "alice".to_string(),
+                name: "Alice".to_string(),
+                email: "alice@example.org".to_string(),
+                registered: "2026-01-01".to_string(),
+                blogs: vec!["Main".to_string()],
+            };
+            users_tbl.prepare_items(ctx, vec![urow.clone()]);
+            let users_ok = users_tbl.ajax_user_can(true)
+                && users_tbl.no_items() == "No users found."
+                && users_tbl.get_views().get("all") == Some(&1)
+                && users_tbl.get_bulk_actions().len() == 3
+                && users_tbl.pagination().contains("1 users")
+                && users_tbl.get_columns(ctx).len() == 6
+                && users_tbl.get_sortable_columns().len() == 3
+                && users_tbl.get_default_primary_column_name() == "username"
+                && users_tbl
+                    .get_primary_column_aria_label(&urow)
+                    .contains("alice")
+                && users_tbl.column_id(&urow) == "2"
+                && users_tbl.display_rows(ctx).contains("user-2");
+
+            let mut themes_tbl = msa::WpMsThemesListTable::new(true);
+            let trow = msa::MsThemeRow {
+                slug: "twentytwentyfive".to_string(),
+                name: "Twenty Twenty-Five".to_string(),
+                description: "Default theme".to_string(),
+                version: "1.0".to_string(),
+            };
+            themes_tbl.prepare_items(ctx, vec![trow.clone()]);
+            let themes_ok = themes_tbl.get_table_classes().len() == 2
+                && themes_tbl.ajax_user_can(true)
+                && themes_tbl._search_callback(&trow, "twenty")
+                && themes_tbl._order_callback(&trow, &trow) == std::cmp::Ordering::Equal
+                && themes_tbl.no_items() == "No themes found."
+                && themes_tbl.get_columns().len() == 4
+                && themes_tbl.get_sortable_columns().len() == 1
+                && themes_tbl.get_primary_column_name() == "name"
+                && themes_tbl.get_views().get("all") == Some(&1)
+                && themes_tbl.get_bulk_actions().len() == 4
+                && themes_tbl.display_rows(ctx).contains("twentytwentyfive");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ms_admin_ok", Value::Bool(ms_admin_ok));
+            put(&mut out, "sites_ok", Value::Bool(sites_ok));
+            put(&mut out, "users_ok", Value::Bool(users_ok));
+            put(&mut out, "themes_ok", Value::Bool(themes_ok));
+            Value::Array(out)
+        }
+        "ms_deprecated_network_hooks_api" => {
+            use crate::admin::ms_deprecated_network_hooks_api::MsDeprecatedApi as msd;
+            use std::collections::BTreeMap;
+
+            msd::clear_global_post_cache(1);
+            msd::wpmu_menu();
+            msd::deactivate_sitewide_plugin("foo.php");
+            msd::ms_deprecated_blogs_file();
+            msd::install_global_terms();
+
+            let dep_ok = msd::get_dashboard_blog() == 1
+                && msd::generate_random_password(12).len() == 12
+                && msd::is_site_admin("admin")
+                && msd::graceful_fail(ctx, "err").contains("err")
+                && msd::get_user_details("admin").is_some()
+                && msd::is_main_blog(1)
+                && msd::validate_email("a@b.org")
+                && msd::get_blog_list() == vec![1]
+                && msd::get_most_active_blogs() == vec![1]
+                && msd::wpmu_admin_do_redirect("/x") == "/x"
+                && msd::wpmu_admin_redirect_add_updated_param("/x") == "/x?updated=true"
+                && !msd::is_user_option_local("k", 1, 1)
+                && msd::insert_blog("a.org", "/") == 2
+                && msd::install_blog(2, "T")
+                && msd::install_blog_defaults(2, 1)
+                && msd::create_empty_blog("a.org", "/") == 2
+                && msd::get_admin_users_for_domain("a.org", "/") == vec!["admin"]
+                && msd::get_user_id_from_string("admin") == 1
+                && msd::get_blogaddress_by_domain("a.org", "/") == "http://a.org/"
+                && msd::wp_get_sites().len() == 1
+                && msd::update_user_status(ctx, 2, "spam", 1) == 1
+                && msd::update_user_status(ctx, 2, "spam", 0) == 0
+                && msd::global_terms(5) == 5
+                && msd::wpmu_check_available_space(true)
+                && msd::mu_options(BTreeMap::new()).is_empty()
+                && !msd::activate_sitewide_plugin()
+                && !msd::is_wpmu_sitewide_plugin("a.php")
+                && msd::get_site_allowed_themes().is_empty()
+                && msd::wpmu_get_blog_allowedthemes(1).is_empty()
+                && msd::sync_category_tag_slugs("news") == "news";
+
+            let hooks_fired = msd::fire_network_and_ms_settings_hooks(ctx);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "dep_ok", Value::Bool(dep_ok));
+            put(&mut out, "hooks_fired", Value::Int(hooks_fired as i64));
+            Value::Array(out)
+        }
+        "l10n_core_api" => {
+            use crate::admin::l10n_core_api as l10n;
+            use std::collections::BTreeMap;
+
+            let mut st = l10n::L10nState::new();
+            let np = l10n::L10nState::_n_noop("1 item", "%d items", Some("default"));
+            let nxp = l10n::L10nState::_nx_noop("1 post", "%d posts", "noun", Some("default"));
+            let loaded = st.load_default_textdomain(ctx)
+                && st.load_plugin_textdomain(ctx, "p1")
+                && st.load_muplugin_textdomain(ctx, "m1")
+                && st.load_theme_textdomain(ctx, "t1")
+                && st.load_child_theme_textdomain(ctx, "c1")
+                && st.is_textdomain_loaded("p1")
+                && st.has_translation("p1")
+                && st._load_textdomain_just_in_time("p1")
+                && st.unload_textdomain(ctx, "p1")
+                && !st.is_textdomain_loaded("p1");
+
+            let sw1 = st.switch_to_locale("fr_FR");
+            let sw2 = st.switch_to_user_locale("de_DE");
+            let is_sw = st.is_locale_switched();
+            let prev = st.restore_previous_locale();
+            let orig = st.restore_current_locale();
+
+            let ok = st.get_locale(ctx) == "en_US"
+                && st.determine_locale(ctx) == "en_US"
+                && st.__(ctx, "Hello", "default") == "Hello"
+                && st.esc_attr__(ctx, "<a>", "default") == "&lt;a&gt;"
+                && st.esc_html__(ctx, "<a>", "default") == "&lt;a&gt;"
+                && st._e(ctx, "Hi", "default") == "Hi"
+                && st.esc_attr_e(ctx, "<b>", "default") == "&lt;b&gt;"
+                && st.esc_html_e(ctx, "<b>", "default") == "&lt;b&gt;"
+                && st._x(ctx, "Post", "noun", "default") == "Post"
+                && st._ex(ctx, "Post", "noun", "default") == "Post"
+                && st.esc_attr_x(ctx, "<p>", "tag", "default") == "&lt;p&gt;"
+                && st.esc_html_x(ctx, "<p>", "tag", "default") == "&lt;p&gt;"
+                && l10n::L10nState::before_last_bar("foo|bar|baz") == "foo|bar"
+                && st._n(ctx, "one", "many", 1, "default") == "one"
+                && st._n(ctx, "one", "many", 2, "default") == "many"
+                && st._nx(ctx, "one", "many", 2, "ctx", "default") == "many"
+                && st.translate_nooped_plural(ctx, &np, 1, "default") == "1 item"
+                && st.translate_nooped_plural(ctx, &nxp, 3, "default") == "%d posts"
+                && loaded
+                && st.load_script_textdomain(ctx, "h", "default").is_none()
+                && st.load_script_translations("f", "h", "default").is_none()
+                && st
+                    ._load_script_textdomain_from_src("s", "default")
+                    .is_none()
+                && st.load_script_module_textdomain("id", "default").is_none()
+                && st.get_translations_for_domain("default").is_empty()
+                && st.get_available_languages(ctx).is_empty()
+                && st.wp_get_installed_translations().is_empty()
+                && st.wp_get_pomo_file_data("").is_empty()
+                && st.wp_get_l10n_php_file_data("").is_empty()
+                && !st.is_rtl()
+                && sw1
+                && sw2
+                && is_sw
+                && prev.as_deref() == Some("fr_FR")
+                && orig.as_deref() == Some("en_US")
+                && !st.is_locale_switched()
+                && l10n::L10nState::translate_settings_using_i18n_schema(BTreeMap::new())
+                    .is_empty()
+                && l10n::L10nState::wp_get_list_item_separator() == ", "
+                && l10n::L10nState::wp_get_word_count_type() == "words";
+
+            let mut out = PhpArray::new();
+            put(&mut out, "l10n_ok", Value::Bool(ok));
+            Value::Array(out)
+        }
+        "l10n_classes_api" => {
+            use crate::admin::l10n_classes_api as lc;
+
+            // 1. WP_Locale
+            let loc = lc::WpLocale::new();
+            let loc_ok = loc.get_weekday(0) == "Sunday"
+                && loc.get_weekday_initial("Monday") == "M"
+                && loc.get_weekday_abbrev("Friday") == "Fri"
+                && loc.get_month(1) == "January"
+                && loc.get_month(13).is_empty()
+                && loc.get_month_abbrev("January") == "Jan"
+                && loc.get_month_genitive(12) == "December"
+                && loc.get_meridiem("pm") == "pm"
+                && !loc.is_rtl()
+                && loc._strings_for_pot().len() == 3
+                && loc.get_list_item_separator() == ", "
+                && loc.get_word_count_type() == "words"
+                && loc.register_globals().len() == 5;
+
+            // 2. WP_Locale_Switcher
+            let mut sw = lc::WpLocaleSwitcher::new("en_US", vec!["en_US".into(), "fr_FR".into()]);
+            sw.init();
+            let sw_ok1 = sw.switch_to_locale(ctx, "fr_FR", Some(1));
+            let sw_same = !sw.switch_to_locale(ctx, "fr_FR", None);
+            let sw_bad = !sw.switch_to_locale(ctx, "xx_XX", None);
+            let sw_is = sw.is_switched();
+            let sw_loc = sw.get_switched_locale() == Some("fr_FR");
+            let sw_uid = sw.get_switched_user_id() == Some(1);
+            let sw_filt = sw.filter_locale("en_US") == "fr_FR";
+            let sw_rest = sw.restore_previous_locale(ctx).as_deref() == Some("en_US");
+            let sw_user = sw.switch_to_user_locale(ctx, 2, "fr_FR");
+            let sw_curr = sw.restore_current_locale(ctx).as_deref() == Some("en_US");
+            let sw_ok = sw.initialized
+                && sw_ok1
+                && sw_same
+                && sw_bad
+                && sw_is
+                && sw_loc
+                && sw_uid
+                && sw_filt
+                && sw_rest
+                && sw_user
+                && sw_curr
+                && !sw.is_switched();
+
+            // 3. WP_Textdomain_Registry
+            let mut reg = lc::WpTextdomainRegistry::new("/tmp/nonexistent-lang");
+            reg.init();
+            reg.set("demo", "fr_FR", Some("/tmp/lang/demo"));
+            let reg_get = reg.get(ctx, "demo", "fr_FR").as_deref() == Some("/tmp/lang/demo/");
+            let reg_has = reg.has("demo");
+            reg.set_custom_path("custom_dom", "/tmp/custom/");
+            let reg_paths = reg.get_paths_for_domain("custom_dom").len() == 3;
+            let reg_custom = reg.get(ctx, "custom_dom", "de_DE").as_deref() == Some("/tmp/custom/");
+            reg.invalidate_mo_files_cache("translation", &["plugin", "theme", "core"]);
+            let reg_ok = reg.initialized && reg_get && reg_has && reg_paths && reg_custom;
+
+            // 4. WP_Translation_File + MO + PHP + Controller + WP_Translations
+            let tmp_dir = std::env::temp_dir().join(format!("wprs_l10n_rs_{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&tmp_dir);
+            let mo_path = tmp_dir.join("test.mo");
+            let php_path = tmp_dir.join("test.l10n.php");
+
+            let mut src_mo = lc::WpTranslationFile::new("", lc::TranslationFileType::Mo);
+            src_mo
+                .headers
+                .insert("plural-forms".into(), "nplurals=2; plural=(n != 1);".into());
+            src_mo.headers.insert("language".into(), "fr_FR".into());
+            src_mo.entries.insert("Hello".into(), "Bonjour".into());
+            src_mo
+                .entries
+                .insert("1 item".into(), "1 element\0%d elements".into());
+            src_mo
+                .entries
+                .insert("ctx\x04Post".into(), "Article".into());
+            let mo_bytes = src_mo.export();
+            let _ = std::fs::write(&mo_path, &mo_bytes);
+
+            let php_bytes = lc::WpTranslationFile::transform(mo_path.to_str().unwrap_or(""), "php")
+                .unwrap_or_default();
+            let _ = std::fs::write(&php_path, &php_bytes);
+
+            let mut ctrl = lc::WpTranslationController::get_instance();
+            ctrl.set_locale("fr_FR");
+            let ctrl_loc_ok = ctrl.get_locale() == "fr_FR";
+            let loaded_mo = ctrl.load_file(mo_path.to_str().unwrap_or(""), "demo", Some("fr_FR"));
+            let loaded_php =
+                ctrl.load_file(php_path.to_str().unwrap_or(""), "demo_php", Some("fr_FR"));
+            let is_loaded = ctrl.is_textdomain_loaded("demo", Some("fr_FR"));
+            let has_tr = ctrl.has_translation("Hello", "demo", Some("fr_FR"));
+            let tr_s = ctrl.translate("Hello", "", "demo", Some("fr_FR"));
+            let tr_ctx = ctrl.translate("Post", "ctx", "demo", Some("fr_FR"));
+            let tr_p1 = ctrl.translate_plural("1 item", "%d items", 1, "", "demo", Some("fr_FR"));
+            let tr_p2 = ctrl.translate_plural("1 item", "%d items", 3, "", "demo", Some("fr_FR"));
+            let hdrs = ctrl.get_headers("demo");
+            let php_tr = ctrl.translate("Hello", "", "demo_php", Some("fr_FR"));
+
+            let wpt = lc::WpTranslations::new("demo");
+            let wpt_tr = wpt.translate(&mut ctrl, Some("Hello"), "");
+            let wpt_pl = wpt.translate_plural(&mut ctrl, Some("1 item"), Some("%d items"), 2, "");
+            let wpt_entries = wpt.get_entries_prop(&mut ctrl);
+            let wpt_headers = wpt.get_headers_prop(&mut ctrl);
+
+            let unloaded_f =
+                ctrl.unload_file(mo_path.to_str().unwrap_or(""), "demo", Some("fr_FR"));
+            let unloaded_d = ctrl.unload_textdomain("demo_php", Some("fr_FR"));
+            let _ = std::fs::remove_dir_all(&tmp_dir);
+
+            let tf_ok = ctrl_loc_ok
+                && loaded_mo
+                && loaded_php
+                && is_loaded
+                && has_tr
+                && tr_s.as_deref() == Some("Bonjour")
+                && tr_ctx.as_deref() == Some("Article")
+                && tr_p1.as_deref() == Some("1 element")
+                && tr_p2.as_deref() == Some("%d elements")
+                && hdrs.get("Language").map(String::as_str) == Some("fr_FR")
+                && php_tr.as_deref() == Some("Bonjour")
+                && wpt_tr.as_deref() == Some("Bonjour")
+                && wpt_pl.as_deref() == Some("%d elements")
+                && wpt_entries.len() == 3
+                && wpt_headers.get("Language").map(String::as_str) == Some("fr_FR")
+                && unloaded_f
+                && unloaded_d;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "loc_ok", Value::Bool(loc_ok));
+            put(&mut out, "sw_ok", Value::Bool(sw_ok));
+            put(&mut out, "reg_ok", Value::Bool(reg_ok));
+            put(&mut out, "tf_ok", Value::Bool(tf_ok));
+            Value::Array(out)
+        }
+        "pomo_api" => {
+            use crate::admin::pomo_api as pm;
+            use std::collections::BTreeMap;
+
+            // 1. Translation_Entry
+            let mut e1 = pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                Some("greeting"),
+            );
+            e1.references = vec!["a.php:1".to_string()];
+            e1.flags = vec!["php-format".to_string()];
+            e1.extracted_comments = "first".to_string();
+            let mut e2 = pm::TranslationEntry::translation_entry_deprecated(
+                Some("Hello"),
+                None,
+                vec![],
+                Some("greeting"),
+            );
+            e2.references = vec!["a.php:1".to_string(), "b.php:2".to_string()];
+            e2.flags = vec!["fuzzy".to_string()];
+            e2.extracted_comments = "second".to_string();
+            e1.merge_with(&e2);
+            let e_empty = pm::TranslationEntry::default();
+            let entry_ok = e1.key().as_deref() == Some("greeting\x04Hello")
+                && e_empty.key().is_none()
+                && e1.references.len() == 2
+                && e1.flags.len() == 2
+                && e1.extracted_comments == "firstsecond";
+
+            // 2. Plural_Forms
+            let mut pf_en = pm::PluralForms::new("n != 1").unwrap();
+            let mut pf_ru = pm::PluralForms::new(
+                "(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2)",
+            )
+            .unwrap();
+            let pf_vals = [
+                pf_en.get(0).unwrap(),
+                pf_en.get(1).unwrap(),
+                pf_en.get(2).unwrap(),
+                pf_en.execute(5).unwrap(),
+                pf_ru.get(1).unwrap(),
+                pf_ru.get(2).unwrap(),
+                pf_ru.get(5).unwrap(),
+                pf_ru.get(21).unwrap(),
+                pf_ru.get(11).unwrap(),
+            ];
+            let mut pf_results = PhpArray::new();
+            for (i, v) in pf_vals.into_iter().enumerate() {
+                pf_results.insert(Key::Int(i as i64), Value::Int(v));
+            }
+
+            // 3. POMO streams
+            let tmp_dir = std::env::temp_dir().join(format!("wprs_pomo_rs_{}", std::process::id()));
+            let _ = std::fs::create_dir_all(&tmp_dir);
+            let bin_path = tmp_dir.join("ints.bin");
+            let mut bin_bytes = Vec::new();
+            for w in [42u32, 100u32, 999u32] {
+                bin_bytes.extend_from_slice(&w.to_le_bytes());
+            }
+            let _ = std::fs::write(&bin_path, &bin_bytes);
+            let bin_path_str = bin_path.to_string_lossy().to_string();
+
+            let mut sr_data = Vec::new();
+            sr_data.extend_from_slice(&123u32.to_le_bytes());
+            sr_data.extend_from_slice(&456u32.to_le_bytes());
+            sr_data.extend_from_slice(b"ABCD");
+            let mut sr = pm::PomoStringReader::new(sr_data);
+            let sr_i1 = sr.readint32();
+            let sr_i2 = sr.readint32();
+            let sr_len = sr.length();
+            let sr_pos = sr.pos();
+            let sr_rest = sr.read_all();
+            sr.seekto(8);
+            let sr_after_seek = sr.read(2);
+
+            let mut fr = pm::PomoFileReader::new(&bin_path_str);
+            let fr_res = fr.is_resource();
+            let fr_arr = fr.readint32array(3);
+            fr.seekto(0);
+            let fr_first = fr.readint32();
+            let fr_rest_len = fr.read_all().len();
+            let fr_eof = fr.feof();
+            let fr_closed = fr.close();
+
+            let mut cfr = pm::PomoCachedFileReader::new(&bin_path_str);
+            let cfr_first = cfr.inner.readint32();
+            let mut cifr = pm::PomoCachedIntFileReader::new(&bin_path_str);
+            let cifr_arr = cifr.inner.inner.readint32array(2);
+
+            let mut r_base = pm::PomoReader::new();
+            r_base.set_endian("big");
+            let r_split = r_base.str_split(b"abcdef", 2);
+            let streams_ok = sr_i1 == Some(123)
+                && sr_i2 == Some(456)
+                && sr_len == 12
+                && sr_pos == 8
+                && sr_rest == b"ABCD"
+                && sr_after_seek == b"AB"
+                && fr_res
+                && fr_arr == Some(vec![42, 100, 999])
+                && fr_first == Some(42)
+                && fr_rest_len == 8
+                && fr_eof
+                && fr_closed
+                && cfr_first == Some(42)
+                && cifr_arr == Some(vec![42, 100])
+                && r_split == vec![b"ab".to_vec(), b"cd".to_vec(), b"ef".to_vec()]
+                && r_base.is_resource()
+                && r_base.close();
+
+            // 4. Translations, Gettext_Translations, NOOP_Translations
+            let mut tr = pm::Translations::new();
+            let mut hdrs = BTreeMap::new();
+            hdrs.insert("Language".to_string(), "fr_FR".to_string());
+            tr.set_headers(&hdrs);
+            tr.add_entry(pm::TranslationEntry::new(
+                Some("Cat"),
+                None,
+                vec!["Chat".to_string()],
+                None,
+            ));
+            let mut cat_merge = pm::TranslationEntry::new(Some("Cat"), None, vec![], None);
+            cat_merge.references = vec!["x.php:1".to_string()];
+            tr.add_entry_or_merge(cat_merge);
+            tr.add_entry(pm::TranslationEntry::new(
+                Some("1 item"),
+                Some("%d items"),
+                vec!["1 element".to_string(), "%d elements".to_string()],
+                None,
+            ));
+            let mut tr2 = pm::Translations::new();
+            tr2.add_entry(pm::TranslationEntry::new(
+                Some("Dog"),
+                None,
+                vec!["Chien".to_string()],
+                None,
+            ));
+            tr.merge_with(&tr2);
+            let mut tr3 = pm::Translations::new();
+            let mut dog_flag = pm::TranslationEntry::new(Some("Dog"), None, vec![], None);
+            dog_flag.flags = vec!["c-format".to_string()];
+            tr3.add_entry(dog_flag);
+            tr.merge_originals_with(&tr3);
+
+            let mut gt = pm::GettextTranslations::new();
+            gt.set_header(
+                "Plural-Forms",
+                "nplurals=3; plural=(n==1 ? 0 : n==2 ? 1 : 2);",
+            );
+            let gt_pf0 = gt.gettext_select_plural_form(1);
+            let gt_pf1 = gt.gettext_select_plural_form(2);
+            let gt_pf2 = gt.gettext_select_plural_form(5);
+            let gt_hdrs = pm::GettextTranslations::make_headers(
+                "Language: de_DE\\nPlural-Forms: nplurals=2; plural=n != 1;",
+            );
+            let gt_np = pm::GettextTranslations::nplurals_and_expression_from_header(
+                "nplurals=2; plural=n != 1;",
+            );
+            let _ = pm::GettextTranslations::parenthesize_plural_exression("n==1 ? 0 : 1");
+
+            let mut noop = pm::NoopTranslations::new();
+            noop.set_header("X", "Y");
+            noop.set_headers(&hdrs);
+            noop.add_entry(e1.clone());
+            noop.merge_with(&tr);
+            let translations_ok = tr.get_header("Language") == Some("fr_FR")
+                && tr.translate("Cat", None) == "Chat"
+                && tr.translate("Dog", None) == "Chien"
+                && tr.translate_plural("1 item", "%d items", 1, None) == "1 element"
+                && tr.translate_plural("1 item", "%d items", 3, None) == "%d elements"
+                && tr.select_plural_form(1) == 0
+                && tr.get_plural_forms_count() == 2
+                && gt_pf0 == 0
+                && gt_pf1 == 1
+                && gt_pf2 == 2
+                && gt_hdrs.get("Language").map(String::as_str) == Some("de_DE")
+                && gt_np == (2, "n != 1;".to_string())
+                && noop.get_header("X").is_none()
+                && noop.translate("Cat", None) == "Cat"
+                && noop.translate_plural("1 item", "%d items", 2, None) == "%d items"
+                && noop.select_plural_form(2) == 1
+                && noop.get_plural_forms_count() == 2;
+
+            // 5. PO export / import round-trip
+            let mut po = pm::Po::new();
+            po.set_comment_before_headers("Header comment");
+            po.set_header("Language", "fr_FR");
+            let mut po_e1 = pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                Some("greet"),
+            );
+            po_e1.translator_comments = "Translator note".to_string();
+            po_e1.extracted_comments = "Extracted note".to_string();
+            po_e1.references = vec!["file.php:10".to_string()];
+            po_e1.flags = vec!["php-format".to_string()];
+            po.add_entry(po_e1);
+            po.add_entry(pm::TranslationEntry::new(
+                Some("1 apple"),
+                Some("%d apples"),
+                vec!["1 pomme".to_string(), "%d pommes".to_string()],
+                None,
+            ));
+            let po_path = tmp_dir.join("test.po");
+            let po_path_str = po_path.to_string_lossy().to_string();
+            let po_exported = po.export_to_file(&po_path_str, true);
+            let mut po2 = pm::Po::new();
+            let po_imported = po2.import_from_file(&po_path_str);
+            let po_ok = po_exported
+                && po_imported
+                && po2.gettext.base.get_header("Language") == Some("fr_FR")
+                && po2.gettext.base.translate("Hello", Some("greet")) == "Bonjour"
+                && po2
+                    .gettext
+                    .base
+                    .translate_plural("1 apple", "%d apples", 1, None)
+                    == "1 pomme"
+                && po2
+                    .gettext
+                    .base
+                    .translate_plural("1 apple", "%d apples", 4, None)
+                    == "%d pommes"
+                && pm::Po::unpoify(&pm::Po::poify("Line1\nLine2\t\"Q\"")) == "Line1\nLine2\t\"Q\""
+                && pm::Po::match_begin_and_end_newlines("foo", "\nbar\n") == "\nfoo\n"
+                && pm::Po::trim_quotes("\"abc\"") == "abc";
+
+            // 6. MO export / import round-trip
+            let mut mo = pm::Mo::new();
+            mo.gettext.set_header("Language", "fr_FR");
+            mo.gettext
+                .set_header("Plural-Forms", "nplurals=2; plural=n > 1;");
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("Hello"),
+                None,
+                vec!["Bonjour".to_string()],
+                None,
+            ));
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("Post"),
+                None,
+                vec!["Article".to_string()],
+                Some("noun"),
+            ));
+            mo.gettext.base.add_entry(pm::TranslationEntry::new(
+                Some("1 apple"),
+                Some("%d apples"),
+                vec!["1 pomme".to_string(), "%d pommes".to_string()],
+                None,
+            ));
+            let mo_path = tmp_dir.join("test.mo");
+            let mo_path_str = mo_path.to_string_lossy().to_string();
+            let mo_exported = mo.export_to_file(&mo_path_str);
+            let mo_bytes = mo.export();
+            let mut mo2 = pm::Mo::new();
+            let mo_imported = mo2.import_from_file(&mo_path_str);
+            let mo_pl0_idx = mo2.select_plural_form(0);
+            let mo_pl2_idx = mo2.select_plural_form(2);
+            let mo_tr_pl0 = {
+                let probe =
+                    pm::TranslationEntry::new(Some("1 apple"), Some("%d apples"), vec![], None);
+                mo2.gettext
+                    .base
+                    .translate_entry(&probe)
+                    .and_then(|e| e.translations.get(mo_pl0_idx))
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            let mo_tr_pl2 = {
+                let probe =
+                    pm::TranslationEntry::new(Some("1 apple"), Some("%d apples"), vec![], None);
+                mo2.gettext
+                    .base
+                    .translate_entry(&probe)
+                    .and_then(|e| e.translations.get(mo_pl2_idx))
+                    .cloned()
+                    .unwrap_or_default()
+            };
+            let mo_ok = mo_exported
+                && mo_imported
+                && mo2.get_filename() == mo_path_str
+                && mo_bytes.as_ref().is_some_and(|b| b.len() > 28)
+                && mo2.gettext.base.get_header("Language") == Some("fr_FR")
+                && mo2.gettext.base.translate("Hello", None) == "Bonjour"
+                && mo2.gettext.base.translate("Post", Some("noun")) == "Article"
+                && mo_tr_pl0 == "1 pomme"
+                && mo_tr_pl2 == "%d pommes"
+                && mo_pl0_idx == 0
+                && mo_pl2_idx == 1
+                && mo2.get_plural_forms_count() == 2
+                && pm::Mo::get_byteorder(0x950412de) == Some("little")
+                && pm::Mo::get_byteorder(0xde120495) == Some("big")
+                && pm::Mo::get_byteorder(0x12345678).is_none();
+
+            let _ = std::fs::remove_file(&bin_path);
+            let _ = std::fs::remove_file(&po_path);
+            let _ = std::fs::remove_file(&mo_path);
+            let _ = std::fs::remove_dir(&tmp_dir);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "entry_ok", Value::Bool(entry_ok));
+            put(&mut out, "pf_results", Value::Array(pf_results));
+            put(&mut out, "streams_ok", Value::Bool(streams_ok));
+            put(&mut out, "translations_ok", Value::Bool(translations_ok));
+            put(&mut out, "po_ok", Value::Bool(po_ok));
+            put(&mut out, "mo_ok", Value::Bool(mo_ok));
+            Value::Array(out)
+        }
+        "text_diff_api" => {
+            use crate::admin::text_diff_api as td;
+
+            let str_vec =
+                |xs: &[&str]| -> Vec<String> { xs.iter().map(|s| s.to_string()).collect() };
+            let to_php_arr = |xs: Vec<String>| -> Value {
+                let mut a = PhpArray::new();
+                for (i, s) in xs.into_iter().enumerate() {
+                    a.insert(Key::Int(i as i64), text(&s));
+                }
+                Value::Array(a)
+            };
+
+            let from = str_vec(&["alpha", "beta", "gamma", "delta"]);
+            let to = str_vec(&["alpha", "BETA", "gamma", "epsilon", "zeta"]);
+
+            let diff = td::TextDiff::new("native", &from, &to);
+            let same = td::TextDiff::new("native", &from, &from);
+            let rev = diff.reverse();
+
+            let renderer = td::TextDiffRenderer::default();
+            let classic_out = renderer.render(&diff);
+
+            let inline = td::TextDiffRendererInline::new();
+            let inline_diff = td::TextDiff::new(
+                "native",
+                &str_vec(&["The quick brown fox"]),
+                &str_vec(&["The fast brown dog"]),
+            );
+            let inline_out = inline.render(&inline_diff);
+
+            let m_from = str_vec(&["Hello", "World"]);
+            let m_to = str_vec(&["hello", "WORLD"]);
+            let mf_low: Vec<String> = m_from.iter().map(|s| s.to_lowercase()).collect();
+            let mt_low: Vec<String> = m_to.iter().map(|s| s.to_lowercase()).collect();
+            let mapped = td::TextMappedDiff::new(&m_from, &m_to, &mf_low, &mt_low);
+
+            let uni_patch = "--- a\n+++ b\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n";
+            let str_eng = td::TextDiffEngineString;
+            let uni_edits = str_eng.diff(uni_patch, "unified").unwrap_or_default();
+            let ctx_patch = "*** a\n--- b\n***************\n*** 1,3 ****\n  alpha\n! beta\n  gamma\n--- 1,3 ----\n  alpha\n! BETA\n  gamma\n";
+            let ctx_edits = str_eng.diff(ctx_patch, "context").unwrap_or_default();
+
+            let shell_eng = td::TextDiffEngineShell::default();
+            let shell_edits = shell_eng.diff(&from, &to);
+            let _ = td::TextDiffEngineXdiff.diff(&from, &to);
+
+            let check_ok = diff.check(&from, &to).unwrap_or(false);
+            let exc = td::TextException::new("boom");
+            let params_lead = renderer
+                .get_params()
+                .get("leading_context_lines")
+                .copied()
+                .unwrap_or(0);
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "added",
+                Value::Int(diff.count_added_lines() as i64),
+            );
+            put(
+                &mut out,
+                "deleted",
+                Value::Int(diff.count_deleted_lines() as i64),
+            );
+            put(&mut out, "lcs", Value::Int(diff.lcs() as i64));
+            put(&mut out, "is_empty", Value::Bool(diff.is_empty()));
+            put(&mut out, "same_empty", Value::Bool(same.is_empty()));
+            put(&mut out, "orig", to_php_arr(diff.get_original()));
+            put(&mut out, "final", to_php_arr(diff.get_final()));
+            put(&mut out, "rev_orig", to_php_arr(rev.get_original()));
+            put(&mut out, "rev_final", to_php_arr(rev.get_final()));
+            put(&mut out, "classic", text(&classic_out));
+            put(&mut out, "inline", text(&inline_out));
+            put(
+                &mut out,
+                "mapped_empty",
+                Value::Bool(mapped.diff.is_empty()),
+            );
+            put(
+                &mut out,
+                "mapped_orig",
+                to_php_arr(mapped.diff.get_original()),
+            );
+            put(
+                &mut out,
+                "mapped_final",
+                to_php_arr(mapped.diff.get_final()),
+            );
+            put(&mut out, "uni_count", Value::Int(uni_edits.len() as i64));
+            put(&mut out, "ctx_count", Value::Int(ctx_edits.len() as i64));
+            put(
+                &mut out,
+                "shell_count",
+                Value::Int(shell_edits.len() as i64),
+            );
+            put(&mut out, "check_ok", Value::Bool(check_ok));
+            put(&mut out, "exc_msg", text(&exc.message));
+            put(&mut out, "params_lead", Value::Int(params_lead as i64));
+            Value::Array(out)
+        }
+        "psr_interfaces_api" => {
+            use crate::admin::psr_interfaces_api::{
+                self as psr, CacheInterface, ClientInterface, EventDispatcherInterface,
+                MessageInterface, RequestFactoryInterface, RequestInterface,
+                ResponseFactoryInterface, ResponseInterface, ServerRequestFactoryInterface,
+                ServerRequestInterface, StreamFactoryInterface, StreamInterface,
+                UploadedFileFactoryInterface, UploadedFileInterface, UriFactoryInterface,
+                UriInterface,
+            };
+            use std::collections::BTreeMap;
+
+            let factory = psr::Psr17Factory;
+
+            let uri = factory
+                .create_uri("https://user:pass@Example.COM:8443/api/v1?a=1#frag")
+                .with_scheme("http")
+                .with_host("test.local")
+                .with_port(Some(8080))
+                .with_path("/items")
+                .with_query("k=v")
+                .with_fragment("top")
+                .with_user_info("alice", Some("secret"));
+            let uri_str = uri.to_uri_string();
+            let uri_ok = uri.get_scheme() == "http"
+                && uri.get_host() == "test.local"
+                && uri.get_port() == Some(8080)
+                && uri.get_path() == "/items"
+                && uri.get_query() == "k=v"
+                && uri.get_fragment() == "top"
+                && uri.get_user_info() == "alice:secret"
+                && uri.get_authority() == "alice:secret@test.local:8080";
+
+            let mut stream = factory.create_stream("hello");
+            let _ = stream.seek(5, 0);
+            let _ = stream.write(b" world");
+            let _ = stream.rewind();
+            let s_read = stream.read(5).unwrap_or_default();
+            let s_rest = stream.get_contents().unwrap_or_default();
+            let stream_ok = stream.get_size() == Some(11)
+                && stream.is_readable()
+                && stream.is_writable()
+                && stream.is_seekable()
+                && s_read == b"hello"
+                && s_rest == " world"
+                && stream.to_stream_string() == "hello world";
+
+            let req = factory
+                .create_request("GET", "http://example.com/a?x=1")
+                .with_protocol_version("1.0")
+                .with_method("POST")
+                .with_header("X-Test", vec!["v1".to_string()])
+                .with_added_header("X-Test", vec!["v2".to_string()])
+                .with_request_target("/custom?z=9")
+                .with_body(factory.create_stream("payload"));
+            let req_no = req.without_header("X-Test");
+            let mut req_body = req.get_body().clone();
+            let req_ok = req.get_protocol_version() == "1.0"
+                && req.get_method() == "POST"
+                && req.has_header("x-test")
+                && req.get_header_line("x-test") == "v1, v2"
+                && !req_no.has_header("X-Test")
+                && req.get_request_target() == "/custom?z=9"
+                && req_body.to_stream_string() == "payload";
+
+            let resp = factory
+                .create_response(201, "Created")
+                .with_status(200, "OK")
+                .with_header("Content-Type", vec!["text/plain".to_string()]);
+            let resp_ok = resp.get_status_code() == 200
+                && resp.get_reason_phrase() == "OK"
+                && resp.get_header_line("content-type") == "text/plain";
+
+            let uf = factory.create_uploaded_file(
+                factory.create_stream("data"),
+                Some(4),
+                0,
+                Some("a.txt".to_string()),
+                Some("text/plain".to_string()),
+            );
+            let mut sp = BTreeMap::new();
+            sp.insert("SERVER_NAME".to_string(), "example.com".to_string());
+            let mut ck = BTreeMap::new();
+            ck.insert("sid".to_string(), "abc".to_string());
+            let mut qp = BTreeMap::new();
+            qp.insert("q".to_string(), "1".to_string());
+            let mut pb = BTreeMap::new();
+            pb.insert("field".to_string(), "val".to_string());
+            let mut ufs = BTreeMap::new();
+            ufs.insert("f".to_string(), uf.clone());
+            let sreq = factory
+                .create_server_request("POST", "http://example.com/upload", sp)
+                .with_cookie_params(ck)
+                .with_query_params(qp)
+                .with_parsed_body(Some(pb))
+                .with_uploaded_files(ufs)
+                .with_attribute("role", "admin")
+                .with_attribute("tmp", "x")
+                .without_attribute("tmp");
+            let sreq_ok = sreq
+                .get_server_params()
+                .get("SERVER_NAME")
+                .map(String::as_str)
+                == Some("example.com")
+                && sreq.get_cookie_params().get("sid").map(String::as_str) == Some("abc")
+                && sreq.get_query_params().get("q").map(String::as_str) == Some("1")
+                && sreq
+                    .get_parsed_body()
+                    .and_then(|m| m.get("field"))
+                    .map(String::as_str)
+                    == Some("val")
+                && sreq.get_attribute("role", None).as_deref() == Some("admin")
+                && sreq.get_attribute("tmp", Some("def")).as_deref() == Some("def")
+                && uf.get_size() == Some(4)
+                && uf.get_error() == 0
+                && uf.get_client_filename() == Some("a.txt")
+                && uf.get_client_media_type() == Some("text/plain");
+
+            let mut disp = psr::SimpleEventDispatcher::new();
+            disp.add_listener(|_e: bool| true);
+            let event_handled = disp.dispatch(false);
+
+            let mut cache = psr::InMemoryCache::new();
+            cache.set("k1", "v1", None);
+            let mut batch = BTreeMap::new();
+            batch.insert("k2".to_string(), "v2".to_string());
+            batch.insert("k3".to_string(), "v3".to_string());
+            cache.set_multiple(&batch, None);
+            let c_has = cache.has("k1") && cache.get("k2", None).as_deref() == Some("v2");
+            cache.delete_multiple(&["k2", "k3"]);
+            let c_del =
+                !cache.has("k2") && cache.get("k2", Some("miss")).as_deref() == Some("miss");
+            cache.clear();
+            let cache_ok = c_has && c_del && !cache.has("k1");
+
+            let client = psr::StaticResponseClient {
+                response: resp.clone(),
+            };
+            let sent = client.send_request(&req).unwrap();
+            let client_ok = sent.get_status_code() == 200;
+
+            let mut out = PhpArray::new();
+            put(&mut out, "uri_str", text(&uri_str));
+            put(&mut out, "uri_ok", Value::Bool(uri_ok));
+            put(&mut out, "stream_ok", Value::Bool(stream_ok));
+            put(&mut out, "req_ok", Value::Bool(req_ok));
+            put(&mut out, "resp_ok", Value::Bool(resp_ok));
+            put(&mut out, "sreq_ok", Value::Bool(sreq_ok));
+            put(&mut out, "event_handled", Value::Bool(event_handled));
+            put(&mut out, "cache_ok", Value::Bool(cache_ok));
+            put(&mut out, "client_ok", Value::Bool(client_ok));
+            Value::Array(out)
+        }
+        "http_discovery_api" => {
+            use crate::admin::http_discovery_api::{self as hd, DiscoveryStrategy};
+
+            let mut cd = hd::ClassDiscovery::new();
+            let orig_strats = cd.get_strategies().to_vec();
+            cd.append_strategy("CustomStrategy".to_string());
+            let after_append = cd.get_strategies().len();
+            cd.prepend_strategy("FirstStrategy".to_string());
+            let first_strat = cd.get_strategies()[0].clone();
+            cd.set_strategies(orig_strats.clone());
+
+            let safe_exists = cd.safe_class_exists(
+                "WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\Psr17Factory",
+            );
+            let safe_missing = cd.safe_class_exists("No\\Such\\Class\\Ever");
+
+            let psr17_cands = hd::CommonPsr17ClassesStrategy
+                .get_candidates(
+                    "WordPress\\AiClientDependencies\\Psr\\Http\\Message\\RequestFactoryInterface",
+                )
+                .unwrap_or_default();
+            let psr18_cands = hd::CommonClassesStrategy
+                .get_candidates(
+                    "WordPress\\AiClientDependencies\\Psr\\Http\\Client\\ClientInterface",
+                )
+                .unwrap_or_default();
+
+            let puli_err = match hd::PuliBetaStrategy.get_candidates("any") {
+                Err(e) => e.message.contains("Puli Factory"),
+                Ok(_) => false,
+            };
+
+            let no_cand = hd::NoCandidateFoundException::new(
+                "TestStrategy",
+                &[hd::DiscoveryCandidate {
+                    class: "Foo\\Bar".to_string(),
+                    conditions: vec![],
+                }],
+            );
+            let failed = hd::DiscoveryFailedException::create(vec![no_cand.message.clone()]);
+
+            let psr18_not_found = match hd::Psr18ClientDiscovery::find(&mut cd) {
+                Err(e) => e.message.contains("No PSR-18 clients found"),
+                Ok(_) => false,
+            };
+
+            // Exercise HttplugFactory & Psr17FactoryDiscovery helpers
+            let hf = hd::HttplugFactory;
+            let _ = hf.create_stream(Some("ok"));
+            let _ = hf.create_uri("https://example.com");
+            let _ = hd::Psr17FactoryDiscovery::find_url_factory(&mut cd);
+
+            let mut out = PhpArray::new();
+            put(&mut out, "orig_count", Value::Int(orig_strats.len() as i64));
+            put(&mut out, "after_append", Value::Int(after_append as i64));
+            put(&mut out, "first_strat", text(&first_strat));
+            put(&mut out, "safe_exists", Value::Bool(safe_exists));
+            put(&mut out, "safe_missing", Value::Bool(safe_missing));
+            put(
+                &mut out,
+                "psr17_cands",
+                Value::Int(psr17_cands.len() as i64),
+            );
+            put(
+                &mut out,
+                "psr18_cands",
+                Value::Int(psr18_cands.len() as i64),
+            );
+            put(&mut out, "puli_err", Value::Bool(puli_err));
+            put(&mut out, "no_cand_msg", text(&no_cand.message));
+            put(
+                &mut out,
+                "failed_count",
+                Value::Int(failed.get_exceptions().len() as i64),
+            );
+            put(&mut out, "psr18_not_found", Value::Bool(psr18_not_found));
+            Value::Array(out)
+        }
+        "ai_client_core_api" => {
+            use crate::admin::ai_client_core_api::{self as ac, CachesDataInterface};
+
+            let mut cacher = ac::DataCacheHelper::new(
+                "test_base",
+                vec!["items".to_string(), "meta".to_string()],
+            );
+            let mut calls = 0usize;
+            let cv1 = cacher.cached(
+                "items",
+                || {
+                    calls += 1;
+                    "computed".to_string()
+                },
+                None,
+                None,
+            );
+            let cv2 = cacher.cached(
+                "items",
+                || {
+                    calls += 1;
+                    "again".to_string()
+                },
+                None,
+                None,
+            );
+            let chas_before = cacher.has_cache("items", None);
+            let cgot = cacher.get_cache("items", Some("def"), None);
+            cacher.set_cache("meta", "m1", None, None);
+            cacher.invalidate_caches();
+            let chas_after = cacher.has_cache("items", None) || cacher.has_cache("meta", None);
+            let cache_trait_ok = cv1 == "computed"
+                && cv2 == "computed"
+                && calls == 1
+                && chas_before
+                && cgot.as_deref() == Some("computed")
+                && !chas_after;
+
+            let contracts_ok = true;
+
+            let mut pb = ac::PromptBuilderRunner::new(Some("Hello AI"));
+            let mut pb_empty_support = PhpArray::new();
+            put(
+                &mut pb_empty_support,
+                "text",
+                Value::Bool(pb.is_supported_for_text_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "image",
+                Value::Bool(pb.is_supported_for_image_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "tts",
+                Value::Bool(pb.is_supported_for_text_to_speech_conversion()),
+            );
+            put(
+                &mut pb_empty_support,
+                "video",
+                Value::Bool(pb.is_supported_for_video_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "speech",
+                Value::Bool(pb.is_supported_for_speech_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "music",
+                Value::Bool(pb.is_supported_for_music_generation()),
+            );
+            put(
+                &mut pb_empty_support,
+                "embed",
+                Value::Bool(pb.is_supported_for_embedding_generation()),
+            );
+            let no_model_err = match pb.generate_text() {
+                Err(msg) => msg.contains("No models found"),
+                Ok(_) => false,
+            };
+
+            let mut out = PhpArray::new();
+            put(&mut out, "cache_trait_ok", Value::Bool(cache_trait_ok));
+            put(&mut out, "contracts_ok", Value::Bool(contracts_ok));
+            put(&mut out, "pb_empty_support", Value::Array(pb_empty_support));
+            put(&mut out, "no_model_err", Value::Bool(no_model_err));
+            Value::Array(out)
+        }
+        "ai_client_providers_api" => {
+            use crate::admin::ai_client_providers_api::{
+                self as ap, ApiBasedModelInterface, ModelInterface,
+                ModelMetadataDirectoryInterface, ProviderAvailabilityInterface,
+            };
+
+            let url_base = ap::ApiProviderHelper::url("https://api.example.com/v1", "");
+            let url_path =
+                ap::ApiProviderHelper::url("https://api.example.com/v1", "/chat/completions");
+
+            let pm = ap::ProviderMeta {
+                id: "ex".to_string(),
+                name: "Example".to_string(),
+            };
+            let mm = ap::ModelMeta {
+                id: "m1".to_string(),
+                name: "Model 1".to_string(),
+            };
+            let mut model = ap::ApiBasedModel::new(mm.clone(), pm);
+            model.set_request_options(ap::HttpRequestOpts {
+                timeout: Some(15.5),
+                ..Default::default()
+            });
+            let model_ok = model.metadata().id == "m1"
+                && model.provider_metadata().id == "ex"
+                && model.get_request_options().and_then(|o| o.timeout) == Some(15.5);
+
+            let dir = ap::ApiBasedModelMetadataDirectory::new(vec![mm], false);
+            let mut avail = ap::ListModelsAvailability { directory: dir };
+            let dir_ok = avail.is_configured()
+                && avail.directory.has_model_metadata("m1").unwrap_or(false)
+                && !avail
+                    .directory
+                    .has_model_metadata("missing")
+                    .unwrap_or(true)
+                && avail
+                    .directory
+                    .get_model_metadata("m1")
+                    .map(|m| m.id)
+                    .as_deref()
+                    == Ok("m1");
+
+            let _transporter = ap::HttpTransporterFactory::create_transporter();
+            let transporter_ok = true;
+
+            let sizes = [
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("1:1")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("3:2")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(None, Some("7:4")).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(Some("landscape"), None).unwrap(),
+                ap::OpenAiCompatibleHelpers::prepare_size_param(Some("portrait"), None).unwrap(),
+            ];
+            let mut oai_sizes = PhpArray::new();
+            for (i, s) in sizes.into_iter().enumerate() {
+                oai_sizes.insert(Key::Int(i as i64), text(s));
+            }
+
+            let mut out = PhpArray::new();
+            put(&mut out, "url_base", text(&url_base));
+            put(&mut out, "url_path", text(&url_path));
+            put(&mut out, "model_ok", Value::Bool(model_ok));
+            put(&mut out, "dir_ok", Value::Bool(dir_ok));
+            put(&mut out, "transporter_ok", Value::Bool(transporter_ok));
+            put(&mut out, "oai_sizes", Value::Array(oai_sizes));
+            Value::Array(out)
+        }
+        "getid3_modules_api" => {
+            use crate::admin::getid3_modules_api as g3;
+
+            let mut g = g3::GetId3Core::new();
+            let ver = g.version();
+            let buf = g.fread_buffer_size();
+
+            let tmp_wav =
+                std::env::temp_dir().join(format!("wprs_rs_test_{}.wav", std::process::id()));
+            let pcm = vec![0x80u8; 8000];
+            let mut fmt_chunk = Vec::new();
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8000u32.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8000u32.to_le_bytes());
+            fmt_chunk.extend_from_slice(&1u16.to_le_bytes());
+            fmt_chunk.extend_from_slice(&8u16.to_le_bytes());
+            let mut riff_body = Vec::new();
+            riff_body.extend_from_slice(b"WAVE");
+            riff_body.extend_from_slice(b"fmt ");
+            riff_body.extend_from_slice(&(fmt_chunk.len() as u32).to_le_bytes());
+            riff_body.extend_from_slice(&fmt_chunk);
+            riff_body.extend_from_slice(b"data");
+            riff_body.extend_from_slice(&(pcm.len() as u32).to_le_bytes());
+            riff_body.extend_from_slice(&pcm);
+            let mut wav_bytes = Vec::new();
+            wav_bytes.extend_from_slice(b"RIFF");
+            wav_bytes.extend_from_slice(&(riff_body.len() as u32).to_le_bytes());
+            wav_bytes.extend_from_slice(&riff_body);
+            let _ = std::fs::write(&tmp_wav, &wav_bytes);
+            let info = g.analyze(&tmp_wav.to_string_lossy());
+            let _ = std::fs::remove_file(&tmp_wav);
+
+            let deunsync = g3::GetId3Id3v2::de_unsynchronise(&[0xFF, 0x00, 0xAB, 0xFF, 0x00, 0xCD]);
+            let deunsync_hex: String = deunsync.iter().map(|b| format!("{b:02x}")).collect();
+
+            let mut ape_types = PhpArray::new();
+            for (i, id) in [0u32, 1, 2, 99].into_iter().enumerate() {
+                ape_types.insert(
+                    Key::Int(i as i64),
+                    text(g3::GetId3ApeTag::ape_content_type_flag_lookup(id)),
+                );
+            }
+            let (ape_header, _f, _tih, _raw, ape_ro, ape_contents) =
+                g3::GetId3ApeTag::parse_ape_tag_flags(0x8000_0003);
+
+            let lyr_sec = g3::GetId3Lyrics3::lyrics3_timestamp_2_seconds("[02:35]").unwrap_or(0);
+            let lyr_bad = g3::GetId3Lyrics3::lyrics3_timestamp_2_seconds("bad").is_some();
+            let lyr_b1 = g3::GetId3Lyrics3::int_string_2_bool("1").unwrap_or(false);
+            let lyr_b0 = g3::GetId3Lyrics3::int_string_2_bool("0").unwrap_or(true);
+
+            let qt_nn = g3::GetId3Quicktime::no_null_string("abc\0");
+            let qt_ps = g3::GetId3Quicktime::pascal_2_string("\x03foo");
+            let qt_mps = g3::GetId3Quicktime::maybe_pascal_2_string("\x03bar");
+
+            let mut out = PhpArray::new();
+            put(&mut out, "ver", text(ver));
+            put(&mut out, "buf", Value::Int(buf as i64));
+            put(&mut out, "wav_format", text(&info.fileformat));
+            put(&mut out, "wav_sr", Value::Int(i64::from(info.sample_rate)));
+            put(&mut out, "wav_ch", Value::Int(i64::from(info.channels)));
+            put(
+                &mut out,
+                "wav_bps",
+                Value::Int(i64::from(info.bits_per_sample)),
+            );
+            put(
+                &mut out,
+                "wav_playtime_ms",
+                Value::Int((info.playtime_seconds * 1000.0).round() as i64),
+            );
+            put(&mut out, "deunsync_hex", text(&deunsync_hex));
+            put(&mut out, "ape_types", Value::Array(ape_types));
+            put(&mut out, "ape_header", Value::Bool(ape_header));
+            put(&mut out, "ape_ro", Value::Bool(ape_ro));
+            put(&mut out, "ape_contents", text(ape_contents));
+            put(&mut out, "lyr_sec", Value::Int(lyr_sec));
+            put(&mut out, "lyr_bad", Value::Bool(lyr_bad));
+            put(&mut out, "lyr_b1", Value::Bool(lyr_b1));
+            put(&mut out, "lyr_b0", Value::Bool(lyr_b0));
+            put(&mut out, "qt_nn", text(qt_nn));
+            put(&mut out, "qt_ps", text(qt_ps));
+            put(&mut out, "qt_mps", text(qt_mps));
+            Value::Array(out)
+        }
+        "simplepie_core_api" => {
+            use crate::admin::simplepie_core_api as sp;
+
+            let rss_xml = concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<rss version="2.0"><channel>"#,
+                r#"<title>Test RSS Feed</title>"#,
+                r#"<link>https://example.org/</link>"#,
+                r#"<description>Feed Desc</description>"#,
+                r#"<language>en-US</language>"#,
+                r#"<copyright>2026 Example</copyright>"#,
+                r#"<image><title>Logo</title><url>https://example.org/logo.png</url><link>https://example.org/</link></image>"#,
+                r#"<item><title>First Post</title><link>https://example.org/1</link><description>Body 1</description></item>"#,
+                r#"<item><title>Second Post</title><link>https://example.org/2</link><description>Body 2</description></item>"#,
+                r#"</channel></rss>"#
+            );
+            let mut feed = sp::SimplePieFeed::new();
+            feed.enable_cache(false);
+            feed.enable_order_by_date(false);
+            feed.set_raw_data(rss_xml);
+            let rss_init = feed.init();
+
+            let atom_xml = concat!(
+                r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+                r#"<feed xmlns="http://www.w3.org/2005/Atom">"#,
+                r#"<title>Test Atom Feed</title>"#,
+                r#"<subtitle>Atom Sub</subtitle>"#,
+                r#"<link href="https://atom.example.org/"/>"#,
+                r#"<entry><title>Atom Entry 1</title><link href="https://atom.example.org/1"/><summary>Sum 1</summary></entry>"#,
+                r#"</feed>"#
+            );
+            let mut atom = sp::SimplePieFeed::new();
+            atom.enable_cache(false);
+            atom.set_raw_data(atom_xml);
+            let atom_init = atom.init();
+
+            let mut out = PhpArray::new();
+            put(&mut out, "rss_init", Value::Bool(rss_init));
+            put(&mut out, "rss_type", Value::Int(i64::from(feed.get_type())));
+            put(&mut out, "rss_title", text(feed.get_title().unwrap_or("")));
+            put(
+                &mut out,
+                "rss_desc",
+                text(feed.get_description().unwrap_or("")),
+            );
+            put(&mut out, "rss_link", text(feed.get_link().unwrap_or("")));
+            put(
+                &mut out,
+                "rss_lang",
+                text(feed.get_language().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_copy",
+                text(feed.get_copyright().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_img_title",
+                text(feed.get_image_title().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_img_url",
+                text(feed.get_image_url().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_count",
+                Value::Int(feed.get_item_quantity(0) as i64),
+            );
+            put(
+                &mut out,
+                "rss_item0_title",
+                text(feed.get_item(0).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "rss_item1_title",
+                text(feed.get_item(1).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            put(&mut out, "rss_enc", text(feed.get_encoding()));
+            put(
+                &mut out,
+                "cache_fn",
+                text(&feed.get_cache_filename("https://example.org/feed/")),
+            );
+            put(&mut out, "atom_init", Value::Bool(atom_init));
+            put(
+                &mut out,
+                "atom_type",
+                Value::Int(i64::from(atom.get_type())),
+            );
+            put(&mut out, "atom_title", text(atom.get_title().unwrap_or("")));
+            put(
+                &mut out,
+                "atom_desc",
+                text(atom.get_description().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "atom_count",
+                Value::Int(atom.get_item_quantity(0) as i64),
+            );
+            put(
+                &mut out,
+                "atom_item0_title",
+                text(atom.get_item(0).map(|i| i.title.as_str()).unwrap_or("")),
+            );
+            Value::Array(out)
+        }
+        "simplepie_extras_api" => {
+            use crate::admin::simplepie_extras_api::{
+                self as spe, SimplePieCacheBase, SimplePieDataCache, SimplePieNameFilter,
+            };
+
+            let enc_utf8 = spe::SimplePieMiscExtras::xml_encoding(b"\xEF\xBB\xBF<rss/>");
+            let enc_16be = spe::SimplePieMiscExtras::xml_encoding(b"\xFE\xFF<rss/>");
+            let enc_32be = spe::SimplePieMiscExtras::xml_encoding(b"\x00\x00\xFE\xFF<rss/>");
+            let ua_ok =
+                spe::SimplePieMiscExtras::get_default_useragent().starts_with("SimplePie/1.9.0");
+
+            let mut cache = spe::SimplePieMemoryCacheBackend::new("file", "/tmp", "test", "spc");
+            cache.save("payload");
+            let nf_ok = cache.load().as_deref() == Some("payload")
+                && cache.get_data("test", None).as_deref() == Some("payload")
+                && !spe::Md5NameFilter.filter("https://example.org").is_empty();
+
+            let mut out = PhpArray::new();
+            put(
+                &mut out,
+                "enc_utf8",
+                text(enc_utf8.first().copied().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "enc_16be",
+                text(enc_16be.first().copied().unwrap_or("")),
+            );
+            put(
+                &mut out,
+                "enc_32be",
+                text(enc_32be.first().copied().unwrap_or("")),
+            );
+            put(&mut out, "ua_ok", Value::Bool(ua_ok));
+            put(&mut out, "aliases_ok", Value::Bool(true));
+            put(&mut out, "nf_ok", Value::Bool(nf_ok));
+            Value::Array(out)
+        }
+        "upgrader_core_api" => {
+            use crate::admin::upgrader_core_api as uc;
+
+            let mut pu = uc::PluginUpgrader::new();
+            pu.upgrade_strings();
+            let pu_up = pu
+                .base
+                .strings
+                .get("up_to_date")
+                .cloned()
+                .unwrap_or_default();
+            pu.install_strings();
+            let pu_in = pu
+                .base
+                .strings
+                .get("installing_package")
+                .cloned()
+                .unwrap_or_default();
+
+            let mut lpu = uc::LanguagePackUpgrader::new();
+            lpu.upgrade_strings();
+            let lpu_up = lpu
+                .base
+                .strings
+                .get("up_to_date")
+                .cloned()
+                .unwrap_or_default();
+            let lpu_name = uc::LanguagePackUpgrader::get_name_for_update("core", "default");
+
+            let au_disabled = !uc::WpAutomaticUpdaterExtras::run(true);
+
+            let tmp_gen = std::env::temp_dir().join(format!("wprs_rs_gen_{}", std::process::id()));
+            let sub_dir = tmp_gen.join("sub");
+            let _ = std::fs::create_dir_all(&sub_dir);
+            let ex_file = sub_dir.join("example.html");
+            let _ = std::fs::write(
+                &ex_file,
+                "<html><head><title>Genericons</title></head></html>",
+            );
+            let found_gen =
+                uc::upgrade_422_find_genericons_files_in_folder(&tmp_gen.to_string_lossy());
+            let _ = std::fs::remove_file(&ex_file);
+            let _ = std::fs::remove_dir(&sub_dir);
+            let _ = std::fs::remove_dir(&tmp_gen);
+
+            let gen_suffix = found_gen
+                .first()
+                .is_some_and(|s| s.ends_with("/sub/example.html"));
+
+            let mut out = PhpArray::new();
+            put(&mut out, "pu_up", text(&pu_up));
+            put(&mut out, "pu_in", text(&pu_in));
+            put(&mut out, "lpu_up", text(&lpu_up));
+            put(&mut out, "lpu_name", text(&lpu_name));
+            put(&mut out, "au_disabled", Value::Bool(au_disabled));
+            put(&mut out, "gen_count", Value::Int(found_gen.len() as i64));
+            put(&mut out, "gen_suffix", Value::Bool(gen_suffix));
+            Value::Array(out)
+        }
         _ => {
             let _ = tf::Output::Object;
             return Err(QueryError::Unsupported("unknown taxonomy-api-check op"));

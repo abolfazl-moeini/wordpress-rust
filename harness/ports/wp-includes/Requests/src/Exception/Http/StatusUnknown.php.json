@@ -1,0 +1,14 @@
+{
+  "class:wp-includes/Requests/src/Exception/Http/StatusUnknown.php:WpOrg\\Requests\\Exception\\Http\\StatusUnknown": {
+    "rust": "wprs_http_client::requests::response::http",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http\\StatusUnknown::__construct"
+    ]
+  },
+  "method:wp-includes/Requests/src/Exception/Http/StatusUnknown.php:WpOrg\\Requests\\Exception\\Http\\StatusUnknown::__construct": {
+    "rust": "wprs_http_client::requests::response::__construct",
+    "cases": [
+      "suite:WpOrg\\Requests\\Exception\\Http\\StatusUnknown::__construct"
+    ]
+  }
+}

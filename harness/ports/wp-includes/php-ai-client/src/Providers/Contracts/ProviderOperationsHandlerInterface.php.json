@@ -1,0 +1,16 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Contracts/ProviderOperationsHandlerInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderOperationsHandlerInterface": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-providers"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Providers/Contracts/ProviderOperationsHandlerInterface.php:WordPress\\AiClient\\Providers\\Contracts\\ProviderOperationsHandlerInterface::getOperation": {
+    "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
+      "taxonomy-api:ai-client-providers"
+    ]
+  }
+}

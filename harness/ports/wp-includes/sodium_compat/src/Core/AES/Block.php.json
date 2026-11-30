@@ -1,0 +1,133 @@
+{
+  "class:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block": {
+    "rust": "wprs_auth::sodium::aes::AesBlock",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::__construct",
+      "suite:ParagonIE_Sodium_Core_AES_Block::init",
+      "suite:ParagonIE_Sodium_Core_AES_Block::fromArray",
+      "suite:ParagonIE_Sodium_Core_AES_Block::offsetSet",
+      "suite:ParagonIE_Sodium_Core_AES_Block::offsetExists",
+      "suite:ParagonIE_Sodium_Core_AES_Block::offsetUnset",
+      "suite:ParagonIE_Sodium_Core_AES_Block::offsetGet",
+      "suite:ParagonIE_Sodium_Core_AES_Block::__debugInfo",
+      "suite:ParagonIE_Sodium_Core_AES_Block::swapN",
+      "suite:ParagonIE_Sodium_Core_AES_Block::swap2",
+      "suite:ParagonIE_Sodium_Core_AES_Block::swap4",
+      "suite:ParagonIE_Sodium_Core_AES_Block::swap8",
+      "suite:ParagonIE_Sodium_Core_AES_Block::orthogonalize",
+      "suite:ParagonIE_Sodium_Core_AES_Block::shiftRows",
+      "suite:ParagonIE_Sodium_Core_AES_Block::rotr16",
+      "suite:ParagonIE_Sodium_Core_AES_Block::mixColumns",
+      "suite:ParagonIE_Sodium_Core_AES_Block::inverseMixColumns",
+      "suite:ParagonIE_Sodium_Core_AES_Block::inverseShiftRows"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::__construct": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::__construct)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::__construct"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::__debugInfo": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::__debugInfo)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::__debugInfo"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::fromArray": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::fromArray)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::fromArray"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::init": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::init)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::init"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::inverseMixColumns": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::inverseMixColumns)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::inverseMixColumns"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::inverseShiftRows": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::inverseShiftRows)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::inverseShiftRows"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::mixColumns": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::mixColumns)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::mixColumns"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::offsetExists": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::offsetExists)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::offsetExists"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::offsetGet": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::offsetGet)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::offsetGet"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::offsetSet": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::offsetSet)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::offsetSet"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::offsetUnset": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::offsetUnset)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::offsetUnset"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::orthogonalize": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::orthogonalize)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::orthogonalize"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::rotr16": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::rotr16)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::rotr16"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::shiftRows": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::shiftRows)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::shiftRows"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::swap2": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::swap2)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::swap2"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::swap4": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::swap4)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::swap4"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::swap8": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::swap8)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::swap8"
+    ]
+  },
+  "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::swapN": {
+    "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::swapN)",
+    "cases": [
+      "suite:ParagonIE_Sodium_Core_AES_Block::swapN"
+    ]
+  }
+}

@@ -899,6 +899,14 @@ pub struct AttachmentFields {
     pub parent: Option<i64>,
 }
 
+/// Optional overrides for `wp_insert_attachment()` (used by CLI `media import`).
+#[derive(Default)]
+pub struct AttachmentInsertOptions {
+    pub slug: Option<Vec<u8>>,
+    pub post_date: Option<Vec<u8>>,
+    pub post_date_gmt: Option<Vec<u8>>,
+}
+
 /// wp_insert_attachment( $args, $file, 0, true, false ) for a new
 /// attachment: the post row, its slug and _wp_attached_file.
 pub fn insert_attachment_post<C: RestContext>(
@@ -909,12 +917,58 @@ pub fn insert_attachment_post<C: RestContext>(
     file: &Path,
     basedir: &Path,
 ) -> Result<i64, RestError> {
-    insert_attachment_post_with_status(ctx, fields, mime, "inherit", guid, file, basedir)
+    insert_attachment_post_impl(
+        ctx,
+        fields,
+        &AttachmentInsertOptions::default(),
+        mime,
+        "inherit",
+        guid,
+        file,
+        basedir,
+    )
+}
+
+/// wp_insert_attachment() with optional explicit slug and timestamps.
+#[allow(clippy::too_many_arguments)]
+pub fn insert_attachment_post_with_options<C: RestContext>(
+    ctx: &mut C,
+    fields: &AttachmentFields,
+    options: &AttachmentInsertOptions,
+    mime: &str,
+    guid: &[u8],
+    file: &Path,
+    basedir: &Path,
+) -> Result<i64, RestError> {
+    insert_attachment_post_impl(ctx, fields, options, mime, "inherit", guid, file, basedir)
 }
 
 fn insert_attachment_post_with_status<C: RestContext>(
     ctx: &mut C,
     fields: &AttachmentFields,
+    mime: &str,
+    status: &str,
+    guid: &[u8],
+    file: &Path,
+    basedir: &Path,
+) -> Result<i64, RestError> {
+    insert_attachment_post_impl(
+        ctx,
+        fields,
+        &AttachmentInsertOptions::default(),
+        mime,
+        status,
+        guid,
+        file,
+        basedir,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn insert_attachment_post_impl<C: RestContext>(
+    ctx: &mut C,
+    fields: &AttachmentFields,
+    options: &AttachmentInsertOptions,
     mime: &str,
     status: &str,
     guid: &[u8],
@@ -930,9 +984,14 @@ fn insert_attachment_post_with_status<C: RestContext>(
             wprs_formatting::url::esc_url_raw(ctx, Value::String(guid.to_vec()), Value::Null)
                 .map_err(|_| RestError::Unsupported("esc_url_raw of an attachment GUID".into()))?
                 .to_string_bytes();
-        if cleaned
-            .iter()
-            .any(|b| matches!(b, b'<' | b'>' | b'&' | b'\\' | 0))
+        if !ctx
+            .theme_state()
+            .features
+            .get_mut::<crate::KsesFiltersRemoved>()
+            .0
+            && cleaned
+                .iter()
+                .any(|b| matches!(b, b'<' | b'>' | b'&' | b'\\' | 0))
         {
             return unsupported("attachment GUIDs that kses would change");
         }
@@ -941,7 +1000,13 @@ fn insert_attachment_post_with_status<C: RestContext>(
     let title = sanitize_saved_text("title", fields.title.as_deref().unwrap_or_default());
     let content = sanitize_saved_text("content", fields.content.as_deref().unwrap_or_default());
     let excerpt = sanitize_saved_text("excerpt", fields.excerpt.as_deref().unwrap_or_default());
-    if !crate::can(ctx, b"unfiltered_html", &[])? {
+    if !ctx
+        .theme_state()
+        .features
+        .get_mut::<crate::KsesFiltersRemoved>()
+        .0
+        && !crate::can(ctx, b"unfiltered_html", &[])?
+    {
         // wp_filter_kses / wp_filter_post_kses leave text without markup,
         // entities, backslashes or NUL bytes unchanged.
         let inert = |value: &[u8]| {
@@ -965,7 +1030,10 @@ fn insert_attachment_post_with_status<C: RestContext>(
     {
         return unsupported("wp_insert_post_empty_content refusing an attachment");
     }
-    let slug = title_slug(ctx, &title, b"")?;
+    let slug = match options.slug.as_deref() {
+        Some(s) if !s.is_empty() && s != b"0" => title_slug(ctx, s, b"")?,
+        _ => title_slug(ctx, &title, b"")?,
+    };
     let parent = fields.parent.unwrap_or(0);
     // wp_insert_post_parent, with its core callback wp_check_post_hierarchy_for_loops().
     let parent = crate::post_api_writes::wp_check_post_hierarchy_for_loops(ctx, parent, 0)?;
@@ -993,8 +1061,14 @@ fn insert_attachment_post_with_status<C: RestContext>(
             )?;
         }
     }
-    let post_date = site_time(ctx, now)?;
-    let post_date_gmt = wprs_php::date::gmdate_mysql(now).into_bytes();
+    let post_date = match options.post_date.as_deref() {
+        Some(d) if !d.is_empty() && d != b"0000-00-00 00:00:00" => d.to_vec(),
+        _ => site_time(ctx, now)?,
+    };
+    let post_date_gmt = match options.post_date_gmt.as_deref() {
+        Some(d) if !d.is_empty() && d != b"0000-00-00 00:00:00" => d.to_vec(),
+        _ => wprs_php::date::gmdate_mysql(now).into_bytes(),
+    };
     let comment_status = crate::string_of(
         wprs_options::get(ctx, "default_comment_status", None)?,
         "default_comment_status",

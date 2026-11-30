@@ -1161,3 +1161,456 @@ pub(crate) fn command_palette_settings(ctx: &mut Ctx, admin: &mut Admin) -> Resu
 fn is_php_slug(slug: &str) -> bool {
     slug.ends_with(".php") || slug.contains(".php?")
 }
+
+// ============================================================================
+// Direct API ports for wp-admin/includes/menu.php, wp-admin/menu-header.php,
+// and wp-admin/menu.php.
+// ============================================================================
+
+/// `wp-admin/includes/menu.php::add_cssclass( $class_to_add, $classes )`.
+pub fn wp_add_cssclass(class_to_add: &str, classes: &str) -> String {
+    add_cssclass(class_to_add, classes)
+}
+
+/// `wp-admin/includes/menu.php::add_menu_classes( $menu )`.
+pub fn wp_add_menu_classes(ctx: &mut Ctx, menu: &wprs_php::PhpArray) -> Value {
+    use wprs_php::{Key, PhpArray};
+    let mut entries: Vec<(Key, PhpArray)> = menu
+        .iter()
+        .filter_map(|(k, v)| match v {
+            Value::Array(a) => Some((k.clone(), a.clone())),
+            _ => None,
+        })
+        .collect();
+    let items_count = entries.len();
+    let mut first_item = false;
+    let mut last_order: Option<usize> = None;
+
+    for i in 0..items_count {
+        let is_zero = matches!(entries[i].0, Key::Int(0));
+        let slug = entries[i]
+            .1
+            .get(&Key::Int(2))
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+        if is_zero {
+            let cur = entries[i]
+                .1
+                .get(&Key::Int(4))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            entries[i].1.insert(
+                Key::Int(4),
+                Value::String(add_cssclass("menu-top-first", &cur).into_bytes()),
+            );
+            last_order = Some(i);
+            continue;
+        }
+        if slug.starts_with("separator")
+            && let Some(last) = last_order
+        {
+            first_item = true;
+            let cur = entries[last]
+                .1
+                .get(&Key::Int(4))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            entries[last].1.insert(
+                Key::Int(4),
+                Value::String(add_cssclass("menu-top-last", &cur).into_bytes()),
+            );
+            continue;
+        }
+        if first_item {
+            first_item = false;
+            let cur = entries[i]
+                .1
+                .get(&Key::Int(4))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            entries[i].1.insert(
+                Key::Int(4),
+                Value::String(add_cssclass("menu-top-first", &cur).into_bytes()),
+            );
+        }
+        if i + 1 == items_count {
+            let cur = entries[i]
+                .1
+                .get(&Key::Int(4))
+                .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            entries[i].1.insert(
+                Key::Int(4),
+                Value::String(add_cssclass("menu-top-last", &cur).into_bytes()),
+            );
+        }
+        last_order = Some(i);
+    }
+
+    let mut out = PhpArray::new();
+    for (k, a) in entries {
+        out.insert(k, Value::Array(a));
+    }
+    wprs_hooks::apply_filters(ctx, "add_menu_classes", Value::Array(out), &[])
+}
+
+/// `wp-admin/includes/menu.php::sort_menu( $a, $b )`.
+pub fn wp_sort_menu_cmp(
+    a_slug: &str,
+    b_slug: &str,
+    menu_order: &std::collections::HashMap<String, usize>,
+    default_menu_order: &std::collections::HashMap<String, usize>,
+) -> std::cmp::Ordering {
+    use std::cmp::Ordering;
+    match (menu_order.get(a_slug), menu_order.get(b_slug)) {
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (Some(ai), Some(bi)) => ai.cmp(bi),
+        (None, None) => default_menu_order
+            .get(a_slug)
+            .copied()
+            .unwrap_or(usize::MAX)
+            .cmp(
+                &default_menu_order
+                    .get(b_slug)
+                    .copied()
+                    .unwrap_or(usize::MAX),
+            ),
+    }
+}
+
+/// Applies `custom_menu_order`, `menu_order`, and `sort_menu` to a `$menu` array.
+pub fn wp_apply_custom_menu_order(ctx: &mut Ctx, menu: &wprs_php::PhpArray) -> Value {
+    use std::collections::HashMap;
+    use wprs_php::{Key, PhpArray};
+    let custom = wprs_hooks::apply_filters(ctx, "custom_menu_order", Value::Bool(false), &[]);
+    let is_truthy = !matches!(custom, Value::Bool(false) | Value::Null | Value::Int(0))
+        && !matches!(&custom, Value::String(s) if s.is_empty() || s == b"0");
+    if !is_truthy {
+        return Value::Array(menu.clone());
+    }
+    let mut order_arr = PhpArray::new();
+    let mut default_order: HashMap<String, usize> = HashMap::new();
+    let mut items: Vec<PhpArray> = Vec::new();
+    for (idx, (_, v)) in menu.iter().enumerate() {
+        if let Value::Array(a) = v {
+            let slug = a
+                .get(&Key::Int(2))
+                .map(|s| String::from_utf8_lossy(&s.to_string_bytes()).into_owned())
+                .unwrap_or_default();
+            order_arr.insert(
+                Key::Int(idx as i64),
+                Value::String(slug.as_bytes().to_vec()),
+            );
+            default_order.entry(slug).or_insert(idx);
+            items.push(a.clone());
+        }
+    }
+    let filtered = wprs_hooks::apply_filters(ctx, "menu_order", Value::Array(order_arr), &[]);
+    let mut menu_order: HashMap<String, usize> = HashMap::new();
+    if let Value::Array(arr) = filtered {
+        for (idx, (_, v)) in arr.iter().enumerate() {
+            let slug = String::from_utf8_lossy(&v.to_string_bytes()).into_owned();
+            menu_order.insert(slug, idx);
+        }
+    }
+    items.sort_by(|a, b| {
+        let sa = a
+            .get(&Key::Int(2))
+            .map(|s| String::from_utf8_lossy(&s.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+        let sb = b
+            .get(&Key::Int(2))
+            .map(|s| String::from_utf8_lossy(&s.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+        wp_sort_menu_cmp(&sa, &sb, &menu_order, &default_order)
+    });
+    let mut out = PhpArray::new();
+    for (i, item) in items.into_iter().enumerate() {
+        out.insert(Key::Int(i as i64), Value::Array(item));
+    }
+    Value::Array(out)
+}
+
+/// Dispatches `_admin_menu`/`admin_menu` (or network/user variants) and `admin_page_access_denied`.
+pub fn wp_dispatch_admin_menu_hooks(ctx: &mut Ctx, mode: &str) {
+    match mode {
+        "network" => {
+            wprs_hooks::do_action(ctx, "_network_admin_menu", &[]);
+            wprs_hooks::do_action(ctx, "network_admin_menu", &[Value::String(Vec::new())]);
+        }
+        "user" => {
+            wprs_hooks::do_action(ctx, "_user_admin_menu", &[]);
+            wprs_hooks::do_action(ctx, "user_admin_menu", &[Value::String(Vec::new())]);
+        }
+        _ => {
+            wprs_hooks::do_action(ctx, "_admin_menu", &[]);
+            wprs_hooks::do_action(ctx, "admin_menu", &[Value::String(Vec::new())]);
+        }
+    }
+}
+
+/// Fires `admin_page_access_denied`.
+pub fn wp_dispatch_admin_page_access_denied(ctx: &mut Ctx) {
+    wprs_hooks::do_action(ctx, "admin_page_access_denied", &[]);
+}
+
+/// Dispatches `parent_file` and `submenu_file` filters from `wp-admin/menu-header.php`.
+pub fn wp_menu_header_filters(
+    ctx: &mut Ctx,
+    parent_file: Value,
+    submenu_file: Value,
+) -> (Value, Value) {
+    let pf = wprs_hooks::apply_filters(ctx, "parent_file", parent_file, &[]);
+    let sf =
+        wprs_hooks::apply_filters(ctx, "submenu_file", submenu_file, std::slice::from_ref(&pf));
+    (pf, sf)
+}
+
+/// `wp-admin/menu-header.php::_wp_menu_output( $menu, $submenu, $submenu_as_parent = true )`
+/// followed by `do_action( 'adminmenu' )`.
+#[allow(clippy::too_many_arguments)]
+pub fn wp_menu_output_val(
+    ctx: &mut Ctx,
+    menu: &wprs_php::PhpArray,
+    submenu: &wprs_php::PhpArray,
+    submenu_as_parent: bool,
+    self_file: &str,
+    parent_file: &str,
+    submenu_file: Option<&str>,
+    typenow: &str,
+    can_fn: impl Fn(&str) -> bool,
+) -> Result<String> {
+    use wprs_php::Key;
+    let mut out = String::new();
+    let mut first = true;
+
+    let get_str = |arr: &wprs_php::PhpArray, idx: i64| -> String {
+        arr.get(&Key::Int(idx))
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default()
+    };
+
+    for (_, val) in menu.iter() {
+        let Value::Array(entry) = val else {
+            continue;
+        };
+        let mut class: Vec<String> = Vec::new();
+        let mut aria = String::new();
+        if first {
+            class.push("wp-first-item".into());
+            first = false;
+        }
+        let slug = get_str(entry, 2);
+        let cap = get_str(entry, 1);
+        let label = get_str(entry, 0);
+        let extra_class = get_str(entry, 4);
+        let hookname = get_str(entry, 5);
+        let icon_url = get_str(entry, 6);
+
+        let submenu_items: Vec<wprs_php::PhpArray> = match submenu.get_bytes(slug.as_bytes()) {
+            Some(Value::Array(subs)) => subs
+                .iter()
+                .filter_map(|(_, sv)| match sv {
+                    Value::Array(sa) => Some(sa.clone()),
+                    _ => None,
+                })
+                .collect(),
+            _ => Vec::new(),
+        };
+        if !submenu_items.is_empty() {
+            class.push("wp-has-submenu".into());
+        }
+        if (!parent_file.is_empty() && slug == parent_file)
+            || (typenow.is_empty() && self_file == slug)
+        {
+            if !submenu_items.is_empty() {
+                class.push("wp-has-current-submenu wp-menu-open".into());
+            } else {
+                class.push("current".into());
+                aria.push_str("aria-current=\"page\"");
+            }
+        } else {
+            class.push("wp-not-current-submenu".into());
+            if !submenu_items.is_empty() {
+                aria.push_str("data-ariahaspopup");
+            }
+        }
+        if !extra_class.is_empty() {
+            class.push(esc_attr(ctx, extra_class.as_bytes())?);
+        }
+        let class_attr = if class.is_empty() {
+            String::new()
+        } else {
+            format!(" class=\"{}\"", class.join(" "))
+        };
+        let id_attr = if hookname.is_empty() {
+            String::new()
+        } else {
+            let cleaned: String = hookname
+                .chars()
+                .map(|c| {
+                    if c.is_ascii_alphanumeric() || matches!(c, '_' | ':' | '.') {
+                        c
+                    } else {
+                        '-'
+                    }
+                })
+                .collect();
+            format!(" id=\"{cleaned}\"")
+        };
+        let is_separator = class_attr.contains("wp-menu-separator");
+        let (img, img_style, img_class) = if icon_url.is_empty() {
+            (
+                String::new(),
+                String::new(),
+                " dashicons-before".to_string(),
+            )
+        } else if icon_url == "none" || icon_url == "div" {
+            (
+                "<br />".to_string(),
+                String::new(),
+                " dashicons-before".to_string(),
+            )
+        } else if icon_url.starts_with("data:image/svg+xml;base64,") {
+            let style = format!(
+                " style=\"background-image:url('{}')\"",
+                esc_attr(ctx, icon_url.as_bytes())?
+            );
+            ("<br />".to_string(), style, " svg".to_string())
+        } else if icon_url.starts_with("dashicons-") {
+            (
+                "<br />".to_string(),
+                String::new(),
+                format!(
+                    " dashicons-before {}",
+                    super::page::sanitize_html_class(ctx, icon_url.as_bytes(), "")?
+                ),
+            )
+        } else {
+            let escaped_url = String::from_utf8_lossy(
+                &wprs_formatting::url::esc_url(
+                    ctx,
+                    Value::String(icon_url.as_bytes().to_vec()),
+                    Value::Null,
+                    Value::String(b"display".to_vec()),
+                )
+                .map_err(|e| format!("{e:?}"))?
+                .to_string_bytes(),
+            )
+            .into_owned();
+            (
+                format!("<img src=\"{escaped_url}\" alt=\"\" />"),
+                String::new(),
+                " dashicons-before".to_string(),
+            )
+        };
+        let title = texturize(ctx, &label)?;
+        let aria_hidden = if is_separator {
+            " aria-hidden=\"true\""
+        } else {
+            ""
+        };
+
+        out.push_str(&format!("\n\t<li{class_attr}{id_attr}{aria_hidden}>"));
+        if is_separator {
+            out.push_str("<div class=\"separator\"></div>");
+        } else if submenu_as_parent && !submenu_items.is_empty() {
+            let first_sub_slug = get_str(&submenu_items[0], 2);
+            out.push_str(&format!(
+                "\n\t<a href='{first_sub_slug}'{class_attr} {aria}><div class='wp-menu-image{img_class}'{img_style} aria-hidden='true'>{img}</div><div class='wp-menu-name'>{title}</div></a>"
+            ));
+        } else if !slug.is_empty() && can_fn(&cap) {
+            out.push_str(&format!(
+                "\n\t<a href='{slug}'{class_attr} {aria}><div class='wp-menu-image{img_class}'{img_style} aria-hidden='true'>{img}</div><div class='wp-menu-name'>{label}</div></a>"
+            ));
+        }
+
+        if !submenu_items.is_empty() {
+            out.push_str("\n\t<ul class='wp-submenu wp-submenu-wrap'>");
+            out.push_str(&format!(
+                "<li class='wp-submenu-head' aria-hidden='true'>{label}</li>"
+            ));
+            let mut first_sub = true;
+            for sub in &submenu_items {
+                let sub_cap = get_str(sub, 1);
+                if !can_fn(&sub_cap) {
+                    continue;
+                }
+                let sub_label = get_str(sub, 0);
+                let sub_slug = get_str(sub, 2);
+                let sub_extra = get_str(sub, 4);
+                let mut sc: Vec<String> = Vec::new();
+                let mut sa = String::new();
+                if first_sub {
+                    sc.push("wp-first-item".into());
+                    first_sub = false;
+                }
+                match submenu_file {
+                    Some(sf) => {
+                        if sf == sub_slug {
+                            sc.push("current".into());
+                            sa.push_str(" aria-current=\"page\"");
+                        }
+                    }
+                    None => {
+                        if self_file == sub_slug {
+                            sc.push("current".into());
+                            sa.push_str(" aria-current=\"page\"");
+                        }
+                    }
+                }
+                if !sub_extra.is_empty() {
+                    sc.push(esc_attr(ctx, sub_extra.as_bytes())?);
+                }
+                let sc_attr = if sc.is_empty() {
+                    String::new()
+                } else {
+                    format!(" class=\"{}\"", sc.join(" "))
+                };
+                let sub_title = texturize(ctx, &sub_label)?;
+                out.push_str(&format!(
+                    "<li{sc_attr}><a href='{sub_slug}'{sc_attr}{sa}>{sub_title}</a></li>"
+                ));
+            }
+            out.push_str("</ul>");
+        }
+        out.push_str("</li>");
+    }
+
+    out.push_str("<li id=\"collapse-menu\" class=\"hide-if-no-js\"><button type=\"button\" id=\"collapse-button\" aria-label=\"Collapse Main Menu\" aria-expanded=\"true\"><span class=\"collapse-button-icon\" aria-hidden=\"true\"></span><span class=\"collapse-button-label\">Collapse Menu</span></button></li>");
+    wprs_hooks::do_action(ctx, "adminmenu", &[]);
+    Ok(out)
+}
+
+/// `wp-admin/menu.php::_add_themes_utility_last()`.
+pub fn wp_add_themes_utility_last(
+    is_block_theme: bool,
+) -> (&'static str, &'static str, &'static str, &'static str) {
+    let parent = if is_block_theme {
+        "tools.php"
+    } else {
+        "themes.php"
+    };
+    (
+        parent,
+        "Theme File Editor",
+        "edit_themes",
+        "theme-editor.php",
+    )
+}
+
+/// `wp-admin/menu.php::_add_plugin_file_editor_to_tools()`.
+pub fn wp_add_plugin_file_editor_to_tools(
+    is_block_theme: bool,
+) -> Option<(&'static str, &'static str, &'static str, &'static str)> {
+    if !is_block_theme {
+        return None;
+    }
+    Some((
+        "tools.php",
+        "Plugin File Editor",
+        "edit_plugins",
+        "plugin-editor.php",
+    ))
+}

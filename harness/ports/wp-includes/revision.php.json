@@ -1,0 +1,268 @@
+{
+  "function:wp-includes/revision.php:_set_preview": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_set_preview",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:_show_post_preview": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_show_post_preview",
+    "cases": [
+      "post-api:reads"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_copy_post_meta": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_copy_post_meta",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_get_post_revision_version": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_get_post_revision_version",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_post_revision_data": {
+    "rust": "wprs-rest::revisions::create_post_autosave and wprs-rest::post_updates::save_revision",
+    "cases": [
+      "editor:administrator:autosave-published",
+      "editor:administrator:flow-autosave-meta",
+      "editor:administrator:menu-item-autosave-create"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_post_revision_fields": {
+    "rust": "wprs-rest::revisions::create_post_autosave and wprs-rest::post_updates::save_revision",
+    "cases": [
+      "editor:administrator:autosave-published",
+      "editor:administrator:flow-autosave-meta"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_preview_meta_filter": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_preview_meta_filter",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_preview_post_thumbnail_filter": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_preview_post_thumbnail_filter",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_preview_terms_filter": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_preview_terms_filter",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_put_post_revision": {
+    "rust": "wprs-rest::revisions::create_post_autosave and wprs-rest::post_updates::save_revision",
+    "cases": [
+      "editor:administrator:autosave-published",
+      "editor:administrator:page-autosave-create",
+      "editor:administrator:menu-item-autosave-create"
+    ]
+  },
+  "function:wp-includes/revision.php:_wp_upgrade_revisions_of_post": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_upgrade_revisions_of_post",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_check_revisioned_meta_fields_have_changed": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_check_revisioned_meta_fields_have_changed",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_delete_post_revision": {
+    "rust": "wprs-rest::revisions::wp_delete_post_revision and wprs-rest::post_deletes::delete_rows",
+    "cases": [
+      "editor:administrator:post-revision-delete",
+      "editor:administrator:page-revision-delete"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_get_latest_revision_id_and_total_count": {
+    "rust": "wprs-rest::posts::latest_revision",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_get_post_autosave": {
+    "rust": "wprs-rest::revisions::get_autosave and create_post_autosave",
+    "cases": [
+      "editor:administrator:post-autosave",
+      "editor:administrator:third-autosave-none",
+      "editor:administrator:page-autosave",
+      "editor:administrator:menu-item-autosave-item-edit",
+      "editor:administrator:menu-item-autosave-item-none"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_get_post_revision": {
+    "rust": "wprs-rest::revisions::get_revision",
+    "cases": [
+      "admin:core",
+      "admin:core-writes",
+      "editor:administrator:post-revision",
+      "editor:administrator:post-revision-missing",
+      "editor:administrator:page-revision"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_get_post_revisions": {
+    "rust": "wprs-rest::revisions::children",
+    "cases": [
+      "admin:core",
+      "admin:core-writes",
+      "editor:administrator:post-autosaves-edit",
+      "editor:administrator:page-autosaves-edit",
+      "editor:administrator:menu-item-autosaves-view"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_get_post_revisions_url": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_get_post_revisions_url",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_is_post_autosave": {
+    "rust": "wprs-rest::revisions::prepare_revision",
+    "cases": [
+      "admin:core",
+      "admin:core-writes",
+      "editor:administrator:post-autosaves-edit",
+      "editor:administrator:flow-autosave-draft",
+      "editor:administrator:page-autosaves-edit"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_is_post_revision": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_is_post_revision",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_post_revision_meta_keys": {
+    "rust": "wprs-rest::post_updates::revisioned_meta_keys",
+    "cases": [
+      "http:rest-update-draft-post",
+      "http:rest-trash-draft",
+      "editor:administrator:flow-autosave-meta",
+      "editor:administrator:flow-autosave-draft-meta"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_restore_post_revision": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_restore_post_revision",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_restore_post_revision_meta": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_restore_post_revision_meta",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_revisions_enabled": {
+    "rust": "wprs-rest::revisions::require_revision_defaults",
+    "cases": [
+      "admin:core",
+      "admin:core-writes",
+      "editor:administrator:post-revisions-edit",
+      "editor:administrator:page-revisions-edit"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_revisions_to_keep": {
+    "rust": "wprs-rest::revisions::require_revision_defaults",
+    "cases": [
+      "editor:administrator:post-revisions-edit",
+      "editor:administrator:page-revisions-edit"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_save_post_revision": {
+    "rust": "wprs-rest::post_updates::save_revision (core string fields, default revision retention, no revisioned meta)",
+    "cases": [
+      "http:rest-update-draft-post",
+      "http:rest-update-draft-noop",
+      "http:rest-update-draft-page"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_save_post_revision_on_insert": {
+    "rust": "wprs-rest::post_save::after_insert_revision",
+    "cases": [
+      "editor:administrator:flow-autosave-meta",
+      "editor:administrator:menu-item-create"
+    ]
+  },
+  "function:wp-includes/revision.php:wp_save_revisioned_meta_fields": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_save_revisioned_meta_fields",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "hook:wp-includes/revision.php:_wp_post_revision_fields": {
+    "rust": "wprs-rest::revisions::create_post_autosave and wprs-rest::post_deletes::delete_checks_with",
+    "cases": [
+      "editor:administrator:autosave-published",
+      "editor:administrator:page-autosave-create"
+    ]
+  },
+  "hook:wp-includes/revision.php:_wp_put_post_revision": {
+    "rust": "wprs-rest::revisions::create_post_autosave",
+    "cases": [
+      "editor:administrator:autosave-published",
+      "editor:administrator:page-autosave-create",
+      "editor:administrator:menu-item-autosave-create"
+    ]
+  },
+  "hook:wp-includes/revision.php:dynamic: \"wp_{$post->post_type}_revisions_to_keep\", $num, $post ); return (int) $num; } /** * Sets up the post object for preview based on the post autosave. * * @since 2.7.0 * @access private * * @param WP_Post $post * @return WP_Post|false */ function _set_preview( $post ) { if ( ! is_object( $post": {
+    "cases": [
+      "taxonomy-api:final-single-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+  },
+  "hook:wp-includes/revision.php:wp_delete_post_revision": {
+    "rust": "wprs-rest::revisions::wp_delete_post_revision and wprs-rest::post_deletes::delete_checks_with",
+    "cases": [
+      "editor:administrator:post-revision-delete",
+      "editor:administrator:page-revision-delete"
+    ]
+  },
+  "hook:wp-includes/revision.php:wp_post_revision_meta_keys": {
+    "rust": "wprs-rest::revisions::create_post_autosave",
+    "cases": [
+      "editor:administrator:flow-autosave-meta"
+    ]
+  },
+  "hook:wp-includes/revision.php:wp_restore_post_revision": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_restore_post_revision",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "hook:wp-includes/revision.php:wp_revisions_to_keep": {
+    "rust": "wprs-rest::revisions::require_revision_defaults",
+    "cases": [
+      "editor:administrator:post-revisions-edit",
+      "editor:administrator:page-revisions-edit"
+    ]
+  },
+  "hook:wp-includes/revision.php:wp_save_post_revision_check_for_changes": {
+    "rust": "wprs-rest::post_updates::save_revision and wprs-rest::post_save::insert_post_with",
+    "cases": [
+      "editor:administrator:flow-autosave-meta"
+    ]
+  },
+  "hook:wp-includes/revision.php:wp_save_post_revision_post_has_changed": {
+    "rust": "wprs-rest::post_updates::save_revision and wprs-rest::post_save::insert_post_with",
+    "cases": [
+      "editor:administrator:flow-autosave-meta"
+    ]
+  },
+  "hook:wp-includes/revision.php:wp_save_post_revision_revisions_before_deletion": {
+    "rust": "wp-includes/wprs-rest/src/revisions_api.rs::wp_save_post_revision_prune",
+    "cases": [
+      "post-api:writes"
+    ]
+  }
+}

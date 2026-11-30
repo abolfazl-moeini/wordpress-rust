@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/Requests/src/Capability.php:WpOrg\\Requests\\Capability": {
+    "cases": [
+      "suite:WpOrg\\Requests\\Requests::has_capabilities"
+    ],
+    "rust": "wp-includes/wprs-http-client/src/requests/core.rs"
+  }
+}

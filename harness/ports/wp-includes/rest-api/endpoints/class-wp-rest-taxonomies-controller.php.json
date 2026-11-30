@@ -1,0 +1,77 @@
+{
+  "class:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller": {
+    "rust": "wprs-rest::discovery",
+    "cases": [
+      "http:rest-taxonomies",
+      "http:rest-taxonomy"
+    ]
+  },
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:rest_prepare_taxonomy": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::__construct": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::get_collection_params": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::get_item": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::get_item_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::get_item_schema": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::get_items": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::get_items_permissions_check": {
+    "rust": "wp-includes/wprs-rest/src/discovery.rs::for_type",
+    "cases": [
+      "http:rest-types",
+      "http:rest-taxonomies",
+      "http:rest-statuses"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::prepare_item_for_response": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::prepare_links": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  },
+  "method:wp-includes/rest-api/endpoints/class-wp-rest-taxonomies-controller.php:WP_REST_Taxonomies_Controller::register_routes": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
+    "cases": [
+      "taxonomy-api:rest-taxonomies-terms"
+    ]
+  }
+}

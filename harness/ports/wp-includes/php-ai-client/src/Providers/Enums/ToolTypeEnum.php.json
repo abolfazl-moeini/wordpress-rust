@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/src/Providers/Enums/ToolTypeEnum.php:WordPress\\AiClient\\Providers\\Enums\\ToolTypeEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  }
+}

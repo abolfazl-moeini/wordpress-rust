@@ -1,0 +1,8 @@
+{
+  "class:wp-includes/php-ai-client/src/Operations/Enums/OperationStateEnum.php:WordPress\\AiClient\\Operations\\Enums\\OperationStateEnum": {
+    "rust": "wprs_http_client::ai_client::enums::ENUMS",
+    "cases": [
+      "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
+    ]
+  }
+}

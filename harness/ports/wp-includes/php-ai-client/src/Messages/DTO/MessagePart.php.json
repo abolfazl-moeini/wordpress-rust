@@ -1,0 +1,80 @@
+{
+  "class:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__clone": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__clone"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__construct": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__construct"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::fromArray": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::fromArray"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getChannel": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getChannel"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFile": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFile"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionCall": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionCall"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionResponse": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionResponse"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getJsonSchema": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getJsonSchema"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getText": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getText"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getThoughtSignature": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getThoughtSignature"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getType": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getType"
+    ]
+  },
+  "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::toArray": {
+    "rust": "wprs_http_client::ai_client::messages::MessagePart",
+    "cases": [
+      "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::toArray"
+    ]
+  }
+}

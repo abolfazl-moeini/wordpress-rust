@@ -1,0 +1,24 @@
+{
+  "admin-entry:wp-admin/edit.php:wp-admin/edit.php": {
+    "rust": "src/admin/edit.rs",
+    "cases": [
+      "admin:anonymous-entry",
+      "admin:screen:administrator:/wp-admin/edit.php",
+      "admin:screen:administrator:/wp-admin/edit.php?all_posts=1",
+      "admin:screen:administrator:/wp-admin/edit.php?author=4",
+      "admin:screen:administrator:/wp-admin/edit.php?cat=2"
+    ]
+  },
+  "hook:wp-admin/edit.php:bulk_post_updated_messages": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/edit.php:dynamic: \"handle_bulk_actions-{$screen}\", $sendback, $doaction, $post_ids ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores break; } $sendback = remove_query_arg( array( 'action', 'action2', 'tags_input', 'post_author', 'comment_status', 'ping_status', '_status', 'post', 'bulk_edit', 'post_view' ), $sendback ); wp_redirect( $sendback ); exit; } elseif ( ! empty( $_REQUEST['_wp_http_referer'] ) ) { wp_redirect( remove_query_arg( array( '_wp_http_referer'": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  }
+}

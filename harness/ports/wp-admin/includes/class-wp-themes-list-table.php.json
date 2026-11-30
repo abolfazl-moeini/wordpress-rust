@@ -1,0 +1,86 @@
+{
+  "class:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "hook:wp-admin/includes/class-wp-themes-list-table.php:dynamic: \"theme_action_links_{$stylesheet}\", $actions, $theme, 'all' ); $delete_action = isset( $actions['delete'] ) ? '<div class=\"delete-theme\">' . $actions['delete'] . '</div>' : ''; unset( $actions['delete'] ); $screenshot = $theme->get_screenshot(); ?> <span class=\"screenshot hide-if-customize\"> <?php if ( $screenshot ) : ?> <img src=\"<?php echo esc_url( $screenshot . '?ver=' . $theme->version ); ?>\" alt=\"\" /> <?php endif; ?> </span> <a href=\"<?php echo wp_customize_url( $stylesheet ); ?>\" class=\"screenshot load-customize hide-if-no-customize\"> <?php if ( $screenshot ) : ?> <img src=\"<?php echo esc_url( $screenshot . '?ver=' . $theme->version ); ?>\" alt=\"\" /> <?php endif; ?> </a> <h3><?php echo $title; ?></h3> <div class=\"theme-author\"> <?php /* translators: %s: Theme author. */ printf( __( 'By %s'": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "hook:wp-admin/includes/class-wp-themes-list-table.php:theme_action_links": {
+    "cases": [
+      "taxonomy-api:misc-two-one-remaining-hooks"
+    ],
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::__construct": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::construct",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::_js_vars": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::js_vars",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::ajax_user_can": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::ajax_user_can",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::display": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::display",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::display_rows": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::display_rows",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::display_rows_or_placeholder": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::display_rows_or_placeholder",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::get_columns": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::get_columns",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::no_items": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::no_items",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::prepare_items": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::prepare_items",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::search_theme": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::search_theme",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  },
+  "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::tablenav": {
+    "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::tablenav",
+    "cases": [
+      "golden:WP_Themes_List_Table::__construct:0000"
+    ]
+  }
+}

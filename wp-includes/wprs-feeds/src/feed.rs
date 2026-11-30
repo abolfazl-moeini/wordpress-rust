@@ -89,8 +89,45 @@ pub fn post_password_required<C: FeedContext>(ctx: &mut C, post: &Row) -> bool {
 
 /// post-template.php::get_the_password_form for an anonymous visitor.
 pub fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, FeedError> {
+    password_form_with_invalid(ctx, post, false)
+}
+
+/// post-template.php::get_the_password_form with optional invalid-password state
+/// (when referer matches the post permalink and a wp-postpass cookie is present).
+pub fn password_form_with_invalid<C: FeedContext>(
+    ctx: &mut C,
+    post: &Row,
+    invalid: bool,
+) -> Result<Vec<u8>, FeedError> {
     let id = post_id(post);
     let field_id = format!("pwbox-{id}");
+    let (invalid_password, invalid_password_html, aria, class): (Vec<u8>, Vec<u8>, Vec<u8>, &[u8]) =
+        if id != 0 && invalid {
+            let msg = bytes(&apply_filters(
+                ctx,
+                "the_password_form_incorrect_password",
+                text(b"Invalid password."),
+                &[post_value(post)],
+            ));
+            let html = [
+                b"<div class=\"post-password-form-invalid-password\" role=\"alert\"><p id=\"error-"
+                    .as_slice(),
+                field_id.as_bytes(),
+                b"\">",
+                &msg,
+                b"</p></div>",
+            ]
+            .concat();
+            let aria = [
+                b" aria-describedby=\"error-".as_slice(),
+                field_id.as_bytes(),
+                b"\"",
+            ]
+            .concat();
+            (msg, html, aria, b" password-form-error")
+        } else {
+            (Vec::new(), Vec::new(), Vec::new(), b"")
+        };
     let permalink = get_permalink(ctx, post)?;
     let escaped = esc_attr(ctx, &permalink)?;
     let redirect = [
@@ -126,13 +163,18 @@ pub fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
     let output = [
         b"<form action=\"".as_slice(),
         &action,
-        b"\" class=\"post-password-form\" method=\"post\">",
+        b"\" class=\"post-password-form",
+        class,
+        b"\" method=\"post\">",
         &redirect,
+        &invalid_password_html,
         b"\n\t<p>This content is password-protected. To view it, please enter the password below.</p>\n\t<p><label for=\"",
         field_id.as_bytes(),
         b"\">Password: <input name=\"post_password\" id=\"",
         field_id.as_bytes(),
-        b"\" type=\"password\" spellcheck=\"false\" required size=\"20\" /></label> ",
+        b"\" type=\"password\" spellcheck=\"false\" required size=\"20\"",
+        &aria,
+        b" /></label> ",
         open,
         b"<input type=\"submit\" name=\"Submit\"",
         button_class,
@@ -145,7 +187,7 @@ pub fn password_form<C: FeedContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>,
         ctx,
         "the_password_form",
         text(&output),
-        &[post_value(post), text(b"")],
+        &[post_value(post), text(&invalid_password)],
     )))
 }
 
@@ -1730,23 +1772,12 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
 }
 
 /// blocks.php::excerpt_remove_blocks.
-fn excerpt_remove_blocks<C: FeedContext>(
+pub fn excerpt_remove_blocks<C: FeedContext>(
     ctx: &mut C,
     content: &[u8],
 ) -> Result<Vec<u8>, FeedError> {
     if !wprs_blocks::render::has_blocks(content) {
         return Ok(content.to_vec());
-    }
-    if ctx
-        .hooks()
-        .has("excerpt_allowed_wrapper_blocks", None, None)
-        .to_bool()
-        || ctx
-            .hooks()
-            .has("excerpt_allowed_blocks", None, None)
-            .to_bool()
-    {
-        return unsupported("excerpt block allow-list filters");
     }
     const INNER: &[&str] = &[
         "core/freeform",
@@ -1762,12 +1793,56 @@ fn excerpt_remove_blocks<C: FeedContext>(
         "core/verse",
     ];
     const WRAPPERS: &[&str] = &["core/columns", "core/column", "core/group"];
+    let to_php_list = |items: &[&str]| {
+        let mut a = PhpArray::new();
+        for (i, s) in items.iter().enumerate() {
+            a.insert(Key::Int(i as i64), Value::String(s.as_bytes().to_vec()));
+        }
+        Value::Array(a)
+    };
+    let to_vec = |val: Value| -> Vec<Vec<u8>> {
+        match val {
+            Value::Array(a) => a.iter().map(|(_, v)| v.to_string_bytes()).collect(),
+            _ => Vec::new(),
+        }
+    };
+    let wrappers = to_vec(apply_filters(
+        ctx,
+        "excerpt_allowed_wrapper_blocks",
+        to_php_list(WRAPPERS),
+        &[],
+    ));
+    let mut combined_arr = PhpArray::new();
+    // Classic blocks have their blockName set to null.
+    combined_arr.insert(Key::Int(0), Value::Null);
+    let mut idx = 1i64;
+    for s in INNER {
+        combined_arr.insert(Key::Int(idx), Value::String(s.as_bytes().to_vec()));
+        idx += 1;
+    }
+    for w in &wrappers {
+        combined_arr.insert(Key::Int(idx), Value::String(w.clone()));
+        idx += 1;
+    }
+    let allowed_val = apply_filters(
+        ctx,
+        "excerpt_allowed_blocks",
+        Value::Array(combined_arr),
+        &[],
+    );
+    let mut allow_null = false;
+    let mut allowed_blocks: Vec<Vec<u8>> = Vec::new();
+    if let Value::Array(a) = allowed_val {
+        for (_, v) in a.iter() {
+            match v {
+                Value::Null => allow_null = true,
+                other => allowed_blocks.push(other.to_string_bytes()),
+            }
+        }
+    }
     let allowed = |name: &Option<Vec<u8>>| match name {
-        None => true,
-        Some(n) => INNER
-            .iter()
-            .chain(WRAPPERS)
-            .any(|a| a.as_bytes() == n.as_slice()),
+        None => allow_null,
+        Some(n) => allowed_blocks.iter().any(|a| a == n),
     };
     let blocks =
         wprs_blocks::parse_blocks(ctx, content).map_err(|e| FeedError::Unsupported(e.into()))?;
@@ -1788,7 +1863,7 @@ fn excerpt_remove_blocks<C: FeedContext>(
             if block
                 .name
                 .as_ref()
-                .is_some_and(|n| WRAPPERS.iter().any(|w| w.as_bytes() == n.as_slice()))
+                .is_some_and(|n| wrappers.iter().any(|w| w == n))
             {
                 output.extend(excerpt_render_inner_blocks(ctx, block, &allowed)?);
                 continue;

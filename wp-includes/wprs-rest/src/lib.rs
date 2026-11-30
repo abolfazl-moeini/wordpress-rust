@@ -20,6 +20,8 @@ mod block_patterns;
 mod block_renderer;
 #[path = "endpoints/wp_rest_block_types_controller.rs"]
 mod block_types;
+pub mod class_wp_abilities_registry;
+pub mod class_wp_ability_compat;
 #[path = "comment/delete.rs"]
 mod comment_deletes;
 pub use comment_deletes::{
@@ -42,6 +44,7 @@ pub mod post_meta;
 #[path = "wp_rest_request/core.rs"]
 pub mod request;
 pub mod response;
+pub mod rest_hooks;
 #[path = "rest_api/helpers.rs"]
 pub mod rest_misc;
 #[path = "revision/api.rs"]
@@ -171,11 +174,13 @@ pub mod block_patterns_controller;
 pub mod font_collections_controller;
 pub mod icons_controllers;
 pub mod navigation_fallback_controller;
+#[path = "endpoints/wp_rest_pattern_directory_controller.rs"]
+pub mod pattern_directory;
 pub mod taxonomy_controllers;
 #[path = "endpoints/wp_rest_terms_controller/read.rs"]
 mod terms;
 #[path = "endpoints/wp_rest_themes_controller.rs"]
-mod themes;
+pub mod themes;
 mod type_objects;
 pub use type_objects::{PostTypeObject, TaxonomyObject, post_type_object, taxonomy_object};
 pub mod url;

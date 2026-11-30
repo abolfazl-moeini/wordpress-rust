@@ -1,0 +1,77 @@
+{
+  "function:wp-includes/post-formats.php:_post_format_get_term": {
+    "rust": "wp-includes/wprs-rest/src/post_formats.rs::_post_format_get_term",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:_post_format_get_terms": {
+    "rust": "wp-includes/wprs-rest/src/post_formats.rs::_post_format_get_terms",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:_post_format_link": {
+    "rust": "wp-includes/wprs-rest/src/post_formats.rs::_post_format_link",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:_post_format_request": {
+    "rust": "wprs-query::wp::Wp::parse_request",
+    "cases": [
+      "query:main"
+    ]
+  },
+  "function:wp-includes/post-formats.php:_post_format_wp_get_object_terms": {
+    "rust": "wp-includes/wprs-rest/src/post_formats.rs::_post_format_wp_get_object_terms",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:get_post_format": {
+    "rust": "wprs-rest::posts::post_format",
+    "cases": [
+      "http:rest-post",
+      "http:rest-posts"
+    ]
+  },
+  "function:wp-includes/post-formats.php:get_post_format_link": {
+    "rust": "wp-includes/wprs-rest/src/post_formats.rs::get_post_format_link",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:get_post_format_slugs": {
+    "rust": "wp-includes/wprs-rest/src/post_formats.rs::get_post_format_slugs",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:get_post_format_string": {
+    "rust": "wp-includes/wprs-rest/src/post_formats.rs::get_post_format_string",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:get_post_format_strings": {
+    "rust": "src/admin/export.rs::post_format_name",
+    "cases": [
+      "admin:core",
+      "admin:core-writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:has_post_format": {
+    "rust": "wp-includes/wprs-rest/src/post_formats.rs::has_post_format",
+    "cases": [
+      "post-api:writes"
+    ]
+  },
+  "function:wp-includes/post-formats.php:set_post_format": {
+    "rust": "wp-includes/wprs-rest/src/post_save.rs::set_post_format",
+    "cases": [
+      "http:rest-create-draft",
+      "http:rest-publish-create"
+    ]
+  }
+}

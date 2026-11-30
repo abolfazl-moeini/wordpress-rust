@@ -800,8 +800,22 @@ impl Message {
         Ok(())
     }
 
-    /// `parse()`.
+    /// `parse()` with default limits (no hooks).
     pub fn parse(&mut self) -> Result<bool, Thrown> {
+        self.parse_with_limits(Some(30_000), 262_144)
+    }
+
+    /// `parse()` applying WordPress `xmlrpc_element_limit` and `xmlrpc_chunk_parsing_size` filters.
+    pub fn parse_with_hooks<C: wprs_hooks::HookContext>(
+        &mut self,
+        ctx: &mut C,
+    ) -> Result<bool, Thrown> {
+        let element_limit =
+            wprs_hooks::apply_filters(ctx, "xmlrpc_element_limit", Value::Int(30_000), &[])
+                .to_int();
+        let limit_opt = (element_limit > 0).then_some(element_limit as usize);
+        // Apply chunk size filter only after header/root/element-limit checks,
+        // matching wp-includes/IXR/class-IXR-message.php order.
         let source = string_arg("substr", 1, "string", &self.message)?;
         let head_len = source.len().min(100);
         let mut next = crate::ixr::strip_xml_declaration(&source[..head_len]);
@@ -828,10 +842,62 @@ impl Message {
         if !matches!(root, b"<methodCall" | b"<methodResponse" | b"<fault") {
             return Ok(false);
         }
-        if 2 * 30_000 < message.iter().filter(|b| **b == b'<').count() {
+        if let Some(lim) = limit_opt
+            && 2 * lim < message.iter().filter(|b| **b == b'<').count()
+        {
             return Ok(false);
         }
-        // The one-chunk read: the message is consumed before the parser sees it.
+        let chunk_size =
+            wprs_hooks::apply_filters(ctx, "xmlrpc_chunk_parsing_size", Value::Int(262_144), &[])
+                .to_int();
+        self.parse_body(&message, chunk_size)
+    }
+
+    fn parse_with_limits(
+        &mut self,
+        element_limit: Option<usize>,
+        chunk_size: i64,
+    ) -> Result<bool, Thrown> {
+        let source = string_arg("substr", 1, "string", &self.message)?;
+        let head_len = source.len().min(100);
+        let mut next = crate::ixr::strip_xml_declaration(&source[..head_len]);
+        next.extend(&source[head_len..]);
+        let mut message = crate::ixr::php_trim(&next).to_vec();
+        self.message = Value::String(message.clone());
+        if message.is_empty() {
+            return Ok(false);
+        }
+        let head_len = message.len().min(200);
+        let mut next = crate::ixr::strip_doctype(&message[..head_len]);
+        next.extend(&message[head_len..]);
+        message = crate::ixr::php_trim(&next).to_vec();
+        self.message = Value::String(message.clone());
+        if message.is_empty() {
+            return Ok(false);
+        }
+        let first = &message[..message.len().min(20)];
+        let root_len = first
+            .iter()
+            .position(|b| matches!(b, b'>' | b' ' | b'\t' | b'\r' | b'\n'))
+            .unwrap_or(first.len());
+        let root = &message[..root_len];
+        if !matches!(root, b"<methodCall" | b"<methodResponse" | b"<fault") {
+            return Ok(false);
+        }
+        if let Some(lim) = element_limit
+            && 2 * lim < message.iter().filter(|b| **b == b'<').count()
+        {
+            return Ok(false);
+        }
+        self.parse_body(&message, chunk_size)
+    }
+
+    fn parse_body(&mut self, message: &[u8], chunk_size: i64) -> Result<bool, Thrown> {
+        if chunk_size <= 0 {
+            self.parser_unset = true;
+            return Ok(false);
+        }
+        // The chunked read: the message is consumed before the parser finishes.
         self.message = Value::String(Vec::new());
         let ok = {
             struct Feed<'a>(&'a mut Message, Option<Thrown>);
@@ -855,7 +921,7 @@ impl Message {
                 }
             }
             let mut feed = Feed(self, None);
-            let ok = crate::ixr::scan_xml(&message, &mut feed);
+            let ok = crate::ixr::scan_xml(message, &mut feed);
             if let Some(e) = feed.1 {
                 return Err(e);
             }

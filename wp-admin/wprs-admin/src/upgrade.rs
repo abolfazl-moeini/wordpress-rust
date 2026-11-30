@@ -269,19 +269,13 @@ fn wp_login_url<C: SiteInstallContext>(
 
 /// upgrade.php::wp_new_blog_notification( $blog_title, $blog_url, $user_id,
 /// $password ).
-fn wp_new_blog_notification<C: SiteInstallContext>(
+pub fn wp_new_blog_notification<C: SiteInstallContext>(
     ctx: &mut C,
     input: &Install<'_>,
     blog_url: &[u8],
     user_id: u64,
     password: &[u8],
 ) -> Result<(), ModelError> {
-    if wprs_hooks::HookContext::hooks(ctx)
-        .has("wp_installed_email", None, None)
-        .to_bool()
-    {
-        return Err(ModelError::Unsupported("callbacks on wp_installed_email"));
-    }
     let rows = ctx.select_column(
         "users",
         "user_email",
@@ -309,12 +303,55 @@ fn wp_new_blog_notification<C: SiteInstallContext>(
         b"\n\nWe hope you enjoy your new site. Thanks!\n\n--The WordPress Team\nhttps://wordpress.org/\n",
     ]
     .concat();
+    let mut installed_email = PhpArray::new();
+    installed_email.insert(key("to"), Value::String(email.clone()));
+    installed_email.insert(
+        key("subject"),
+        Value::String(b"New WordPress Site".to_vec()),
+    );
+    installed_email.insert(key("message"), Value::String(message));
+    installed_email.insert(key("headers"), Value::String(Vec::new()));
+
+    let mut user_props = PhpArray::new();
+    user_props.insert(key("ID"), Value::Int(user_id as i64));
+    user_props.insert(key("user_login"), Value::String(name));
+    user_props.insert(key("user_email"), Value::String(email));
+    let user_obj = Value::Object {
+        class: "WP_User".into(),
+        properties: user_props,
+    };
+
+    let filtered = apply_filters(
+        ctx,
+        "wp_installed_email",
+        Value::Array(installed_email),
+        &[user_obj, text(input.title), text(blog_url), text(password)],
+    );
+    let Value::Array(arr) = filtered else {
+        return Err(ModelError::Unsupported("non-array wp_installed_email"));
+    };
+    let to = arr
+        .get(&key("to"))
+        .cloned()
+        .unwrap_or(Value::String(Vec::new()));
+    let subject = arr
+        .get(&key("subject"))
+        .cloned()
+        .unwrap_or(Value::String(Vec::new()));
+    let body = arr
+        .get(&key("message"))
+        .cloned()
+        .unwrap_or(Value::String(Vec::new()));
+    let headers = arr
+        .get(&key("headers"))
+        .cloned()
+        .unwrap_or(Value::String(Vec::new()));
     wprs_mail::wp_mail(
         ctx,
-        Value::String(email),
-        Value::String(b"New WordPress Site".to_vec()),
-        Value::String(message),
-        Value::String(Vec::new()),
+        to,
+        subject,
+        body,
+        headers,
         Value::Array(PhpArray::new()),
     )
     .map_err(|_| ModelError::Unsupported("the new-site email (wp_mail refused)"))?;
