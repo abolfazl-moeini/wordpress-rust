@@ -1814,7 +1814,7 @@ def media_remaining_calls():
     })
     calls.append({
         'fn': 'wp_read_video_metadata',
-        'args': ['/etc/hosts'],
+        'args': ['harness/fixtures/mailer-attachment'],
         'filters': {'wp_read_video_metadata': {'custom': 'ok'}},
     })
     # wp_prepare_attachment_for_js + image_size_names_choose + wp_prepare_attachment_for_js hook

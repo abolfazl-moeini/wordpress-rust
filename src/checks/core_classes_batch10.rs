@@ -376,8 +376,17 @@ fn run_connectors_api(ctx: &mut Ctx) -> Json {
         "http://x/p",
         "http://x/mu",
     );
-    let logo_outside =
-        resolve_ai_provider_logo_url(ctx, "/etc/hosts", "/p", "/mu", "http://x/p", "http://x/mu");
+    let logo_outside = resolve_ai_provider_logo_url(
+        ctx,
+        concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/harness/fixtures/mailer-attachment"
+        ),
+        "/p",
+        "/mu",
+        "http://x/p",
+        "http://x/mu",
+    );
 
     // Key sources & masking
     let mask_short = mask_api_key("1234");
