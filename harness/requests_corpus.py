@@ -1566,8 +1566,9 @@ MAILER_HEADER_NAMES = ['X-Custom', 'X-A: val', 'X-B:', ':v', '', '0', ' X-Pad : 
 MAILER_HEADER_VALUES = [None, 'v', ' padded ', 'a\r\nb', '', '0', 'v1', 'V1', '5', '05', '1e1', '10']
 MAILER_KINDS = ['to', 'cc', 'bcc', 'Reply-To', 'TO', 'reply-to', 'x', '', 'Cc']
 MAILER_ENCODINGS = ['base64', '7bit', '8bit', 'binary', 'quoted-printable', 'BASE64', 'Quoted-Printable', 'x', '', '7BIT', ' base64', 'base64 ']
-MAILER_PATHS = ['/etc/hosts', '/etc/hosts', '/nonexistent/file.txt', 'http://example.com/a.txt', 'ftp://x/y', 'file:///etc/hosts', '', '\\\\server\\share\\a.txt', '/tmp', 'relative/missing.png',
-                'C:\\x\\y.gif', '/etc/hosts\x00x', 'a+b.c-d://x', '1http://x']
+MAILER_FILE = 'harness/fixtures/mailer-attachment'
+MAILER_PATHS = [MAILER_FILE, MAILER_FILE, '/nonexistent/file.txt', 'http://example.com/a.txt', 'ftp://x/y', f'file:///{MAILER_FILE}', '', '\\\\server\\share\\a.txt', 'harness/fixtures', 'relative/missing.png',
+                'C:\\x\\y.gif', MAILER_FILE + '\x00x', 'a+b.c-d://x', '1http://x']
 MAILER_FILES = ['a.txt', 'b.PDF', 'archive.tar.gz', 'noext', '', 'dir/sub/c.png', 'x.unknownext', 'a?b.jpg', '/p/q/r.jpeg', '.hidden', 'logo.GIF', 'a.b.c.html']
 MAILER_TYPES = ['', '', 'text/plain', 'application/x-custom', 'image/png']
 MAILER_DISPOSITIONS = ['attachment', 'inline', 'x', '', 'ATTACHMENT']
@@ -1704,7 +1705,7 @@ def mailer_op(rng, name, final=False):
     if name == 'setLE':
         return a(hx(rng.choice(['\r\n', '\n', '\r', '\n\n'])))
     if name == 'fileIsAccessible':
-        return a(hx(rng.choice(MAILER_PATHS + ['/etc/hosts', 'phar://x', '/no/such/file'])))
+        return a(hx(rng.choice(MAILER_PATHS + [MAILER_FILE, 'phar://x', '/no/such/file'])))
     if name == 'isValidHost':
         return a(rng.choice([hx(x) for x in [
             'localhost', 'example.com', 'a-b.c', '-a.b', 'a-.b', 'a..b', 'a.b.', '.a.b',

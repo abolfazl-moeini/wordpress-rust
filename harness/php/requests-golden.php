@@ -1783,6 +1783,13 @@ $inputs = json_decode(file_get_contents($args[0]), true, 512, JSON_THROW_ON_ERRO
 $function = $inputs['function'];
 $wprsParts = explode('::', $function);
 [$class, $method] = count($wprsParts) === 2 ? $wprsParts : ['pclzip_fn', $wprsParts[0]];
+if ($class === \PHPMailer\PHPMailer\PHPMailer::class) {
+    // Mailer programs use repository-relative fixtures so their paths are
+    // stable in both the recorded inputs and PHPMailer's returned state.
+    if (!chdir(dirname(__DIR__, 2))) {
+        throw new RuntimeException('Cannot open the mailer fixture directory');
+    }
+}
 $output = [];
 foreach ($inputs['cases'] as $case) {
     $in = $case['input'];
