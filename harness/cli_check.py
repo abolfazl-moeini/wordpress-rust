@@ -120,6 +120,8 @@ IMPORT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-import-'))
     'harness_csv_f,csv-f@example.test,"author,bogus",x,,,\n'
     ',csv-g@example.test,,x,,,\n'
     'harness_csv_b,csv-b2@example.test,0,y,http://b.test,,\n')
+POST_BODY_FILE = IMPORT_DIR / 'post-body.html'
+POST_BODY_FILE.write_text('<p>Content loaded from file.</p>\n')
 
 # Media files for wp media import and wp media fix-orientation.
 _TINY_JPEG = base64.b64decode(
@@ -2594,6 +2596,19 @@ CASES = [
         ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export', '--dry-run'],
         ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export=/nonexistent-wprs-exp-dir/out.sql'],
     ]),
+    ('post:file-and-globals', [
+        {'argv': ['post', 'create', str(POST_BODY_FILE), '--post_title=From File', '--post_status=draft'], 'clock': True},
+        {'argv': ['post', 'create', '-', '--post_title=From Stdin', '--post_status=draft'],
+         'stdin': '<p>Body from stdin.</p>\n', 'clock': True},
+        ['post', 'create', '/nonexistent-wprs-post-body.html', '--post_title=Missing'],
+        {'argv': ['post', 'update', '1', str(POST_BODY_FILE)], 'clock': True},
+        ['post', 'get', '1', '--field=post_content'],
+        {'argv': ['post', 'update', '1', '-'], 'stdin': '<p>Updated via stdin.</p>', 'clock': True},
+        ['post', 'get', '1', '--field=post_content'],
+        ['option', 'get', 'blogname', '--skip-plugins', '--skip-themes', '--skip-packages'],
+        {'argv': ['post', 'create', '--post_title=By Admin', '--post_status=draft', '--user=1'], 'clock': True},
+        ['option', 'get', 'blogname', '--user=nonexistent_wprs_user'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2613,7 +2628,8 @@ SAME_PATH_CASES = {'theme:path', 'offline:cli-batch2', 'core:multisite'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'search-replace:regex', 'search-replace:log', 'media:regenerate', 'media:import',
+RESTORE_AFTER = {'site:empty', 'search-replace', 'search-replace:regex', 'search-replace:log',
+                 'post:file-and-globals', 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
                  'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2',

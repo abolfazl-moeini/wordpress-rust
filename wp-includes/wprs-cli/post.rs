@@ -452,17 +452,36 @@ fn rest_error(e: wprs_rest::RestError) -> Halt {
     }
 }
 
+/// `Post_Command::read_from_file_or_stdin( $arg )`.
+fn read_from_file_or_stdin(cli: &mut Cli, arg: &str) -> Result<String, Halt> {
+    if arg == "-" {
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut buf)
+            .map_err(|_| cli.error("Unable to read content from 'php://stdin'."))?;
+        return Ok(String::from_utf8_lossy(&buf).into_owned());
+    }
+    let path = std::path::Path::new(arg);
+    if !path.is_file() {
+        return Err(cli.error(&format!("Unable to read content from '{arg}'.")));
+    }
+    let bytes = std::fs::read(path)
+        .map_err(|_| cli.error(&format!("Unable to read content from '{arg}'.")))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// Post_Command::create: CommandWithDBObject::_create over
 /// wp_insert_post( $assoc_args, true ).
 fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
-    if args
+    let mut assoc_owned = assoc.clone();
+    if let Some(file) = args
         .first()
-        .is_some_and(|file| !file.is_empty() && file != "0")
+        .filter(|file| !file.is_empty() && file.as_str() != "0")
     {
-        return Err(unsupported("wp post create <file>"));
+        let content = read_from_file_or_stdin(cli, file)?;
+        assoc_owned.set("post_content", Arg::Str(content));
     }
-    let fields = write_fields(assoc)?;
-    let post_type = match assoc.get("post_type") {
+    let fields = write_fields(&assoc_owned)?;
+    let post_type = match assoc_owned.get("post_type") {
         Some(value) => arg_string(value),
         None => "post".into(),
     };
@@ -472,7 +491,7 @@ fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
         Ok(id) => id,
         Err(message) => return Err(cli.error(message)),
     };
-    if assoc
+    if assoc_owned
         .get("porcelain")
         .is_some_and(|v| truthy(&arg_string(v)))
     {
@@ -486,23 +505,29 @@ fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
 /// Post_Command::update: CommandWithDBObject::_update over
 /// wp_update_post( $params, true ); the exit status is the last post's.
 fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let mut assoc_owned = assoc.clone();
     let mut ids = Vec::new();
+    let mut read_file = false;
     for arg in args {
-        if Value::String(arg.as_bytes().to_vec())
-            .numeric_value()
-            .is_none()
+        if !read_file
+            && Value::String(arg.as_bytes().to_vec())
+                .numeric_value()
+                .is_none()
         {
-            return Err(unsupported("wp post update <file>"));
+            let content = read_from_file_or_stdin(cli, arg)?;
+            assoc_owned.set("post_content", Arg::Str(content));
+            read_file = true;
+            continue;
         }
         ids.push(arg);
     }
-    if assoc.iter().next().is_none() {
+    if assoc_owned.iter().next().is_none() {
         return Err(cli.error("Need some fields to update."));
     }
-    if assoc.get("post_type").is_some() {
+    if assoc_owned.get("post_type").is_some() {
         return Err(unsupported("wp post update --post_type"));
     }
-    let fields = write_fields(assoc)?;
+    let fields = write_fields(&assoc_owned)?;
     let mut status = 0;
     for arg in ids {
         let id = Value::String(arg.as_bytes().to_vec()).to_int();

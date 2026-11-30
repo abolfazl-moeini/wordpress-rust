@@ -283,6 +283,8 @@ pub(super) struct Globals {
     /// Whether --url was given (WP_CLI::set_url sets REQUEST_URI).
     url: bool,
     url_value: Option<String>,
+    /// Optional `--user=<id|login|email>` global parameter.
+    user: Option<String>,
 }
 
 fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
@@ -292,6 +294,7 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         quiet: false,
         url: false,
         url_value: None,
+        user: None,
     };
     if let Some(value) = assoc.remove("config") {
         match value {
@@ -309,6 +312,8 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
                 globals.url = true;
                 globals.url_value = Some(u);
             }
+            ("user", Arg::Str(u)) => globals.user = Some(u),
+            ("skip-plugins" | "skip-themes" | "skip-packages", _) => {}
             ("color", _) => {}
             ("quiet", Arg::Bool(quiet)) => globals.quiet = quiet,
             _ => {
@@ -434,6 +439,10 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
             root.canonicalize().unwrap_or(root)
         },
     };
+    if let Some(user_arg) = &globals.user {
+        let uid = user::fetch_check(&mut cli, user_arg)?;
+        wprs_rest::RestContext::set_current_user(&mut cli.ctx, uid as u64);
+    }
     run(&mut cli, &args, &assoc)
 }
 
@@ -481,10 +490,12 @@ fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
         ..Ctx::booted(&boot, "GET", connection)
     };
     // Runner::load_wordpress: without --user, kses_remove_filters on init.
-    wprs_theme::ThemeContext::theme_state(&mut ctx)
-        .features
-        .get_mut::<wprs_rest::KsesFiltersRemoved>()
-        .0 = true;
+    if globals.user.is_none() {
+        wprs_theme::ThemeContext::theme_state(&mut ctx)
+            .features
+            .get_mut::<wprs_rest::KsesFiltersRemoved>()
+            .0 = true;
+    }
     init::core_cron_events(&mut ctx)?;
     init::core_block_css_files(&mut ctx, &root)?;
     init::check_theme_switched(&mut ctx)?;
