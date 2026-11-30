@@ -290,6 +290,7 @@ fn get(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
 /// The get_terms() arguments wprs ports for `wp term list`.
 const LIST_ARGS: &[&str] = &[
     "hide_empty",
+    "hierarchical",
     "include",
     "exclude",
     "parent",
@@ -387,12 +388,8 @@ fn get_terms(
         .filter(|t| wprs_model::registry::taxonomy(t.as_bytes()).is_some_and(|t| t.hierarchical))
         .collect();
     let has_hierarchical = !hierarchical.is_empty();
+    let hierarchical_mode = has_hierarchical && arg("hierarchical").is_none_or(|v| truthy(&v));
     let hide_empty = arg("hide_empty").is_some_and(|v| truthy(&v));
-    if hide_empty && has_hierarchical {
-        return Err(unsupported(
-            "wp term list --hide_empty for hierarchical taxonomies",
-        ));
-    }
     let include = arg("include").map_or(Vec::new(), |v| parse_id_list(&v));
     let number = arg("number").map_or(0, |v| int(v.as_bytes()).saturating_abs());
     let offset = arg("offset").map_or(0, |v| int(v.as_bytes()).saturating_abs());
@@ -454,7 +451,7 @@ fn get_terms(
     if let Some(parent) = &parent {
         wheres.push(format!("tt.parent = '{}'", int(parent.as_bytes())));
     }
-    if hide_empty {
+    if hide_empty && !hierarchical_mode {
         wheres.push("tt.count > 0".into());
     }
     let order_sql = if orderby.is_empty() {
@@ -464,7 +461,7 @@ fn get_terms(
     };
     // Hierarchical queries slice after the query; the others LIMIT it
     // (the same rows either way).
-    let limit = if number > 0 && !has_hierarchical && parent.is_none() {
+    let limit = if number > 0 && !hierarchical_mode && parent.is_none() {
         if offset > 0 {
             format!(" LIMIT {offset},{number}")
         } else {
@@ -481,15 +478,7 @@ fn get_terms(
         ),
     )
     .map_err(query_error)?;
-    let mut ids: Vec<i64> = ids.iter().map(|id| int(id)).collect();
-    if number > 0 && has_hierarchical {
-        let offset = offset as usize;
-        ids = if offset >= ids.len() {
-            Vec::new()
-        } else {
-            ids.into_iter().skip(offset).take(number as usize).collect()
-        };
-    }
+    let ids: Vec<i64> = ids.iter().map(|id| int(id)).collect();
     let mut rows = Vec::new();
     for id in ids {
         let row = wprs_query::cache::get_term(&mut cli.ctx, id, None).map_err(query_error)?;
@@ -497,6 +486,72 @@ fn get_terms(
             Some(row) => rows.push(row),
             None => return Err(unsupported("get_terms over shared terms")),
         }
+    }
+    if hide_empty && hierarchical_mode {
+        let names: Vec<String> = hierarchical.iter().map(|t| t.to_string()).collect();
+        let all_tt = wprs_query::QueryContext::query_rows(
+            &mut cli.ctx,
+            &format!(
+                "SELECT term_id, parent, count, taxonomy FROM {prefix}term_taxonomy WHERE taxonomy IN ({})",
+                sql_list(&names)
+            ),
+        )
+        .map_err(query_error)?;
+        let mut children_map: std::collections::HashMap<(Vec<u8>, i64), Vec<i64>> =
+            std::collections::HashMap::new();
+        let mut count_map: std::collections::HashMap<(Vec<u8>, i64), i64> =
+            std::collections::HashMap::new();
+        for tt in &all_tt {
+            let tid = int(&text(tt, "term_id"));
+            let pid = int(&text(tt, "parent"));
+            let cnt = int(&text(tt, "count"));
+            let tax = text(tt, "taxonomy");
+            count_map.insert((tax.clone(), tid), cnt);
+            if pid != 0 {
+                children_map.entry((tax, pid)).or_default().push(tid);
+            }
+        }
+        rows.retain(|row| {
+            let cnt = int(&text(row, "count"));
+            if cnt > 0 {
+                return true;
+            }
+            let tid = int(&text(row, "term_id"));
+            let tax = text(row, "taxonomy");
+            let mut stack = children_map
+                .get(&(tax.clone(), tid))
+                .cloned()
+                .unwrap_or_default();
+            let mut seen = std::collections::HashSet::new();
+            while let Some(child_id) = stack.pop() {
+                if !seen.insert(child_id) {
+                    continue;
+                }
+                if count_map
+                    .get(&(tax.clone(), child_id))
+                    .copied()
+                    .unwrap_or(0)
+                    > 0
+                {
+                    return true;
+                }
+                if let Some(grandchildren) = children_map.get(&(tax.clone(), child_id)) {
+                    stack.extend_from_slice(grandchildren);
+                }
+            }
+            false
+        });
+    }
+    if number > 0 && hierarchical_mode {
+        let offset = offset as usize;
+        rows = if offset >= rows.len() {
+            Vec::new()
+        } else {
+            rows.into_iter()
+                .skip(offset)
+                .take(number as usize)
+                .collect()
+        };
     }
     Ok(rows)
 }

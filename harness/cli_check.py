@@ -2609,6 +2609,33 @@ CASES = [
         {'argv': ['post', 'create', '--post_title=By Admin', '--post_status=draft', '--user=1'], 'clock': True},
         ['option', 'get', 'blogname', '--user=nonexistent_wprs_user'],
     ]),
+    ('entity:flags-extended', [
+        # wp post update --post_type
+        {'argv': ['post', 'update', '1', '--post_type=page'], 'clock': True},
+        ['post', 'get', '1', '--field=post_type'],
+        {'argv': ['post', 'update', '1', '--post_type=post'], 'clock': True},
+        ['post', 'get', '1', '--field=post_type'],
+        # wp comment list --orderby=comment__in and meta_key/meta_value/orderby=meta_value(_num)
+        ['comment', 'list', '--comment__in=4,1,2', '--orderby=comment__in', '--format=ids'],
+        ['comment', 'list', '--comment__in=2,4,1', '--orderby=comment__in', '--format=ids'],
+        ['comment', 'meta', 'update', '1', 'wprs_rank', '10'],
+        ['comment', 'meta', 'update', '2', 'wprs_rank', '2'],
+        ['comment', 'meta', 'update', '4', 'wprs_rank', '30'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--orderby=meta_value', '--order=ASC', '--format=ids'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--orderby=meta_value_num', '--order=ASC', '--format=ids'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--orderby=meta_value_num', '--order=DESC', '--format=ids'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--meta_value=10', '--format=ids'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--meta_value=5', '--meta_compare=>', '--meta_type=NUMERIC', '--format=count'],
+        # wp term list category --hide_empty=1 (hierarchical parent with non-empty child)
+        ['term', 'create', 'category', 'Empty Parent Cat', '--slug=empty-parent-cat'],
+        ['term', 'create', 'category', 'Truly Empty Cat', '--slug=truly-empty-cat'],
+        ['term', 'create', 'category', 'Used Child Cat', '--slug=used-child-cat', '--parent=1'],
+        ['term', 'list', 'category', '--hide_empty=1', '--format=ids'],
+        ['term', 'list', 'category', '--hide_empty=1', '--hierarchical=0', '--format=ids'],
+        ['term', 'list', 'category', '--hide_empty=1', '--number=2', '--offset=1', '--format=ids'],
+        # wp role create --clone (without value)
+        ['role', 'create', 'clone_no_val', 'Clone No Val', '--clone'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
@@ -2629,7 +2656,7 @@ SAME_PATH_CASES = {'theme:path', 'offline:cli-batch2', 'core:multisite'}
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
 RESTORE_AFTER = {'site:empty', 'search-replace', 'search-replace:regex', 'search-replace:log',
-                 'post:file-and-globals', 'media:regenerate', 'media:import',
+                 'post:file-and-globals', 'entity:flags-extended', 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
                  'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
                  'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2',

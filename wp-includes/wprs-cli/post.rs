@@ -524,15 +524,21 @@ fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     if assoc_owned.iter().next().is_none() {
         return Err(cli.error("Need some fields to update."));
     }
-    if assoc_owned.get("post_type").is_some() {
-        return Err(unsupported("wp post update --post_type"));
-    }
+    let post_type = assoc_owned
+        .get("post_type")
+        .map(arg_string)
+        .unwrap_or_default();
     let fields = write_fields(&assoc_owned)?;
     let mut status = 0;
     for arg in ids {
         let id = Value::String(arg.as_bytes().to_vec()).to_int();
-        let saved = wprs_rest::wp_save_post_fields(&mut cli.ctx, b"", Some(id), fields.clone())
-            .map_err(rest_error)?;
+        let saved = wprs_rest::wp_save_post_fields(
+            &mut cli.ctx,
+            post_type.as_bytes(),
+            Some(id),
+            fields.clone(),
+        )
+        .map_err(rest_error)?;
         status = match saved {
             Ok(_) => {
                 cli.success(&format!("Updated post {arg}."));
