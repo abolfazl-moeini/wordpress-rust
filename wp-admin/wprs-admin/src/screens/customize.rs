@@ -951,6 +951,11 @@ impl CustomizeManager {
         let time_format = lossy(&option_bytes(ctx, "time_format")?);
         let can_install = admin.can(ctx, "install_themes")?;
         let nonces = self.get_nonces(ctx)?;
+        let latest_auto_draft_uuid = if self.changeset_date.is_none() && !self.autosaved {
+            latest_auto_draft_uuid(ctx, admin.user_id)?
+        } else {
+            None
+        };
 
         let settings_obj = json!({
             "changeset": {
@@ -958,7 +963,7 @@ impl CustomizeManager {
                 "branching": self.branching,
                 "autosaved": self.autosaved,
                 "hasAutosaveRevision": false,
-                "latestAutoDraftUuid": Json::Null,
+                "latestAutoDraftUuid": latest_auto_draft_uuid,
                 "status": self.changeset_status,
                 "currentUserCanPublish": current_user_can_publish,
                 "publishDate": initial_date,
@@ -1599,6 +1604,22 @@ fn extract_host(url: &str) -> Option<String> {
     let authority = rest.split(['/', '?', '#']).next()?;
     let host = authority.split(':').next()?;
     Some(host.to_ascii_lowercase())
+}
+
+/// WP_Customize_Manager::get_changeset_posts() for the restore prompt.
+fn latest_auto_draft_uuid(ctx: &mut Ctx, user_id: u64) -> Result<Option<String>> {
+    let p = ctx.table_prefix();
+    let rows = ctx
+        .query_rows(&format!(
+            "SELECT changeset.post_name FROM {p}posts AS changeset \
+             WHERE changeset.post_type = 'customize_changeset' \
+               AND changeset.post_status = 'auto-draft' AND changeset.post_author = {user_id} \
+               AND NOT EXISTS (SELECT 1 FROM {p}postmeta AS meta \
+                 WHERE meta.post_id = changeset.ID AND meta.meta_key = '_customize_restore_dismissed') \
+             ORDER BY changeset.post_date DESC LIMIT 1"
+        ))
+        .map_err(|e| e.to_string())?;
+    Ok(rows.first().map(|row| row_string(row, "post_name")))
 }
 
 fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Response> {

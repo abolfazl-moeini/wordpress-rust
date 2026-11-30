@@ -168,24 +168,6 @@ fn date_i18n(ctx: &mut Ctx, zone: &Zone, format: &str, with_offset: i64) -> Resu
     Ok(out)
 }
 
-/// wp_update_plugins() and wp_update_themes() on load-update-core.php: a
-/// minute between checks.
-fn load_checks(ctx: &mut Ctx) -> Result<()> {
-    require_unhooked(ctx, "plugins_update_check_locales")?;
-    super::themes::offline_update_check(ctx, "update_plugins", 60, &[])?;
-    require_unhooked(ctx, "themes_update_check_locales")?;
-    let checked: Vec<(String, String)> = super::themes::installed(ctx)?
-        .iter()
-        .map(|t| {
-            (
-                t.stylesheet.to_string(),
-                super::themes::file_header(t, "Version"),
-            )
-        })
-        .collect();
-    super::themes::offline_update_check(ctx, "update_themes", 60, &checked)
-}
-
 fn notice(class: &str, message: &str) -> String {
     format!("<div class=\"notice {class}\"><p>{message}</p></div>")
 }
@@ -300,7 +282,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
-    load_checks(ctx)?;
+    super::update::check_for_updates(ctx, 60)?;
     let locale = super::page::option_bytes(ctx, "WPLANG")?;
     if !locale.is_empty() && locale != b"en_US" {
         return unsupported("the Updates screen in other locales");

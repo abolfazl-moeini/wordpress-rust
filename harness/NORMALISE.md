@@ -61,7 +61,10 @@ Focused live-clock contracts:
   a thousandfold, so both servers stamp the same second however long the step
   takes; a step waits for a real second boundary only when the previous step
   began in the same second, so each step keeps its own second as before. A
-  read-only step (a screen GET) may instead share the previous step's second. The
+  read-only step (a screen GET) may instead share the previous step's second.
+  Customizer control requests start on a fresh second and stay within its first
+  millisecond on both servers. A focused case with cached fixtures refreshes
+  the reference process if its shim differs from the current checkout. The
   clock never runs ahead of real time, monotonic clocks are untouched, and
   WP-CLI setup reads the real clock. Nothing is aligned or masked: this only
   replaces the per-step sleep to a second boundary, and every existing
