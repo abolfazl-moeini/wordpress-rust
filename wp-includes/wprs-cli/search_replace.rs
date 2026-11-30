@@ -7,10 +7,11 @@
 //! serialized rows), `--dry-run`, `--skip-tables`, `--skip-columns`,
 //! `--include-columns`, `--[no-]recurse-objects`, `--verbose`, `--report`,
 //! `--report-changed-only`, `--format=table|count`, `--regex` (`--regex-flags`,
-//! `--regex-delimiter`, `--regex-limit`), and `--log` (`--before_context`,
-//! `--after_context`, `WP_CLI_SEARCH_REPLACE_LOG_PREFIXES`).
+//! `--regex-delimiter`, `--regex-limit`), `--log` (`--before_context`,
+//! `--after_context`, `WP_CLI_SEARCH_REPLACE_LOG_PREFIXES`), and `--export`
+//! (`--export_insert_size`).
 //!
-//! Refused explicitly: `--export`,
+//! Refused explicitly:
 //! `--all-tables` with a table outside the site prefix, serialized objects
 //! of classes other than stdClass while recursing into objects, and
 //! serialized data that wprs cannot round-trip byte for byte (custom
@@ -250,13 +251,44 @@ impl Replacer<'_> {
     }
 }
 
-enum LogTarget {
+enum StreamTarget {
     Stdout,
     File(File),
 }
 
+impl StreamTarget {
+    fn write_bytes(&mut self, bytes: &[u8]) {
+        match self {
+            Self::Stdout => {
+                let mut out = std::io::stdout().lock();
+                let _ = out.write_all(bytes);
+                let _ = out.flush();
+            }
+            Self::File(f) => {
+                let _ = f.write_all(bytes);
+            }
+        }
+    }
+}
+
+struct ExportConfig {
+    target: RefCell<StreamTarget>,
+    path: Option<String>,
+    insert_size: usize,
+}
+
+impl ExportConfig {
+    fn is_stdout(&self) -> bool {
+        self.path.is_none()
+    }
+
+    fn write_bytes(&self, bytes: &[u8]) {
+        self.target.borrow_mut().write_bytes(bytes);
+    }
+}
+
 struct LogConfig {
-    target: RefCell<LogTarget>,
+    target: RefCell<StreamTarget>,
     before_context: usize,
     after_context: usize,
     prefixes: (String, String),
@@ -264,16 +296,7 @@ struct LogConfig {
 
 impl LogConfig {
     fn write_bytes(&self, bytes: &[u8]) {
-        match &mut *self.target.borrow_mut() {
-            LogTarget::Stdout => {
-                let mut out = std::io::stdout().lock();
-                let _ = out.write_all(bytes);
-                let _ = out.flush();
-            }
-            LogTarget::File(f) => {
-                let _ = f.write_all(bytes);
-            }
-        }
+        self.target.borrow_mut().write_bytes(bytes);
     }
 }
 
@@ -287,6 +310,7 @@ struct Run<'a> {
     regex_pattern: Option<Vec<u8>>,
     regex_limit: Option<usize>,
     log: Option<LogConfig>,
+    export: Option<ExportConfig>,
     started: Instant,
 }
 
@@ -603,6 +627,162 @@ fn log_sql_diff(
         }
     }
     Ok(matched.len() as i64)
+}
+
+fn write_sql_row_fields(
+    export: &ExportConfig,
+    table: &str,
+    all_columns: &[String],
+    rows_out: &[Vec<Option<Vec<u8>>>],
+) -> Result<(), Halt> {
+    if rows_out.is_empty() {
+        return Ok(());
+    }
+    let table_sql = ident(table);
+    let cols_sql: Vec<String> = all_columns.iter().map(|c| ident(c)).collect();
+    let insert = format!(
+        "INSERT INTO {table_sql} ({}) VALUES \n",
+        cols_sql.join(", ")
+    );
+    let count = rows_out.len();
+    let insert_size = export.insert_size.max(1);
+    let mut sql = insert.clone();
+    for (idx_zero, row_fields) in rows_out.iter().enumerate() {
+        let index = idx_zero + 1;
+        let mut subs = Vec::with_capacity(row_fields.len());
+        for field_value in row_fields {
+            match field_value {
+                None => subs.push("NULL".to_string()),
+                Some(bytes) => subs.push(quote(bytes)?),
+            }
+        }
+        sql.push('(');
+        sql.push_str(&subs.join(", "));
+        sql.push(')');
+        if index % insert_size == 0 || index == count {
+            sql.push_str(";\n");
+            export.write_bytes(sql.as_bytes());
+            if count > index {
+                sql = insert.clone();
+            }
+        } else {
+            sql.push_str(",\n");
+        }
+    }
+    Ok(())
+}
+
+/// Search_Replace_Command::php_export_table.
+fn php_export_table(
+    cli: &mut Cli,
+    run: &Run,
+    export: &ExportConfig,
+    table: &str,
+    skip_columns: &[String],
+    report_on: bool,
+    report_changed_only: bool,
+) -> Result<(Vec<[Value; 4]>, i64), Halt> {
+    let (primary_keys, _text_columns, all_columns) = get_columns(cli, table);
+    let table_sql = ident(table);
+    export.write_bytes(format!("\nDROP TABLE IF EXISTS {table_sql};\n").as_bytes());
+    let create_rows = rows(cli, &format!("SHOW CREATE TABLE {table_sql}"))?;
+    if let Some(first) = create_rows.first()
+        && let Some((_, Some(ddl))) = first.get(1)
+    {
+        export.write_bytes(ddl);
+        export.write_bytes(b";\n");
+    }
+
+    let replacer = Replacer {
+        from: run.old,
+        to: run.new,
+        recurse_objects: run.recurse_objects,
+        regex_pattern: run.regex_pattern.as_deref(),
+        regex_limit: run.regex_limit,
+        logging: false,
+        log_data: RefCell::new(Vec::new()),
+    };
+    let mut col_counts: Vec<i64> = vec![0; all_columns.len()];
+    if run.verbose && run.format == "table" {
+        cli.log(format!("Checking: {table}").as_bytes());
+    }
+    let cols_select: Vec<String> = all_columns.iter().map(|c| ident(c)).collect();
+    let db_rows = rows(
+        cli,
+        &format!("SELECT {} FROM {table_sql}", cols_select.join(", ")),
+    )?;
+    let mut exported_rows: Vec<Vec<Option<Vec<u8>>>> = Vec::with_capacity(db_rows.len());
+    for db_row in &db_rows {
+        let mut row_fields: Vec<Option<Vec<u8>>> = Vec::with_capacity(all_columns.len());
+        for (ci, col) in all_columns.iter().enumerate() {
+            let raw = db_row
+                .iter()
+                .find(|(n, _)| n == col)
+                .and_then(|(_, v)| v.clone());
+            let out_val = match raw {
+                Some(bytes)
+                    if !bytes.is_empty()
+                        && !primary_keys.contains(col)
+                        && !skip_columns.contains(col) =>
+                {
+                    if is_stored(cli, table, col) {
+                        let decoded = wprs_php::decode_stored(&bytes);
+                        let replaced = replacer.run(decoded.clone(), false)?;
+                        if replaced != decoded {
+                            col_counts[ci] += 1;
+                            let encoded = wprs_php::encode_stored(&replaced).map_err(|e| {
+                                unsupported(format_args!("storing this value ({e})"))
+                            })?;
+                            Some(encoded)
+                        } else {
+                            Some(bytes)
+                        }
+                    } else {
+                        match replacer.run(Value::String(bytes.clone()), false)? {
+                            Value::String(replaced) if replaced != bytes => {
+                                col_counts[ci] += 1;
+                                Some(replaced)
+                            }
+                            _ => Some(bytes),
+                        }
+                    }
+                }
+                other => other,
+            };
+            row_fields.push(out_val);
+        }
+        exported_rows.push(row_fields);
+    }
+    write_sql_row_fields(export, table, &all_columns, &exported_rows)?;
+
+    let mut table_report: Vec<[Value; 4]> = Vec::new();
+    let mut total_rows: i64 = 0;
+    let mut total_cols: i64 = 0;
+    for (ci, col) in all_columns.iter().enumerate() {
+        let col_count = col_counts[ci];
+        if report_on && (col_count != 0 || !report_changed_only) {
+            table_report.push([
+                Value::String(table.as_bytes().to_vec()),
+                Value::String(col.as_bytes().to_vec()),
+                Value::Int(col_count),
+                Value::String(b"PHP".to_vec()),
+            ]);
+        }
+        if col_count != 0 {
+            total_cols += 1;
+            total_rows += col_count;
+        }
+    }
+    if run.verbose && run.format == "table" {
+        let time = seconds(run.started);
+        cli.log(
+            format!(
+                "{total_cols} columns and {total_rows} total rows affected using PHP (in {time}s)."
+            )
+            .as_bytes(),
+        );
+    }
+    Ok((table_report, total_rows))
 }
 
 fn format_preg_error(err: &wprs_php::pcre::PcreError) -> String {
@@ -1003,7 +1183,7 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
     let dry_run = flag(assoc, "dry-run", false);
     let mut php_only = flag(assoc, "precise", false);
     let recurse_objects = flag(assoc, "recurse-objects", true);
-    let verbose = flag(assoc, "verbose", false);
+    let mut verbose = flag(assoc, "verbose", false);
     let format = assoc.get("format").map(arg_string).unwrap_or_default();
     let regex = flag(assoc, "regex", false);
 
@@ -1086,19 +1266,56 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
         ));
         return Err(Halt(0));
     }
-    if assoc.get("export").is_some() {
+    let export = if let Some(export_arg) = assoc.get("export") {
         if dry_run {
             return Err(cli.error("You cannot supply --dry-run and --export at the same time."));
         }
-        return Err(unsupported("search-replace --export"));
-    }
+        let target_and_path = match export_arg {
+            Arg::Bool(true) => {
+                verbose = false;
+                Some((StreamTarget::Stdout, None))
+            }
+            Arg::Bool(false) => None,
+            Arg::Str(path) => match File::create(path) {
+                Ok(file) => Some((StreamTarget::File(file), Some(path.clone()))),
+                Err(e) => {
+                    let reason = match e.kind() {
+                        std::io::ErrorKind::NotFound => "No such file or directory".to_string(),
+                        std::io::ErrorKind::PermissionDenied => "Permission denied".to_string(),
+                        std::io::ErrorKind::IsADirectory => "Is a directory".to_string(),
+                        _ => e.to_string(),
+                    };
+                    return Err(cli.error(&format!(
+                        "Unable to open export file \"{path}\" for writing: fopen({path}): Failed to open stream: {reason}."
+                    )));
+                }
+            },
+        };
+        target_and_path.map(|(t, path)| {
+            let insert_size = assoc
+                .get("export_insert_size")
+                .map(arg_string)
+                .and_then(|s| s.parse::<i64>().ok())
+                .filter(|&n| n > 0)
+                .map(|n| n as usize)
+                .unwrap_or(50);
+            php_only = true;
+            ExportConfig {
+                target: RefCell::new(t),
+                path,
+                insert_size,
+            }
+        })
+    } else {
+        None
+    };
     let log = if let Some(log_arg) = assoc.get("log") {
         let target = match log_arg {
-            Arg::Bool(true) => Some(LogTarget::Stdout),
+            Arg::Bool(true) => Some(StreamTarget::Stdout),
             Arg::Bool(false) => None,
-            Arg::Str(s) if s == "-" => Some(LogTarget::Stdout),
+            Arg::Str(s) if s == "-" => Some(StreamTarget::Stdout),
             Arg::Str(path) => match File::create(path) {
-                Ok(file) => Some(LogTarget::File(file)),
+                Ok(file) => Some(StreamTarget::File(file)),
                 Err(e) => {
                     let reason = match e.kind() {
                         std::io::ErrorKind::NotFound => "No such file or directory".to_string(),
@@ -1168,6 +1385,7 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
         regex_pattern,
         regex_limit,
         log,
+        export,
         started: Instant::now(),
     };
     let mut report: Vec<[Value; 4]> = Vec::new();
@@ -1178,6 +1396,23 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
             if fnmatch(skip.as_bytes(), table.as_bytes())? {
                 continue 'tables;
             }
+        }
+        if let Some(export_cfg) = &run.export {
+            run.started = Instant::now();
+            let (table_report, total_rows) = php_export_table(
+                cli,
+                &run,
+                export_cfg,
+                table,
+                &skip_columns,
+                report_on,
+                report_changed_only,
+            )?;
+            if report_on {
+                report.extend(table_report);
+            }
+            total += total_rows;
+            continue;
         }
         let (primary_keys, columns, all_columns) = get_columns(cli, table);
         if primary_keys.is_empty() {
@@ -1233,7 +1468,11 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
         }
     }
 
-    if cli.quiet {
+    let export_stdout = run.export.as_ref().is_some_and(ExportConfig::is_stdout);
+    let export_path = run.export.as_ref().and_then(|e| e.path.clone());
+    drop(run.export.take());
+
+    if cli.quiet || export_stdout {
         return Ok(());
     }
     if run.format == "count" {
@@ -1256,8 +1495,13 @@ fn search_replace(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), H
         show_table(cli, &items, &fields)?;
     }
     if !run.dry_run {
-        // Utils\wp_get_cache_type() is 'Default': no persistent cache note.
-        let message = if total == 1 {
+        let message = if let Some(path) = export_path {
+            if total == 1 {
+                format!("Made 1 replacement and exported to {path}.")
+            } else {
+                format!("Made {total} replacements and exported to {path}.")
+            }
+        } else if total == 1 {
             "Made 1 replacement.".to_string()
         } else {
             format!("Made {total} replacements.")

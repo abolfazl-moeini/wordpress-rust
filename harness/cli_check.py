@@ -2586,6 +2586,14 @@ CASES = [
         ['search-replace', 'Harness', 'WPRS_LOG', 'wp_posts', '--include-columns=post_title', '--log', '--dry-run', '--before_context=10', '--after_context=10'],
         ['search-replace', 'foo', 'BAR', 'wp_options', '--log=/nonexistent-wprs-log-dir/out.log', '--dry-run'],
     ]),
+    ('search-replace:export', [
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export'],
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export', '--export_insert_size=3'],
+        ['search-replace', '(Harness)', '[$1]', 'wp_terms', '--regex', '--export', '--export_insert_size=4'],
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', f'--export={EXPORT_DIR}/sr-terms.sql', '--report-changed-only'],
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export', '--dry-run'],
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export=/nonexistent-wprs-exp-dir/out.sql'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
