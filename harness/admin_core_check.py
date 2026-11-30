@@ -431,9 +431,23 @@ THEME_INSTALL_PROGRAMS = [
 ]
 
 
+def expire_update_screen_caches(native, users=None):
+    # The page's load hooks check after one hour, while admin_init waits twelve.
+    # An expired theme-roots cache also makes the theme check write fresh rows.
+    native.wp('eval', """
+        foreach (['update_plugins', 'update_themes'] as $name) {
+            $current = get_site_transient($name);
+            $current->last_checked = time() - 2 * HOUR_IN_SECONDS;
+            set_site_transient($name, $current);
+        }
+        update_option('_site_transient_timeout_theme_roots', 1);
+    """)
+
+
 UPDATE = '/wp-admin/update.php'
 UPDATE_PROGRAMS = [
     ('update-no-action', 'administrator', 'GET', UPDATE, None),
+    ('update-no-action-expired-caches', 'administrator', 'GET', UPDATE, None, expire_update_screen_caches),
     ('update-custom-action', 'administrator', 'GET', UPDATE + '?action=nothing-here', None),
     ('update-custom-action-backslash', 'administrator', 'GET', UPDATE + '?action=a%5Cb%5C%5Cc', None),
     ('update-install-plugin', 'administrator', 'GET',
