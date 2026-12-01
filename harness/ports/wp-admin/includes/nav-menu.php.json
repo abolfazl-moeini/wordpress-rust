@@ -7,22 +7,25 @@
     ]
   },
   "function:wp-admin/includes/nav-menu.php:_wp_delete_orphaned_draft_menu_items": {
-    "rust": "src/admin/nav_menu_api.rs (_wp_delete_orphaned_draft_menu_items)",
+    "rust": "src/admin/nav_menu_api.rs::_wp_delete_orphaned_draft_menu_items",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::_wp_delete_orphaned_draft_menu_items is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:_wp_expand_nav_menu_post_data": {
-    "rust": "src/admin/nav_menu_api.rs (_wp_expand_nav_menu_post_data)",
+    "rust": "src/admin/nav_menu_api.rs::_wp_expand_nav_menu_post_data",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::_wp_expand_nav_menu_post_data is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:_wp_nav_menu_meta_box_object": {
-    "rust": "src/admin/nav_menu_api.rs (_wp_nav_menu_meta_box_object)",
+    "rust": "src/admin/nav_menu_api.rs::_wp_nav_menu_meta_box_object",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::_wp_nav_menu_meta_box_object is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:wp_get_nav_menu_to_edit": {
     "rust": "src/admin/nav_menus.rs::menu_to_edit",
@@ -32,10 +35,11 @@
     ]
   },
   "function:wp-admin/includes/nav-menu.php:wp_initial_nav_menu_meta_boxes": {
-    "rust": "src/admin/nav_menu_api.rs (wp_initial_nav_menu_meta_boxes)",
+    "rust": "src/admin/nav_menu_api.rs::wp_initial_nav_menu_meta_boxes",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_initial_nav_menu_meta_boxes is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:wp_nav_menu_disabled_check": {
     "rust": "src/admin/nav_menus.rs::disabled",
@@ -66,34 +70,39 @@
     ]
   },
   "function:wp-admin/includes/nav-menu.php:wp_nav_menu_manage_columns": {
-    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu_manage_columns)",
+    "rust": "src/admin/nav_menu_api.rs::wp_nav_menu_manage_columns",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_nav_menu_manage_columns is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:wp_nav_menu_post_type_meta_boxes": {
-    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu_post_type_meta_boxes)",
+    "rust": "src/admin/nav_menu_api.rs::wp_nav_menu_post_type_meta_boxes",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_nav_menu_post_type_meta_boxes is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:wp_nav_menu_setup": {
-    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu_setup)",
+    "rust": "src/admin/nav_menu_api.rs::wp_nav_menu_setup",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_nav_menu_setup is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:wp_nav_menu_taxonomy_meta_boxes": {
-    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu_taxonomy_meta_boxes)",
+    "rust": "src/admin/nav_menu_api.rs::wp_nav_menu_taxonomy_meta_boxes",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_nav_menu_taxonomy_meta_boxes is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:wp_nav_menu_update_menu_items": {
-    "rust": "src/admin/nav_menu_api.rs (wp_nav_menu_update_menu_items)",
+    "rust": "src/admin/nav_menu_api.rs::wp_nav_menu_update_menu_items",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_nav_menu_update_menu_items is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/nav-menu.php:wp_save_nav_menu_items": {
     "rust": "src/admin/nav_menus.rs::add_menu_items",

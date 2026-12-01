@@ -30,7 +30,8 @@
     "rust": "src/admin/template_misc_api.rs::local_storage_notice",
     "cases": [
       "golden:get_submit_button:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::local_storage_notice is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:_media_states": {
     "rust": "src/admin/taxonomy_media_helpers.rs::media_states_html",
@@ -65,31 +66,36 @@
     "rust": "src/admin/template_misc_api.rs::wp_posts_page_notice",
     "cases": [
       "golden:get_submit_button:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::wp_posts_page_notice is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:add_meta_box": {
     "rust": "src/admin/template_misc_api.rs::add_meta_box",
     "cases": [
       "golden:add_meta_box:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::add_meta_box is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:add_settings_error": {
     "rust": "src/admin/template_misc_api.rs::add_settings_error",
     "cases": [
       "golden:add_settings_section:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::add_settings_error is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:add_settings_field": {
     "rust": "src/admin/template_misc_api.rs::add_settings_field",
     "cases": [
       "golden:add_settings_section:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::add_settings_field is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:add_settings_section": {
     "rust": "src/admin/template_misc_api.rs::add_settings_section",
     "cases": [
       "golden:add_settings_section:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::add_settings_section is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:compression_test": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::compression_test",
@@ -103,7 +109,8 @@
     "rust": "src/admin/template_misc_api.rs::convert_to_screen",
     "cases": [
       "golden:add_meta_box:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::convert_to_screen is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:do_accordion_sections": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::do_accordion_sections",
@@ -176,7 +183,8 @@
     "rust": "src/admin/template_misc_api.rs::get_settings_errors",
     "cases": [
       "golden:add_settings_section:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::get_settings_errors is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:get_submit_button": {
     "rust": "src/admin/template_misc_api.rs::get_submit_button",
@@ -232,7 +240,8 @@
     "rust": "src/admin/template_misc_api.rs::remove_meta_box",
     "cases": [
       "golden:add_meta_box:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::remove_meta_box is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:settings_errors": {
     "rust": "src/admin/template_misc_api.rs::settings_errors",
@@ -278,7 +287,8 @@
     "rust": "src/admin/template_misc_api.rs::wp_comment_trashnotice",
     "cases": [
       "golden:get_submit_button:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::wp_comment_trashnotice is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:wp_dropdown_roles": {
     "rust": "src/admin/users.rs::dropdown_roles",
@@ -310,7 +320,8 @@
     "rust": "src/admin/template_misc_api.rs::wp_star_rating",
     "cases": [
       "golden:get_submit_button:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::template_misc_api::wp_star_rating is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/template.php:wp_terms_checklist": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_terms_checklist",

@@ -9,12 +9,14 @@
     "rust": "src/opml.rs::end_element",
     "cases": [
       "taxonomy-api:opml-parse-and-gallery-context"
-    ]
+    ],
+    "unverified": "wprs::opml::end_element is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/link-parse-opml.php:startElement": {
     "rust": "src/opml.rs::start_element",
     "cases": [
       "taxonomy-api:opml-parse-and-gallery-context"
-    ]
+    ],
+    "unverified": "wprs::opml::start_element is linked with the harness commands and absent from the app-only build."
   }
 }

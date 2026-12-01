@@ -16,7 +16,8 @@
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render",
     "cases": [
       "taxonomy-api:customize-selective-refresh"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizePartial::render is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::__construct": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::new",
@@ -37,27 +38,31 @@
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizePartial::id_data is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::json": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::json",
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizePartial::json is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::render": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render",
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizePartial::render is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-partial.php:WP_Customize_Partial::render_callback": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizePartial::render_callback",
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizePartial::render_callback is linked with the harness commands and absent from the app-only build."
   }
 }

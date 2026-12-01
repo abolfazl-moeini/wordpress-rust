@@ -19,7 +19,8 @@
     "rust": "src/fonts.rs::FontUtils::get_allowed_font_mime_types",
     "cases": [
       "suite:WP_Font_Utils::get_allowed_font_mime_types"
-    ]
+    ],
+    "unverified": "wprs::fonts::FontUtils::get_allowed_font_mime_types is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::get_font_face_slug": {
     "rust": "src/fonts.rs::FontUtils::get_font_face_slug",
@@ -31,7 +32,8 @@
     "rust": "src/fonts.rs::FontUtils::maybe_add_quotes",
     "cases": [
       "suite:WP_Font_Utils::maybe_add_quotes"
-    ]
+    ],
+    "unverified": "wprs::fonts::FontUtils::maybe_add_quotes is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-utils.php:WP_Font_Utils::sanitize_font_family": {
     "rust": "src/fonts.rs::FontUtils::sanitize_font_family",

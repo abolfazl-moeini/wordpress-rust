@@ -73,19 +73,22 @@
     "rust": "wprs_rest::rest_misc::rest_application_password_check_errors",
     "cases": [
       "suite:rest_application_password_check_errors"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_application_password_check_errors is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_application_password_collect_status": {
     "rust": "wprs_rest::rest_misc::rest_application_password_collect_status",
     "cases": [
       "suite:rest_application_password_collect_status"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_application_password_collect_status is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_are_values_equal": {
     "rust": "wprs_model::rest_schema::rest_are_values_equal",
     "cases": [
       "suite:rest_are_values_equal"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_are_values_equal is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_authorization_required_code": {
     "rust": "wprs-rest::auth_required_code",
@@ -97,7 +100,8 @@
     "rust": "wprs_rest::rest_misc::rest_convert_error_to_response",
     "cases": [
       "suite:rest_convert_error_to_response"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_convert_error_to_response is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_cookie_check_errors": {
     "rust": "wprs-rest::serve cookie/nonce check",
@@ -113,13 +117,15 @@
     "rust": "wprs_rest::rest_misc::rest_cookie_collect_status",
     "cases": [
       "suite:rest_cookie_collect_status"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_cookie_collect_status is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_default_additional_properties_to_false": {
     "rust": "wprs_model::rest_schema::rest_default_additional_properties_to_false",
     "cases": [
       "suite:rest_default_additional_properties_to_false"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_default_additional_properties_to_false is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_do_request": {
     "rust": "wprs-rest embed and preload internal dispatch (rest_do_request over a GET request)",
@@ -132,7 +138,8 @@
     "rust": "wprs_rest::rest_misc::rest_ensure_request",
     "cases": [
       "suite:rest_ensure_request"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_ensure_request is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_ensure_response": {
     "rust": "wprs_rest::response::WpRestResponse::new (data wrapped as a 200 response)",
@@ -163,7 +170,8 @@
     "rust": "wprs_model::rest_schema::rest_find_matching_pattern_property_schema",
     "cases": [
       "suite:rest_find_matching_pattern_property_schema"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_find_matching_pattern_property_schema is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_find_one_matching_schema": {
     "rust": "wprs_rest::schema::rest_find_one_matching_schema",
@@ -182,13 +190,15 @@
     "rust": "wprs_model::rest_schema::rest_get_allowed_schema_keywords",
     "cases": [
       "suite:rest_get_allowed_schema_keywords"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_get_allowed_schema_keywords is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_get_authenticated_app_password": {
     "rust": "wprs_rest::rest_misc::rest_get_authenticated_app_password",
     "cases": [
       "suite:rest_get_authenticated_app_password"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_get_authenticated_app_password is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_get_avatar_sizes": {
     "rust": "wprs_rest::rest_misc::rest_get_avatar_sizes",
@@ -206,7 +216,8 @@
     "rust": "wprs_model::rest_schema::rest_get_best_type_for_value",
     "cases": [
       "suite:rest_get_best_type_for_value"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_get_best_type_for_value is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_get_combining_operation_error": {
     "rust": "wprs_rest::schema (format_combining_error / combining_error)",
@@ -226,7 +237,8 @@
     "rust": "wprs_rest::rest_misc::rest_get_endpoint_args_for_schema",
     "cases": [
       "suite:rest_get_endpoint_args_for_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_get_endpoint_args_for_schema is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_get_queried_resource_route": {
     "rust": "wprs-theme::page::resource_route",
@@ -281,25 +293,29 @@
     "rust": "wprs_rest::rest_misc::rest_handle_deprecated_argument",
     "cases": [
       "suite:rest_handle_deprecated_function"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_handle_deprecated_argument is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_handle_deprecated_function": {
     "rust": "wprs_rest::rest_misc::rest_handle_deprecated_function",
     "cases": [
       "suite:rest_handle_deprecated_function"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_handle_deprecated_function is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_handle_doing_it_wrong": {
     "rust": "wprs_rest::rest_misc::rest_handle_doing_it_wrong",
     "cases": [
       "suite:rest_handle_deprecated_function"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_handle_doing_it_wrong is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_handle_multi_type_schema": {
     "rust": "wprs_rest::schema::rest_handle_multi_type_schema",
     "cases": [
       "suite:rest_handle_multi_type_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::schema::rest_handle_multi_type_schema is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_handle_options_request": {
     "rust": "wprs_rest::server_registry::rest_handle_options_request",
@@ -311,7 +327,8 @@
     "rust": "wprs_model::rest_schema::rest_is_array",
     "cases": [
       "suite:rest_is_array"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_is_array is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_is_boolean": {
     "rust": "wprs-rest::params Bool",
@@ -324,7 +341,8 @@
     "rust": "wprs_rest::rest_misc::rest_is_field_included",
     "cases": [
       "suite:rest_is_field_included"
-    ]
+    ],
+    "unverified": "wprs_rest::rest_misc::rest_is_field_included is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_is_integer": {
     "rust": "wprs-rest::params::integer",
@@ -336,13 +354,15 @@
     "rust": "wprs_model::rest_schema::rest_is_ip_address",
     "cases": [
       "suite:rest_is_ip_address"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_is_ip_address is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_is_object": {
     "rust": "wprs_model::rest_schema::rest_is_object",
     "cases": [
       "suite:rest_is_object"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_is_object is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_output_link_header": {
     "rust": "wprs-feeds::rss2 (non-singular)",
@@ -386,7 +406,8 @@
     "rust": "wprs_model::rest_schema::rest_parse_hex_color",
     "cases": [
       "suite:rest_parse_hex_color"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_parse_hex_color is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_parse_request_arg": {
     "rust": "wprs_rest::request::WpRestRequest::call (argument callbacks)",
@@ -406,7 +427,8 @@
     "rust": "wprs_model::rest_schema::rest_sanitize_array",
     "cases": [
       "suite:rest_sanitize_array"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_sanitize_array is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_sanitize_boolean": {
     "rust": "wprs-rest::params Bool",
@@ -419,7 +441,8 @@
     "rust": "wprs_model::rest_schema::rest_sanitize_object",
     "cases": [
       "suite:rest_sanitize_object"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_sanitize_object is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_sanitize_request_arg": {
     "rust": "wprs_rest::request::WpRestRequest::call (argument callbacks)",
@@ -457,7 +480,8 @@
     "rust": "wprs_model::rest_schema::rest_stabilize_value",
     "cases": [
       "suite:rest_stabilize_value"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_stabilize_value is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_url": {
     "rust": "wprs-rest::url::rest_url (plain permalinks over HTTP)",
@@ -471,7 +495,8 @@
     "rust": "wprs_model::rest_schema::rest_validate_array_contains_unique_items",
     "cases": [
       "suite:rest_validate_array_contains_unique_items"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_validate_array_contains_unique_items is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_validate_array_value_from_schema": {
     "rust": "wprs_rest::schema::rest_validate_array_value_from_schema",
@@ -483,7 +508,8 @@
     "rust": "wprs_model::rest_schema::rest_validate_boolean_value_from_schema",
     "cases": [
       "suite:rest_validate_boolean_value_from_schema"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_validate_boolean_value_from_schema is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_validate_enum": {
     "rust": "wprs-rest::params Enum validation",
@@ -497,19 +523,22 @@
     "rust": "wprs_rest::schema::rest_validate_integer_value_from_schema",
     "cases": [
       "suite:rest_validate_integer_value_from_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::schema::rest_validate_integer_value_from_schema is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_validate_json_schema_pattern": {
     "rust": "wprs_model::rest_schema::rest_validate_json_schema_pattern",
     "cases": [
       "suite:rest_validate_json_schema_pattern"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_validate_json_schema_pattern is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_validate_null_value_from_schema": {
     "rust": "wprs_model::rest_schema::rest_validate_null_value_from_schema",
     "cases": [
       "suite:rest_validate_null_value_from_schema"
-    ]
+    ],
+    "unverified": "wprs_model::rest_schema::rest_validate_null_value_from_schema is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rest-api.php:rest_validate_number_value_from_schema": {
     "rust": "wprs-rest::params::validate_int (minimum/maximum)",

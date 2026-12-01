@@ -46,7 +46,8 @@
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::construct"
+    "rust": "src/embed_helpers.rs::WpEmbed::construct",
+    "unverified": "wprs::embed_helpers::WpEmbed::construct is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::autoembed": {
     "cases": [
@@ -73,7 +74,8 @@
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::delete_oembed_caches"
+    "rust": "src/embed_helpers.rs::WpEmbed::delete_oembed_caches",
+    "unverified": "wprs::embed_helpers::WpEmbed::delete_oembed_caches is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::find_oembed_post_id": {
     "cases": [
@@ -97,7 +99,8 @@
     "cases": [
       "taxonomy-api:oembed-classes"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::maybe_run_ajax_cache"
+    "rust": "src/embed_helpers.rs::WpEmbed::maybe_run_ajax_cache",
+    "unverified": "wprs::embed_helpers::WpEmbed::maybe_run_ajax_cache is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-embed.php:WP_Embed::register_handler": {
     "cases": [
@@ -122,6 +125,7 @@
     "cases": [
       "suite:WP_Embed::get_embed_handler_html"
     ],
-    "rust": "src/embed_helpers.rs::WpEmbed::unregister_handler"
+    "rust": "src/embed_helpers.rs::WpEmbed::unregister_handler",
+    "unverified": "wprs::embed_helpers::WpEmbed::unregister_handler is linked with the harness commands and absent from the app-only build."
   }
 }

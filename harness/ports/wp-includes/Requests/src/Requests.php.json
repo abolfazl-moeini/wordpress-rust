@@ -40,19 +40,22 @@
     "rust": "wprs_http_client::requests::session::compatible_gzinflate",
     "cases": [
       "suite:WpOrg\\Requests\\Requests::compatible_gzinflate"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::session::compatible_gzinflate is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Requests.php:WpOrg\\Requests\\Requests::decode_chunked": {
     "rust": "wprs_http_client::requests::session::decode_chunked",
     "cases": [
       "suite:WpOrg\\Requests\\Requests::decode_chunked"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::session::decode_chunked is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Requests.php:WpOrg\\Requests\\Requests::decompress": {
     "rust": "wprs_http_client::requests::session::decompress",
     "cases": [
       "suite:WpOrg\\Requests\\Requests::decompress"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::session::decompress is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Requests.php:WpOrg\\Requests\\Requests::delete": {
     "cases": [
@@ -64,7 +67,8 @@
     "rust": "wprs_http_client::requests::session::flatten",
     "cases": [
       "suite:WpOrg\\Requests\\Requests::flatten"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::session::flatten is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Requests.php:WpOrg\\Requests\\Requests::get": {
     "cases": [
@@ -124,7 +128,8 @@
     "rust": "wprs_http_client::requests::session::parse_response",
     "cases": [
       "suite:WpOrg\\Requests\\Requests::parse_response"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::session::parse_response is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Requests.php:WpOrg\\Requests\\Requests::patch": {
     "cases": [

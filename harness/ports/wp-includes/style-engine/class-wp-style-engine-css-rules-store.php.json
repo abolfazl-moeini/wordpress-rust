@@ -9,19 +9,22 @@
     "rust": "wprs-theme::style_engine::CssRulesStore::add_rule",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::CssRulesStore::add_rule is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-css-rules-store.php:WP_Style_Engine_CSS_Rules_Store::get_all_rules": {
     "rust": "wprs-theme::style_engine::CssRulesStore::get_all_rules",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::CssRulesStore::get_all_rules is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-css-rules-store.php:WP_Style_Engine_CSS_Rules_Store::get_name": {
     "rust": "wprs-theme::style_engine::CssRulesStore::get_name",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::CssRulesStore::get_name is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-css-rules-store.php:WP_Style_Engine_CSS_Rules_Store::get_store": {
     "rust": "wprs-theme::style_engine::StyleEngineStores::get_store",
@@ -33,7 +36,8 @@
     "rust": "wprs-theme::style_engine::StyleEngineStores::get_stores",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::StyleEngineStores::get_stores is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-css-rules-store.php:WP_Style_Engine_CSS_Rules_Store::remove_all_stores": {
     "rust": "wprs-theme::style_engine::StyleEngineStores::remove_all_stores",
@@ -45,12 +49,14 @@
     "rust": "wprs-theme::style_engine::CssRulesStore::remove_rule",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::CssRulesStore::remove_rule is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-css-rules-store.php:WP_Style_Engine_CSS_Rules_Store::set_name": {
     "rust": "wprs-theme::style_engine::CssRulesStore::set_name",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::CssRulesStore::set_name is linked with the harness commands and absent from the app-only build."
   }
 }

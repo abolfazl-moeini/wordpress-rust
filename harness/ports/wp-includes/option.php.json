@@ -263,7 +263,8 @@
     "rust": "wprs_options::wp_protect_special_option_message",
     "cases": [
       "suite:wp_protect_special_option"
-    ]
+    ],
+    "unverified": "wprs_options::wp_protect_special_option_message is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/option.php:wp_set_all_user_settings": {
     "rust": "wprs_options::user_settings::wp_set_all_user_settings",

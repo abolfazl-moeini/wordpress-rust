@@ -9,6 +9,7 @@
     "rust": "wprs_blocks::parser::Block::from_parts",
     "cases": [
       "suite:WP_Block_Parser::freeform"
-    ]
+    ],
+    "unverified": "wprs_blocks::parser::Block::from_parts is linked with the harness commands and absent from the app-only build."
   }
 }

@@ -27,7 +27,8 @@
     "rust": "wprs_blocks::registries::BlockStylesRegistry::get_registered_styles_for_block",
     "cases": [
       "suite:WP_Block_Styles_Registry::register"
-    ]
+    ],
+    "unverified": "wprs_blocks::registries::BlockStylesRegistry::get_registered_styles_for_block is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-block-styles-registry.php:WP_Block_Styles_Registry::is_registered": {
     "rust": "wprs_blocks::registries::BlockStylesRegistry::is_registered",

@@ -9,13 +9,15 @@
     "rust": "src/block_helpers.rs::block_core_page_list_get_submenu_visibility",
     "cases": [
       "suite:block_core_page_list_get_submenu_visibility"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::block_core_page_list_get_submenu_visibility is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/page-list.php:block_core_page_list_nest_pages": {
     "rust": "src/block_helpers.rs::block_core_page_list_nest_pages",
     "cases": [
       "suite:block_core_page_list_nest_pages"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::block_core_page_list_nest_pages is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/page-list.php:block_core_page_list_render_nested_page_list": {
     "rust": "src/core_block_helpers.rs",

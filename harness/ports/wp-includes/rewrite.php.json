@@ -15,13 +15,15 @@
     "cases": [
       "suite:add_rewrite_endpoint"
     ],
-    "rust": "wprs_model::post_type_api::add_permastruct"
+    "rust": "wprs_model::post_type_api::add_permastruct",
+    "unverified": "wprs_model::post_type_api::add_permastruct is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rewrite.php:add_rewrite_endpoint": {
     "cases": [
       "suite:add_rewrite_endpoint"
     ],
-    "rust": "wprs_model::post_type_api::add_endpoint"
+    "rust": "wprs_model::post_type_api::add_endpoint",
+    "unverified": "wprs_model::post_type_api::add_endpoint is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rewrite.php:add_rewrite_rule": {
     "cases": [
@@ -33,7 +35,8 @@
     "cases": [
       "suite:add_rewrite_endpoint"
     ],
-    "rust": "wprs_model::post_type_api::add_rewrite_tag"
+    "rust": "wprs_model::post_type_api::add_rewrite_tag",
+    "unverified": "wprs_model::post_type_api::add_rewrite_tag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rewrite.php:flush_rewrite_rules": {
     "cases": [
@@ -46,13 +49,15 @@
     "cases": [
       "suite:add_rewrite_endpoint"
     ],
-    "rust": "wprs_model::rewrite_state::RewriteState::remove_permastruct"
+    "rust": "wprs_model::rewrite_state::RewriteState::remove_permastruct",
+    "unverified": "wprs_model::rewrite_state::RewriteState::remove_permastruct is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rewrite.php:remove_rewrite_tag": {
     "cases": [
       "suite:add_rewrite_endpoint"
     ],
-    "rust": "wprs_model::rewrite_state::RewriteTags::remove"
+    "rust": "wprs_model::rewrite_state::RewriteTags::remove",
+    "unverified": "wprs_model::rewrite_state::RewriteTags::remove is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/rewrite.php:url_to_postid": {
     "cases": [

@@ -3,19 +3,22 @@
     "rust": "src/cron_api.rs::get_cron_array",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::get_cron_array is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:_set_cron_array": {
     "rust": "src/cron_api.rs::set_cron_array",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::set_cron_array is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:_upgrade_cron_array": {
     "rust": "src/cron_api.rs::upgrade_cron_array",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::upgrade_cron_array is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:_wp_cron": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_wp_cron",
@@ -52,31 +55,36 @@
     "rust": "src/cron_api.rs::wp_get_ready_cron_jobs",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_get_ready_cron_jobs is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:wp_get_schedule": {
     "rust": "src/cron_api.rs::wp_get_schedule",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_get_schedule is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:wp_get_scheduled_event": {
     "rust": "src/cron_api.rs::wp_get_scheduled_event",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_get_scheduled_event is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:wp_get_schedules": {
     "rust": "src/cron_api.rs::wp_get_schedules",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_get_schedules is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:wp_next_scheduled": {
     "rust": "src/cron_api.rs::wp_next_scheduled",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_next_scheduled is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:wp_reschedule_event": {
     "rust": "src/cron_api.rs::wp_reschedule_event (failure paths compared; the success path reads time())",
@@ -88,25 +96,29 @@
     "rust": "src/cron_api.rs::wp_schedule_event",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_schedule_event is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:wp_schedule_single_event": {
     "rust": "src/cron_api.rs::wp_schedule_single_event",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_schedule_single_event is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:wp_unschedule_event": {
     "rust": "src/cron_api.rs::wp_unschedule_event",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_unschedule_event is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/cron.php:wp_unschedule_hook": {
     "rust": "src/cron_api.rs::wp_unschedule_hook",
     "cases": [
       "theme-api:cron"
-    ]
+    ],
+    "unverified": "wprs::cron_api::wp_unschedule_hook is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/cron.php:cron_request": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",

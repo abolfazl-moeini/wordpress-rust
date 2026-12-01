@@ -33,7 +33,8 @@
     "rust": "wprs-theme::style_engine::CssDeclarations::get_declaration_options",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::CssDeclarations::get_declaration_options is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-css-declarations.php:WP_Style_Engine_CSS_Declarations::get_declarations": {
     "rust": "wprs-theme::style_engine::CssDeclarations::get_declarations",
@@ -51,13 +52,15 @@
     "rust": "wprs-theme::style_engine::CssDeclarations::remove_declaration",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::CssDeclarations::remove_declaration is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-css-declarations.php:WP_Style_Engine_CSS_Declarations::remove_declarations": {
     "rust": "wprs-theme::style_engine::CssDeclarations::remove_declarations",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::CssDeclarations::remove_declarations is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-css-declarations.php:WP_Style_Engine_CSS_Declarations::sanitize_property": {
     "rust": "wprs-theme::style_engine::CssDeclarations::sanitize_property",

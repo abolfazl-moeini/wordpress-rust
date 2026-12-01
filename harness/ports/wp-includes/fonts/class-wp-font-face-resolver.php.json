@@ -33,7 +33,8 @@
     "rust": "src/fonts.rs::FontFaceResolver::maybe_parse_name_from_comma_separated_list",
     "cases": [
       "suite:WP_Font_Face_Resolver::parse_settings"
-    ]
+    ],
+    "unverified": "wprs::fonts::FontFaceResolver::maybe_parse_name_from_comma_separated_list is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::parse_settings": {
     "rust": "src/fonts.rs::FontFaceResolver::parse_settings",
@@ -45,7 +46,8 @@
     "rust": "src/fonts.rs::FontFaceResolver::to_kebab_case",
     "cases": [
       "suite:WP_Font_Face_Resolver::parse_settings"
-    ]
+    ],
+    "unverified": "wprs::fonts::FontFaceResolver::to_kebab_case is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-face-resolver.php:WP_Font_Face_Resolver::to_theme_file_uri": {
     "rust": "src/fonts.rs::FontFaceResolver::to_theme_file_uri",

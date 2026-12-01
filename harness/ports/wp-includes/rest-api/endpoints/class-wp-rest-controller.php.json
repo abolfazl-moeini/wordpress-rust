@@ -16,7 +16,8 @@
     "rust": "wprs_rest::controller::WpRestController::add_additional_fields_schema",
     "cases": [
       "suite:WP_REST_Controller::add_additional_fields_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::add_additional_fields_schema is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::add_additional_fields_to_object": {
     "rust": "wprs_rest::controller::WpRestController::add_additional_fields_to_object",
@@ -28,25 +29,29 @@
     "rust": "wprs_rest::controller::WpRestController::create_item",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::create_item is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::create_item_permissions_check": {
     "rust": "wprs_rest::controller::WpRestController::create_item_permissions_check",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::create_item_permissions_check is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::delete_item": {
     "rust": "wprs_rest::controller::WpRestController::delete_item",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::delete_item is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::delete_item_permissions_check": {
     "rust": "wprs_rest::controller::WpRestController::delete_item_permissions_check",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::delete_item_permissions_check is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::filter_response_by_context": {
     "rust": "wprs-rest::embed_view (view and embed contexts)",
@@ -59,13 +64,15 @@
     "rust": "wprs_rest::controller::WpRestController::get_additional_fields",
     "cases": [
       "suite:WP_REST_Controller::add_additional_fields_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_additional_fields is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_collection_params": {
     "rust": "wprs_rest::controller::WpRestController::get_collection_params",
     "cases": [
       "suite:WP_REST_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_collection_params is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_context_param": {
     "rust": "wp-includes/wprs-rest/src/index.rs::context_enum",
@@ -78,7 +85,8 @@
     "rust": "wprs_rest::controller::WpRestController::get_endpoint_args_for_item_schema",
     "cases": [
       "suite:WP_REST_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_endpoint_args_for_item_schema is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_fields_for_response": {
     "rust": "wprs-rest::params::includes_links (_links/_embedded inclusion)",
@@ -94,55 +102,64 @@
     "rust": "wprs_rest::controller::WpRestController::get_item",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_item is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_item_permissions_check": {
     "rust": "wprs_rest::controller::WpRestController::get_item_permissions_check",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_item_permissions_check is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_item_schema": {
     "rust": "wprs_rest::controller::WpRestController::get_item_schema",
     "cases": [
       "suite:WP_REST_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_item_schema is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_items": {
     "rust": "wprs_rest::controller::WpRestController::get_items",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_items is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_items_permissions_check": {
     "rust": "wprs_rest::controller::WpRestController::get_items_permissions_check",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_items_permissions_check is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_object_type": {
     "rust": "wprs_rest::controller::WpRestController::get_object_type",
     "cases": [
       "suite:WP_REST_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_object_type is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::get_public_item_schema": {
     "rust": "wprs_rest::controller::WpRestController::get_public_item_schema",
     "cases": [
       "suite:WP_REST_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::get_public_item_schema is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::prepare_item_for_database": {
     "rust": "wprs_rest::controller::WpRestController::prepare_item_for_database",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::prepare_item_for_database is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::prepare_item_for_response": {
     "rust": "wprs_rest::controller::WpRestController::prepare_item_for_response",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::prepare_item_for_response is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::prepare_response_for_collection": {
     "rust": "wprs-rest::for_collection",
@@ -173,12 +190,14 @@
     "rust": "wprs_rest::controller::WpRestController::update_item",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::update_item is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-controller.php:WP_REST_Controller::update_item_permissions_check": {
     "rust": "wprs_rest::controller::WpRestController::update_item_permissions_check",
     "cases": [
       "suite:WP_REST_Controller::register_routes"
-    ]
+    ],
+    "unverified": "wprs_rest::controller::WpRestController::update_item_permissions_check is linked with the harness commands and absent from the app-only build."
   }
 }

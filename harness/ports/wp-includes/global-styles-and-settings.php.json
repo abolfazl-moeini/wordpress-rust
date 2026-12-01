@@ -20,7 +20,8 @@
     "rust": "wprs-theme::stylesheet::get_block_css_selector",
     "cases": [
       "theme:global-helpers"
-    ]
+    ],
+    "unverified": "wprs_theme::stylesheet::get_block_css_selector is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/global-styles-and-settings.php:wp_get_block_name_from_theme_json_path": {
     "rust": "wprs-theme::stylesheet::block_node_styles (styles.blocks paths)",

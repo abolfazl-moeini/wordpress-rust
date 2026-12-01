@@ -34,7 +34,8 @@
     "rust": "wprs-scripts::module_registry::WpScriptModules::dequeue",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::dequeue is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::deregister": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::deregister; wprs-scripts::modules::ScriptModules::deregister",
@@ -47,19 +48,22 @@
     "rust": "wprs-scripts::module_registry::WpScriptModules::enqueue",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::enqueue is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_dependencies": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::get_dependencies",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::get_dependencies is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_dependents": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::get_dependents",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::get_dependents is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_highest_fetchpriority": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::get_highest_fetchpriority; wprs-scripts::modules::highest_fetchpriority",
@@ -84,7 +88,8 @@
     "rust": "wprs-scripts::module_registry::WpScriptModules::get_queue",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::get_queue is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_recursive_dependents": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::get_recursive_dependents; wprs-scripts::modules::recursive_dependents",
@@ -97,13 +102,15 @@
     "rust": "wprs-scripts::module_registry::WpScriptModules::get_registered",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::get_registered is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_sorted_dependencies": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::get_sorted_dependencies",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::get_sorted_dependencies is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::get_src": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::get_src",
@@ -179,24 +186,28 @@
     "rust": "wprs-scripts::module_registry::WpScriptModules::set_fetchpriority",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::set_fetchpriority is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::set_in_footer": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::set_in_footer",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::set_in_footer is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::set_translations": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::set_translations",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::set_translations is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::sort_item_dependencies": {
     "rust": "wprs-scripts::module_registry::WpScriptModules::sort_item_dependencies",
     "cases": [
       "general-template:modules"
-    ]
+    ],
+    "unverified": "wprs_scripts::module_registry::WpScriptModules::sort_item_dependencies is linked with the harness commands and absent from the app-only build."
   }
 }

@@ -15,7 +15,8 @@
     "rust": "src/checklist_walkers.rs::WalkerCategoryChecklist::end_el",
     "cases": [
       "suite:Walker_Category_Checklist::start_el"
-    ]
+    ],
+    "unverified": "wprs::checklist_walkers::WalkerCategoryChecklist::end_el is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-walker-category-checklist.php:Walker_Category_Checklist::end_lvl": {
     "rust": "src/checklist_walkers.rs::WalkerCategoryChecklist::end_lvl",

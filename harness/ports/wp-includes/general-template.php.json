@@ -21,7 +21,8 @@
     "rust": "src/general_template.rs::allowed_tags",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::allowed_tags is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:bloginfo": {
     "rust": "wprs-theme::classic::general::bloginfo",
@@ -33,7 +34,8 @@
     "rust": "src/general_template.rs::calendar_week_mod",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::calendar_week_mod is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:checked": {
     "rust": "src/admin/profile.rs::checked",
@@ -47,7 +49,8 @@
     "rust": "src/general_template.rs::delete_get_calendar_cache",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::delete_get_calendar_cache is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:disabled": {
     "rust": "src/admin/nav_menus.rs::disabled",
@@ -404,7 +407,8 @@
     "rust": "src/vars.rs::user_can_richedit",
     "cases": [
       "theme-api:vars"
-    ]
+    ],
+    "unverified": "wprs::vars::user_can_richedit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_admin_css": {
     "rust": "src/script_loader.rs::wp_admin_css (over wprs_scripts::deps::WpDeps)",
@@ -416,7 +420,8 @@
     "rust": "src/general_template.rs::wp_admin_css_color",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::wp_admin_css_color is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_admin_css_uri": {
     "rust": "src/general_template.rs::wp_admin_css_uri",
@@ -425,7 +430,8 @@
       "theme:tags-logo-post",
       "theme:tags-logo-page",
       "theme:tags-logo-paged"
-    ]
+    ],
+    "unverified": "wprs::general_template::wp_admin_css_uri is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_body_open": {
     "rust": "wprs-theme::classic::head::wp_body_open",
@@ -437,13 +443,15 @@
     "rust": "src/vars.rs::wp_default_editor",
     "cases": [
       "theme-api:vars"
-    ]
+    ],
+    "unverified": "wprs::vars::wp_default_editor is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_dependencies_unique_hosts": {
     "rust": "src/general_template.rs::wp_dependencies_unique_hosts",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::wp_dependencies_unique_hosts is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_editor": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_editor",
@@ -487,7 +495,8 @@
     "rust": "src/code_editor.rs::wp_get_code_editor_settings",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::code_editor::wp_get_code_editor_settings is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_get_document_title": {
     "rust": "wprs-feeds::rss2 (posts feed branch only)",
@@ -511,7 +520,8 @@
     "rust": "src/general_template.rs::wp_get_tooltip",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::wp_get_tooltip is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_get_tooltip_helper": {
     "rust": "src/general_template.rs::wp_get_tooltip_helper",
@@ -523,7 +533,8 @@
       "http:login-registration-disabled",
       "http:login-redirect-to",
       "http:login-unknown-action"
-    ]
+    ],
+    "unverified": "wprs::general_template::wp_get_tooltip_helper is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_head": {
     "rust": "wprs-theme::classic::head::wp_head",
@@ -580,13 +591,15 @@
     "rust": "src/vars.rs::wp_meta",
     "cases": [
       "theme-api:vars"
-    ]
+    ],
+    "unverified": "wprs::vars::wp_meta is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_preload_resources": {
     "rust": "src/general_template.rs::wp_preload_resources",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::wp_preload_resources is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_readonly": {
     "rust": "src/general_template.rs::wp_readonly",
@@ -622,7 +635,8 @@
     "rust": "src/general_template.rs::wp_resource_hints",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::wp_resource_hints is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_site_icon": {
     "rust": "wp-includes/wprs-theme/src/page.rs::site_icon_tags",
@@ -634,7 +648,8 @@
     "rust": "src/general_template.rs::wp_strict_cross_origin_referrer",
     "cases": [
       "general-template:funcs"
-    ]
+    ],
+    "unverified": "wprs::general_template::wp_strict_cross_origin_referrer is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/general-template.php:wp_title": {
     "rust": "wprs-theme::classic::general (no post type or taxonomy archives)::wp_title",

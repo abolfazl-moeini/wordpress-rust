@@ -33,7 +33,8 @@
     "rust": "wprs_rest::widgets_controller::WpRestWidgetsController::new",
     "cases": [
       "suite:WP_REST_Widgets_Controller::create_item"
-    ]
+    ],
+    "unverified": "wprs_rest::widgets_controller::WpRestWidgetsController::new is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php:WP_REST_Widgets_Controller::check_read_sidebar_permission": {
     "rust": "wprs_rest::widgets_controller::WpRestWidgetsController::check_read_sidebar_permission",
@@ -69,7 +70,8 @@
     "rust": "wprs_rest::widgets_controller::WpRestWidgetsController::get_collection_params",
     "cases": [
       "suite:WP_REST_Widgets_Controller::create_item"
-    ]
+    ],
+    "unverified": "wprs_rest::widgets_controller::WpRestWidgetsController::get_collection_params is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-widgets-controller.php:WP_REST_Widgets_Controller::get_item": {
     "rust": "wprs-rest::widgets::get_item (classic and block themes)",

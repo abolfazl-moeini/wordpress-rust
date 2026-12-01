@@ -3,13 +3,15 @@
     "rust": "src/block_helpers.rs::block_core_social_link_get_color_classes",
     "cases": [
       "suite:block_core_social_link_get_color_classes"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::block_core_social_link_get_color_classes is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/social-link.php:block_core_social_link_get_color_styles": {
     "rust": "src/block_helpers.rs::block_core_social_link_get_color_styles",
     "cases": [
       "suite:block_core_social_link_get_color_styles"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::block_core_social_link_get_color_styles is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/social-link.php:block_core_social_link_get_icon": {
     "rust": "src/block_helpers.rs::block_core_social_link_get_icon",

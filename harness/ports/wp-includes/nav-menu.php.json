@@ -6,16 +6,18 @@
     ]
   },
   "function:wp-includes/nav-menu.php:_wp_auto_add_pages_to_menu": {
-    "rust": "src/admin/nav_menu_api.rs (_wp_auto_add_pages_to_menu)",
+    "rust": "src/admin/nav_menu_api.rs::_wp_auto_add_pages_to_menu",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::_wp_auto_add_pages_to_menu is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/nav-menu.php:_wp_delete_customize_changeset_dependent_auto_drafts": {
-    "rust": "src/admin/nav_menu_api.rs (_wp_delete_customize_changeset_dependent_auto_drafts)",
+    "rust": "src/admin/nav_menu_api.rs::_wp_delete_customize_changeset_dependent_auto_drafts",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::_wp_delete_customize_changeset_dependent_auto_drafts is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/nav-menu.php:_wp_delete_post_menu_item": {
     "rust": "wprs-rest::term_writes::delete_post_menu_items (wp_delete_post( item, true ) through post_deletes::wp_delete_post, hooks dispatched)",
@@ -40,10 +42,11 @@
     ]
   },
   "function:wp-includes/nav-menu.php:_wp_reset_invalid_menu_item_parent": {
-    "rust": "src/admin/nav_menu_api.rs (_wp_reset_invalid_menu_item_parent)",
+    "rust": "src/admin/nav_menu_api.rs::_wp_reset_invalid_menu_item_parent",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::_wp_reset_invalid_menu_item_parent is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/nav-menu.php:get_nav_menu_locations": {
     "rust": "src/nav_menu_registry.rs",
@@ -64,16 +67,18 @@
     ]
   },
   "function:wp-includes/nav-menu.php:is_nav_menu": {
-    "rust": "src/admin/nav_menu_api.rs (is_nav_menu)",
+    "rust": "src/admin/nav_menu_api.rs::is_nav_menu",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::is_nav_menu is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/nav-menu.php:is_nav_menu_item": {
-    "rust": "src/admin/nav_menu_api.rs (is_nav_menu_item)",
+    "rust": "src/admin/nav_menu_api.rs::is_nav_menu_item",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::is_nav_menu_item is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/nav-menu.php:register_nav_menu": {
     "rust": "src/nav_menu_registry.rs",
@@ -94,10 +99,11 @@
     ]
   },
   "function:wp-includes/nav-menu.php:update_menu_item_cache": {
-    "rust": "src/admin/nav_menu_api.rs (update_menu_item_cache)",
+    "rust": "src/admin/nav_menu_api.rs::update_menu_item_cache",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::update_menu_item_cache is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/nav-menu.php:wp_create_nav_menu": {
     "rust": "wp-includes/wprs-rest/src/term_writes.rs::update_nav_menu_object (insert branch when the menu does not exist)",
@@ -122,16 +128,18 @@
     ]
   },
   "function:wp-includes/nav-menu.php:wp_get_nav_menu_items": {
-    "rust": "src/admin/nav_menu_api.rs (wp_get_nav_menu_items)",
+    "rust": "src/admin/nav_menu_api.rs::wp_get_nav_menu_items",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_get_nav_menu_items is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/nav-menu.php:wp_get_nav_menu_name": {
-    "rust": "src/admin/nav_menu_api.rs (wp_get_nav_menu_name)",
+    "rust": "src/admin/nav_menu_api.rs::wp_get_nav_menu_name",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_get_nav_menu_name is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/nav-menu.php:wp_get_nav_menu_object": {
     "rust": "src/admin/nav_menus.rs::bulk_menu_id",
@@ -234,34 +242,39 @@
     ]
   },
   "hook:wp-includes/nav-menu.php:wp_delete_nav_menu": {
-    "rust": "src/admin/nav_menu_api.rs (wp_delete_nav_menu)",
+    "rust": "src/admin/nav_menu_api.rs::wp_delete_nav_menu",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_delete_nav_menu is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/nav-menu.php:wp_get_nav_menu_items": {
-    "rust": "src/admin/nav_menu_api.rs (wp_get_nav_menu_items)",
+    "rust": "src/admin/nav_menu_api.rs::wp_get_nav_menu_items",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_get_nav_menu_items is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/nav-menu.php:wp_get_nav_menu_name": {
-    "rust": "src/admin/nav_menu_api.rs (wp_get_nav_menu_name)",
+    "rust": "src/admin/nav_menu_api.rs::wp_get_nav_menu_name",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_get_nav_menu_name is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/nav-menu.php:wp_get_nav_menu_object": {
-    "rust": "src/admin/nav_menu_api.rs (wp_get_nav_menu_object)",
+    "rust": "src/admin/nav_menu_api.rs::wp_get_nav_menu_object",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_get_nav_menu_object is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/nav-menu.php:wp_get_nav_menus": {
-    "rust": "src/admin/nav_menu_api.rs (wp_get_nav_menus)",
+    "rust": "src/admin/nav_menu_api.rs::wp_get_nav_menus",
     "cases": [
       "taxonomy-api:nav-menu-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::nav_menu_api::wp_get_nav_menus is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/nav-menu.php:wp_setup_nav_menu_item": {
     "rust": "wprs-rest::menu_items::setup_nav_menu_item",

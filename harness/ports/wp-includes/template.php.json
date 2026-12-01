@@ -3,7 +3,8 @@
     "rust": "wp-includes/wprs-theme/src/template_api.rs::wp_is_template_path_allowed",
     "cases": [
       "suite:locate_template"
-    ]
+    ],
+    "unverified": "wprs_theme::template_api::wp_is_template_path_allowed is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/template.php:get_404_template": {
     "rust": "wp-includes/wprs-theme/src/template_api.rs::get_404_template",
@@ -141,7 +142,8 @@
     "rust": "wp-includes/wprs-theme/src/template_api.rs::wp_set_template_globals",
     "cases": [
       "suite:locate_template"
-    ]
+    ],
+    "unverified": "wprs_theme::template_api::wp_set_template_globals is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/template.php:wp_should_output_buffer_template_for_enhancement": {
     "rust": "wp-includes/wprs-theme/src/template_api.rs::wp_should_output_buffer_template_for_enhancement",

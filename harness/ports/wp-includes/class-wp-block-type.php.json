@@ -57,7 +57,8 @@
     "rust": "wprs_blocks::registries::DynamicBlockType::get_attributes",
     "cases": [
       "suite:WP_Block_Type_Registry::register"
-    ]
+    ],
+    "unverified": "wprs_blocks::registries::DynamicBlockType::get_attributes is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-block-type.php:WP_Block_Type::get_uses_context": {
     "rust": "wprs_blocks::registries::DynamicBlockType::get_uses_context",

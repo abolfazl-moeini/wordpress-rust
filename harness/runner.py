@@ -1706,6 +1706,12 @@ def run(command, selected=None):
     target_config()
     if command != 'case':
         build_and_tests()
+    if not selected and command in ('quick', 'full'):
+        with stage('checking linked Rust reachability'):
+            import ports_reachability
+            entries, findings = ports_reachability.audit(ROOT, full_binary=BINARY)
+            if ports_reachability.summarize(entries, findings, enforce=True):
+                raise RuntimeError('Ledger claims name functions absent from the application build')
     shards = start_shards() if command == 'quick' and selected is None else None
     corpus = json.loads((LOCAL / 'corpus.json').read_text())
     http_start = None

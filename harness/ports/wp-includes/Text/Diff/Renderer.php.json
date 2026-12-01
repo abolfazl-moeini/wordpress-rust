@@ -28,7 +28,8 @@
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::block",
     "cases": [
       "theme:tags-core-classes-batch8"
-    ]
+    ],
+    "unverified": "wprs_hooks::text_diff::TextDiffRenderer::block is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Text/Diff/Renderer.php:Text_Diff_Renderer::_blockHeader": {
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::block_header",
@@ -46,7 +47,8 @@
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::context",
     "cases": [
       "theme:tags-core-classes-batch8"
-    ]
+    ],
+    "unverified": "wprs_hooks::text_diff::TextDiffRenderer::context is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Text/Diff/Renderer.php:Text_Diff_Renderer::_deleted": {
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::deleted",
@@ -58,13 +60,15 @@
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::end_block",
     "cases": [
       "theme:tags-core-classes-batch8"
-    ]
+    ],
+    "unverified": "wprs_hooks::text_diff::TextDiffRenderer::end_block is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Text/Diff/Renderer.php:Text_Diff_Renderer::_endDiff": {
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::end_diff",
     "cases": [
       "theme:tags-core-classes-batch8"
-    ]
+    ],
+    "unverified": "wprs_hooks::text_diff::TextDiffRenderer::end_diff is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Text/Diff/Renderer.php:Text_Diff_Renderer::_lines": {
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::lines",
@@ -82,13 +86,15 @@
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::start_diff",
     "cases": [
       "theme:tags-core-classes-batch8"
-    ]
+    ],
+    "unverified": "wprs_hooks::text_diff::TextDiffRenderer::start_diff is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Text/Diff/Renderer.php:Text_Diff_Renderer::getParams": {
     "rust": "wp-includes/wprs-hooks/src/text_diff.rs::TextDiffRenderer::get_params",
     "cases": [
       "theme:tags-core-classes-batch8"
-    ]
+    ],
+    "unverified": "wprs_hooks::text_diff::TextDiffRenderer::get_params is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Text/Diff/Renderer.php:Text_Diff_Renderer::render": {
     "cases": [

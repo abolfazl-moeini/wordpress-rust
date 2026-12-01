@@ -9,7 +9,8 @@
     "rust": "wprs_model::meta_api::_wp_register_meta_args_allowed_list",
     "cases": [
       "suite:_wp_register_meta_args_allowed_list"
-    ]
+    ],
+    "unverified": "wprs_model::meta_api::_wp_register_meta_args_allowed_list is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/meta.php:add_metadata": {
     "rust": "wprs-model::meta::add (user meta; object cache and registered defaults pending)",

@@ -3,7 +3,8 @@
     "rust": "wprs-feeds::content::shortcodes::filter_do_shortcode_context",
     "cases": [
       "suite:_filter_do_shortcode_context"
-    ]
+    ],
+    "unverified": "wprs_feeds::content::shortcodes::filter_do_shortcode_context is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/shortcodes.php:add_shortcode": {
     "rust": "wprs-feeds::content::shortcodes::add_shortcode / ShortcodeRegistry::add (doing_it_wrong_run on invalid names)",
@@ -63,13 +64,15 @@
     "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::remove_all",
     "cases": [
       "suite:remove_all_shortcodes"
-    ]
+    ],
+    "unverified": "wprs_feeds::content::shortcodes::ShortcodeRegistry::remove_all is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/shortcodes.php:remove_shortcode": {
     "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::remove",
     "cases": [
       "suite:remove_shortcode"
-    ]
+    ],
+    "unverified": "wprs_feeds::content::shortcodes::ShortcodeRegistry::remove is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/shortcodes.php:shortcode_atts": {
     "rust": "wprs-feeds::content::shortcodes::shortcode_atts (shortcode_atts_{$shortcode} filter)",
@@ -81,7 +84,8 @@
     "rust": "wprs-feeds::content::shortcodes::ShortcodeRegistry::exists",
     "cases": [
       "suite:shortcode_exists"
-    ]
+    ],
+    "unverified": "wprs_feeds::content::shortcodes::ShortcodeRegistry::exists is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/shortcodes.php:shortcode_parse_atts": {
     "rust": "wprs-feeds::content::shortcodes::shortcode_parse_atts",

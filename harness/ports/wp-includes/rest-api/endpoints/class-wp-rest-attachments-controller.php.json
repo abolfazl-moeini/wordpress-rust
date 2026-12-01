@@ -88,7 +88,8 @@
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::check_upload_size",
     "cases": [
       "taxonomy-api:rest-attachments-controller"
-    ]
+    ],
+    "unverified": "wprs_rest::attachments_controller::WpRestAttachmentsController::check_upload_size is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::create_item": {
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::create_item",
@@ -112,7 +113,8 @@
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::dimension_exceeds_max",
     "cases": [
       "taxonomy-api:rest-attachments-controller"
-    ]
+    ],
+    "unverified": "wprs_rest::attachments_controller::WpRestAttachmentsController::dimension_exceeds_max is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::edit_media_item": {
     "rust": "wprs-rest::media_edit::edit",
@@ -130,7 +132,8 @@
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::filter_wp_unique_filename",
     "cases": [
       "taxonomy-api:rest-attachments-controller"
-    ]
+    ],
+    "unverified": "wprs_rest::attachments_controller::WpRestAttachmentsController::filter_wp_unique_filename is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::finalize_item": {
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::finalize_item",
@@ -154,7 +157,8 @@
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_attachment_upload_subdir",
     "cases": [
       "taxonomy-api:rest-attachments-controller"
-    ]
+    ],
+    "unverified": "wprs_rest::attachments_controller::WpRestAttachmentsController::get_attachment_upload_subdir is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_collection_params": {
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_collection_params",
@@ -172,13 +176,15 @@
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_endpoint_args_for_item_schema",
     "cases": [
       "taxonomy-api:rest-attachments-controller"
-    ]
+    ],
+    "unverified": "wprs_rest::attachments_controller::WpRestAttachmentsController::get_endpoint_args_for_item_schema is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_filename_from_disposition": {
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_filename_from_disposition",
     "cases": [
       "taxonomy-api:rest-attachments-controller"
-    ]
+    ],
+    "unverified": "wprs_rest::attachments_controller::WpRestAttachmentsController::get_filename_from_disposition is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::get_item_schema": {
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_item_schema",
@@ -202,7 +208,8 @@
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::get_special_image_sizes",
     "cases": [
       "taxonomy-api:rest-attachments-controller"
-    ]
+    ],
+    "unverified": "wprs_rest::attachments_controller::WpRestAttachmentsController::get_special_image_sizes is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::handle_featured_media": {
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::handle_featured_media",
@@ -267,7 +274,8 @@
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::register_routes",
     "cases": [
       "taxonomy-api:rest-attachments-controller"
-    ]
+    ],
+    "unverified": "wprs_rest::attachments_controller::WpRestAttachmentsController::register_routes is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-attachments-controller.php:WP_REST_Attachments_Controller::remove_client_side_media_processing_filters": {
     "rust": "wprs-rest::attachments_controller::WpRestAttachmentsController::remove_client_side_media_processing_filters",

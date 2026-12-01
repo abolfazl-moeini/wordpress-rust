@@ -44,7 +44,8 @@
     "rust": "wp-includes/wprs-auth/src/sessions.rs::prepare_session",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_auth::sessions::prepare_session is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-user-meta-session-tokens.php:WP_User_Meta_Session_Tokens::update_session": {
     "rust": "wp-includes/wprs-auth/src/sessions.rs::create",

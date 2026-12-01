@@ -77,37 +77,43 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::construct",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::construct is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::__get": {
     "rust": "src/admin/list_table_api.rs::WpListTable::magic_get",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::magic_get is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::__isset": {
     "rust": "src/admin/list_table_api.rs::WpListTable::magic_isset",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::magic_isset is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::__set": {
     "rust": "src/admin/list_table_api.rs::WpListTable::magic_set",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::magic_set is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::__unset": {
     "rust": "src/admin/list_table_api.rs::WpListTable::magic_unset",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::magic_unset is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::_js_vars": {
     "rust": "src/admin/list_table_api.rs::WpListTable::js_vars",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::js_vars is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::ajax_response": {
     "rust": "src/admin/dashboard_screen_api.rs::wp_list_table_ajax_response",
@@ -133,13 +139,15 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::column_cb",
     "cases": [
       "golden:WP_List_Table::single_row_columns:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::column_cb is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::column_default": {
     "rust": "src/admin/list_table_api.rs::WpListTable::column_default",
     "cases": [
       "golden:WP_List_Table::single_row_columns:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::column_default is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::comments_bubble": {
     "rust": "src/admin/comments_list.rs::comments_bubble",
@@ -152,7 +160,8 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::current_action",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::current_action is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::display": {
     "rust": "src/admin/plugins.rs::display",
@@ -183,25 +192,29 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::extra_tablenav",
     "cases": [
       "golden:WP_List_Table::single_row_columns:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::extra_tablenav is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_bulk_actions": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_bulk_actions",
     "cases": [
       "golden:WP_List_Table::get_views_links:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_bulk_actions is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_column_count": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_column_count",
     "cases": [
       "golden:WP_List_Table::get_column_info:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_column_count is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_column_info": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_column_info",
     "cases": [
       "golden:WP_List_Table::get_column_info:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_column_info is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_columns": {
     "rust": "src/admin/dashboard_screen_api.rs::wp_list_table_get_columns",
@@ -214,49 +227,57 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::get_default_primary_column_name",
     "cases": [
       "golden:WP_List_Table::get_column_info:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_default_primary_column_name is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_items_per_page": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_items_per_page",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_items_per_page is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_pagenum": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_pagenum",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_pagenum is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_pagination_arg": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_pagination_arg",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_pagination_arg is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_primary_column": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_primary_column",
     "cases": [
       "golden:WP_List_Table::get_column_info:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_primary_column is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_primary_column_aria_label": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_primary_column_aria_label",
     "cases": [
       "golden:WP_List_Table::single_row_columns:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_primary_column_aria_label is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_primary_column_name": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_primary_column_name",
     "cases": [
       "golden:WP_List_Table::get_column_info:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_primary_column_name is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_sortable_columns": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_sortable_columns",
     "cases": [
       "golden:WP_List_Table::get_column_info:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_sortable_columns is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_table_classes": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_table_classes",
@@ -268,7 +289,8 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::get_views",
     "cases": [
       "golden:WP_List_Table::get_views_links:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::get_views is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::get_views_links": {
     "rust": "src/admin/list_table_api.rs::WpListTable::get_views_links",
@@ -280,13 +302,15 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::handle_row_actions",
     "cases": [
       "golden:WP_List_Table::single_row_columns:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::handle_row_actions is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::has_items": {
     "rust": "src/admin/list_table_api.rs::WpListTable::has_items",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::has_items is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::months_dropdown": {
     "rust": "src/admin/dashboard_screen_api.rs::wp_list_table_months_dropdown",
@@ -299,7 +323,8 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::no_items",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::no_items is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::pagination": {
     "rust": "src/admin/edit.rs::pagination",
@@ -324,13 +349,15 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::print_table_description",
     "cases": [
       "golden:WP_List_Table::print_column_headers:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::print_table_description is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::row_actions": {
     "rust": "src/admin/list_table_api.rs::WpListTable::row_actions",
     "cases": [
       "golden:WP_List_Table::get_views_links:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::row_actions is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::search_box": {
     "rust": "src/admin/terms.rs::search_box",
@@ -343,7 +370,8 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::set_pagination_args",
     "cases": [
       "golden:WP_List_Table::__construct:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::set_pagination_args is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::single_row": {
     "rust": "src/admin/list_table_api.rs::WpListTable::single_row",
@@ -367,6 +395,7 @@
     "rust": "src/admin/list_table_api.rs::WpListTable::views",
     "cases": [
       "golden:WP_List_Table::get_views_links:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::list_table_api::WpListTable::views is linked with the harness commands and absent from the app-only build."
   }
 }

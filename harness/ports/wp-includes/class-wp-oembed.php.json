@@ -68,7 +68,8 @@
     "rust": "wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::add_provider_early",
     "cases": [
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "unverified": "wprs_http_client::oembed::WpOEmbed::add_provider_early is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-oembed.php:WP_oEmbed::_fetch_with_format": {
     "rust": "wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::fetch_with_format",
@@ -98,7 +99,8 @@
     "rust": "wp-includes/wprs-http-client/src/oembed.rs::WpOEmbed::remove_provider_early",
     "cases": [
       "taxonomy-api:oembed-classes"
-    ]
+    ],
+    "unverified": "wprs_http_client::oembed::WpOEmbed::remove_provider_early is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-oembed.php:WP_oEmbed::_strip_newlines": {
     "rust": "wprs-http-client::oembed::strip_newlines",

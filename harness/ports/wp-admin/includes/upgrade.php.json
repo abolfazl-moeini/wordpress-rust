@@ -21,7 +21,8 @@
     "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::deslash",
     "cases": [
       "upgrade-api:helpers"
-    ]
+    ],
+    "unverified": "wprs_admin::upgrade_helpers::deslash is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/upgrade.php:drop_index": {
     "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::drop_index",
@@ -111,7 +112,8 @@
     "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::translate_level_to_role",
     "cases": [
       "upgrade-api:helpers"
-    ]
+    ],
+    "unverified": "wprs_admin::upgrade_helpers::translate_level_to_role is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/upgrade.php:upgrade_100": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_100",
@@ -301,7 +303,8 @@
     "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_420",
     "cases": [
       "upgrade-api:pipeline"
-    ]
+    ],
+    "unverified": "wprs_admin::upgrade_helpers::upgrade_420 is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/upgrade.php:upgrade_430": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_430",
@@ -353,7 +356,8 @@
     "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_500",
     "cases": [
       "upgrade-api:pipeline"
-    ]
+    ],
+    "unverified": "wprs_admin::upgrade_helpers::upgrade_500 is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/upgrade.php:upgrade_510": {
     "rust": "wp-admin/wprs-admin/src/upgrade_helpers.rs::upgrade_510",

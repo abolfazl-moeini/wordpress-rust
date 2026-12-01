@@ -49,7 +49,8 @@
     "rust": "wprs_rest::search_controller::WpRestSearchController::get_items_permission_check",
     "cases": [
       "suite:WP_REST_Search_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "wprs_rest::search_controller::WpRestSearchController::get_items_permission_check is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-search-controller.php:WP_REST_Search_Controller::get_search_handler": {
     "rust": "wprs-rest::search::get_items type dispatch",

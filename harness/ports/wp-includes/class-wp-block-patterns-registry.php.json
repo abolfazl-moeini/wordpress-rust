@@ -21,7 +21,8 @@
     "rust": "wprs_blocks::registries::BlockPatternsRegistry::get_content",
     "cases": [
       "suite:WP_Block_Patterns_Registry::register"
-    ]
+    ],
+    "unverified": "wprs_blocks::registries::BlockPatternsRegistry::get_content is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-block-patterns-registry.php:WP_Block_Patterns_Registry::get_instance": {
     "rust": "wprs_blocks::registries::BlockPatternsRegistry::get_instance",

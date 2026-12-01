@@ -47,19 +47,22 @@
     "rust": "wprs-theme::theme_json::get_block_data",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::get_block_data is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::get_core_data": {
     "rust": "wprs-theme::theme_json::get_core_data",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::get_core_data is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::get_fields_to_translate": {
     "rust": "wprs-theme::theme_json::get_fields_to_translate",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::get_fields_to_translate is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::get_file_path_from_theme": {
     "rust": "wprs-theme::theme_json::get_file_path_from_theme",
@@ -77,7 +80,8 @@
     "rust": "wprs-theme::theme_json::get_resolved_theme_uris",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::get_resolved_theme_uris is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::get_style_variations": {
     "rust": "wp-includes/wprs-theme/src/theme_json.rs::style_variations",
@@ -90,7 +94,8 @@
     "rust": "wprs-theme::theme_json::get_theme_data",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::get_theme_data is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::get_user_data": {
     "rust": "wprs-theme::theme_json::user_raw_data",
@@ -126,7 +131,8 @@
     "rust": "wprs-theme::theme_json::inject_variations_from_block_styles_registry",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::inject_variations_from_block_styles_registry is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::read_json_file": {
     "rust": "wprs-theme::theme_json::read_json_file",
@@ -150,7 +156,8 @@
     "rust": "wprs-theme::theme_json::resolve_theme_file_uris",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::resolve_theme_file_uris is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::style_variation_has_scope": {
     "rust": "wprs-theme::theme_json::style_variation_has_scope",

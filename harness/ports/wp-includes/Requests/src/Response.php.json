@@ -18,18 +18,21 @@
     "rust": "wprs_http_client::requests::response::decode_body",
     "cases": [
       "suite:WpOrg\\Requests\\Response::decode_body"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::response::decode_body is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Response.php:WpOrg\\Requests\\Response::is_redirect": {
     "rust": "wprs_http_client::requests::response::is_redirect",
     "cases": [
       "suite:WpOrg\\Requests\\Response::is_redirect"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::response::is_redirect is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Response.php:WpOrg\\Requests\\Response::throw_for_status": {
     "rust": "wprs_http_client::requests::response::throw_for_status",
     "cases": [
       "suite:WpOrg\\Requests\\Response::throw_for_status"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::response::throw_for_status is linked with the harness commands and absent from the app-only build."
   }
 }

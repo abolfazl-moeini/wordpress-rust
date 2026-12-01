@@ -1,5 +1,8 @@
 # Behavioral evidence audit
 
+The [compiler reachability audit](compiler-reachability-audit.md) follows
+this review with a linked-symbol check, updated counts, and a wiring worklist.
+
 Audit base `95b7c0c5`. Both columns came from the same saved gate
 `parity-report.json` using `cargo build --locked --bin wprs` and
 `wprs parity`. The report SHA-256 begins `220fd684dcb5`. The new

@@ -3,13 +3,15 @@
     "rust": "wp-includes/wprs-rest/src/post_formats.rs::_post_format_get_term",
     "cases": [
       "post-api:writes"
-    ]
+    ],
+    "unverified": "wprs_rest::post_formats::_post_format_get_term is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-formats.php:_post_format_get_terms": {
     "rust": "wp-includes/wprs-rest/src/post_formats.rs::_post_format_get_terms",
     "cases": [
       "post-api:writes"
-    ]
+    ],
+    "unverified": "wprs_rest::post_formats::_post_format_get_terms is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-formats.php:_post_format_link": {
     "rust": "wp-includes/wprs-rest/src/post_formats.rs::_post_format_link",
@@ -27,7 +29,8 @@
     "rust": "wp-includes/wprs-rest/src/post_formats.rs::_post_format_wp_get_object_terms",
     "cases": [
       "post-api:writes"
-    ]
+    ],
+    "unverified": "wprs_rest::post_formats::_post_format_wp_get_object_terms is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-formats.php:get_post_format": {
     "rust": "wprs-rest::posts::post_format",
@@ -46,13 +49,15 @@
     "rust": "wp-includes/wprs-rest/src/post_formats.rs::get_post_format_slugs",
     "cases": [
       "post-api:writes"
-    ]
+    ],
+    "unverified": "wprs_rest::post_formats::get_post_format_slugs is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-formats.php:get_post_format_string": {
     "rust": "wp-includes/wprs-rest/src/post_formats.rs::get_post_format_string",
     "cases": [
       "post-api:writes"
-    ]
+    ],
+    "unverified": "wprs_rest::post_formats::get_post_format_string is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-formats.php:get_post_format_strings": {
     "rust": "src/admin/export.rs::post_format_name",

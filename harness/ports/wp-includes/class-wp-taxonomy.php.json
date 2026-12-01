@@ -34,19 +34,22 @@
     "rust": "wprs-query::taxonomy_functions::taxonomy_add_rewrite_rules",
     "cases": [
       "taxonomy-api:taxonomy-class"
-    ]
+    ],
+    "unverified": "wprs_query::taxonomy_functions::taxonomy_add_rewrite_rules is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::get_default_labels": {
     "rust": "wprs-model::taxonomy_api::TaxonomyObject::get_default_labels",
     "cases": [
       "taxonomy-api:taxonomy-class"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::TaxonomyObject::get_default_labels is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::get_rest_controller": {
     "rust": "wprs-model::taxonomy_api::TaxonomyObject::get_rest_controller",
     "cases": [
       "taxonomy-api:taxonomy-class"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::TaxonomyObject::get_rest_controller is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::remove_hooks": {
     "rust": "wprs-model::taxonomy_api::TaxonomyObject::remove_hooks",
@@ -58,13 +61,15 @@
     "rust": "wprs-query::taxonomy_functions::taxonomy_remove_rewrite_rules",
     "cases": [
       "taxonomy-api:taxonomy-class"
-    ]
+    ],
+    "unverified": "wprs_query::taxonomy_functions::taxonomy_remove_rewrite_rules is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::reset_default_labels": {
     "rust": "wprs-model::taxonomy_api::TaxonomyObject::reset_default_labels",
     "cases": [
       "taxonomy-api:taxonomy-class"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::TaxonomyObject::reset_default_labels is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-taxonomy.php:WP_Taxonomy::set_props": {
     "rust": "wprs-model::taxonomy_api::TaxonomyObject::set_props",

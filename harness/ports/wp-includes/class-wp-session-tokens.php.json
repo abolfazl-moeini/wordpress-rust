@@ -22,7 +22,8 @@
     "rust": "wp-includes/wprs-auth/src/sessions.rs::SessionTokens::new",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_auth::sessions::SessionTokens::new is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-session-tokens.php:WP_Session_Tokens::create": {
     "rust": "wp-includes/wprs-auth/src/sessions.rs::create",
@@ -71,7 +72,8 @@
     "rust": "wp-includes/wprs-auth/src/sessions.rs::SessionTokens::drop_sessions",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_auth::sessions::SessionTokens::drop_sessions is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-session-tokens.php:WP_Session_Tokens::get": {
     "rust": "wp-includes/wprs-auth/src/sessions.rs::SessionTokens::get",
@@ -108,7 +110,8 @@
     "rust": "wp-includes/wprs-auth/src/sessions.rs::SessionTokens::hash_token",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_auth::sessions::SessionTokens::hash_token is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-session-tokens.php:WP_Session_Tokens::is_still_valid": {
     "rust": "wp-includes/wprs-auth/src/sessions.rs::SessionTokens::is_still_valid",

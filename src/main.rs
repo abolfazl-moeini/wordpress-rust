@@ -1,4 +1,7 @@
 #![forbid(unsafe_code)]
+// Harness modules can still be type-checked, but the app-only link has no
+// command roots for their code.
+#![cfg_attr(not(feature = "harness-commands"), allow(dead_code))]
 
 #[path = "../wp-admin/wprs-admin/src/screens/mod.rs"]
 mod admin;
@@ -407,15 +410,19 @@ enum Command {
         #[arg(long)]
         private: bool,
     },
+    #[cfg(feature = "harness-commands")]
     /// Check database ownership, schema, session settings and pooled isolation.
     DbCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Print the core post type/taxonomy/status registries (test tooling).
     RegistryDump,
+    #[cfg(feature = "harness-commands")]
     /// Print the core block type registry (test tooling).
     BlockRegistryDump,
+    #[cfg(feature = "harness-commands")]
     /// Run WP::parse_request + main WP_Query for front-end GET paths (test tooling).
     QueryCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -438,6 +445,7 @@ enum Command {
         #[arg(long, default_value_t = 0)]
         user: u64,
     },
+    #[cfg(feature = "harness-commands")]
     /// Run post.php table readers against temporary tables (test tooling).
     PostApiCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -445,6 +453,7 @@ enum Command {
         /// JSON object with `setup` SQL statements and `calls`.
         input: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Run taxonomy/category/term APIs against temporary tables (test tooling).
     TaxonomyApiCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -452,6 +461,7 @@ enum Command {
         /// JSON object with `setup` SQL statements and `calls`.
         input: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Run wp-admin/includes/upgrade.php helpers against scratch tables (test tooling).
     UpgradeApiCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -459,6 +469,7 @@ enum Command {
         /// JSON object with `setup`/`calls`/`teardown`.
         input: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Run WP_Date_Query cases against temporary tables (test tooling).
     DateQueryCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -466,6 +477,7 @@ enum Command {
         /// JSON object with `setup` SQL statements and `cases`.
         input: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Run theme.php programs (test tooling).
     ThemeApiCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -477,6 +489,7 @@ enum Command {
         /// JSON array of programs: `setup` options plus `calls`.
         programs: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Run link-template.php URL builder programs (test tooling).
     LinkTemplateCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -484,6 +497,7 @@ enum Command {
         /// JSON array of programs: `permalink_structure` plus `calls`.
         programs: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Run media.php wp_filter_content_tags programs (test tooling).
     ContentTagsCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -491,11 +505,13 @@ enum Command {
         /// JSON array of programs; each is a list of calls.
         programs: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Read selected non-secret fixture options and probe temporary-table writes.
     OptionsCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Exercise transient APIs through production Ctx and owned scratch SQL stores.
     TransientsCheck {
         #[arg(long, default_value = "wprs.toml")]
@@ -503,18 +519,21 @@ enum Command {
         #[arg(long)]
         cleanup_now: Option<i64>,
     },
+    #[cfg(feature = "harness-commands")]
     /// Evaluate salts, hashes, nonces and auth cookies for JSON-lines stdin
     /// requests with the configured secrets (development test tooling).
     AuthCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Evaluate map_meta_cap/user_can for JSON-lines stdin requests against
     /// the configured database (development test tooling).
     CapCheck {
         #[arg(long, default_value = "wprs.toml")]
         config: PathBuf,
     },
+    #[cfg(feature = "harness-commands")]
     /// Replay function vectors over JSON-lines stdin (development test tooling).
     Vectors { function: String },
     /// Import content from a WordPress eXtended RSS (WXR) file (SPEC §6.19).
@@ -540,6 +559,7 @@ enum Command {
         #[arg(long)]
         debug: bool,
     },
+    #[cfg(feature = "harness-commands")]
     /// Generate the development parity ledger from the harness's JSON inventory.
     Parity {
         #[arg(long, default_value = "harness/.local/inventory.json")]
@@ -1295,9 +1315,13 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             admin_password_stdin,
             private,
         )?,
+        #[cfg(feature = "harness-commands")]
         Command::DbCheck { config } => tooling::db_check(&config)?,
+        #[cfg(feature = "harness-commands")]
         Command::BlockRegistryDump => tooling::block_registry_dump(),
+        #[cfg(feature = "harness-commands")]
         Command::RegistryDump => tooling::registry_dump(),
+        #[cfg(feature = "harness-commands")]
         Command::QueryCheck {
             config,
             paths,
@@ -1305,6 +1329,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             user,
             ..
         } => theme_tags::check(&config, &paths, user)?,
+        #[cfg(feature = "harness-commands")]
         Command::QueryCheck {
             config,
             paths,
@@ -1316,38 +1341,50 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         } => {
             tooling::query_check_paths(&config, &paths, templates, block.as_deref(), canvas, user)?
         }
+        #[cfg(feature = "harness-commands")]
         Command::PostApiCheck { config, input } => {
             post_api_check::post_api_check_file(&config, &input)?
         }
+        #[cfg(feature = "harness-commands")]
         Command::TaxonomyApiCheck { config, input } => {
             taxonomy_api_check::taxonomy_api_check_file(&config, &input)?
         }
+        #[cfg(feature = "harness-commands")]
         Command::UpgradeApiCheck { config, input } => {
             upgrade_api_check::upgrade_api_check_file(&config, &input)?
         }
+        #[cfg(feature = "harness-commands")]
         Command::DateQueryCheck { config, input } => {
             tooling::date_query_check_file(&config, &input)?
         }
+        #[cfg(feature = "harness-commands")]
         Command::ThemeApiCheck {
             config,
             root,
             programs,
         } => tooling::theme_api_check(&config, root.as_deref(), &programs)?,
+        #[cfg(feature = "harness-commands")]
         Command::LinkTemplateCheck { config, programs } => {
             tooling::link_template_check(&config, &programs)?
         }
+        #[cfg(feature = "harness-commands")]
         Command::ContentTagsCheck { config, programs } => {
             tooling::content_tags_check(&config, &programs)?
         }
+        #[cfg(feature = "harness-commands")]
         Command::OptionsCheck { config } => tooling::options_check(&config)?,
+        #[cfg(feature = "harness-commands")]
         Command::TransientsCheck {
             config,
             cleanup_now,
         } => tooling::transients_check(&config, cleanup_now)?,
+        #[cfg(feature = "harness-commands")]
         Command::AuthCheck { config } => tooling::auth_check_stdin(&config)?,
+        #[cfg(feature = "harness-commands")]
         Command::CapCheck { config } => {
             cap_check::run(&config::Config::read(&config)?)?;
         }
+        #[cfg(feature = "harness-commands")]
         Command::Vectors { function } => vectors::run(&function)?,
         Command::Import {
             config,
@@ -1366,6 +1403,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             fetch_attachments,
             debug,
         )?,
+        #[cfg(feature = "harness-commands")]
         Command::Parity {
             inventory,
             ports,

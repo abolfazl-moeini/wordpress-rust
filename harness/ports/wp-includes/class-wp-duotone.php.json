@@ -9,7 +9,8 @@
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::add_editor_settings"
+    "rust": "wprs-theme::duotone::add_editor_settings",
+    "unverified": "wprs_theme::duotone::add_editor_settings is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::colord_clamp": {
     "cases": [
@@ -105,67 +106,78 @@
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_all_global_style_block_names_for_theme"
+    "rust": "wprs-theme::duotone::get_all_global_style_block_names_for_theme",
+    "unverified": "wprs_theme::duotone::get_all_global_style_block_names_for_theme is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_all_global_styles_presets": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_all_global_styles_presets_from_data"
+    "rust": "wprs-theme::duotone::get_all_global_styles_presets_from_data",
+    "unverified": "wprs_theme::duotone::get_all_global_styles_presets_from_data is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_css_custom_property_name": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_css_custom_property_name"
+    "rust": "wprs-theme::duotone::get_css_custom_property_name",
+    "unverified": "wprs_theme::duotone::get_css_custom_property_name is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_css_var": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_css_var"
+    "rust": "wprs-theme::duotone::get_css_var",
+    "unverified": "wprs_theme::duotone::get_css_var is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_css_property_value_from_preset": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_filter_css_property_value_from_preset"
+    "rust": "wprs-theme::duotone::get_filter_css_property_value_from_preset",
+    "unverified": "wprs_theme::duotone::get_filter_css_property_value_from_preset is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_id": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_filter_id"
+    "rust": "wprs-theme::duotone::get_filter_id",
+    "unverified": "wprs_theme::duotone::get_filter_id is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_id_from_preset": {
     "cases": [
       "theme:theme-json-methods"
     ],
-    "rust": "wprs-theme::duotone::get_filter_id_from_preset"
+    "rust": "wprs-theme::duotone::get_filter_id_from_preset",
+    "unverified": "wprs_theme::duotone::get_filter_id_from_preset is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_svg": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_filter_svg"
+    "rust": "wprs-theme::duotone::get_filter_svg",
+    "unverified": "wprs_theme::duotone::get_filter_svg is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_svg_from_preset": {
     "cases": [
       "theme:theme-json-methods"
     ],
-    "rust": "wprs-theme::duotone::get_filter_svg_from_preset"
+    "rust": "wprs-theme::duotone::get_filter_svg_from_preset",
+    "unverified": "wprs_theme::duotone::get_filter_svg_from_preset is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_filter_url": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_filter_url"
+    "rust": "wprs-theme::duotone::get_filter_url",
+    "unverified": "wprs_theme::duotone::get_filter_url is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_global_styles_presets": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_global_styles_presets"
+    "rust": "wprs-theme::duotone::get_global_styles_presets",
+    "unverified": "wprs_theme::duotone::get_global_styles_presets is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_selector": {
     "cases": [
@@ -177,25 +189,29 @@
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_slug_from_attribute"
+    "rust": "wprs-theme::duotone::get_slug_from_attribute",
+    "unverified": "wprs_theme::duotone::get_slug_from_attribute is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::get_svg_definitions": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::get_svg_definitions"
+    "rust": "wprs-theme::duotone::get_svg_definitions",
+    "unverified": "wprs_theme::duotone::get_svg_definitions is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::is_preset": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::is_preset_in"
+    "rust": "wprs-theme::duotone::is_preset_in",
+    "unverified": "wprs_theme::duotone::is_preset_in is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::migrate_experimental_duotone_support_flag": {
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::migrate_experimental_duotone_support_flag"
+    "rust": "wprs-theme::duotone::migrate_experimental_duotone_support_flag",
+    "unverified": "wprs_theme::duotone::migrate_experimental_duotone_support_flag is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::output_block_styles": {
     "cases": [
@@ -219,7 +235,8 @@
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::register_duotone_support"
+    "rust": "wprs-theme::duotone::register_duotone_support",
+    "unverified": "wprs_theme::duotone::register_duotone_support is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-duotone.php:WP_Duotone::render_duotone_support": {
     "rust": "wp-includes/wprs-blocks/src/render.rs::render_duotone_support",
@@ -231,6 +248,7 @@
     "cases": [
       "theme:duotone-methods"
     ],
-    "rust": "wprs-theme::duotone::restore_image_outer_container"
+    "rust": "wprs-theme::duotone::restore_image_outer_container",
+    "unverified": "wprs_theme::duotone::restore_image_outer_container is linked with the harness commands and absent from the app-only build."
   }
 }

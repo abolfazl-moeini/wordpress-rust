@@ -144,7 +144,7 @@
     ]
   },
   "function:wp-includes/pluggable.php:wp_new_user_notification": {
-    "rust": "src/login/register.rs (wp_new_user_notification)",
+    "rust": "src/login/register.rs::wp_new_user_notification",
     "cases": [
       "login:register",
       "admin:user-writes"
@@ -179,7 +179,7 @@
     ]
   },
   "function:wp-includes/pluggable.php:wp_password_change_notification": {
-    "rust": "src/login/reset.rs (wp_password_change_notification)",
+    "rust": "src/login/reset.rs::wp_password_change_notification",
     "cases": [
       "login:password-mail"
     ]

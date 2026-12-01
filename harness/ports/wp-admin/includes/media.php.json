@@ -57,7 +57,8 @@
     "rust": "src/admin/media_helpers.rs::get_upload_iframe_src",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::get_upload_iframe_src is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:image_add_caption": {
     "rust": "src/admin/media.rs::image_add_caption",
@@ -69,31 +70,36 @@
     "rust": "src/admin/media_helpers.rs::image_align_input_fields",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::image_align_input_fields is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:image_attachment_fields_to_edit": {
     "rust": "src/admin/media_helpers.rs::image_attachment_fields_to_edit",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::image_attachment_fields_to_edit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:image_link_input_fields": {
     "rust": "src/admin/media_helpers.rs::image_link_input_fields",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::image_link_input_fields is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:image_media_send_to_editor": {
     "rust": "src/admin/media.rs::image_media_send_to_editor",
     "cases": [
       "media:content-tags"
-    ]
+    ],
+    "unverified": "wprs::admin::media::image_media_send_to_editor is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:image_size_input_fields": {
     "rust": "src/admin/media_helpers.rs::image_size_input_fields",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::image_size_input_fields is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:media_buttons": {
     "rust": "src/admin/media_ops.rs::media_buttons",
@@ -119,13 +125,15 @@
     "rust": "src/admin/media_helpers.rs::media_post_single_attachment_fields_to_edit",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::media_post_single_attachment_fields_to_edit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:media_send_to_editor": {
     "rust": "src/admin/media.rs::media_send_to_editor",
     "cases": [
       "media:content-tags"
-    ]
+    ],
+    "unverified": "wprs::admin::media::media_send_to_editor is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:media_sideload_image": {
     "rust": "src/admin/media_ops.rs::media_sideload_image",
@@ -138,13 +146,15 @@
     "rust": "src/admin/media_helpers.rs::media_single_attachment_fields_to_edit",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::media_single_attachment_fields_to_edit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:media_upload_flash_bypass": {
     "rust": "src/admin/media_helpers.rs::media_upload_flash_bypass",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::media_upload_flash_bypass is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:media_upload_form": {
     "rust": "src/admin/media.rs (upload_form_html shared by media-new.php and media-upload.php)",
@@ -183,7 +193,8 @@
     "rust": "src/admin/media_helpers.rs::media_upload_html_bypass",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::media_upload_html_bypass is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:media_upload_library": {
     "rust": "src/admin/media_ops.rs::media_upload_library",
@@ -203,10 +214,11 @@
     "rust": "src/admin/media_helpers.rs::media_upload_max_image_resize",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::media_upload_max_image_resize is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:media_upload_tabs": {
-    "rust": "src/admin/media_upload.rs (media_upload_tabs)",
+    "rust": "src/admin/media_upload.rs::media_upload_tabs",
     "cases": [
       "admin:core"
     ]
@@ -215,7 +227,8 @@
     "rust": "src/admin/media_helpers.rs::media_upload_text_after",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::media_upload_text_after is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:media_upload_type_form": {
     "rust": "src/admin/media_upload.rs (render_type_form)",
@@ -238,7 +251,7 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/media.php:the_media_upload_tabs": {
-    "rust": "src/admin/media_upload.rs (the_media_upload_tabs)",
+    "rust": "src/admin/media_upload.rs::the_media_upload_tabs",
     "cases": [
       "admin:core"
     ]
@@ -253,19 +266,22 @@
     "rust": "src/admin/media.rs::wp_add_id3_tag_data",
     "cases": [
       "media:content-tags"
-    ]
+    ],
+    "unverified": "wprs::admin::media::wp_add_id3_tag_data is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:wp_caption_input_textarea": {
     "rust": "src/admin/media_helpers.rs::wp_caption_input_textarea",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::wp_caption_input_textarea is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:wp_get_media_creation_timestamp": {
     "rust": "src/admin/media.rs::wp_get_media_creation_timestamp",
     "cases": [
       "media:content-tags"
-    ]
+    ],
+    "unverified": "wprs::admin::media::wp_get_media_creation_timestamp is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:wp_iframe": {
     "rust": "src/admin/page.rs (wp_iframe; legacy media popup HTML wrapper without admin bar or wp-auth-check)",
@@ -284,7 +300,8 @@
     "rust": "src/admin/media_helpers.rs::wp_media_insert_url_form",
     "cases": [
       "taxonomy-api:insert-url-form"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::wp_media_insert_url_form is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/media.php:wp_media_upload_handler": {
     "rust": "src/admin/media_upload.rs (handle default type/tab dispatch)",
@@ -413,7 +430,8 @@
     "rust": "src/admin/media_helpers.rs::get_upload_iframe_src",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::get_upload_iframe_src is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-admin/includes/media.php:get_media_item_args": {
     "rust": "src/admin/media_ops.rs::get_compat_media_markup",
@@ -459,7 +477,8 @@
     "rust": "src/admin/media_helpers.rs::image_size_input_fields",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::media_helpers::image_size_input_fields is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-admin/includes/media.php:media_buttons_context": {
     "rust": "src/admin/media_ops.rs::media_buttons",
@@ -584,7 +603,8 @@
     "rust": "src/admin/media.rs::check_upload_ui_over_quota",
     "cases": [
       "taxonomy-api:term-data-embed-hooks"
-    ]
+    ],
+    "unverified": "wprs::admin::media::check_upload_ui_over_quota is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-admin/includes/media.php:wp_edit_form_attachment_display": {
     "rust": "src/admin/media_ops.rs::edit_form_image_editor",
@@ -618,6 +638,7 @@
     "rust": "src/admin/media.rs::wp_read_video_metadata",
     "cases": [
       "taxonomy-api:media-remaining"
-    ]
+    ],
+    "unverified": "wprs::admin::media::wp_read_video_metadata is linked with the harness commands and absent from the app-only build."
   }
 }
