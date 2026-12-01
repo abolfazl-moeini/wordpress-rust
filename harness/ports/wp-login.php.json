@@ -1,6 +1,6 @@
 {
   "function:wp-login.php:login_footer": {
-    "rust": "src/login.rs Login::footer (no language packs)",
+    "rust": "src/entry_points/wp_login/mod.rs::Login::footer",
     "cases": [
       "http:login",
       "http:login-lostpassword",
@@ -11,7 +11,8 @@
       "http:login-checkemail-confirm",
       "http:login-checkemail-registered",
       "http:login-redirect-to",
-      "http:login-unknown-action"
+      "http:login-unknown-action",
+      "login:password-sign-on"
     ]
   },
   "function:wp-login.php:login_header": {
