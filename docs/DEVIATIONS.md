@@ -318,7 +318,8 @@ answers 501: that plugin's code cannot run.
 
 Rust extension discovery supplies metadata to `wprs doctor`. General
 extension linking and registration are unsupported. `wprs build` rejects
-extension manifests it cannot link. Plugin management in wp-admin and the
+extension manifests it cannot link. The doctor checks whether the active
+theme is runnable. Plugin management in wp-admin and the
 REST API refuses compiled-in Rust plugins until it can render their
 metadata and execute their lifecycle operations correctly.
 

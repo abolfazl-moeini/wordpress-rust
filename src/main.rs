@@ -575,7 +575,7 @@ enum Command {
         #[arg(long, default_value = ".")]
         root: PathBuf,
     },
-    /// Rebuild `wprs` with any plugins or themes in `wp-content/` and report per-plugin diagnostics (SPEC §9.5).
+    /// Rebuild `wprs` and report unsupported plugin or theme manifests (SPEC §9.5).
     Build {
         /// Build with `--release` optimizations (default: true).
         #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
