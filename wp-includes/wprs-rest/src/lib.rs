@@ -303,6 +303,10 @@ pub trait RestContext:
     fn wp_nonce_header(&self) -> Option<&[u8]>;
     /// Whether the request carries an Authorization header.
     fn has_authorization(&self) -> bool;
+    /// Whether the incoming request arrived over HTTPS (`is_ssl()`).
+    fn is_ssl(&self) -> bool {
+        false
+    }
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&[], None)
     }
@@ -1686,53 +1690,73 @@ pub fn serve<C: RestContext + 'static>(
     let auth = authenticate(ctx)?;
     // determine_current_user: wp_validate_logged_in_cookie runs before
     // wp_validate_application_password (both priority 20, added in that
-    // order), so a cookie session makes an Authorization header irrelevant
-    // to authentication. Application passwords themselves are not ported.
-    if ctx.has_authorization() && auth.user_id == 0 {
-        return unsupported("Authorization headers on REST requests");
-    }
+    // order), so a cookie session takes precedence over Basic auth.
     let mut logged_in = auth.user_id != 0;
     let mut force_nocache = false;
     let mut auth_error = None;
-    // rest_cookie_check_errors: $_REQUEST['_wpnonce'] before X-WP-Nonce.
-    let nonce = match get.get(&Key::from_bytes(b"_wpnonce".to_vec())) {
-        Some(Value::String(nonce)) => Some(nonce.clone()),
-        Some(_) => return unsupported("non-string _wpnonce"),
-        None => ctx.wp_nonce_header().map(<[u8]>::to_vec),
-    };
-    match nonce {
-        None => logged_in = false,
-        Some(nonce) => {
-            let action = text(b"wp_rest");
-            match wprs_auth::cookie::wp_verify_nonce(
-                ctx,
-                &nonce,
-                &action,
-                auth.user_id,
-                &auth.token,
-            )
-            .map_err(|e| RestError::Unsupported(e.to_string()))?
-            {
-                None => {
-                    force_nocache = true;
-                    auth_error = Some(RestErrorResponse {
-                        code: "rest_cookie_invalid_nonce",
-                        message: "Cookie check failed",
-                        status: 403,
-                    });
-                }
-                Some(_) => {
-                    if auth.user_id != 0 {
-                        ctx.set_current_user(auth.user_id);
+    let mut authenticated_via_app_password = false;
+    if ctx.has_authorization() && auth.user_id == 0 {
+        match application_passwords::authenticate_basic_request(ctx)? {
+            application_passwords::BasicAuthOutcome::None => {}
+            application_passwords::BasicAuthOutcome::Authenticated { user_id } => {
+                ctx.set_current_user(user_id);
+                logged_in = true;
+                authenticated_via_app_password = true;
+            }
+            application_passwords::BasicAuthOutcome::Failed(err) => {
+                force_nocache = true;
+                auth_error = Some(err);
+            }
+        }
+    }
+    // rest_application_password_check_errors (priority 90) runs before
+    // rest_cookie_check_errors (priority 100); when an application password
+    // authenticated (or failed), cookie nonce validation is skipped.
+    if !authenticated_via_app_password && auth_error.is_none() {
+        // rest_cookie_check_errors: $_REQUEST['_wpnonce'] before X-WP-Nonce.
+        let nonce = match get.get(&Key::from_bytes(b"_wpnonce".to_vec())) {
+            Some(Value::String(nonce)) => Some(nonce.clone()),
+            Some(_) => return unsupported("non-string _wpnonce"),
+            None => ctx.wp_nonce_header().map(<[u8]>::to_vec),
+        };
+        match nonce {
+            None => logged_in = false,
+            Some(nonce) => {
+                let action = text(b"wp_rest");
+                match wprs_auth::cookie::wp_verify_nonce(
+                    ctx,
+                    &nonce,
+                    &action,
+                    auth.user_id,
+                    &auth.token,
+                )
+                .map_err(|e| RestError::Unsupported(e.to_string()))?
+                {
+                    None => {
+                        force_nocache = true;
+                        auth_error = Some(RestErrorResponse {
+                            code: "rest_cookie_invalid_nonce",
+                            message: "Cookie check failed",
+                            status: 403,
+                        });
                     }
-                    let fresh =
-                        wprs_auth::cookie::wp_create_nonce(ctx, &action, auth.user_id, &auth.token)
-                            .map_err(|e| RestError::Unsupported(e.to_string()))?;
-                    send_header(
-                        &mut headers,
-                        "X-WP-Nonce",
-                        String::from_utf8_lossy(&fresh).into_owned(),
-                    );
+                    Some(_) => {
+                        if auth.user_id != 0 {
+                            ctx.set_current_user(auth.user_id);
+                        }
+                        let fresh = wprs_auth::cookie::wp_create_nonce(
+                            ctx,
+                            &action,
+                            auth.user_id,
+                            &auth.token,
+                        )
+                        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+                        send_header(
+                            &mut headers,
+                            "X-WP-Nonce",
+                            String::from_utf8_lossy(&fresh).into_owned(),
+                        );
+                    }
                 }
             }
         }

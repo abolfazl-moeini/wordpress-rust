@@ -38,9 +38,76 @@ struct CachedEntry {
     loaded: Arc<LoadedLocale>,
 }
 
+struct AdminCachedEntry {
+    default_mtime: Option<SystemTime>,
+    admin_mtime: Option<SystemTime>,
+    loaded: Arc<LoadedLocale>,
+}
+
 fn cache() -> &'static RwLock<HashMap<PathBuf, CachedEntry>> {
     static CACHE: OnceLock<RwLock<HashMap<PathBuf, CachedEntry>>> = OnceLock::new();
     CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+fn admin_cache() -> &'static RwLock<HashMap<PathBuf, AdminCachedEntry>> {
+    static ADMIN_CACHE: OnceLock<RwLock<HashMap<PathBuf, AdminCachedEntry>>> = OnceLock::new();
+    ADMIN_CACHE.get_or_init(|| RwLock::new(HashMap::new()))
+}
+
+/// Load and cache the merged `wp-admin` textdomain (`{locale}.mo` + `admin-{locale}.mo`).
+///
+/// Matches WordPress `load_default_textdomain()` when `is_admin()` is true:
+/// `{locale}.mo` is checked first and `admin-{locale}.mo` fills in all
+/// admin-only translations. For empty locale or `"en_US"`, returns the static
+/// English locale without disk I/O.
+pub fn load_admin_locale(lang_dir: Option<&Path>, locale: &str) -> Arc<LoadedLocale> {
+    let locale = locale.trim();
+    if locale.is_empty() || locale == "en_US" {
+        return LoadedLocale::english();
+    }
+    let Some(dir) = lang_dir else {
+        return fallback_locale(locale);
+    };
+    let default_path = dir.join(format!("{locale}.mo"));
+    let admin_path = dir.join(format!("admin-{locale}.mo"));
+    let default_mtime = std::fs::metadata(&default_path)
+        .and_then(|m| m.modified())
+        .ok();
+    let admin_mtime = std::fs::metadata(&admin_path)
+        .and_then(|m| m.modified())
+        .ok();
+
+    if let Ok(guard) = admin_cache().read()
+        && let Some(entry) = guard.get(&admin_path)
+        && entry.default_mtime == default_mtime
+        && entry.admin_mtime == admin_mtime
+    {
+        return Arc::clone(&entry.loaded);
+    }
+
+    let mut catalog = MoCatalog::from_file(&default_path).unwrap_or_default();
+    if let Ok(admin_cat) = MoCatalog::from_file(&admin_path) {
+        catalog.merge_fallback(admin_cat);
+    }
+    let catalog = Arc::new(catalog);
+    let wp_locale = Arc::new(WpLocale::from_catalog(&catalog));
+    let loaded = Arc::new(LoadedLocale {
+        locale: locale.to_owned(),
+        catalog,
+        wp_locale,
+    });
+
+    if let Ok(mut guard) = admin_cache().write() {
+        guard.insert(
+            admin_path,
+            AdminCachedEntry {
+                default_mtime,
+                admin_mtime,
+                loaded: Arc::clone(&loaded),
+            },
+        );
+    }
+    loaded
 }
 
 /// Load and cache `{lang_dir}/{locale}.mo` for the default textdomain.

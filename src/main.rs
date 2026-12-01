@@ -1047,6 +1047,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         "authorization",
         "if-none-match",
         "if-modified-since",
+        "x-forwarded-proto",
     ]
     .iter()
     .filter_map(|name| {
@@ -2284,6 +2285,12 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn has_authorization(&self) -> bool {
         self.authorization
+    }
+    fn is_ssl(&self) -> bool {
+        self.request_headers
+            .iter()
+            .find(|(n, _)| n == "x-forwarded-proto")
+            .is_some_and(|(_, v)| v.eq_ignore_ascii_case(b"https"))
     }
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&self.rest_body.0, self.rest_body.1.as_deref())

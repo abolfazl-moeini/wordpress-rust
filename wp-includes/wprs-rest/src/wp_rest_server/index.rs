@@ -416,11 +416,24 @@ pub(crate) fn get_index<C: RestContext>(ctx: &mut C, q: &Query) -> Outcome {
                 .collect(),
         ),
     );
-    // rest_add_application_passwords_to_index adds nothing unless
-    // wp_is_application_passwords_available(): is_ssl() or a 'local'
-    // environment, neither of which applies to an HTTP production site.
-    require_unhooked(ctx, "wp_is_application_passwords_available")?;
-    data.insert(key("authentication"), Value::Array(PhpArray::new()));
+    // rest_add_application_passwords_to_index adds the authorization endpoint
+    // when wp_is_application_passwords_available() is true.
+    let mut authentication = PhpArray::new();
+    if crate::application_passwords::available(ctx)? {
+        let siteurl = match wprs_options::get(ctx, "siteurl", None)? {
+            Value::String(s) => String::from_utf8_lossy(&s).trim_end_matches('/').to_owned(),
+            _ => String::new(),
+        };
+        let auth_url = format!("{siteurl}/wp-admin/authorize-application.php");
+        authentication.insert(
+            key("application-passwords"),
+            assoc(vec![(
+                "endpoints",
+                assoc(vec![("authorization", text(auth_url.as_bytes()))]),
+            )]),
+        );
+    }
+    data.insert(key("authentication"), Value::Array(authentication));
     let routes = data_for_routes(ctx, None)?;
     data.insert(key("routes"), routes);
     // Media processing settings for users who can upload files.
