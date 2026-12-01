@@ -4,7 +4,7 @@
 //! callbacks on the block's own filters.
 use crate::blocks::{escape_html, wrapper_attributes};
 use crate::widgets::{
-    attributes, default_locale, get, key, query_var, require_unhooked, strval, truthy, unsupported,
+    attributes, get, key, query_var, require_unhooked, strval, truthy, unsupported,
 };
 use crate::{ThemeContext, ThemeError};
 use wprs_blocks::Block;
@@ -70,7 +70,7 @@ fn create_item<C: ThemeContext>(
 fn post_title<C: ThemeContext>(ctx: &mut C, post: &Row) -> Result<Vec<u8>, ThemeError> {
     let title = content::get_the_title(ctx, post)?;
     Ok(if title.is_empty() {
-        b"(no title)".to_vec()
+        wprs_feeds::i18n::translate(ctx, "(no title)")?.into_bytes()
     } else {
         title
     })
@@ -167,13 +167,19 @@ fn archive_items<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<Ite
                 if !year.iter().all(u8::is_ascii_digit) {
                     return unsupported("breadcrumbs mktime with a non-numeric year");
                 }
-                let name = crate::widgets::month_name(month_number)?;
+                let loaded = wprs_feeds::i18n::loaded_locale(ctx)?;
+                let loc_month = loaded.wp_locale.get_month(month_number as u32);
+                let name = if loc_month.is_empty() {
+                    crate::widgets::month_name(month_number)?.to_owned()
+                } else {
+                    loc_month.to_owned()
+                };
                 if day != 0 {
                     let url = permalinks::get_month_link(ctx, &year_text, month_number)?;
-                    items.push(item(name, Some(url)));
+                    items.push(item(name.into_bytes(), Some(url)));
                     items.push(create_item(ctx, day.to_string().into_bytes(), paged)?);
                 } else {
-                    items.push(create_item(ctx, name.as_bytes().to_vec(), paged)?);
+                    items.push(create_item(ctx, name.into_bytes(), paged)?);
                 }
             } else {
                 items.push(create_item(ctx, year, paged)?);
@@ -388,18 +394,18 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
     if !truthy(&attrs, "showOnHomePage") && front {
         return Ok(Vec::new());
     }
-    default_locale(ctx)?;
     let is_home = main.flags.is_home;
     let page_for_posts = wprs_options::get(ctx, "page_for_posts", None)?;
     let mut items: Vec<Item> = Vec::new();
     let show_on_front = wprs_options::get(ctx, "show_on_front", None)?;
     if truthy(&attrs, "showHomeItem") {
+        let home_label = wprs_feeds::i18n::translate(ctx, "Home")?.into_bytes();
         if !front || (show_on_front == text(b"page") && int_var(ctx, "page") > 1) {
             let home = content::home_url(ctx, b"/")?;
-            items.push(item(b"Home".to_vec(), Some(home)));
+            items.push(item(home_label, Some(home)));
         } else {
             let paged = is_paged(ctx);
-            items.push(create_item(ctx, b"Home".to_vec(), paged)?);
+            items.push(create_item(ctx, home_label, paged)?);
         }
     }
     if is_home {
@@ -432,13 +438,16 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         let search = content::esc_attr(ctx, &search)?;
         let trimmed = wprs_formatting::chars::wp_trim_words(ctx, &search, 10, None)
             .map_err(|e| ThemeError::Unsupported(format!("wp_trim_words: {e:?}")))?;
-        let label = [b"Search results for: \"".as_slice(), &trimmed, b"\""].concat();
+        let tpl = wprs_feeds::i18n::translate(ctx, "Search results for: \"%s\"")?;
+        let label =
+            wprs_feeds::i18n::sprintf_str(&tpl, &[&String::from_utf8_lossy(&trimmed)]).into_bytes();
         items.push(create_item(ctx, label, paged)?);
         if paged {
             items.push(page_number_item(ctx, "paged"));
         }
     } else if main.flags.is_404 {
-        items.push(item(b"Page not found".to_vec(), None));
+        let not_found = wprs_feeds::i18n::translate(ctx, "Page not found")?.into_bytes();
+        items.push(item(not_found, None));
     } else if main.flags.is_archive {
         items.extend(archive_items(ctx, &main)?);
     } else {
@@ -463,7 +472,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Vec<u8>, Th
         escaped_separator.push(c);
     }
     let style = [b"--separator: \"".as_slice(), &escaped_separator, b"\";"].concat();
-    let wrapper = wrapper_attributes(ctx, block, b"", &style, Some(b"Breadcrumbs"))?;
+    let aria_breadcrumbs = wprs_feeds::i18n::translate(ctx, "Breadcrumbs")?;
+    let wrapper = wrapper_attributes(ctx, block, b"", &style, Some(aria_breadcrumbs.as_bytes()))?;
     let mut list = Vec::new();
     for entry in items {
         let label = if entry.allow_html {

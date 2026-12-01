@@ -179,12 +179,8 @@ pub(crate) fn require_unhooked<C: ThemeContext>(
     Ok(())
 }
 
-/// The ported strings are the untranslated `__()` source strings.
+/// Ensure translation hooks are not overridden for widget block strings.
 pub(crate) fn default_locale<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
-    let locale = wprs_options::get(ctx, "WPLANG", None)?;
-    if locale.to_bool() && locale != Value::String(b"en_US".to_vec()) {
-        return unsupported("localized widget block strings");
-    }
     require_unhooked(ctx, &["gettext", "gettext_with_context", "locale"])
 }
 

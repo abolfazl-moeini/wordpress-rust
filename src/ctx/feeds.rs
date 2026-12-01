@@ -35,6 +35,16 @@ impl wprs_feeds::FeedContext for Ctx {
     fn version(&self) -> &'static str {
         "7.1.4"
     }
+    fn languages_dir(&self) -> Option<std::path::PathBuf> {
+        if let Some(config::Constant::String(dir)) = self.wp_constants.get("WP_LANG_DIR")
+            && !dir.is_empty()
+        {
+            return Some(std::path::PathBuf::from(dir));
+        }
+        crate::login::INSTALL_ROOT
+            .get()
+            .map(|root| root.join("wp-content/languages"))
+    }
     /// WP_ADMIN is defined by every wp-admin entry point.
     fn is_admin(&self) -> bool {
         self.request_uri.starts_with(b"/wp-admin/")

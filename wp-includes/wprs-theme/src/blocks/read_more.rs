@@ -55,7 +55,7 @@ pub fn render<C: ThemeContext>(
     // `! empty( $attributes['content'] )` *before* calling `wp_kses_post()`.
     let more = match string(block, "content").filter(|c| !c.is_empty() && c != b"0") {
         Some(more) => crate::classic::general::wp_kses_post(ctx, &more)?,
-        None => b"Read more".to_vec(),
+        None => wprs_feeds::i18n::translate(ctx, "Read more")?.into_bytes(),
     };
     // `linkTarget` has schema `{"type": "string", "default": "_self"}`: any
     // valid string (including `""` or `"0"`) is preserved; non-strings revert to

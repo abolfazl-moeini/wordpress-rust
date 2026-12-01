@@ -34,7 +34,8 @@ fn comment_text_raw<C: ThemeContext>(ctx: &mut C, comment: &Row) -> Result<Vec<u
         let link = comment_link(ctx, &parent)?;
         let link = content::esc_url(ctx, &link)?;
         let name = comment_author(ctx, &parent)?;
-        let format = wprs_formatting::chars::ent2ncr(ctx, b"In reply to %s.");
+        let translated = wprs_feeds::i18n::translate(ctx, "In reply to %s.")?;
+        let format = wprs_formatting::chars::ent2ncr(ctx, translated.as_bytes());
         let anchor = [b"<a href=\"".as_slice(), &link, b"\">", &name, b"</a>"].concat();
         let Some(at) = format.windows(2).position(|w| w == b"%s") else {
             return unsupported("translated reply prefixes");
@@ -70,7 +71,8 @@ fn printf_ncr<C: ThemeContext>(
     format: &[u8],
     args: &[&[u8]],
 ) -> Result<Vec<u8>, ThemeError> {
-    let format = wprs_formatting::chars::ent2ncr(ctx, format);
+    let translated = wprs_feeds::i18n::translate(ctx, &String::from_utf8_lossy(format))?;
+    let format = wprs_formatting::chars::ent2ncr(ctx, translated.as_bytes());
     let mut out = Vec::new();
     let mut next = 0;
     let mut i = 0;
@@ -159,9 +161,13 @@ fn item<C: ThemeContext>(
     out.extend(b"</guid>\n\n\t\t");
     if content::post_password_required(ctx, &post) {
         out.extend(b"\t\t\t<description>");
+        let protected_msg = wprs_feeds::i18n::translate(
+            ctx,
+            "Protected Comments: Please enter your password to view comments.",
+        )?;
         out.extend(wprs_formatting::chars::ent2ncr(
             ctx,
-            b"Protected Comments: Please enter your password to view comments.",
+            protected_msg.as_bytes(),
         ));
         out.extend(b"</description>\n\t\t\t<content:encoded><![CDATA[");
         out.extend(content::password_form(ctx, &post)?);

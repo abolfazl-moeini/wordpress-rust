@@ -89,10 +89,13 @@ fn add_skip_link<C: ThemeContext>(ctx: &mut C, html: Vec<u8>) -> Result<Vec<u8>,
     };
     let updated = processor.get_updated_html();
     let href = wprs_feeds::content::esc_url(ctx, &[b"#".as_slice(), &id].concat())?;
+    let skip_text = wprs_feeds::i18n::translate(ctx, "Skip to content")?;
     let link = [
         b"<a class=\"skip-link screen-reader-text\" id=\"wp-skip-link\" href=\"".as_slice(),
         &href,
-        b"\">Skip to content</a>",
+        b"\">",
+        skip_text.as_bytes(),
+        b"</a>",
     ]
     .concat();
     if !updated[insertion..].starts_with(b"<div class=\"wp-site-blocks\">") {

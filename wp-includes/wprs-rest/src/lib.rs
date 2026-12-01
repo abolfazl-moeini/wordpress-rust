@@ -533,9 +533,20 @@ pub(crate) struct RestErrorResponse {
 }
 impl RestErrorResponse {
     pub fn into_response(self) -> RestResponse {
+        let message = self.message;
+        self.into_response_with_message(message.as_bytes())
+    }
+
+    pub fn into_response_localized<C: RestContext>(self, ctx: &mut C) -> RestResponse {
+        let translated = wprs_feeds::i18n::translate(ctx, self.message)
+            .unwrap_or_else(|_| self.message.to_owned());
+        self.into_response_with_message(translated.as_bytes())
+    }
+
+    fn into_response_with_message(self, message: &[u8]) -> RestResponse {
         let mut response = RestResponse::new(assoc(vec![
             ("code", text(self.code.as_bytes())),
-            ("message", text(self.message.as_bytes())),
+            ("message", text(message)),
             (
                 "data",
                 assoc(vec![("status", Value::Int(i64::from(self.status)))]),
@@ -1109,7 +1120,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
                 message: "No route was found matching the URL and request method.",
                 status: 404,
             }
-            .into_response(),
+            .into_response_localized(ctx),
         ));
     };
     if wprs_auth::capabilities::CapabilityContext::current_user_id(ctx) != 0
@@ -1234,7 +1245,7 @@ fn dispatch_with_query<C: RestContext + 'static>(
     };
     let mut response = match outcome? {
         Ok(response) => response,
-        Err(error) => error.into_response(),
+        Err(error) => error.into_response_localized(ctx),
     };
     response.matched_route = Some(matched.index);
     Ok(Some(response))
@@ -1707,7 +1718,7 @@ pub fn serve<C: RestContext + 'static>(
         }
     }
     let mut result = match auth_error {
-        Some(error) => error.into_response(),
+        Some(error) => error.into_response_localized(ctx),
         None => dispatch(ctx, &route, &method, get)?,
     };
     if let Some(raw_body) = result.raw_body.take() {

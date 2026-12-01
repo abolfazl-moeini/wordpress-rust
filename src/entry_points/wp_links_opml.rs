@@ -94,11 +94,14 @@ pub(crate) fn render(
         .ok_or("an unrepresentable request time")?
         .format("%a, %d %b %Y %H:%M:%S")
         .to_string();
+    let links_tpl = wprs_feeds::i18n::translate(ctx, "Links for %s")
+        .unwrap_or_else(|_| "Links for %s".to_owned());
+    let links_title = wprs_feeds::i18n::sprintf_str(&links_tpl, &[&String::from_utf8_lossy(&name)]);
     let mut body = Vec::new();
     body.extend_from_slice(
-        b"<?xml version=\"1.0\"?>\n<opml version=\"1.0\">\n\t<head>\n\t\t<title>\n\t\tLinks for ",
+        b"<?xml version=\"1.0\"?>\n<opml version=\"1.0\">\n\t<head>\n\t\t<title>\n\t\t",
     );
-    body.extend_from_slice(&name);
+    body.extend_from_slice(links_title.as_bytes());
     body.extend_from_slice(b"\t\t</title>\n\t\t<dateCreated>");
     body.extend_from_slice(date.as_bytes());
     body.extend_from_slice(b" GMT</dateCreated>\n\t\t");

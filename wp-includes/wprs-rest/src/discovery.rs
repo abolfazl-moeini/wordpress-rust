@@ -222,8 +222,19 @@ fn prepare_type<C: RestContext>(
     if let Some(e) = &extra {
         fields.push(("capabilities", e.capabilities.clone()));
     }
+    let desc = if ty.description.is_empty() {
+        String::new()
+    } else {
+        wprs_feeds::i18n::translate(ctx, ty.description)?
+    };
+    let label = match ty.name {
+        "nav_menu_item" | "wp_font_family" | "wp_font_face" => {
+            wprs_feeds::i18n::translate(ctx, ty.label)?
+        }
+        _ => wprs_feeds::i18n::translate_context(ctx, ty.label, "post type general name")?,
+    };
     fields.extend([
-        ("description", text(ty.description.as_bytes())),
+        ("description", text(desc.as_bytes())),
         ("hierarchical", Value::Bool(ty.hierarchical)),
         ("has_archive", Value::Bool(false)),
     ]);
@@ -235,7 +246,7 @@ fn prepare_type<C: RestContext>(
         ]);
     }
     fields.extend([
-        ("name", text(ty.label.as_bytes())),
+        ("name", text(label.as_bytes())),
         ("slug", text(ty.name.as_bytes())),
         ("icon", ty.icon.map_or(Value::Null, |i| text(i.as_bytes()))),
     ]);
@@ -367,8 +378,13 @@ fn prepare_taxonomy<C: RestContext>(
     } else {
         None
     };
+    let tax_label = if tax.name == "nav_menu" {
+        wprs_feeds::i18n::translate(ctx, tax.label)?
+    } else {
+        wprs_feeds::i18n::translate_context(ctx, tax.label, "taxonomy general name")?
+    };
     let mut fields = vec![
-        ("name", text(tax.label.as_bytes())),
+        ("name", text(tax_label.as_bytes())),
         ("slug", text(tax.name.as_bytes())),
     ];
     if let Some(e) = &extra {
@@ -603,7 +619,16 @@ fn prepare_status<C: RestContext>(
             .is_none_or(|f| f.iter().any(|f| f == name.as_bytes()))
     };
     require_unhooked(ctx, "rest_prepare_status")?;
-    let label = status_label(status.name.as_bytes()).expect("core post status label");
+    let raw_label = status_label(status.name.as_bytes()).expect("core post status label");
+    let label = match status.name {
+        "publish" | "future" | "draft" | "pending" | "private" | "trash" => {
+            wprs_feeds::i18n::translate_context(ctx, raw_label, "post status")?
+        }
+        "request-pending" | "request-confirmed" | "request-failed" | "request-completed" => {
+            wprs_feeds::i18n::translate_context(ctx, raw_label, "request status")?
+        }
+        _ => raw_label.to_owned(),
+    };
     let mut fields = vec![("name", text(label.as_bytes()))];
     if edit {
         fields.push(("private", Value::Bool(status.private)));

@@ -2,7 +2,7 @@
 //! get_the_block_template_html, with the wp_head and wp_footer output the
 //! bundled theme produces (styles queue, feeds, REST discovery, script
 //! modules, fonts and the emoji loader).
-use crate::styles::{Style, Styles, block_style, print_styles};
+use crate::styles::{Style, Styles, print_styles};
 use crate::{ThemeContext, ThemeError};
 use serde_json::Value as Json;
 use wprs_feeds::content;
@@ -262,13 +262,32 @@ fn shortlink<C: ThemeContext>(ctx: &mut C, post: &wprs_query::Row) -> Result<Vec
 }
 
 /// get_taxonomy( $taxonomy )->labels->singular_name for public taxonomies.
-pub(crate) fn taxonomy_singular_name(taxonomy: &[u8]) -> Result<&'static [u8], ThemeError> {
-    match taxonomy {
-        b"category" => Ok(b"Category"),
-        b"post_tag" => Ok(b"Tag"),
-        b"post_format" => Ok(b"Format"),
-        _ => unsupported("labels of other taxonomies"),
+pub(crate) fn taxonomy_singular_name<C: ThemeContext>(
+    ctx: &mut C,
+    taxonomy: &[u8],
+) -> Result<Vec<u8>, ThemeError> {
+    let translated = match taxonomy {
+        b"category" => {
+            wprs_feeds::i18n::translate_context(ctx, "Category", "taxonomy singular name")?
+        }
+        b"post_tag" => wprs_feeds::i18n::translate_context(ctx, "Tag", "taxonomy singular name")?,
+        b"post_format" => wprs_feeds::i18n::translate_context(ctx, "Format", "post format")?,
+        _ => return unsupported("labels of other taxonomies"),
+    };
+    Ok(translated.into_bytes())
+}
+
+/// Localize a `post_format` term display name (`_post_format_get_term()`).
+fn localized_term_name<C: ThemeContext>(
+    ctx: &mut C,
+    term: &wprs_query::Row,
+) -> Result<Vec<u8>, ThemeError> {
+    let raw = term_field(term, "name");
+    if term_field(term, "taxonomy") == b"post_format" {
+        let s = String::from_utf8_lossy(&raw);
+        return Ok(wprs_feeds::i18n::translate_context(ctx, &s, "Post format")?.into_bytes());
     }
+    Ok(raw)
 }
 
 /// WP_Query::is_front_page() for the main query and its queried object.
@@ -315,10 +334,12 @@ pub fn document_title<C: ThemeContext>(
     let f = main.flags;
     let front = is_front_page(ctx, main, queried)?;
     let title: Vec<u8> = if f.is_404 {
-        b"Page not found".to_vec()
+        wprs_feeds::i18n::translate(ctx, "Page not found")?.into_bytes()
     } else if f.is_search {
         let s = search_query(ctx, main, true)?;
-        [b"Search Results for &#8220;".as_slice(), &s, b"&#8221;"].concat()
+        let s_str = String::from_utf8_lossy(&s);
+        let tpl = wprs_feeds::i18n::translate(ctx, "Search Results for &#8220;%s&#8221;")?;
+        wprs_feeds::i18n::sprintf_str(&tpl, &[&s_str]).into_bytes()
     } else if front {
         bloginfo_display(ctx, "name", "blogname")?
     } else if f.is_post_type_archive {
@@ -326,12 +347,15 @@ pub fn document_title<C: ThemeContext>(
     } else if f.is_tax {
         // single_term_title( '', false ).
         match queried {
-            Some(QueriedObject::Term(term)) => string(apply_filters(
-                ctx,
-                "single_term_title",
-                Value::String(term_field(term, "name")),
-                &[],
-            ))?,
+            Some(QueriedObject::Term(term)) => {
+                let term_name = localized_term_name(ctx, term)?;
+                string(apply_filters(
+                    ctx,
+                    "single_term_title",
+                    Value::String(term_name),
+                    &[],
+                ))?
+            }
             _ => Vec::new(),
         }
     } else if f.is_home || f.is_singular {
@@ -368,9 +392,11 @@ pub fn document_title<C: ThemeContext>(
             _ => Vec::new(),
         }
     } else if f.is_year {
-        the_date(ctx, Some("Y"))?
+        let fmt = wprs_feeds::i18n::translate_context(ctx, "Y", "yearly archives date format")?;
+        the_date(ctx, Some(&fmt))?
     } else if f.is_month {
-        the_date(ctx, Some("F Y"))?
+        let fmt = wprs_feeds::i18n::translate_context(ctx, "F Y", "monthly archives date format")?;
+        the_date(ctx, Some(&fmt))?
     } else if f.is_day {
         the_date(ctx, None)?
     } else {
@@ -380,9 +406,11 @@ pub fn document_title<C: ThemeContext>(
     parts.insert(Key::from_bytes(b"title".to_vec()), Value::String(title));
     let page = paged(main, "paged").max(paged(main, "page"));
     if page >= 2 && !f.is_404 {
+        let tpl = wprs_feeds::i18n::translate(ctx, "Page %s")?;
+        let page_str = page.to_string();
         parts.insert(
             Key::from_bytes(b"page".to_vec()),
-            Value::String(format!("Page {page}").into_bytes()),
+            Value::String(wprs_feeds::i18n::sprintf_str(&tpl, &[&page_str]).into_bytes()),
         );
     }
     if front {
@@ -565,11 +593,14 @@ pub fn feed_links_with<C: ThemeContext>(
     for hook in ["default_feed", "feed_content_type"] {
         require_unhooked(ctx, hook)?;
     }
+    let sep_t = wprs_feeds::i18n::translate_context(ctx, "&raquo;", "feed link")?;
+    let feed_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s Feed")?;
+    let coms_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s Comments Feed")?;
     let merged = merge_feed_args(
         &[
-            (b"separator", b"&raquo;"),
-            (b"feedtitle", b"%1$s %2$s Feed"),
-            (b"comstitle", b"%1$s %2$s Comments Feed"),
+            (b"separator", sep_t.as_bytes()),
+            (b"feedtitle", feed_t.as_bytes()),
+            (b"comstitle", coms_t.as_bytes()),
         ],
         args,
     );
@@ -612,19 +643,25 @@ pub fn feed_links_extra_with<C: ThemeContext>(
     for hook in ["default_feed", "feed_content_type"] {
         require_unhooked(ctx, hook)?;
     }
+    let sep_t = wprs_feeds::i18n::translate_context(ctx, "&raquo;", "feed link")?;
+    let single_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s %3$s Comments Feed")?;
+    let cat_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s %3$s Category Feed")?;
+    let tag_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s %3$s Tag Feed")?;
+    let tax_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s %3$s %4$s Feed")?;
+    let author_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s Posts by %3$s Feed")?;
+    let search_t =
+        wprs_feeds::i18n::translate(ctx, "%1$s %2$s Search Results for &#8220;%3$s&#8221; Feed")?;
+    let posttype_t = wprs_feeds::i18n::translate(ctx, "%1$s %2$s %3$s Feed")?;
     let merged = merge_feed_args(
         &[
-            (b"separator", b"&raquo;"),
-            (b"singletitle", b"%1$s %2$s %3$s Comments Feed"),
-            (b"cattitle", b"%1$s %2$s %3$s Category Feed"),
-            (b"tagtitle", b"%1$s %2$s %3$s Tag Feed"),
-            (b"taxtitle", b"%1$s %2$s %3$s %4$s Feed"),
-            (b"authortitle", b"%1$s %2$s Posts by %3$s Feed"),
-            (
-                b"searchtitle",
-                b"%1$s %2$s Search Results for &#8220;%3$s&#8221; Feed",
-            ),
-            (b"posttypetitle", b"%1$s %2$s %3$s Feed"),
+            (b"separator", sep_t.as_bytes()),
+            (b"singletitle", single_t.as_bytes()),
+            (b"cattitle", cat_t.as_bytes()),
+            (b"tagtitle", tag_t.as_bytes()),
+            (b"taxtitle", tax_t.as_bytes()),
+            (b"authortitle", author_t.as_bytes()),
+            (b"searchtitle", search_t.as_bytes()),
+            (b"posttypetitle", posttype_t.as_bytes()),
         ],
         args,
     );
@@ -755,12 +792,12 @@ pub fn feed_links_extra_with<C: ThemeContext>(
         if show_tax_feed {
             match queried {
                 Some(QueriedObject::Term(term)) => {
-                    let singular = taxonomy_singular_name(&term_field(term, "taxonomy"))?;
+                    let singular = taxonomy_singular_name(ctx, &term_field(term, "taxonomy"))?;
                     let link = wprs_feeds::permalinks::get_term_feed_link(ctx, term)?;
-                    let tname = term_field(term, "name");
+                    let tname = localized_term_name(ctx, term)?;
                     let title = format_feed_title(
                         &feed_arg_bytes(&args, b"taxtitle"),
-                        &[&name, &sep, &tname, singular],
+                        &[&name, &sep, &tname, &singular],
                     );
                     Some((title, link))
                 }
@@ -1279,6 +1316,9 @@ pub(crate) fn body_classes<C: ThemeContext>(
     require_unhooked(ctx, "sanitize_html_class")?;
     let f = main.flags;
     let mut classes: Vec<Vec<u8>> = Vec::new();
+    if wprs_feeds::i18n::is_rtl(ctx)? {
+        classes.push(b"rtl".to_vec());
+    }
     if is_front_page(ctx, main, queried)? {
         classes.push(b"home".to_vec());
     }
@@ -1661,7 +1701,8 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
             styles.enqueue(&handle);
             continue;
         }
-        let Some(mut style) = block_style(&handle, &site) else {
+        let rtl = wprs_feeds::i18n::is_rtl(ctx)?;
+        let Some(mut style) = crate::styles::block_style_for(&handle, &site, rtl) else {
             return unsupported(&format!("style handle {handle}"));
         };
         // enqueue_block_styles_assets: register_block_style() inline CSS is
@@ -1906,20 +1947,14 @@ pub fn render<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<u8>, T
 
     let toolbar = crate::admin_bar::render(ctx, main)?;
     let charset = option(ctx, "blog_charset")?;
-    let lang = {
-        let locale = option(ctx, "WPLANG")?;
-        if !locale.is_empty() && locale != b"en_US" {
-            return unsupported("localized language attributes");
-        }
-        b"en-US".to_vec()
-    };
     require_unhooked(ctx, "language_attributes")?;
+    let lang_attrs = wprs_feeds::i18n::language_attributes(ctx, "html")?;
     let body_class = body_class(ctx, main, &queried)?;
     let charset = esc_attr(ctx, &charset)?;
     Ok([
-        b"<!DOCTYPE html>\n<html lang=\"".as_slice(),
-        &lang,
-        b"\">\n<head>\n\t<meta charset=\"",
+        b"<!DOCTYPE html>\n<html ".as_slice(),
+        &lang_attrs,
+        b">\n<head>\n\t<meta charset=\"",
         &charset,
         b"\" />\n\t",
         &head,
@@ -2724,24 +2759,21 @@ pub fn render_embed<C: ThemeContext>(ctx: &mut C, main: &WpQuery) -> Result<Vec<
     let embed_scripts = wprs_scripts::wp_get_inline_script_tag(ctx, &template_js, Vec::new())
         .map_err(|e| ThemeError::Unsupported(e.to_string()))?;
     // Late styles: block styles the excerpt's rendering enqueued.
+    let rtl = wprs_feeds::i18n::is_rtl(ctx)?;
     let mut late = Vec::new();
     for handle in ctx.render_state().enqueued_styles.clone() {
-        let Some(style) = block_style(&handle, &site) else {
+        let Some(style) = crate::styles::block_style_for(&handle, &site, rtl) else {
             return unsupported(&format!("late style handle {handle} in embeds"));
         };
         late.extend(crate::styles::style_tag(ctx, &style)?);
     }
     let emoji_script = emoji_detection_script(ctx)?;
 
-    let charset_lang = b"en-US";
-    let locale = option(ctx, "WPLANG")?;
-    if !locale.is_empty() && locale != b"en_US" {
-        return unsupported("localized language attributes");
-    }
+    let lang_attrs = wprs_feeds::i18n::language_attributes(ctx, "html")?;
     Ok([
-        b"<!DOCTYPE html>\n<html lang=\"".as_slice(),
-        charset_lang,
-        b"\" class=\"no-js\">\n<head>\n\t<title>",
+        b"<!DOCTYPE html>\n<html ".as_slice(),
+        &lang_attrs,
+        b" class=\"no-js\">\n<head>\n\t<title>",
         &title,
         b"</title>\n\t<meta http-equiv=\"X-UA-Compatible\" content=\"IE=edge\">\n\t",
         &head,
@@ -3063,9 +3095,10 @@ pub fn rest_legacy_widget_preview<C: ThemeContext>(
     styles.register(library);
     styles.enqueue("wp-block-library");
     // wp_enqueue_registered_block_scripts_and_styles().
+    let rtl = wprs_feeds::i18n::is_rtl(ctx)?;
     for block in wprs_blocks::registry::registration_order() {
         for handle in &block.style_handles {
-            if let Some(style) = block_style(handle, &site) {
+            if let Some(style) = crate::styles::block_style_for(handle, &site, rtl) {
                 styles.register(style);
                 styles.enqueue(handle);
             }
@@ -3133,13 +3166,12 @@ pub fn rest_legacy_widget_preview<C: ThemeContext>(
 
     let charset = option(ctx, "blog_charset")?;
     let charset = esc_attr(ctx, &charset)?;
-    let locale = option(ctx, "WPLANG")?;
-    if !locale.is_empty() && locale != b"en_US" {
-        return unsupported("localized language attributes");
-    }
+    let lang_attrs = wprs_feeds::i18n::language_attributes(ctx, "html")?;
     let body_class = body_class(ctx, &main, &queried)?;
     Ok([
-        b"\t\t<!doctype html>\n\t\t<html lang=\"en-US\">\n\t\t<head>\n\t\t\t<meta charset=\"".as_slice(),
+        b"\t\t<!doctype html>\n\t\t<html ".as_slice(),
+        &lang_attrs,
+        b">\n\t\t<head>\n\t\t\t<meta charset=\"",
         &charset,
         b"\" />\n\t\t\t<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />\n\t\t\t<link rel=\"profile\" href=\"https://gmpg.org/xfn/11\" />\n\t\t\t",
         &head,

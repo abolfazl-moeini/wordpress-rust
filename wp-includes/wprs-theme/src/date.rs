@@ -68,17 +68,19 @@ pub fn site_datetime<C: ThemeContext>(
     }
     Ok(datetime.with_timezone(&offset(ctx, datetime.naive_local())?))
 }
-/// English date() formats used by the bundled theme. Unsupported characters
-/// fail explicitly instead of being passed to chrono with different semantics.
+/// Localized `wp_date()` formatting using `WP_Locale` calendar names from `wprs-i18n`.
 pub fn format<C: ThemeContext>(
     ctx: &mut C,
     date: &DateTime<FixedOffset>,
     pattern: &str,
 ) -> Result<String, ThemeError> {
-    let locale = option(ctx, "WPLANG")?;
-    if !locale.is_empty() && locale != "en_US" {
-        return unsupported("localized post-date formatting");
-    }
+    use chrono::{Datelike, Timelike};
+    let loaded = wprs_feeds::i18n::loaded_locale(ctx)?;
+    let loc = &loaded.wp_locale;
+    let weekday = date.weekday().num_days_from_sunday() as usize;
+    let month = date.month();
+    let is_pm = date.hour() >= 12;
+
     let mut out = String::new();
     let mut chars = pattern.chars();
     while let Some(ch) = chars.next() {
@@ -91,10 +93,22 @@ pub fn format<C: ThemeContext>(
             }
             'd' => "%d",
             'j' => "%-d",
-            'D' => "%a",
-            'l' => "%A",
-            'F' => "%B",
-            'M' => "%b",
+            'D' => {
+                out.push_str(loc.get_weekday_abbrev(weekday));
+                continue;
+            }
+            'l' => {
+                out.push_str(loc.get_weekday(weekday));
+                continue;
+            }
+            'F' => {
+                out.push_str(loc.get_month(month));
+                continue;
+            }
+            'M' => {
+                out.push_str(loc.get_month_abbrev(month));
+                continue;
+            }
             'm' => "%m",
             'n' => "%-m",
             'Y' => "%Y",
@@ -105,13 +119,26 @@ pub fn format<C: ThemeContext>(
             'g' => "%-I",
             'i' => "%M",
             's' => "%S",
-            'a' => "%P",
-            'A' => "%p",
+            'a' => {
+                out.push_str(loc.get_meridiem(if is_pm { "pm" } else { "am" }));
+                continue;
+            }
+            'A' => {
+                out.push_str(loc.get_meridiem(if is_pm { "PM" } else { "AM" }));
+                continue;
+            }
             'P' => "%:z",
             'O' => "%z",
             'U' => "%s",
             'c' => "%Y-%m-%dT%H:%M:%S%:z",
-            'r' => "%a, %d %b %Y %H:%M:%S %z",
+            'r' => {
+                out.push_str(loc.get_weekday_abbrev(weekday));
+                out.push_str(", ");
+                out.push_str(&date.format("%d ").to_string());
+                out.push_str(loc.get_month_abbrev(month));
+                out.push_str(&date.format(" %Y %H:%M:%S %z").to_string());
+                continue;
+            }
             'S' => {
                 // English ordinal suffix of the day of the month.
                 use chrono::Datelike;

@@ -341,13 +341,9 @@ pub(crate) fn serve(ctx: &mut Ctx, main: &WpQuery, entry: bool) -> Result<Respon
     }
 
     if post_id == 0 {
-        return trackback_response(
-            ctx,
-            headers,
-            status,
-            true,
-            b"I really need an ID for this to work.",
-        );
+        let msg = wprs_feeds::i18n::translate(ctx, "I really need an ID for this to work.")
+            .unwrap_or_else(|_| "I really need an ID for this to work.".to_owned());
+        return trackback_response(ctx, headers, status, true, msg.as_bytes());
     }
 
     if php_empty(&title) && php_empty(&trackback_url) && php_empty(&blog_name) {

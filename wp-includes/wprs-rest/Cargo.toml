@@ -28,5 +28,6 @@ wprs-theme = { path = "../wprs-theme" }
 wprs-media = { path = "../wprs-media" }
 wprs-mail = { path = "../wprs-mail" }
 wprs-http-client = { path = "../wprs-http-client" }
+wprs-i18n = { path = "../wprs-i18n" }
 url = "2"
 tracing = "0.1"

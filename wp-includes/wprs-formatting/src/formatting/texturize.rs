@@ -26,18 +26,39 @@ impl Spaces {
     }
 }
 
+/// Locale-specific quote/dash/cockney overrides for `wptexturize()`.
+#[derive(Debug, Clone)]
+pub struct TexturizeLocale {
+    pub opening_quote: Vec<u8>,
+    pub closing_quote: Vec<u8>,
+    pub apos: Vec<u8>,
+    pub prime: Vec<u8>,
+    pub double_prime: Vec<u8>,
+    pub opening_single_quote: Vec<u8>,
+    pub closing_single_quote: Vec<u8>,
+    pub en_dash: Vec<u8>,
+    pub em_dash: Vec<u8>,
+    pub cockney: Vec<(Vec<u8>, Vec<u8>)>,
+}
+
 /// PHP's per-request statics: the run_wptexturize decision and the
 /// wp_spaces_regexp value are computed on first use.
 #[derive(Debug, Default, Clone)]
 pub struct TexturizeState {
     run: Option<bool>,
     spaces: Option<Spaces>,
+    /// Cached localized quote/dash table (`Some(None)` = English defaults).
+    pub locale: Option<Option<Arc<TexturizeLocale>>>,
 }
 
 pub trait TexturizeContext: HookContext {
     fn texturize_state(&mut self) -> &mut TexturizeState;
     /// `array_keys($shortcode_tags)` in registration order.
     fn shortcode_tags(&self) -> Vec<Vec<u8>>;
+    /// Optional localized `wptexturize` tokens (`None` uses English defaults).
+    fn texturize_locale(&mut self) -> Option<Arc<TexturizeLocale>> {
+        None
+    }
 }
 
 /// The core shortcodes registered on a default site, in order.
@@ -194,14 +215,14 @@ struct PrimePatterns {
 }
 
 struct Patterns {
-    apos: [Replacement; 6],
-    quote: [Replacement; 2],
-    dash: [Replacement; 4],
+    apos: Vec<Replacement>,
+    quote: Vec<Replacement>,
+    dash: Vec<Replacement>,
     apos_prime: PrimePatterns,
     quote_prime: PrimePatterns,
 }
 
-static DEFAULT_PATTERNS: LazyLock<Patterns> = LazyLock::new(|| patterns(DEFAULT_SPACES));
+static DEFAULT_PATTERNS: LazyLock<Patterns> = LazyLock::new(|| patterns(DEFAULT_SPACES, None));
 
 fn prime_patterns(sp: &[u8], needle: &[u8]) -> PrimePatterns {
     PrimePatterns {
@@ -210,29 +231,48 @@ fn prime_patterns(sp: &[u8], needle: &[u8]) -> PrimePatterns {
     }
 }
 
-fn patterns(sp: &[u8]) -> Patterns {
-    let apos = [
-        (
+fn patterns(sp: &[u8], locale: Option<&TexturizeLocale>) -> Patterns {
+    let opening_quote = locale.map_or(OPENING_QUOTE, |l| l.opening_quote.as_slice());
+    let closing_quote = locale.map_or(CLOSING_QUOTE, |l| l.closing_quote.as_slice());
+    let apos_tok = locale.map_or(APOS, |l| l.apos.as_slice());
+    let opening_single = locale.map_or(OPENING_SINGLE, |l| l.opening_single_quote.as_slice());
+    let closing_single = locale.map_or(CLOSING_SINGLE, |l| l.closing_single_quote.as_slice());
+    let en_dash = locale.map_or(EN_DASH, |l| l.en_dash.as_slice());
+    let em_dash = locale.map_or(EM_DASH, |l| l.em_dash.as_slice());
+
+    let mut apos = Vec::with_capacity(6);
+    if apos_tok != b"'" || closing_single != b"'" {
+        apos.push((
             cat(&[b"/'(\\d\\d)'(?=\\Z|[.,:;!?)}\\-\\]]|&gt;|", sp, b")/"]),
-            cat(&[APOS_FLAG, b"$1", CLOSING_SINGLE]),
-        ),
-        (
+            cat(&[APOS_FLAG, b"$1", closing_single]),
+        ));
+    }
+    if apos_tok != b"'" || closing_quote != b"\"" {
+        apos.push((
             cat(&[b"/'(\\d\\d)\"(?=\\Z|[.,:;!?)}\\-\\]]|&gt;|", sp, b")/"]),
-            cat(&[APOS_FLAG, b"$1", CLOSING_QUOTE]),
-        ),
-        (
+            cat(&[APOS_FLAG, b"$1", closing_quote]),
+        ));
+    }
+    if apos_tok != b"'" {
+        apos.push((
             b"/'(?=\\d\\d(?:\\Z|(?![%\\d]|[.,]\\d)))/".to_vec(),
             APOS_FLAG.to_vec(),
-        ),
-        (
+        ));
+    }
+    if opening_single != b"'" && closing_single != b"'" {
+        apos.push((
             cat(&[b"/(?<=\\A|", sp, b")'(\\d[.,\\d]*)'/"]),
-            cat(&[OPEN_SQ, b"$1", CLOSING_SINGLE]),
-        ),
-        (
+            cat(&[OPEN_SQ, b"$1", closing_single]),
+        ));
+    }
+    if opening_single != b"'" {
+        apos.push((
             cat(&[b"/(?<=\\A|[([{\"\\-]|&lt;|", sp, b")'/"]),
             OPEN_SQ.to_vec(),
-        ),
-        (
+        ));
+    }
+    if apos_tok != b"'" {
+        apos.push((
             cat(&[
                 b"/(?<!",
                 sp,
@@ -241,28 +281,33 @@ fn patterns(sp: &[u8]) -> Patterns {
                 b")/",
             ]),
             APOS_FLAG.to_vec(),
-        ),
-    ];
-    let quote = [
-        (
+        ));
+    }
+
+    let mut quote = Vec::with_capacity(2);
+    if opening_quote != b"\"" && closing_quote != b"\"" {
+        quote.push((
             cat(&[b"/(?<=\\A|", sp, b")\"(\\d[.,\\d]*)\"/"]),
-            cat(&[OPEN_Q, b"$1", CLOSING_QUOTE]),
-        ),
-        (
+            cat(&[OPEN_Q, b"$1", closing_quote]),
+        ));
+    }
+    if opening_quote != b"\"" {
+        quote.push((
             cat(&[b"/(?<=\\A|[([{\\-]|&lt;|", sp, b")\"(?!", sp, b")/"]),
             OPEN_Q.to_vec(),
-        ),
-    ];
-    let dash = [
-        (b"/---/".to_vec(), EM_DASH.to_vec()),
+        ));
+    }
+
+    let dash = vec![
+        (b"/---/".to_vec(), em_dash.to_vec()),
         (
             cat(&[b"/(?<=^|", sp, b")--(?=$|", sp, b")/"]),
-            EM_DASH.to_vec(),
+            em_dash.to_vec(),
         ),
-        (b"/(?<!xn)--/".to_vec(), EN_DASH.to_vec()),
+        (b"/(?<!xn)--/".to_vec(), en_dash.to_vec()),
         (
             cat(&[b"/(?<=^|", sp, b")-(?=$|", sp, b")/"]),
-            EN_DASH.to_vec(),
+            en_dash.to_vec(),
         ),
     ];
     Patterns {
@@ -407,6 +452,7 @@ fn texturize_text_chunk<'a>(
     chunk: &'a [u8],
     patterns: &Patterns,
     is_default_spaces: bool,
+    locale: Option<&TexturizeLocale>,
 ) -> Result<Cow<'a, [u8]>, PcreError> {
     let mut has_dot = false;
     let mut has_backtick = false;
@@ -434,6 +480,11 @@ fn texturize_text_chunk<'a>(
     let needs_tm = has_lparen && contains(chunk, b" (tm)");
     let needs_dash = has_dash && may_match_dash(chunk, is_default_spaces);
     let needs_mult = has_x && has_digit_x_digit(chunk);
+    let needs_custom_cockney = locale.is_some_and(|l| {
+        l.cockney
+            .iter()
+            .any(|(from, _)| !from.is_empty() && contains(chunk, from))
+    });
     if !needs_ellipsis
         && !needs_backticks
         && !has_apos
@@ -441,6 +492,7 @@ fn texturize_text_chunk<'a>(
         && !has_quote
         && !needs_dash
         && !needs_mult
+        && !needs_custom_cockney
     {
         return Ok(if has_amp {
             replace_amp(chunk)
@@ -448,52 +500,72 @@ fn texturize_text_chunk<'a>(
             Cow::Borrowed(chunk)
         });
     }
+    let opening_quote = locale.map_or(OPENING_QUOTE, |l| l.opening_quote.as_slice());
+    let closing_quote = locale.map_or(CLOSING_QUOTE, |l| l.closing_quote.as_slice());
+    let apos_tok = locale.map_or(APOS, |l| l.apos.as_slice());
+    let prime_tok = locale.map_or(PRIME, |l| l.prime.as_slice());
+    let double_prime_tok = locale.map_or(DOUBLE_PRIME, |l| l.double_prime.as_slice());
+    let opening_single = locale.map_or(OPENING_SINGLE, |l| l.opening_single_quote.as_slice());
+    let closing_single = locale.map_or(CLOSING_SINGLE, |l| l.closing_single_quote.as_slice());
+
     let mut text = chunk.to_vec();
     if needs_ellipsis {
         text = replace_str(text, b"...", b"&#8230;");
     }
     if needs_backticks {
-        text = replace_str(text, b"``", OPENING_QUOTE);
+        text = replace_str(text, b"``", opening_quote);
     }
     if has_apos {
-        text = replace_str(text, b"''", CLOSING_QUOTE);
+        text = replace_str(text, b"''", closing_quote);
     }
     if needs_tm {
         text = replace_str(text, b" (tm)", b" &#8482;");
     }
-    if has_apos && text.contains(&b'\'') {
+    if let Some(loc) = locale {
+        if needs_custom_cockney {
+            for (from, to) in &loc.cockney {
+                if !from.is_empty() {
+                    text = replace_str(text, from, to);
+                }
+            }
+        }
+    } else if has_apos && text.contains(&b'\'') {
         for (from, to) in COCKNEY.iter().zip(COCKNEY_REPLACE.iter()) {
             text = replace_str(text, from.as_bytes(), to.as_bytes());
         }
-        if text.contains(&b'\'') {
-            for (pattern, replacement) in &patterns.apos {
-                text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
-            }
+    }
+    if has_apos && text.contains(&b'\'') {
+        for (pattern, replacement) in &patterns.apos {
+            text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
+        }
+        if closing_single != b"'" || prime_tok != b"'" {
             text = primes(
                 &text,
                 b"'",
-                PRIME,
+                prime_tok,
                 OPEN_SQ,
-                CLOSING_SINGLE,
+                closing_single,
                 &patterns.apos_prime,
             )?;
-            text = replace_str(text, APOS_FLAG, APOS);
-            text = replace_str(text, OPEN_SQ, OPENING_SINGLE);
         }
+        text = replace_str(text, APOS_FLAG, apos_tok);
+        text = replace_str(text, OPEN_SQ, opening_single);
     }
     if has_quote && text.contains(&b'"') {
         for (pattern, replacement) in &patterns.quote {
             text = pcre::preg_replace(pattern, replacement, &text, None)?.0;
         }
-        text = primes(
-            &text,
-            b"\"",
-            DOUBLE_PRIME,
-            OPEN_Q,
-            CLOSING_QUOTE,
-            &patterns.quote_prime,
-        )?;
-        text = replace_str(text, OPEN_Q, OPENING_QUOTE);
+        if closing_quote != b"\"" || double_prime_tok != b"\"" {
+            text = primes(
+                &text,
+                b"\"",
+                double_prime_tok,
+                OPEN_Q,
+                closing_quote,
+                &patterns.quote_prime,
+            )?;
+        }
+        text = replace_str(text, OPEN_Q, opening_quote);
     }
     if needs_dash {
         for (pattern, replacement) in &patterns.dash {
@@ -529,11 +601,12 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
     }
     let sp = spaces_cached(ctx);
     let is_default_spaces = sp.is_default();
+    let locale = ctx.texturize_locale();
     let custom;
-    let patterns = if is_default_spaces {
+    let patterns = if is_default_spaces && locale.is_none() {
         &*DEFAULT_PATTERNS
     } else {
-        custom = patterns(sp.as_bytes());
+        custom = patterns(sp.as_bytes(), locale.as_deref());
         &custom
     };
     let no_tags = str_list(ctx, "no_texturize_tags", NO_TEXTURIZE_TAGS);
@@ -581,7 +654,7 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
             {
                 Cow::Borrowed(curl)
             } else if tags_stack.is_empty() {
-                texturize_text_chunk(curl, patterns, is_default_spaces)?
+                texturize_text_chunk(curl, patterns, is_default_spaces, locale.as_deref())?
             } else {
                 Cow::Borrowed(curl)
             };
@@ -638,7 +711,8 @@ pub fn wptexturize<C: TexturizeContext>(ctx: &mut C, text: &[u8]) -> Result<Vec<
             }
             output.extend_from_slice(curl);
         } else if shortcodes_stack.is_empty() && tags_stack.is_empty() {
-            let replaced = texturize_text_chunk(curl, patterns, is_default_spaces)?;
+            let replaced =
+                texturize_text_chunk(curl, patterns, is_default_spaces, locale.as_deref())?;
             output.extend_from_slice(&replaced);
         } else {
             output.extend_from_slice(curl);
