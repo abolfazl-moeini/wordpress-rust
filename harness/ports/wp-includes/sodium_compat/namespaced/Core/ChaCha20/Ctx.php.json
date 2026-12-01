@@ -8,6 +8,7 @@
       "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::offsetUnset",
       "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::offsetGet",
       "suite:ParagonIE_Sodium_Core_ChaCha20_Ctx::initCounter"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

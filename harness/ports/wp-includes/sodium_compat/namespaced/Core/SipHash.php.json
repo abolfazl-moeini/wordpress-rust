@@ -6,6 +6,7 @@
       "suite:ParagonIE_Sodium_Core_SipHash::rotl_64",
       "suite:ParagonIE_Sodium_Core_SipHash::sipRound",
       "suite:ParagonIE_Sodium_Core_SipHash::sipHash24"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

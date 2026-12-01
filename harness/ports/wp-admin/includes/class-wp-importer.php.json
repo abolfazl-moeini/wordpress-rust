@@ -10,7 +10,8 @@
     "cases": [
       "taxonomy-api:final-small-files-functions"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::get_cli_args"
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::get_cli_args",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::bump_request_timeout": {
     "cases": [

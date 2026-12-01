@@ -3,42 +3,49 @@
     "rust": "src/admin/theme_api.rs (display_theme)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme-install.php:display_themes": {
     "rust": "src/admin/theme_api.rs (display_themes)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme-install.php:install_theme_information": {
     "rust": "src/admin/theme_api.rs (install_theme_information)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme-install.php:install_theme_search_form": {
     "rust": "src/admin/theme_api.rs (install_theme_search_form)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme-install.php:install_themes_dashboard": {
     "rust": "src/admin/theme_api.rs (install_themes_dashboard)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme-install.php:install_themes_feature_list": {
     "rust": "src/admin/theme_api.rs (install_themes_feature_list)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme-install.php:install_themes_upload": {
     "rust": "src/admin/theme_api.rs (install_themes_upload)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -3,24 +3,28 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_get_cron_lock",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-cron.php:cron_reschedule_event_error": {
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-cron.php:cron_unschedule_event_error": {
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-cron.php:dynamic: $hook": {
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -4,84 +4,98 @@
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getHeaders",
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withHeader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getBody": {
     "rust": "wprs_http_client::psr7_message::Message::getBody",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getBody"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getHeader": {
     "rust": "wprs_http_client::psr7_message::Message::getHeader",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getHeader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getHeaderLine": {
     "rust": "wprs_http_client::psr7_message::Message::getHeaderLine",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getHeaderLine"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getHeaders": {
     "rust": "wprs_http_client::psr7_message::Message::getHeaders",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getHeaders"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getProtocolVersion": {
     "rust": "wprs_http_client::psr7_message::Message::getProtocolVersion",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::getProtocolVersion"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::hasHeader": {
     "rust": "wprs_http_client::psr7_message::Message::hasHeader",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::hasHeader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::setHeaders": {
     "rust": "wprs_http_client::psr7_message::Message::setHeaders",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::setHeaders"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::validateAndTrimHeader": {
     "rust": "wprs_http_client::psr7_message::Message::validateAndTrimHeader",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::validateAndTrimHeader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withAddedHeader": {
     "rust": "wprs_http_client::psr7_message::Message::withAddedHeader",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withAddedHeader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withBody": {
     "rust": "wprs_http_client::psr7_message::Message::withBody",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withBody"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withHeader": {
     "rust": "wprs_http_client::psr7_message::Message::withHeader",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withHeader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withProtocolVersion": {
     "rust": "wprs_http_client::psr7_message::Message::withProtocolVersion",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withProtocolVersion"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/MessageTrait.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withoutHeader": {
     "rust": "wprs_http_client::psr7_message::Message::withoutHeader",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\MessageTrait::withoutHeader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

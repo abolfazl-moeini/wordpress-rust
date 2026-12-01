@@ -7,6 +7,7 @@
       "suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10",
       "suite:ParagonIE_Sodium_Core_X25519::edwards_to_montgomery",
       "suite:ParagonIE_Sodium_Core_X25519::crypto_scalarmult_curve25519_ref10_base"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

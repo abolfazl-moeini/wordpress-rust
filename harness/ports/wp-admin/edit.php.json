@@ -13,12 +13,14 @@
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/edit.php:dynamic: \"handle_bulk_actions-{$screen}\", $sendback, $doaction, $post_ids ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores break; } $sendback = remove_query_arg( array( 'action', 'action2', 'tags_input', 'post_author', 'comment_status', 'ping_status', '_status', 'post', 'bulk_edit', 'post_view' ), $sendback ); wp_redirect( $sendback ); exit; } elseif ( ! empty( $_REQUEST['_wp_http_referer'] ) ) { wp_redirect( remove_query_arg( array( '_wp_http_referer'": {
+  "hook:wp-admin/edit.php:dynamic: \"handle_bulk_actions-{$screen}\"": {
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

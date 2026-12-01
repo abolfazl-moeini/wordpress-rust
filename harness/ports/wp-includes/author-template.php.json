@@ -105,17 +105,19 @@
       "http:rest-users"
     ]
   },
-  "hook:wp-includes/author-template.php:dynamic: \"get_the_author_{$field}\", $value, $user_id, $original_user_id ); } /** * Outputs the field from the user's DB object. Defaults to current post's author. * * @since 2.8.0 * * @param string $field Selects the field of the users record. See get_the_author_meta() * for the list of possible fields. * @param int|false $user_id Optional. User ID. Defaults to the current post author. * * @see get_the_author_meta() */ function the_author_meta( $field = '', $user_id = false ) { $author_meta = get_the_author_meta( $field, $user_id ); /** * Filters the value of the requested user metadata. * * The filter name is dynamic and depends on the $field parameter of the function. * * @since 2.8.0 * * @param string $author_meta The value of the metadata. * @param int|false $user_id The user ID. */ echo apply_filters( \"the_author_{$field}\", $author_meta, $user_id ); } /** * Retrieves either author's link or author's name. * * If the author has a home page set, return an HTML link, otherwise just return * the author's name. * * @since 3.0.0 * @since 7.0.0 Added `$use_title_attr` parameter. * * @global WP_User $authordata The current author's data. * * @param bool $use_title_attr Optional. Whether to add a title attribute. * Default true. * @return string An HTML link if the author's URL exists in user meta, * otherwise the result of get_the_author(). */ function get_the_author_link( $use_title_attr = true ) { if ( get_the_author_meta( 'url' ) ) { global $authordata; $author_url = get_the_author_meta( 'url' ); $author_display_name = get_the_author(); /* translators: %s: Author's display name. */ $author_title = sprintf( __( 'Visit %s&#8217;s website'": {
+  "hook:wp-includes/author-template.php:dynamic: \"get_the_author_{$field}\"": {
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/author-template.php:dynamic: \"the_author_{$field}\", $author_meta, $user_id ); } /** * Retrieves either author's link or author's name. * * If the author has a home page set, return an HTML link, otherwise just return * the author's name. * * @since 3.0.0 * @since 7.0.0 Added `$use_title_attr` parameter. * * @global WP_User $authordata The current author's data. * * @param bool $use_title_attr Optional. Whether to add a title attribute. * Default true. * @return string An HTML link if the author's URL exists in user meta, * otherwise the result of get_the_author(). */ function get_the_author_link( $use_title_attr = true ) { if ( get_the_author_meta( 'url'": {
+  "hook:wp-includes/author-template.php:dynamic: \"the_author_{$field}\"": {
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/author-template.php:is_multi_author": {
     "rust": "wp-includes/wprs-theme/src/author_template.rs::is_multi_author",

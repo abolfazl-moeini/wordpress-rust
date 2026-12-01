@@ -39,7 +39,8 @@
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/search.php:register_block_core_search": {
     "rust": "wprs-blocks::registry (core block.json registration of search)",
@@ -59,6 +60,7 @@
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -3,78 +3,91 @@
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__clone": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__clone"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__construct": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::fromArray": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getChannel": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getChannel"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFile": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFile"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionCall": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionCall"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionResponse": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getFunctionResponse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getJsonSchema": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getJsonSchema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getText": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getText"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getThoughtSignature": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getThoughtSignature"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getType": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::getType"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Messages/DTO/MessagePart.php:WordPress\\AiClient\\Messages\\DTO\\MessagePart::toArray": {
     "rust": "wprs_http_client::ai_client::messages::MessagePart",
     "cases": [
       "suite:WordPress\\AiClient\\Messages\\DTO\\MessagePart::toArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

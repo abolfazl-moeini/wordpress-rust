@@ -29,14 +29,16 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_dynamic_setting_class": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_load_themes": {
     "rust": "src/admin/customize_ajax.rs (handle_load_themes)",
@@ -55,7 +57,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:customize_preview_init": {
     "rust": "src/front.rs (customize_preview_init)",
@@ -105,50 +108,57 @@
       "admin:core-writes"
     ]
   },
-  "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"customize_post_value_set_{$setting_id}\", $value, $this ); /** * Announces when any setting's unsanitized post value has been set. * * Fires when the WP_Customize_Manager::set_post_value() method is called. * * This is useful for `WP_Customize_Setting` instances to watch * in order to update a cached previewed value. * * @since 4.4.0 * * @param string $setting_id Setting ID. * @param mixed $value Unsanitized setting post value. * @param WP_Customize_Manager $manager WP_Customize_Manager instance. */ do_action( 'customize_post_value_set', $setting_id, $value, $this ); } /** * Prints JavaScript settings. * * @since 3.4.0 */ public function customize_preview_init() { /* * Now that Customizer previews are loaded into iframes via GET requests * and natural URLs with transaction UUIDs added, we need to ensure that * the responses are never cached by proxies. In practice, this will not * be needed if the user is logged-in anyway. But if anonymous access is * allowed then the auth cookies would not be sent and WordPress would * not send no-cache headers by default. */ if ( ! headers_sent(": {
+  "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"customize_post_value_set_{$setting_id}\"": {
+    "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api"
     ],
-    "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"customize_validate_{$setting->id}\", new WP_Error(": {
+  "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"customize_validate_{$setting->id}\"": {
+    "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api"
     ],
-    "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"edit_post_{$post->post_type}\", $post->ID, $post ); /** This action is documented in wp-includes/post.php */ do_action( 'edit_post', $post->ID, $post ); /** This action is documented in wp-includes/post.php */ do_action( \"save_post_{$post->post_type}\", $post->ID, $post, true ); /** This action is documented in wp-includes/post.php */ do_action( 'save_post', $post->ID, $post, true ); /** This action is documented in wp-includes/post.php */ do_action( 'wp_insert_post', $post->ID, $post, true ); wp_after_insert_post( get_post( $post_id ), true, $post ); wp_trash_post_comments( $post_id ); /** This action is documented in wp-includes/post.php */ do_action( 'trashed_post', $post_id, $previous_status ); return $post; } /** * Handles request to trash a changeset. * * @since 4.9.0 */ public function handle_changeset_trash_request() { if ( ! is_user_logged_in() ) { wp_send_json_error( 'unauthenticated' ); } if ( ! $this->is_preview() ) { wp_send_json_error( 'not_preview' ); } if ( ! check_ajax_referer( 'trash_customize_changeset', 'nonce', false ) ) { wp_send_json_error( array( 'code' => 'invalid_nonce'": {
+  "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"edit_post_{$post->post_type}\"": {
+    "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api"
     ],
-    "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"save_post_{$post->post_type}\", $post->ID, $post, true ); /** This action is documented in wp-includes/post.php */ do_action( 'save_post', $post->ID, $post, true ); /** This action is documented in wp-includes/post.php */ do_action( 'wp_insert_post', $post->ID, $post, true ); wp_after_insert_post( get_post( $post_id": {
+  "hook:wp-includes/class-wp-customize-manager.php:dynamic: \"save_post_{$post->post_type}\"": {
+    "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api"
     ],
-    "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:edit_post": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:pre_trash_post": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:save_post": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:start_previewing_theme": {
     "rust": "src/front.rs (customize_preview_init)",
@@ -167,21 +177,24 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:wp_insert_post": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-customize-manager.php:wp_trash_post": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::__construct": {
     "rust": "src/admin/customize.rs (CustomizeManager, serve)",
@@ -201,7 +214,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::_publish_changeset_values": {
     "rust": "src/admin/customize_ajax.rs (publish_changeset_values)",
@@ -214,7 +228,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::_sanitize_background_setting": {
     "rust": "wprs_model::customize_manager",
@@ -239,7 +254,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::_validate_external_header_video": {
     "rust": "wprs_model::customize_manager",
@@ -252,63 +268,72 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::add_control": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::add_control",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::add_customize_screen_to_heartbeat_settings": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::add_customize_screen_to_heartbeat_settings",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::add_dynamic_settings": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::add_dynamic_settings",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::add_panel": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::add_panel",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::add_section": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::add_section",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::add_setting": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::add_setting",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::add_state_query_params": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::add_state_query_params",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::after_setup_theme": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::after_setup_theme",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::autosaved": {
     "rust": "src/admin/customize.rs (render_pane_settings)",
@@ -346,28 +371,32 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::containers": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::containers",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::controls": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::controls",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::current_theme": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::current_theme",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::customize_pane_settings": {
     "rust": "src/admin/customize.rs (CustomizeManager::render_pane_settings)",
@@ -405,7 +434,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::customize_preview_settings": {
     "rust": "wp-includes/wprs-theme/src/customize_preview.rs (preview_settings_script)",
@@ -424,7 +454,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::doing_ajax": {
     "rust": "wprs_model::customize_manager",
@@ -444,14 +475,16 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::export_header_video_settings": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::export_header_video_settings",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::filter_iframe_security_headers": {
     "rust": "wp-includes/wprs-theme/src/lib.rs (document_headers)",
@@ -482,21 +515,24 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_changeset_posts": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::get_changeset_posts",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_control": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::get_control",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_document_title_template": {
     "rust": "src/admin/customize.rs (render_pane_settings)",
@@ -529,7 +565,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_preview_url": {
     "rust": "src/admin/customize.rs (serve, render_pane_settings)",
@@ -555,14 +592,16 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_setting": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::get_setting",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_stylesheet": {
     "rust": "src/admin/customize.rs (CustomizeManager.stylesheet)",
@@ -576,7 +615,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::get_template": {
     "rust": "src/admin/customize.rs (CustomizeManager.template)",
@@ -590,14 +630,16 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::grant_edit_post_capability_for_changeset": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::grant_edit_post_capability_for_changeset",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::handle_changeset_trash_request": {
     "rust": "src/admin/customize_ajax.rs (handle_trash)",
@@ -616,7 +658,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::handle_override_changeset_lock_request": {
     "rust": "src/admin/customize_ajax.rs (handle_override_lock)",
@@ -635,7 +678,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::is_cross_domain": {
     "rust": "src/admin/customize.rs (render_pane_settings)",
@@ -648,7 +692,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::is_preview": {
     "rust": "wp-includes/wprs-theme/src/customize_preview.rs (is_active)",
@@ -668,14 +713,16 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::post_value": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::post_value",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::prepare_controls": {
     "rust": "src/admin/customize.rs (CustomizeManager::prepare_controls)",
@@ -689,28 +736,32 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::prepare_starter_content_attachments": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::prepare_starter_content_attachments",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::preserve_insert_changeset_post_content": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::preserve_insert_changeset_post_content",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::refresh_changeset_lock": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::refresh_changeset_lock",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::refresh_nonces": {
     "rust": "src/admin/customize_ajax.rs (handle_refresh_nonces)",
@@ -723,7 +774,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::register_controls": {
     "rust": "src/admin/customize.rs (CustomizeManager::register_controls)",
@@ -737,28 +789,32 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::register_panel_type": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::register_panel_type",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::register_section_type": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::register_section_type",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::remove_control": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::remove_control",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::remove_frameless_preview_messenger_channel": {
     "rust": "wp-includes/wprs-theme/src/customize_preview.rs (remove_frameless_script)",
@@ -771,7 +827,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::remove_preview_signature": {
     "rust": "wprs_model::customize_manager",
@@ -784,14 +841,16 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::remove_setting": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::remove_setting",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::render_control_templates": {
     "rust": "src/admin/customize.rs (serve)",
@@ -828,7 +887,8 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::set_autofocus": {
     "rust": "wprs_model::customize_manager",
@@ -847,28 +907,32 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::set_preview_url": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::set_preview_url",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::set_return_url": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::set_return_url",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::settings": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::settings",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::settings_previewed": {
     "rust": "wprs_model::customize_manager",
@@ -881,28 +945,32 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::start_previewing_theme": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::start_previewing_theme",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::stop_previewing_theme": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::stop_previewing_theme",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::theme": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::theme",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::trash_changeset_post": {
     "rust": "src/admin/customize_ajax.rs (trash_changeset_post)",
@@ -915,14 +983,16 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::update_stashed_theme_mod_settings": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::update_stashed_theme_mod_settings",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::validate_setting_values": {
     "rust": "src/admin/customize_ajax.rs (handle_save)",
@@ -935,21 +1005,24 @@
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::wp_die_handler": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::wp_die_handler",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::wp_loaded": {
     "rust": "wp_admin::screens::customize_manager_api::WpCustomizeManagerApi::wp_loaded",
     "cases": [
       "taxonomy-api:customize-manager-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-customize-manager.php:WP_Customize_Manager::wp_redirect_status": {
     "rust": "wprs_model::customize_manager",

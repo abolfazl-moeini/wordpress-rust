@@ -13,6 +13,7 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

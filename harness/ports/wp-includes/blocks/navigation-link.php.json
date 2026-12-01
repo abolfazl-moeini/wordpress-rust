@@ -15,13 +15,15 @@
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation-link.php:block_core_navigation_link_filter_variations": {
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation-link.php:block_core_navigation_link_maybe_urldecode": {
     "rust": "src/block_helpers.rs::block_core_navigation_link_maybe_urldecode",
@@ -39,7 +41,8 @@
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation-link.php:register_block_core_navigation_link": {
     "rust": "wprs-blocks::registry (core block.json registration of navigation_link)",

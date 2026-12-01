@@ -12,34 +12,39 @@
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:show_recent_comments_widget_style": {
     "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:widget_comments_args": {
     "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-recent-comments.php:widget_title": {
     "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::__construct": {
     "rust": "wprs_model::core_widgets::core_widget",
     "cases": [
       "suite:WP_Widget_Recent_Comments::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-recent-comments.php:WP_Widget_Recent_Comments::flush_widget_cache": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",

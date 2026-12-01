@@ -172,7 +172,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::comments_template",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/comment-template.php:get_cancel_comment_reply_link": {
     "rust": "wprs-theme::comments::comment_form",
@@ -380,7 +381,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_class": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -388,7 +390,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_email": {
     "rust": "wprs-theme::comment_tags::(filter fired by the tag)",
@@ -402,7 +405,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_excerpt_length": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -410,7 +414,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -418,7 +423,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_after": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -426,7 +432,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_after_fields": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -434,7 +441,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_before": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -442,7 +450,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_before_fields": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -450,7 +459,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_comments_closed": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -458,7 +468,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_default_fields": {
     "rust": "wprs-theme::comments (filter dispatched in comment_form / comment_date)",
@@ -490,7 +501,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_logged_in_after": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -498,7 +510,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_must_log_in_after": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -506,7 +519,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_form_submit_button": {
     "rust": "wprs-theme::comments (filter dispatched in comment_form / comment_date)",
@@ -526,7 +540,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_id_fields": {
     "rust": "wprs-theme::comment_tags::get_comment_id_fields (filter fired by the tag)",
@@ -548,7 +563,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comment_text": {
     "rust": "wprs-theme::comment_tags::comment_text (filter fired by the tag)",
@@ -568,7 +584,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comments_number": {
     "rust": "wprs-theme::comment_tags::get_comments_number_text (filter fired by the tag)",
@@ -597,7 +614,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comments_template_query_args": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -605,7 +623,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:comments_template_top_level_query_args": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -613,13 +632,15 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/comment-template.php:dynamic: \"comment_form_field_{$name}\", $field ) . \"\\n\"; if ( $last_field === $name ) { /** * Fires after the comment fields in the comment form, excluding the textarea. * * @since 3.0.0 */ do_action( 'comment_form_after_fields'": {
+  "hook:wp-includes/comment-template.php:dynamic: \"comment_form_field_{$name}\"": {
+    "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
     "cases": [
       "taxonomy-api:comment-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks"
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-includes/comment-template.php:get_comment_ID": {
     "rust": "wprs-theme::comment_tags::(filter fired by the tag)",
@@ -677,7 +698,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:get_comment_link": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_template_remaining_hooks",
@@ -685,7 +707,8 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/comment-template.php:get_comment_text": {
     "rust": "wprs-theme::comment_tags::get_comment_text (filter fired by the tag)",
@@ -757,6 +780,7 @@
     "cases": [
       "taxonomy-api:comment-remaining-hooks",
       "theme:tags-comment-template-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -5,10 +5,11 @@
       "media:upload"
     ]
   },
-  "hook:wp-admin/async-upload.php:dynamic: \"async_upload_{$type}\", $id ); }": {
+  "hook:wp-admin/async-upload.php:dynamic: \"async_upload_{$type}\"": {
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
       "taxonomy-api:final-single-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -190,7 +190,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_render_widget_control",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/widgets.php:wp_set_sidebars_widgets": {
     "rust": "wprs_model::widgets_api::wp_set_sidebars_widgets",
@@ -202,7 +203,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_setup_widgets_block_editor",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/widgets.php:wp_sidebar_description": {
     "rust": "wprs_model::widgets_api::wp_sidebar_description",
@@ -244,7 +246,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_widget_rss_output",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/widgets.php:wp_widget_rss_process": {
     "rust": "wprs_model::widgets_api::wp_widget_rss_process (feed not fetched)",
@@ -256,7 +259,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_widgets_init",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets.php:dynamic_sidebar": {
     "rust": "wprs_model::widget_runtime::dynamic_sidebar",
@@ -347,7 +351,8 @@
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets.php:wp_register_sidebar_widget": {
     "rust": "wprs_model::widgets_api",

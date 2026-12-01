@@ -4,18 +4,21 @@
     "cases": [
       "suite:ParagonIE_Sodium_Core32_XSalsa20::xsalsa20",
       "suite:ParagonIE_Sodium_Core32_XSalsa20::xsalsa20_xor"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/XSalsa20.php:ParagonIE_Sodium_Core32_XSalsa20::xsalsa20": {
     "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_XSalsa20::xsalsa20)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_XSalsa20::xsalsa20"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/XSalsa20.php:ParagonIE_Sodium_Core32_XSalsa20::xsalsa20_xor": {
     "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_XSalsa20::xsalsa20_xor)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_XSalsa20::xsalsa20_xor"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

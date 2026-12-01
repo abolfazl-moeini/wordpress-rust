@@ -4,34 +4,39 @@
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createResponse": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createStream": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Factory/HttplugFactory.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createUri": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Factory\\HttplugFactory::createRequest",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

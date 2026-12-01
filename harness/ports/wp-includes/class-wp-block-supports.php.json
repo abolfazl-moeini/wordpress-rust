@@ -3,7 +3,8 @@
     "rust": "wprs_blocks::block_objects::BlockSupports",
     "cases": [
       "suite:WP_Block_Supports::apply_block_supports"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/class-wp-block-supports.php:get_block_wrapper_attributes": {
     "rust": "wp-includes/wprs-theme/src/blocks.rs::wrapper_attributes",
@@ -16,30 +17,35 @@
     "rust": "wprs_blocks::block_objects::BlockSupports::apply_block_supports",
     "cases": [
       "suite:WP_Block_Supports::apply_block_supports"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block-supports.php:WP_Block_Supports::get_instance": {
     "rust": "wprs_blocks::block_objects::BlockSupports::get_instance",
     "cases": [
       "suite:WP_Block_Supports::apply_block_supports"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block-supports.php:WP_Block_Supports::init": {
     "rust": "wprs_blocks::block_objects::BlockSupports::init",
     "cases": [
       "suite:WP_Block_Supports::apply_block_supports"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block-supports.php:WP_Block_Supports::register": {
     "rust": "wprs_blocks::block_objects::BlockSupports::register",
     "cases": [
       "suite:WP_Block_Supports::apply_block_supports"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block-supports.php:WP_Block_Supports::register_attributes": {
     "rust": "wprs_blocks::block_objects::BlockSupports::register_attributes",
     "cases": [
       "suite:WP_Block_Supports::apply_block_supports"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

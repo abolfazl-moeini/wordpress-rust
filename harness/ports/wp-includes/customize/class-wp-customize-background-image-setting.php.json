@@ -10,6 +10,7 @@
     "rust": "src/admin/customize_image.rs::WpCustomizeBackgroundImageSetting::update",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

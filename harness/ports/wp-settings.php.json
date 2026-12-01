@@ -3,61 +3,71 @@
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:enable_loading_advanced_cache_dropin": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:init": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:mu_plugin_loaded": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:muplugins_loaded": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:network_plugin_loaded": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:plugin_loaded": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:plugins_loaded": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:sanitize_comment_cookies": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:setup_theme": {
     "cases": [
       "taxonomy-api:http-plugin-load-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks"
+    "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_settings_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-settings.php:wp_loaded": {
     "rust": "wp-includes/wprs-formatting/src/protocols.rs (dispatches wp_loaded)",

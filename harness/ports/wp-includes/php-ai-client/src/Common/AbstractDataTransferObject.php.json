@@ -3,30 +3,35 @@
     "rust": "wprs_http_client::ai_client::dto",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::validateFromArrayData"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject::convertEmptyArraysToObjects": {
     "rust": "wprs_http_client::ai_client::dto::convertEmptyArraysToObjects",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::convertEmptyArraysToObjects"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject::isArrayShape": {
     "rust": "wprs_http_client::ai_client::dto::isArrayShape",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::isArrayShape"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject::jsonSerialize": {
     "rust": "wprs_http_client::ai_client::dto::jsonSerialize",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::jsonSerialize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractDataTransferObject.php:WordPress\\AiClient\\Common\\AbstractDataTransferObject::validateFromArrayData": {
     "rust": "wprs_http_client::ai_client::dto::validateFromArrayData",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractDataTransferObject::validateFromArrayData"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

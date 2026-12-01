@@ -9,24 +9,28 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::check_column",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/install-helper.php:maybe_add_column": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::maybe_add_column",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/install-helper.php:maybe_create_table": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::maybe_create_table",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/install-helper.php:maybe_drop_column": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::maybe_drop_column",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

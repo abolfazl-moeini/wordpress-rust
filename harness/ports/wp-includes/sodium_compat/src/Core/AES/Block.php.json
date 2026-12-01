@@ -20,114 +20,133 @@
       "suite:ParagonIE_Sodium_Core_AES_Block::mixColumns",
       "suite:ParagonIE_Sodium_Core_AES_Block::inverseMixColumns",
       "suite:ParagonIE_Sodium_Core_AES_Block::inverseShiftRows"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::__construct": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::__construct)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::__debugInfo": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::__debugInfo)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::__debugInfo"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::fromArray": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::fromArray)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::init": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::init)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::init"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::inverseMixColumns": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::inverseMixColumns)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::inverseMixColumns"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::inverseShiftRows": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::inverseShiftRows)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::inverseShiftRows"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::mixColumns": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::mixColumns)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::mixColumns"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::offsetExists": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::offsetExists)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::offsetExists"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::offsetGet": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::offsetGet)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::offsetGet"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::offsetSet": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::offsetSet)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::offsetSet"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::offsetUnset": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::offsetUnset)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::offsetUnset"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::orthogonalize": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::orthogonalize)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::orthogonalize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::rotr16": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::rotr16)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::rotr16"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::shiftRows": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::shiftRows)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::shiftRows"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::swap2": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::swap2)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::swap2"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::swap4": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::swap4)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::swap4"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::swap8": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::swap8)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::swap8"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AES/Block.php:ParagonIE_Sodium_Core_AES_Block::swapN": {
     "rust": "wprs_auth::sodium::aes (ParagonIE_Sodium_Core_AES_Block::swapN)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AES_Block::swapN"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

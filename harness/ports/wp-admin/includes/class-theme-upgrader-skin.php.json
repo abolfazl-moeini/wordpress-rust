@@ -3,24 +3,28 @@
     "rust": "src/admin/upgrader_skins_api.rs::ThemeUpgraderSkin",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-theme-upgrader-skin.php:update_theme_complete_actions": {
     "cases": [
       "taxonomy-api:final-single-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader-skin.php:Theme_Upgrader_Skin::__construct": {
     "rust": "src/admin/upgrader_skins_api.rs::ThemeUpgraderSkin::construct",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader-skin.php:Theme_Upgrader_Skin::after": {
     "rust": "src/admin/upgrader_skins_api.rs::ThemeUpgraderSkin::after",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

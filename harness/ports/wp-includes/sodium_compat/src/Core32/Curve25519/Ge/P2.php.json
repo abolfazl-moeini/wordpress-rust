@@ -3,12 +3,14 @@
     "rust": "wprs_auth::sodium::core32_curve::ge_ctor",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_P2::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Curve25519/Ge/P2.php:ParagonIE_Sodium_Core32_Curve25519_Ge_P2::__construct": {
     "rust": "wprs_auth::sodium::core32_curve::ge_ctor (ParagonIE_Sodium_Core32_Curve25519_Ge_P2::__construct)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Ge_P2::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

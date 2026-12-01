@@ -24,7 +24,7 @@
       "post-api:writes"
     ]
   },
-  "hook:wp-includes/class-wp-rewrite.php:dynamic: \"{$permastructname}_rewrite_rules\", $rules ); if ( 'post_tag' === $permastructname ) { /** * Filters rewrite rules used specifically for Tags. * * @since 2.3.0 * @deprecated 3.1.0 Use {@see 'post_tag_rewrite_rules'} instead. * * @param string[] $rules Array of rewrite rules generated for tags, keyed by their regex pattern. */ $rules = apply_filters_deprecated( 'tag_rewrite_rules'": {
+  "hook:wp-includes/class-wp-rewrite.php:dynamic: \"{$permastructname}_rewrite_rules\"": {
     "rust": "wp-includes/wprs-query/src/rewrite.rs::Rewrite::rewrite_rules_with",
     "cases": [
       "taxonomy-api:media-more"

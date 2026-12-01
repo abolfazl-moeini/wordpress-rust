@@ -39,7 +39,8 @@
     "rust": "src/admin/list_table_subclasses_api.rs::links_list_table_column_default",
     "cases": [
       "golden:WP_Post_Comments_List_Table::get_column_info:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-links-list-table.php:WP_Links_List_Table::column_name": {
     "rust": "admin::links::manager::render_row",

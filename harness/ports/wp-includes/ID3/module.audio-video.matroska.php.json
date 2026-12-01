@@ -4,163 +4,187 @@
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::Analyze": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::analyze"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::analyze",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::BlockLacingType": {
     "rust": "wprs_media::getid3_modules::mkv_block_lacing_type",
     "cases": [
       "suite:getid3_matroska::BlockLacingType"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::CodecIDtoCommonName": {
     "rust": "wprs_media::getid3_modules::mkv_codec_id_to_common_name",
     "cases": [
       "suite:getid3_matroska::CodecIDtoCommonName"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::EBML2Int": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::ebml2_int"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::ebml2_int",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::EBMLdate2unix": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::ebml_date2_unix"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::ebml_date2_unix",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::EBMLidName": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::ebml_id_name"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::ebml_id_name",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::EnsureBufferHasEnoughData": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::ensure_buffer_has_enough_data"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::ensure_buffer_has_enough_data",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::ExtractCommentsSimpleTag": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::extract_comments_simple_tag"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::extract_comments_simple_tag",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::HandleEMBLClusterBlock": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::handle_embl_cluster_block"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::handle_embl_cluster_block",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::HandleEMBLSimpleTag": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::handle_embl_simple_tag"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::handle_embl_simple_tag",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::TargetTypeValue": {
     "rust": "wprs_media::getid3_modules::mkv_target_type_value",
     "cases": [
       "suite:getid3_matroska::TargetTypeValue"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::calculatePlaytimeFromClusters": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::calculate_playtime_from_clusters"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::calculate_playtime_from_clusters",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::displayUnit": {
     "rust": "wprs_media::getid3_modules::mkv_display_unit",
     "cases": [
       "suite:getid3_matroska::displayUnit"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::getDefaultStreamInfo": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::get_default_stream_info"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::get_default_stream_info",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::getEBMLelement": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::get_ebml_element"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::get_ebml_element",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::getTimecodeScale": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::get_timecode_scale"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::get_timecode_scale",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::parseEBML": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::parse_ebml"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::parse_ebml",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::playtimeFromMetadata": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::playtime_from_metadata"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::playtime_from_metadata",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::readEBMLelementData": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::read_ebml_element_data"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::read_ebml_element_data",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::readEBMLint": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::read_ebml_int"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::read_ebml_int",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::resetParserBuffer": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::reset_parser_buffer"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::reset_parser_buffer",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::scanStartEndForClusters": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::scan_start_end_for_clusters"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::scan_start_end_for_clusters",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.matroska.php:getid3_matroska::unhandledElement": {
     "cases": [
       "suite:getid3_matroska::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_containers::GetId3Matroska::unhandled_element"
+    "rust": "wprs_media::getid3_containers::GetId3Matroska::unhandled_element",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

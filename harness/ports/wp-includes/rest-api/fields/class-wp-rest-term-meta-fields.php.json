@@ -4,34 +4,39 @@
     "cases": [
       "taxonomy-api:rest-taxonomies-terms",
       "suite:WP_REST_Meta_Fields::get_field_schema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/fields/class-wp-rest-term-meta-fields.php:WP_REST_Term_Meta_Fields::__construct": {
     "rust": "wprs_rest::meta_fields::WpRestTermMetaFields::new",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms",
       "suite:WP_REST_Meta_Fields::get_field_schema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/fields/class-wp-rest-term-meta-fields.php:WP_REST_Term_Meta_Fields::get_meta_subtype": {
     "rust": "wprs_rest::meta_fields::WpRestTermMetaFields::get_meta_subtype",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms",
       "suite:WP_REST_Meta_Fields::get_field_schema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/fields/class-wp-rest-term-meta-fields.php:WP_REST_Term_Meta_Fields::get_meta_type": {
     "rust": "wprs_rest::meta_fields::WpRestTermMetaFields::get_meta_type",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms",
       "suite:WP_REST_Meta_Fields::get_field_schema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/fields/class-wp-rest-term-meta-fields.php:WP_REST_Term_Meta_Fields::get_rest_field_type": {
     "rust": "wprs_rest::meta_fields::WpRestTermMetaFields::get_rest_field_type",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms",
       "suite:WP_REST_Meta_Fields::get_field_schema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

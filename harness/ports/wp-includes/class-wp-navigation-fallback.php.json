@@ -12,7 +12,8 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-navigation-fallback.php:WP_Navigation_Fallback::create_classic_menu_fallback": {
     "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",

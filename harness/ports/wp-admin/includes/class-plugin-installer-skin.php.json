@@ -3,54 +3,63 @@
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-plugin-installer-skin.php:install_plugin_complete_actions": {
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin::after",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-plugin-installer-skin.php:install_plugin_overwrite_actions": {
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin::do_overwrite",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-plugin-installer-skin.php:install_plugin_overwrite_comparison": {
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin::do_overwrite",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-plugin-installer-skin.php:Plugin_Installer_Skin::__construct": {
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin::construct",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-plugin-installer-skin.php:Plugin_Installer_Skin::after": {
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin::after",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-plugin-installer-skin.php:Plugin_Installer_Skin::before": {
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin::before",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-plugin-installer-skin.php:Plugin_Installer_Skin::do_overwrite": {
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin::do_overwrite",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-plugin-installer-skin.php:Plugin_Installer_Skin::hide_process_failed": {
     "rust": "src/admin/upgrader_skins_extra_api.rs::PluginInstallerSkin::hide_process_failed",
     "cases": [
       "golden:Plugin_Installer_Skin::__construct:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

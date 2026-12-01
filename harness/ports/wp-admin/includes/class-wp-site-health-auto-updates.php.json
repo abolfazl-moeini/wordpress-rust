@@ -10,25 +10,29 @@
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:allow_minor_auto_core_updates": {
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:automatic_updater_disabled": {
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:automatic_updates_is_vcs_checkout": {
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::__construct": {
     "cases": [

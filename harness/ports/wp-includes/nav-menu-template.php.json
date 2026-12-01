@@ -30,7 +30,7 @@
       "suite:Walker_Nav_Menu::start_el"
     ]
   },
-  "hook:wp-includes/nav-menu-template.php:dynamic: \"wp_nav_menu_{$menu->slug}_items\", $items, $args ); // Don't print any markup if there are no items at this point. if ( empty( $items": {
+  "hook:wp-includes/nav-menu-template.php:dynamic: \"wp_nav_menu_{$menu->slug}_items\"": {
     "rust": "src/admin/nav_menu_api.rs (wp_nav_menu)",
     "cases": [
       "taxonomy-api:nav-menu-template"

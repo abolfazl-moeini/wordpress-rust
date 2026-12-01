@@ -14,78 +14,91 @@
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::rekey",
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::toString",
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::xorNonce"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::__construct": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::__construct)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::counterReset": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::counterReset)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::counterReset"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::fromString": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::fromString)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::fromString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::getCombinedNonce": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::getCombinedNonce)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::getCombinedNonce"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::getCounter": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::getCounter)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::getCounter"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::getKey": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::getKey)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::getKey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::getNonce": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::getNonce)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::getNonce"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::incrementCounter": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::incrementCounter)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::incrementCounter"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::needsRekey": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::needsRekey)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::needsRekey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::rekey": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::rekey)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::rekey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::toString": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::toString)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::toString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/SecretStream/State.php:ParagonIE_Sodium_Core32_SecretStream_State::xorNonce": {
     "rust": "wprs_auth::sodium::secretstream::SecretStreamState (ParagonIE_Sodium_Core32_SecretStream_State::xorNonce)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_SecretStream_State::xorNonce"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

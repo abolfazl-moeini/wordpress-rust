@@ -3,13 +3,15 @@
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::__construct": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::add_attr": {
     "cases": [
@@ -22,7 +24,8 @@
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::add_attributes"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::do_strip_htmltags": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
@@ -36,7 +39,8 @@
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::encode_instead_of_strip"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::get_cache": {
     "cases": [
@@ -56,25 +60,29 @@
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::https_url"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::is_https_domain": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::is_https_domain"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::pass_cache_data": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::pass_cache_data"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::pass_file_data": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::pass_file_data"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::preprocess": {
     "rust": "wp-admin/wprs-admin/src/screens/simplepie_extras_api.rs",
@@ -88,7 +96,8 @@
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::remove_div"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::rename_attr": {
     "cases": [
@@ -101,7 +110,8 @@
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::rename_attributes"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::replace_urls": {
     "cases": [
@@ -128,31 +138,36 @@
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::set_https_domains"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::set_image_handler": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::set_image_handler"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::set_output_encoding": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::set_output_encoding"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::set_registry": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::set_registry"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::set_url_replacements": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::set_url_replacements"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::strip_attr": {
     "cases": [
@@ -165,19 +180,22 @@
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::strip_attributes"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::strip_comments": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::strip_comments"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::strip_htmltags": {
     "rust": "wprs_http_client::simplepie::sanitize::Sanitize",
     "cases": [
       "suite:SimplePie\\Sanitize::strip_htmltags"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Sanitize.php:SimplePie\\Sanitize::strip_tag": {
     "cases": [

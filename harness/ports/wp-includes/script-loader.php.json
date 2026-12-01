@@ -28,14 +28,16 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch12"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:enqueue_editor_block_styles_assets": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::enqueue_editor_block_styles_assets",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch12"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:print_admin_styles": {
     "rust": "wprs-scripts::print_admin_styles (concatenated)",
@@ -115,7 +117,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch12"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:wp_default_packages_scripts": {
     "rust": "wprs-scripts::defaults::scripts (wp-hooks, wp-i18n, wp-dom-ready, wp-a11y)",
@@ -166,7 +169,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch12"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:wp_enqueue_block_support_styles": {
     "rust": "wprs-theme::block_settings::enqueue_block_support_styles (wp_head priority 10 in block themes, wp_footer in classic themes)",
@@ -185,7 +189,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch12"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:wp_enqueue_editor_block_directory_assets": {
     "rust": "src/script_loader.rs::wp_enqueue_editor_block_directory_assets (over wprs_scripts::deps::WpDeps)",
@@ -221,7 +226,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch12"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:wp_enqueue_scripts": {
     "rust": "wprs-theme::classic::head::wp_enqueue_scripts",
@@ -303,14 +309,16 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch12"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:wp_localize_community_events": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_localize_community_events",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "theme:tags-core-classes-batch12"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:wp_localize_jquery_ui_datepicker": {
     "rust": "src/script_loader.rs::wp_localize_jquery_ui_datepicker (over wprs_scripts::deps::WpDeps)",
@@ -376,13 +384,15 @@
     "rust": "src/tinymce_scripts.rs::wp_register_development_scripts",
     "cases": [
       "suite:wp_register_development_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:wp_register_tinymce_scripts": {
     "rust": "src/tinymce_scripts.rs::wp_register_tinymce_scripts",
     "cases": [
       "suite:wp_register_tinymce_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/script-loader.php:wp_remove_surrounding_empty_script_tags": {
     "rust": "wprs-scripts::wp_remove_surrounding_empty_script_tags",
@@ -426,7 +436,8 @@
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:bulk_action_observer_ids": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -434,13 +445,15 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:disable_captions": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:enqueue_block_assets": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -448,7 +461,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:heartbeat_settings": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -456,37 +470,43 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:mce_buttons": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:mce_buttons_2": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:mce_buttons_3": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:mce_buttons_4": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:mce_external_plugins": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:mejs_settings": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -494,7 +514,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:print_admin_styles": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -502,7 +523,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:print_footer_scripts": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -510,7 +532,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:print_head_scripts": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -518,7 +541,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:print_late_styles": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -526,7 +550,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:script_loader_src": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -534,7 +559,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:should_load_block_assets_on_demand": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -542,7 +568,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:should_load_block_editor_scripts_and_styles": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -550,7 +577,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:should_load_separate_core_block_assets": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -558,7 +586,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:styles_inline_size_limit": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -566,19 +595,22 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:tiny_mce_before_init": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:tiny_mce_plugins": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:wp_audio_shortcode_library": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -586,13 +618,15 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:wp_editor_settings": {
     "rust": "src/tinymce_scripts.rs::wp_tinymce_inline_scripts",
     "cases": [
       "suite:wp_tinymce_inline_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:wp_enqueue_scripts": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -600,7 +634,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:wp_inline_script_attributes": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -608,7 +643,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:wp_print_footer_scripts": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -616,7 +652,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:wp_print_scripts": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -624,7 +661,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:wp_script_attributes": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -632,7 +670,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/script-loader.php:wp_video_shortcode_library": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_script_loader_remaining_hooks",
@@ -640,7 +679,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-script-loader-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/script-loader.php:anonymous@3862::get_span": {
     "cases": [

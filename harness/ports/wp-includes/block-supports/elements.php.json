@@ -3,7 +3,8 @@
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/elements.php:wp_render_elements_class_name": {
     "rust": "wprs-blocks::render default render_block callback",

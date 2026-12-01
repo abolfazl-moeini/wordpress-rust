@@ -4,27 +4,31 @@
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamFactoryInterface::createStream": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamFactoryInterface::createStreamFromFile": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamFactoryInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamFactoryInterface::createStreamFromResource": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

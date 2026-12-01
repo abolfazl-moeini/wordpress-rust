@@ -70,13 +70,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_classic_menu_fallback_blocks": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback_blocks",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_fallback_blocks": {
     "rust": "wprs-theme::navigation::fallback_blocks",
@@ -89,7 +91,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_inner_blocks_from_unstable_location",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_layout_custom_property_declarations": {
     "rust": "wprs-theme::layout::navigation_layout_declarations",
@@ -101,13 +104,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_menu_items_at_location",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_most_recently_published_navigation": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_most_recently_published_navigation",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_post_ids": {
     "rust": "src/block_helpers.rs::block_core_navigation_get_post_ids",
@@ -127,7 +132,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_maybe_use_classic_menu_fallback",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_overlay_html_has_close_block": {
     "rust": "wprs-theme::navigation::overlay_html_has_close_block",
@@ -151,7 +157,8 @@
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_typographic_presets_backcompatibility": {
     "rust": "wprs-blocks::render (render_block_data filter)",
@@ -184,21 +191,24 @@
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks/navigation.php:block_core_navigation_render_fallback": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks/navigation.php:block_core_navigation_render_inner_blocks": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/blocks/navigation.php:WP_Navigation_Block_Renderer::disable_overlay_menu_for_nested_navigation_blocks": {
     "rust": "wprs-theme::navigation::disable_overlay_menu_for_nested_navigation_blocks",

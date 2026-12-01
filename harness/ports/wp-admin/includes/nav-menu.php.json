@@ -102,13 +102,13 @@
       "admin:nav-menus:save-existing-menu"
     ]
   },
-  "hook:wp-admin/includes/nav-menu.php:dynamic: \"nav_menu_items_{$post_type_name}\", $posts, $args, $post_type ); $checkbox_items = walk_nav_menu_tree( array_map( 'wp_setup_nav_menu_item'": {
+  "hook:wp-admin/includes/nav-menu.php:dynamic: \"nav_menu_items_{$post_type_name}\"": {
     "rust": "src/admin/nav_menu_api.rs (wp_nav_menu_post_type_items_filters)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"
     ]
   },
-  "hook:wp-admin/includes/nav-menu.php:dynamic: \"nav_menu_items_{$post_type_name}_recent\", $most_recent, $args, $box, $recent_args ); echo walk_nav_menu_tree( array_map( 'wp_setup_nav_menu_item'": {
+  "hook:wp-admin/includes/nav-menu.php:dynamic: \"nav_menu_items_{$post_type_name}_recent\"": {
     "rust": "src/admin/nav_menu_api.rs (wp_nav_menu_post_type_items_filters)",
     "cases": [
       "taxonomy-api:admin-nav-menu-theme-install"

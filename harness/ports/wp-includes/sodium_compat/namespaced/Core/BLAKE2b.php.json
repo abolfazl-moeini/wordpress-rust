@@ -23,6 +23,7 @@
       "suite:ParagonIE_Sodium_Core_BLAKE2b::SplFixedArrayToString",
       "suite:ParagonIE_Sodium_Core_BLAKE2b::contextToString",
       "suite:ParagonIE_Sodium_Core_BLAKE2b::stringToContext"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

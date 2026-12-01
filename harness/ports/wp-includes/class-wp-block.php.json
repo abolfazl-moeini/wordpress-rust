@@ -5,90 +5,103 @@
       "suite:do_blocks"
     ]
   },
-  "hook:wp-includes/class-wp-block.php:dynamic: \"render_block_{$this->name}\", $block_content, $this->parsed_block, $this ); if ( $root_interactive_block === $this ) { // The root interactive block has finished rendering. Time to process directives. $block_content = wp_interactivity_process_directives( $block_content": {
+  "hook:wp-includes/class-wp-block.php:dynamic: \"render_block_{$this->name}\"": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_block_class_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-block.php:enqueue_empty_block_content_assets": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_block_class_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-block.php:interactivity_process_directives": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_block_class_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-block.php:pre_render_block": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_block_class_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-block.php:render_block": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_block_class_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-block.php:render_block_context": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_block_class_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-block.php:render_block_data": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_block_class_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block.php:WP_Block::__construct": {
     "rust": "wprs_blocks::block_objects::BlockInstance::__construct",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block.php:WP_Block::__get": {
     "rust": "wprs_blocks::block_objects::BlockInstance::__get",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block.php:WP_Block::get_block_bindings_processor": {
     "rust": "wprs_blocks::block_objects::BlockInstance::get_block_bindings_processor",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block.php:WP_Block::process_block_bindings": {
     "rust": "wprs_blocks::block_objects::BlockInstance::process_block_bindings",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block.php:WP_Block::refresh_context_dependents": {
     "rust": "wprs_blocks::block_objects::BlockInstance::refresh_context_dependents",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block.php:WP_Block::refresh_parsed_block_dependents": {
     "rust": "wprs_blocks::block_objects::BlockInstance::refresh_parsed_block_dependents",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block.php:WP_Block::render": {
     "rust": "wprs-blocks::render::render (static path, style enqueue/dequeue)",
@@ -100,12 +113,14 @@
     "rust": "wprs_blocks::block_objects::BlockInstance::replace_html",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block.php:anonymous@439::replace_rich_text": {
     "rust": "wprs_blocks::block_objects::BlockInstance::replace_rich_text",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

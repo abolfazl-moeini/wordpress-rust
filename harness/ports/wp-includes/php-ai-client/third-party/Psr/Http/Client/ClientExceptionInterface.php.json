@@ -4,6 +4,7 @@
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

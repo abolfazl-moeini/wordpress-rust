@@ -3,12 +3,14 @@
     "rust": "wprs-html::processor::ProcessorState",
     "cases": [
       "suite:WP_HTML_Processor::next_token"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/html-api/class-wp-html-processor-state.php:WP_HTML_Processor_State::__construct": {
     "rust": "wprs-html::processor::ProcessorState::__construct",
     "cases": [
       "suite:WP_HTML_Processor::next_token"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -3,7 +3,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::block_core_query_disable_enhanced_pagination",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/query.php:register_block_core_query": {
     "rust": "wprs-blocks::registry (core block.json registration of query)",

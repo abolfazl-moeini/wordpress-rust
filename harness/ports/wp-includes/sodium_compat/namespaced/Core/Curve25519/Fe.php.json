@@ -9,6 +9,7 @@
       "suite:ParagonIE_Sodium_Core_Curve25519_Fe::offsetUnset",
       "suite:ParagonIE_Sodium_Core_Curve25519_Fe::offsetGet",
       "suite:ParagonIE_Sodium_Core_Curve25519_Fe::__debugInfo"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

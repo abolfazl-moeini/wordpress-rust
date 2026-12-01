@@ -3,6 +3,7 @@
     "rust": "wprs_auth::sodium::file",
     "cases": [
       "suite:ParagonIE_Sodium_File::box"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -35,19 +35,19 @@
       "taxonomy-api:bookmarks"
     ]
   },
-  "hook:wp-includes/bookmark.php:dynamic: \"edit_{$field}\", $value, $bookmark_id ); if ( 'link_notes' === $field ) { $value = esc_html( $value": {
+  "hook:wp-includes/bookmark.php:dynamic: \"edit_{$field}\"": {
     "rust": "wprs::admin::links::bookmark_api::sanitize_bookmark_field",
     "cases": [
       "taxonomy-api:bookmarks"
     ]
   },
-  "hook:wp-includes/bookmark.php:dynamic: \"pre_{$field}\", $value ); } else { /** This filter is documented in wp-includes/post.php */ $value = apply_filters( \"{$field}\", $value, $bookmark_id, $context ); if ( 'attribute' === $context ) { $value = esc_attr( $value ); } elseif ( 'js' === $context ) { $value = esc_js( $value ); } } // Restore the type for integer fields after esc_attr(). if ( in_array( $field, $int_fields, true ) ) { $value = (int) $value; } return $value; } /** * Deletes the bookmark cache. * * @since 2.7.0 * * @param int $bookmark_id Bookmark ID. */ function clean_bookmark_cache( $bookmark_id ) { wp_cache_delete( $bookmark_id, 'bookmark' ); wp_cache_delete( 'get_bookmarks', 'bookmark' ); clean_object_term_cache( $bookmark_id, 'link' ); }": {
+  "hook:wp-includes/bookmark.php:dynamic: \"pre_{$field}\"": {
     "rust": "wprs::admin::links::bookmark_api::sanitize_bookmark_field",
     "cases": [
       "taxonomy-api:bookmarks"
     ]
   },
-  "hook:wp-includes/bookmark.php:dynamic: \"{$field}\", $value, $bookmark_id, $context ); if ( 'attribute' === $context ) { $value = esc_attr( $value": {
+  "hook:wp-includes/bookmark.php:dynamic: \"{$field}\"": {
     "rust": "wprs::admin::links::bookmark_api::sanitize_bookmark_field",
     "cases": [
       "taxonomy-api:bookmarks"

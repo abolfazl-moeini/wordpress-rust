@@ -6,6 +6,7 @@
       "suite:ParagonIE_Sodium_Core_XChaCha20::ietfStream",
       "suite:ParagonIE_Sodium_Core_XChaCha20::streamXorIc",
       "suite:ParagonIE_Sodium_Core_XChaCha20::ietfStreamXorIc"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

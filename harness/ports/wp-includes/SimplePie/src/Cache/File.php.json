@@ -3,42 +3,49 @@
     "rust": "wprs_http_client::simplepie::cache::CacheFile",
     "cases": [
       "suite:SimplePie\\Cache\\File::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::__construct": {
     "rust": "wprs_http_client::simplepie::cache::CacheFile",
     "cases": [
       "suite:SimplePie\\Cache\\File::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::load": {
     "rust": "wprs_http_client::simplepie::cache::CacheFile",
     "cases": [
       "suite:SimplePie\\Cache\\File::load"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::mtime": {
     "rust": "wprs_http_client::simplepie::cache::CacheFile",
     "cases": [
       "suite:SimplePie\\Cache\\File::mtime"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::save": {
     "rust": "wprs_http_client::simplepie::cache::CacheFile",
     "cases": [
       "suite:SimplePie\\Cache\\File::save"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::touch": {
     "rust": "wprs_http_client::simplepie::cache::CacheFile",
     "cases": [
       "suite:SimplePie\\Cache\\File::touch"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/File.php:SimplePie\\Cache\\File::unlink": {
     "rust": "wprs_http_client::simplepie::cache::CacheFile",
     "cases": [
       "suite:SimplePie\\Cache\\File::unlink"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

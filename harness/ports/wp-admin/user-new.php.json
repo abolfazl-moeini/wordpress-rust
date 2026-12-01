@@ -10,19 +10,22 @@
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/user-new.php:invite_user": {
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/user-new.php:invited_user_email": {
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/user-new.php:pre_user_login": {
     "rust": "wp-includes/wprs-model/src/user.rs (dispatches pre_user_login)",
@@ -35,12 +38,14 @@
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/user-new.php:user_new_form_tag": {
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

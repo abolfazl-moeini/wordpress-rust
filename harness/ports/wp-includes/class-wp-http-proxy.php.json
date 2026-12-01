@@ -12,7 +12,8 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-http-proxy.php:WP_HTTP_Proxy::authentication": {
     "rust": "wprs-http-client::WpHttpProxy::authentication",

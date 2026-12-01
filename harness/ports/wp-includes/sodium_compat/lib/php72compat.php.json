@@ -3,546 +3,637 @@
     "rust": "wprs_auth::sodium::polyfill (sodium_add)",
     "cases": [
       "suite:sodium_add"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_base642bin": {
     "rust": "wprs_auth::sodium::polyfill (sodium_base642bin)",
     "cases": [
       "suite:sodium_base642bin"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_bin2base64": {
     "rust": "wprs_auth::sodium::polyfill (sodium_bin2base64)",
     "cases": [
       "suite:sodium_bin2base64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_bin2hex": {
     "rust": "wprs_auth::sodium::polyfill (sodium_bin2hex)",
     "cases": [
       "suite:sodium_bin2hex"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_compare": {
     "rust": "wprs_auth::sodium::polyfill (sodium_compare)",
     "cases": [
       "suite:sodium_compare"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_aes256gcm_decrypt": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_aes256gcm_decrypt)",
     "cases": [
       "suite:sodium_crypto_aead_aes256gcm_decrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_aes256gcm_encrypt": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_aes256gcm_encrypt)",
     "cases": [
       "suite:sodium_crypto_aead_aes256gcm_encrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_aes256gcm_is_available": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_aes256gcm_is_available)",
     "cases": [
       "suite:sodium_crypto_aead_aes256gcm_is_available"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_chacha20poly1305_decrypt": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_decrypt)",
     "cases": [
       "suite:sodium_crypto_aead_chacha20poly1305_decrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_chacha20poly1305_encrypt": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_encrypt)",
     "cases": [
       "suite:sodium_crypto_aead_chacha20poly1305_encrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_chacha20poly1305_ietf_decrypt": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_ietf_decrypt)",
     "cases": [
       "suite:sodium_crypto_aead_chacha20poly1305_ietf_decrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_chacha20poly1305_ietf_encrypt": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_ietf_encrypt)",
     "cases": [
       "suite:sodium_crypto_aead_chacha20poly1305_ietf_encrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_chacha20poly1305_ietf_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_ietf_keygen)",
     "cases": [
       "suite:sodium_crypto_aead_chacha20poly1305_ietf_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_chacha20poly1305_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_chacha20poly1305_keygen)",
     "cases": [
       "suite:sodium_crypto_aead_chacha20poly1305_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_xchacha20poly1305_ietf_decrypt": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_xchacha20poly1305_ietf_decrypt)",
     "cases": [
       "suite:sodium_crypto_aead_xchacha20poly1305_ietf_decrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_xchacha20poly1305_ietf_encrypt": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_xchacha20poly1305_ietf_encrypt)",
     "cases": [
       "suite:sodium_crypto_aead_xchacha20poly1305_ietf_encrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_aead_xchacha20poly1305_ietf_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_aead_xchacha20poly1305_ietf_keygen)",
     "cases": [
       "suite:sodium_crypto_aead_xchacha20poly1305_ietf_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_auth": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_auth)",
     "cases": [
       "suite:sodium_crypto_auth"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_auth_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_auth_keygen)",
     "cases": [
       "suite:sodium_crypto_auth_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_auth_verify": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_auth_verify)",
     "cases": [
       "suite:sodium_crypto_auth_verify"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box)",
     "cases": [
       "suite:sodium_crypto_box"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_keypair": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_keypair)",
     "cases": [
       "suite:sodium_crypto_box_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_keypair_from_secretkey_and_publickey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_keypair_from_secretkey_and_publickey)",
     "cases": [
       "suite:sodium_crypto_box_keypair_from_secretkey_and_publickey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_open": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_open)",
     "cases": [
       "suite:sodium_crypto_box_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_publickey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_publickey)",
     "cases": [
       "suite:sodium_crypto_box_publickey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_publickey_from_secretkey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_publickey_from_secretkey)",
     "cases": [
       "suite:sodium_crypto_box_publickey_from_secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_seal": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_seal)",
     "cases": [
       "suite:sodium_crypto_box_seal"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_seal_open": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_seal_open)",
     "cases": [
       "suite:sodium_crypto_box_seal_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_secretkey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_secretkey)",
     "cases": [
       "suite:sodium_crypto_box_secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_box_seed_keypair": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_box_seed_keypair)",
     "cases": [
       "suite:sodium_crypto_box_seed_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_generichash": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_generichash)",
     "cases": [
       "suite:sodium_crypto_generichash"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_generichash_final": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_generichash_final)",
     "cases": [
       "suite:sodium_crypto_generichash_final"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_generichash_init": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_generichash_init)",
     "cases": [
       "suite:sodium_crypto_generichash_init"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_generichash_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_generichash_keygen)",
     "cases": [
       "suite:sodium_crypto_generichash_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_generichash_update": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_generichash_update)",
     "cases": [
       "suite:sodium_crypto_generichash_update"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kdf_derive_from_key": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kdf_derive_from_key)",
     "cases": [
       "suite:sodium_crypto_kdf_derive_from_key"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kdf_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kdf_keygen)",
     "cases": [
       "suite:sodium_crypto_kdf_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kx": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kx)",
     "cases": [
       "suite:sodium_crypto_kx"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kx_client_session_keys": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kx_client_session_keys)",
     "cases": [
       "suite:sodium_crypto_kx_client_session_keys"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kx_keypair": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kx_keypair)",
     "cases": [
       "suite:sodium_crypto_kx_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kx_publickey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kx_publickey)",
     "cases": [
       "suite:sodium_crypto_kx_publickey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kx_secretkey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kx_secretkey)",
     "cases": [
       "suite:sodium_crypto_kx_secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kx_seed_keypair": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kx_seed_keypair)",
     "cases": [
       "suite:sodium_crypto_kx_seed_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_kx_server_session_keys": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_kx_server_session_keys)",
     "cases": [
       "suite:sodium_crypto_kx_server_session_keys"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_pwhash": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_pwhash)",
     "cases": [
       "suite:sodium_crypto_pwhash"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_pwhash_scryptsalsa208sha256": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_pwhash_scryptsalsa208sha256)",
     "cases": [
       "suite:sodium_crypto_pwhash_scryptsalsa208sha256"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_pwhash_scryptsalsa208sha256_str": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_pwhash_scryptsalsa208sha256_str)",
     "cases": [
       "suite:sodium_crypto_pwhash_scryptsalsa208sha256_str"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_pwhash_scryptsalsa208sha256_str_verify": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_pwhash_scryptsalsa208sha256_str_verify)",
     "cases": [
       "suite:sodium_crypto_pwhash_scryptsalsa208sha256_str_verify"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_pwhash_str": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_pwhash_str)",
     "cases": [
       "suite:sodium_crypto_pwhash_str"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_pwhash_str_needs_rehash": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_pwhash_str_needs_rehash)",
     "cases": [
       "suite:sodium_crypto_pwhash_str_needs_rehash"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_pwhash_str_verify": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_pwhash_str_verify)",
     "cases": [
       "suite:sodium_crypto_pwhash_str_verify"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_scalarmult": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_scalarmult)",
     "cases": [
       "suite:sodium_crypto_scalarmult"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_scalarmult_base": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_scalarmult_base)",
     "cases": [
       "suite:sodium_crypto_scalarmult_base"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretbox": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretbox)",
     "cases": [
       "suite:sodium_crypto_secretbox"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretbox_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretbox_keygen)",
     "cases": [
       "suite:sodium_crypto_secretbox_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretbox_open": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretbox_open)",
     "cases": [
       "suite:sodium_crypto_secretbox_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretstream_xchacha20poly1305_init_pull": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_init_pull)",
     "cases": [
       "suite:sodium_crypto_secretstream_xchacha20poly1305_init_pull"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretstream_xchacha20poly1305_init_push": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_init_push)",
     "cases": [
       "suite:sodium_crypto_secretstream_xchacha20poly1305_init_push"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretstream_xchacha20poly1305_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_keygen)",
     "cases": [
       "suite:sodium_crypto_secretstream_xchacha20poly1305_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretstream_xchacha20poly1305_pull": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_pull)",
     "cases": [
       "suite:sodium_crypto_secretstream_xchacha20poly1305_pull"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretstream_xchacha20poly1305_push": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_push)",
     "cases": [
       "suite:sodium_crypto_secretstream_xchacha20poly1305_push"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_secretstream_xchacha20poly1305_rekey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_secretstream_xchacha20poly1305_rekey)",
     "cases": [
       "suite:sodium_crypto_secretstream_xchacha20poly1305_rekey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_shorthash": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_shorthash)",
     "cases": [
       "suite:sodium_crypto_shorthash"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_shorthash_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_shorthash_keygen)",
     "cases": [
       "suite:sodium_crypto_shorthash_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign)",
     "cases": [
       "suite:sodium_crypto_sign"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_detached": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_detached)",
     "cases": [
       "suite:sodium_crypto_sign_detached"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_ed25519_pk_to_curve25519": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_ed25519_pk_to_curve25519)",
     "cases": [
       "suite:sodium_crypto_sign_ed25519_pk_to_curve25519"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_ed25519_sk_to_curve25519": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_ed25519_sk_to_curve25519)",
     "cases": [
       "suite:sodium_crypto_sign_ed25519_sk_to_curve25519"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_keypair": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_keypair)",
     "cases": [
       "suite:sodium_crypto_sign_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_keypair_from_secretkey_and_publickey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_keypair_from_secretkey_and_publickey)",
     "cases": [
       "suite:sodium_crypto_sign_keypair_from_secretkey_and_publickey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_open": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_open)",
     "cases": [
       "suite:sodium_crypto_sign_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_publickey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_publickey)",
     "cases": [
       "suite:sodium_crypto_sign_publickey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_publickey_from_secretkey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_publickey_from_secretkey)",
     "cases": [
       "suite:sodium_crypto_sign_publickey_from_secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_secretkey": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_secretkey)",
     "cases": [
       "suite:sodium_crypto_sign_secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_seed_keypair": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_seed_keypair)",
     "cases": [
       "suite:sodium_crypto_sign_seed_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_sign_verify_detached": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_sign_verify_detached)",
     "cases": [
       "suite:sodium_crypto_sign_verify_detached"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_stream": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_stream)",
     "cases": [
       "suite:sodium_crypto_stream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_stream_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_stream_keygen)",
     "cases": [
       "suite:sodium_crypto_stream_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_crypto_stream_xor": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_stream_xor)",
     "cases": [
       "suite:sodium_crypto_stream_xor"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_hex2bin": {
     "rust": "wprs_auth::sodium::polyfill (sodium_hex2bin)",
     "cases": [
       "suite:sodium_hex2bin"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_increment": {
     "rust": "wprs_auth::sodium::polyfill (sodium_increment)",
     "cases": [
       "suite:sodium_increment"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_library_version_major": {
     "rust": "wprs_auth::sodium::polyfill (sodium_library_version_major)",
     "cases": [
       "suite:sodium_library_version_major"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_library_version_minor": {
     "rust": "wprs_auth::sodium::polyfill (sodium_library_version_minor)",
     "cases": [
       "suite:sodium_library_version_minor"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_memcmp": {
     "rust": "wprs_auth::sodium::polyfill (sodium_memcmp)",
     "cases": [
       "suite:sodium_memcmp"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_memzero": {
     "rust": "wprs_auth::sodium::polyfill (sodium_memzero)",
     "cases": [
       "suite:sodium_memzero"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_pad": {
     "rust": "wprs_auth::sodium::polyfill (sodium_pad)",
     "cases": [
       "suite:sodium_pad"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_randombytes_buf": {
     "rust": "wprs_auth::sodium::polyfill (sodium_randombytes_buf)",
     "cases": [
       "suite:sodium_randombytes_buf"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_randombytes_random16": {
     "rust": "wprs_auth::sodium::polyfill (sodium_randombytes_random16)",
     "cases": [
       "suite:sodium_randombytes_random16"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_randombytes_uniform": {
     "rust": "wprs_auth::sodium::polyfill (sodium_randombytes_uniform)",
     "cases": [
       "suite:sodium_randombytes_uniform"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_unpad": {
     "rust": "wprs_auth::sodium::polyfill (sodium_unpad)",
     "cases": [
       "suite:sodium_unpad"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/php72compat.php:sodium_version_string": {
     "rust": "wprs_auth::sodium::polyfill (sodium_version_string)",
     "cases": [
       "suite:sodium_version_string"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

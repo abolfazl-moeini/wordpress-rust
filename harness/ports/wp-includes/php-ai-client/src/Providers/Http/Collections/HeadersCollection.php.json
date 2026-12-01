@@ -3,48 +3,56 @@
     "rust": "wprs_http_client::ai_client::http::HeadersCollection",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::__construct": {
     "rust": "wprs_http_client::ai_client::http::HeadersCollection",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::get": {
     "rust": "wprs_http_client::ai_client::http::HeadersCollection",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::get"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::getAll": {
     "rust": "wprs_http_client::ai_client::http::HeadersCollection",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::getAll"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::getAsString": {
     "rust": "wprs_http_client::ai_client::http::HeadersCollection",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::getAsString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::has": {
     "rust": "wprs_http_client::ai_client::http::HeadersCollection",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::has"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::set": {
     "rust": "wprs_http_client::ai_client::http::HeadersCollection",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::set"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Collections/HeadersCollection.php:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::withHeader": {
     "rust": "wprs_http_client::ai_client::http::HeadersCollection",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Collections\\HeadersCollection::withHeader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

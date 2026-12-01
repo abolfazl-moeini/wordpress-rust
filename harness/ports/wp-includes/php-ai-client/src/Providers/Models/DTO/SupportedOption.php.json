@@ -3,60 +3,70 @@
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::__construct": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::fromArray": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getJsonSchema": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getJsonSchema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getName": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getName"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getSupportedValues": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::getSupportedValues"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::isSupportedValue": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::isSupportedValue"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeArrayForComparison": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeArrayForComparison"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeValue": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::normalizeValue"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/DTO/SupportedOption.php:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::toArray": {
     "rust": "wprs_http_client::ai_client::providers::SupportedOption",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Models\\DTO\\SupportedOption::toArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

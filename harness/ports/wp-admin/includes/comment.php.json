@@ -3,7 +3,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::comment_exists",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/comment.php:comment_footer_die": {
     "rust": "admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments)",
@@ -22,13 +23,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::enqueue_comment_hotkeys_js",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/comment.php:floated_admin_avatar": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::floated_admin_avatar",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/comment.php:get_comment_to_edit": {
     "rust": "admin::comment::form::edit (comment fields escaped with esc_textarea for the form)",
@@ -47,6 +50,7 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

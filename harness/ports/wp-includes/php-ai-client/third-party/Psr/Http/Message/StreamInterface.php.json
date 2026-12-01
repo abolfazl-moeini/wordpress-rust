@@ -4,111 +4,127 @@
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::__toString": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::close": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::detach": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::eof": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::getContents": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::getMetadata": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::getSize": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::isReadable": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::isSeekable": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::isWritable": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::read": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::rewind": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::seek": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::tell": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Psr/Http/Message/StreamInterface.php:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\StreamInterface::write": {
     "rust": "wp-admin/wprs-admin/src/screens/psr_interfaces_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Psr\\Http\\Message\\MessageInterface::getHeaders",
       "taxonomy-api:psr-interfaces"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

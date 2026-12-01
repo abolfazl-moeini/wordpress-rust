@@ -11,6 +11,7 @@
     "cases": [
       "taxonomy-api:customize-settings-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

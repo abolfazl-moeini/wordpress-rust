@@ -4,13 +4,15 @@
     "cases": [
       "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Models/VideoGeneration/Contracts/VideoGenerationOperationModelInterface.php:WordPress\\AiClient\\Providers\\Models\\VideoGeneration\\Contracts\\VideoGenerationOperationModelInterface::generateVideoOperation": {
     "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

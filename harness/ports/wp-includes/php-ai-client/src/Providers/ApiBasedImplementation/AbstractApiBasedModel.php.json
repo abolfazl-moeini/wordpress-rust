@@ -4,55 +4,63 @@
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModel.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModel::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModel.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModel::getConfig": {
     "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModel.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModel::getRequestOptions": {
     "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModel.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModel::metadata": {
     "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModel.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModel::providerMetadata": {
     "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModel.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModel::setConfig": {
     "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ApiBasedImplementation/AbstractApiBasedModel.php:WordPress\\AiClient\\Providers\\ApiBasedImplementation\\AbstractApiBasedModel::setRequestOptions": {
     "rust": "wp-admin/wprs-admin/src/screens/ai_client_providers_api.rs",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\AbstractProvider::model",
       "taxonomy-api:ai-client-providers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

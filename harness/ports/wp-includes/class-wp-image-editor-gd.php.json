@@ -11,13 +11,15 @@
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-image-editor-gd.php:image_save_progressive": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-image-editor-gd.php:WP_Image_Editor_GD::__destruct": {
     "rust": "wprs-media::editor::Editor (RAII Drop)",

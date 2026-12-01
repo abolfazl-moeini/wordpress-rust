@@ -10,18 +10,21 @@
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/users.php:dynamic: \"handle_bulk_actions-{$screen}\", $sendback, $wp_list_table->current_action(": {
+  "hook:wp-admin/users.php:dynamic: \"handle_bulk_actions-{$screen}\"": {
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/users.php:users_have_additional_content": {
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

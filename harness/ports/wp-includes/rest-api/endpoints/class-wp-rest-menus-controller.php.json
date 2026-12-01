@@ -6,55 +6,49 @@
       "http:rest-term-update-category"
     ]
   },
-  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_after_insert_{$this->taxonomy}\", $term, $request, false ); $response = $this->prepare_item_for_response( $term, $request ); return rest_ensure_response( $response ); } /** * Deletes a single term from a taxonomy. * * @since 5.9.0 * * @param WP_REST_Request $request Full details about the request. * @return WP_REST_Response|WP_Error Response object on success, or WP_Error object on failure. */ public function delete_item( $request ) { $term = $this->get_term( $request['id'] ); if ( is_wp_error( $term": {
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_after_insert_{$this->taxonomy}\"": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)",
     "cases": [
       "taxonomy-api:rest-menus-and-converter"
     ],
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_after_insert_{$this->taxonomy}\", $term, $request, true ); $response = $this->prepare_item_for_response( $term, $request ); $response = rest_ensure_response( $response ); $response->set_status( 201 ); $response->header( 'Location', rest_url( $this->namespace . '/' . $this->rest_base . '/' . $term->term_id": {
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_delete_{$this->taxonomy}\"": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)",
     "cases": [
       "taxonomy-api:rest-menus-and-converter"
     ],
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_delete_{$this->taxonomy}\", $term, $response, $request ); return $response; } /** * Returns the value of a menu's auto_add setting. * * @since 5.9.0 * * @param int $menu_id The menu id to query. * @return bool The value of auto_add. */ protected function get_menu_auto_add( $menu_id ) { $nav_menu_option = (array) get_option( 'nav_menu_options', array( 'auto_add' => array()": {
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_insert_{$this->taxonomy}\"": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)",
     "cases": [
       "taxonomy-api:rest-menus-and-converter"
     ],
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_insert_{$this->taxonomy}\", $term, $request, false ); $schema = $this->get_item_schema(); if ( ! empty( $schema['properties']['meta']": {
+  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_prepare_{$this->taxonomy}\"": {
+    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)",
     "cases": [
       "taxonomy-api:rest-menus-and-converter"
     ],
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)"
-  },
-  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_insert_{$this->taxonomy}\", $term, $request, true ); $schema = $this->get_item_schema(); if ( ! empty( $schema['properties']['meta']": {
-    "cases": [
-      "taxonomy-api:rest-menus-and-converter"
-    ],
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)"
-  },
-  "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:dynamic: \"rest_prepare_{$this->taxonomy}\", $response, $term, $request ); } /** * Prepares links for the request. * * @since 5.9.0 * * @param WP_Term $term Term object. * @return array Links for the given term. */ protected function prepare_links( $term ) { $links = parent::prepare_links( $term ); $locations = $this->get_menu_locations( $term->term_id ); foreach ( $locations as $location ) { $url = rest_url( sprintf( 'wp/v2/menu-locations/%s', $location )": {
-    "cases": [
-      "taxonomy-api:rest-menus-and-converter"
-    ],
-    "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:rest_menu_read_access": {
     "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)",
     "cases": [
       "taxonomy-api:rest-menus-and-converter",
       "theme:tags-blocks-recovery-rest-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:wp_update_nav_menu": {
     "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs (WpRestMenusController)",
     "cases": [
       "taxonomy-api:rest-menus-and-converter",
       "theme:tags-blocks-recovery-rest-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:WP_REST_Menus_Controller::check_has_read_only_access": {
     "rust": "wp-includes/wprs-rest/src/terms.rs::check_menu_read_access",
@@ -81,19 +75,22 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:WP_REST_Menus_Controller::get_item_schema": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:WP_REST_Menus_Controller::get_items_permissions_check": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:WP_REST_Menus_Controller::get_menu_auto_add": {
     "rust": "wp-includes/wprs-rest/src/terms.rs::menu_auto_add",
@@ -113,7 +110,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:WP_REST_Menus_Controller::handle_auto_add": {
     "rust": "wp-includes/wprs-rest/src/term_writes.rs::handle_menu_auto_add",
@@ -133,7 +131,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:WP_REST_Menus_Controller::prepare_item_for_response": {
     "rust": "wp-includes/wprs-rest/src/terms.rs::prepare_menu",
@@ -146,7 +145,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-menus-controller.php:WP_REST_Menus_Controller::update_item": {
     "rust": "wp-includes/wprs-rest/src/term_writes.rs::update_menu",

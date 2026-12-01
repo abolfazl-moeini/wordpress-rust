@@ -10,13 +10,15 @@
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-textdomain-registry.php:pre_get_language_files_from_path": {
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-textdomain-registry.php:WP_Textdomain_Registry::get": {
     "cases": [
