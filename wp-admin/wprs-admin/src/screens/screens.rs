@@ -796,21 +796,8 @@ fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Re
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
-    if request.action == b"delete" {
-        return match super::editor::delete(ctx, &mut admin, &request)? {
-            Ok(location) => {
-                let headers = page::response_headers(ctx, &admin)?;
-                login::redirect(ctx, headers, location.into_bytes(), 302)
-            }
-            Err(super::editor::Denied::Die(message, title, status)) => {
-                die(ctx, &admin, &message, title.as_deref(), status)
-            }
-            Err(super::editor::Denied::Ays) => super::options::nonce_ays(ctx, &admin, None),
-            Err(super::editor::Denied::Redirect(location)) => {
-                let headers = page::response_headers(ctx, &admin)?;
-                login::redirect(ctx, headers, location.into_bytes(), 302)
-            }
-        };
+    if matches!(request.action.as_slice(), b"delete" | b"trash" | b"untrash") {
+        return super::editor::post_action(ctx, &admin, &request, query);
     }
     // load-post.php / load-post-new.php: wp_set_up_cross_origin_isolation.
     let isolate = cross_origin_isolation(ctx, &mut admin, &typenow, query)?;
@@ -878,7 +865,6 @@ fn editor_response(
             let headers = page::response_headers(ctx, admin)?;
             return login::redirect(ctx, headers, location.into_bytes(), 302);
         }
-        Err(super::editor::Denied::Ays) => return super::options::nonce_ays(ctx, admin, None),
     };
     if pagenow == "post.php" {
         admin.edit_title = super::editor::post_title_for_admin_title(ctx, editor.ty, &editor.post)?;
