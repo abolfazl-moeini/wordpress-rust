@@ -2789,6 +2789,7 @@ pub fn import_wxr(
         allow_create_users: true,
         fetch_attachments,
         import_attachment_metadata,
+        rewrite_urls: false,
         debug,
     };
     let report = import_wxr_file(&mut ctx, file, &options)?;
