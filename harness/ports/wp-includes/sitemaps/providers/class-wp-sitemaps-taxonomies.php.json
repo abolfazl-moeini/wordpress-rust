@@ -11,37 +11,43 @@
     "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies_entry": {
     "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies_pre_max_num_pages": {
     "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies_pre_url_list": {
     "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:wp_sitemaps_taxonomies_query_args": {
     "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:WP_Sitemaps_Taxonomies::__construct": {
     "rust": "wp-includes/wprs-rest/src/taxonomy_controllers.rs",
     "cases": [
       "taxonomy-api:rest-taxonomies-terms"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sitemaps/providers/class-wp-sitemaps-taxonomies.php:WP_Sitemaps_Taxonomies::get_max_num_pages": {
     "rust": "wprs-feeds::sitemaps::Provider::max_num_pages",

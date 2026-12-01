@@ -10,12 +10,14 @@
     "rust": "src/admin/customize_image.rs::WpCustomizeBackgroundImageControl::new",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-background-image-control.php:WP_Customize_Background_Image_Control::enqueue": {
     "rust": "src/admin/customize_image.rs::WpCustomizeBackgroundImageControl::enqueue",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

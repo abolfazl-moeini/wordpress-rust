@@ -3,42 +3,49 @@
     "rust": "wprs_http_client::ai_client::tools::WebSearch",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::__construct": {
     "rust": "wprs_http_client::ai_client::tools::WebSearch::__construct",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::fromArray": {
     "rust": "wprs_http_client::ai_client::tools::WebSearch::fromArray",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getAllowedDomains": {
     "rust": "wprs_http_client::ai_client::tools::WebSearch::getAllowedDomains",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getAllowedDomains"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getDisallowedDomains": {
     "rust": "wprs_http_client::ai_client::tools::WebSearch::getDisallowedDomains",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getDisallowedDomains"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getJsonSchema": {
     "rust": "wprs_http_client::ai_client::tools::WebSearch::getJsonSchema",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::getJsonSchema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/WebSearch.php:WordPress\\AiClient\\Tools\\DTO\\WebSearch::toArray": {
     "rust": "wprs_http_client::ai_client::tools::WebSearch::toArray",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\WebSearch::toArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -17,7 +17,8 @@
     "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::_maybe_update_themes",
     "cases": [
       "theme:tags-core-classes-batch17"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/update.php:_wp_delete_all_temp_backups": {
     "cases": [
@@ -29,7 +30,8 @@
     "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_clean_update_cache",
     "cases": [
       "theme:tags-core-classes-batch17"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/update.php:wp_delete_all_temp_backups": {
     "cases": [
@@ -41,25 +43,29 @@
     "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_get_translation_updates",
     "cases": [
       "theme:tags-core-classes-batch17"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/update.php:wp_get_update_data": {
     "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_get_update_data",
     "cases": [
       "theme:tags-core-classes-batch17"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/update.php:wp_maybe_auto_update": {
     "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_maybe_auto_update",
     "cases": [
       "theme:tags-core-classes-batch17"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/update.php:wp_schedule_update_checks": {
     "rust": "wp-includes/wprs-hooks/src/core_runtime_compat.rs::wp_schedule_update_checks",
     "cases": [
       "theme:tags-core-classes-batch17"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/update.php:wp_update_plugins": {
     "cases": [

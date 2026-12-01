@@ -3,7 +3,8 @@
     "rust": "wprs_blocks::block_objects::excerpt_render_inner_blocks",
     "cases": [
       "suite:WP_Block::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:_filter_block_content_callback": {
     "rust": "wprs-formatting::kses::repair_block_comments",
@@ -22,14 +23,16 @@
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:_wp_enqueue_auto_register_blocks": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::_wp_enqueue_auto_register_blocks",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:_wp_filter_post_meta_footnotes": {
     "rust": "wprs-formatting::footnotes::filter_post_meta_footnotes",
@@ -72,7 +75,8 @@
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:block_has_support": {
     "rust": "wprs-blocks::registry::block_has_support",
@@ -160,7 +164,8 @@
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:get_block_metadata_i18n_schema": {
     "rust": "wprs-blocks::block_functions::get_block_metadata_i18n_schema",
@@ -227,7 +232,8 @@
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:make_after_block_visitor": {
     "rust": "wprs-blocks::hooked_blocks::make_after_block_visitor",
@@ -252,14 +258,16 @@
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:register_block_script_module_id": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::register_block_script_module_id",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:register_block_style": {
     "rust": "wprs_blocks::registries::register_block_style",
@@ -272,7 +280,8 @@
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:register_block_type": {
     "rust": "wprs_blocks::registries::register_block_type",
@@ -374,7 +383,8 @@
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:wp_migrate_old_typography_shape": {
     "rust": "wprs-blocks::block_functions::wp_migrate_old_typography_shape",
@@ -386,111 +396,119 @@
     "rust": "wprs_blocks::block_objects::wp_register_block_metadata_collection",
     "cases": [
       "suite:WP_Block_Metadata_Registry::register_collection"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks.php:wp_register_block_types_from_metadata_collection": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_block_types_from_metadata_collection",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:block_parser_class": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:block_type_metadata": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:block_type_metadata_settings": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/blocks.php:dynamic: \"hooked_block_{$hooked_block_type}\", $parsed_hooked_block, $hooked_block_type, $relative_position, $parsed_anchor_block, $context ); if ( null === $parsed_hooked_block ) { continue; } // It's possible that the filter returned a block of a different type, so we explicitly // look for the original `$hooked_block_type` in the `ignoredHookedBlocks` metadata. if ( ! isset( $parsed_anchor_block['attrs']['metadata']['ignoredHookedBlocks']": {
+  "hook:wp-includes/blocks.php:dynamic: \"hooked_block_{$hooked_block_type}\"": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
-  },
-  "hook:wp-includes/blocks.php:dynamic: \"hooked_block_{$hooked_block_type}\", $parsed_hooked_block, $hooked_block_type, $relative_position, $parsed_anchor_block, $context ); if ( null === $parsed_hooked_block ) { unset( $hooked_block_types[ $index ]": {
-    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:excerpt_allowed_blocks": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:excerpt_allowed_wrapper_blocks": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:hooked_block": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:hooked_block_types": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:pre_render_block": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:query_loop_block_query_vars": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:render_block_context": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:render_block_data": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/blocks.php:the_content": {
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-block-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

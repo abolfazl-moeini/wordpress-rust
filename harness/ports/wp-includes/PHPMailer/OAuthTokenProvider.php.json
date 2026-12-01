@@ -3,12 +3,14 @@
     "rust": "wprs_mail::oauth::OAuthTokenProvider",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/OAuthTokenProvider.php:PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64": {
     "rust": "wprs_mail::oauth::OAuthTokenProvider (getOauth64)",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\OAuthTokenProvider::getOauth64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

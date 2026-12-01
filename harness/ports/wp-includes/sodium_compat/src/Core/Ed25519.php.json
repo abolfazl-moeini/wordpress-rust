@@ -21,120 +21,140 @@
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_negate",
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_add",
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_sub"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::check_S_lt_L": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::check_S_lt_L)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::check_S_lt_L"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::is_on_main_subgroup"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::keypair": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::keypair)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::pk_to_curve25519"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::publickey": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::publickey)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::publickey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::publickey_from_secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_add": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_add)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_add"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_complement": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_complement)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_complement"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_negate": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_negate)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_negate"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_random": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_random)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_random"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::scalar_sub": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::scalar_sub)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_sub"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::secretkey": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::secretkey)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::seed_keypair": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::seed_keypair)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::seed_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::sign": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::sign)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::sign"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::sign_detached": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::sign_detached)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::sign_detached"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::sign_open": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::sign_open)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::sign_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::sk_to_pk": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::sk_to_pk)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::sk_to_pk"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::small_order": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::small_order)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::small_order"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/Ed25519.php:ParagonIE_Sodium_Core_Ed25519::verify_detached": {
     "rust": "wprs_auth::sodium::ed25519 (ParagonIE_Sodium_Core_Ed25519::verify_detached)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Ed25519::verify_detached"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

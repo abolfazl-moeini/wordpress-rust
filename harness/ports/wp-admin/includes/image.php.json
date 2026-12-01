@@ -113,13 +113,15 @@
     "rust": "src/admin/media_ops.rs::wp_generate_attachment_metadata",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image.php:fallback_intermediate_image_sizes": {
     "rust": "src/admin/media_ops.rs::wp_generate_attachment_metadata",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image.php:file_is_displayable_image": {
     "rust": "wprs-theme::media_filters::file_is_displayable_image",
@@ -131,7 +133,8 @@
     "rust": "src/admin/media_ops.rs::wp_generate_attachment_metadata",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image.php:load_image_to_edit": {
     "rust": "src/admin/image_edit.rs::load_image_to_edit",
@@ -161,24 +164,28 @@
     "rust": "src/admin/media_ops.rs::wp_generate_attachment_metadata",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image.php:wp_get_missing_image_subsizes": {
     "rust": "src/admin/media_ops.rs::wp_get_missing_image_subsizes",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image.php:wp_read_image_metadata": {
     "rust": "src/admin/media_ops.rs::wp_read_image_metadata_hooked",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image.php:wp_read_image_metadata_types": {
     "rust": "src/admin/media_ops.rs::wp_read_image_metadata_hooked",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

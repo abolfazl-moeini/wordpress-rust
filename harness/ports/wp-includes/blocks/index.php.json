@@ -28,6 +28,7 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

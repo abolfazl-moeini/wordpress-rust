@@ -4,27 +4,31 @@
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::diff": {
     "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::parseContextDiff": {
     "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/Text/Diff/Engine/string.php:Text_Diff_Engine_string::parseUnifiedDiff": {
     "rust": "wp-admin/wprs-admin/src/screens/text_diff_api.rs",
     "cases": [
       "theme:tags-core-classes-batch8",
       "taxonomy-api:text-diff"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

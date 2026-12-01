@@ -3,102 +3,119 @@
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::set_registry"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::cdata": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::cdata"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::declare_html_entities": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::parse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::get_current_byte": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::get_current_byte"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::get_current_column": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::get_current_column"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::get_current_line": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::get_current_line"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::get_data": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::get_data"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::get_error_code": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::get_error_code"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::get_error_string": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::get_error_string"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::parse": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::parse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::parse_hcard": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::parse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::parse_microformats": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::parse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::set_doctype": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::parse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::set_registry": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::set_registry"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::split_ns": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::split_ns"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::tag_close": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::tag_close"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Parser.php:SimplePie\\Parser::tag_open": {
     "rust": "wprs_http_client::simplepie::parser::Parser",
     "cases": [
       "suite:SimplePie\\Parser::tag_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

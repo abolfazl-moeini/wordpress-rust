@@ -10,36 +10,42 @@
     "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageControl::new",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::enqueue": {
     "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageControl::enqueue",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::get_current_image_src": {
     "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageControl::get_current_image_src",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::prepare_control": {
     "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageControl::prepare_control",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::print_header_image_template": {
     "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageControl::print_header_image_template",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-header-image-control.php:WP_Customize_Header_Image_Control::render_content": {
     "rust": "src/admin/customize_image.rs::WpCustomizeHeaderImageControl::render_content",
     "cases": [
       "taxonomy-api:imagick-customize-image"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

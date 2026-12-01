@@ -6,47 +6,54 @@
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
-  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:dynamic: \"install_plugins_table_api_args_{$tab}\", $args ); if ( ! $args ) { return; } $api = plugins_api( 'query_plugins', $args ); if ( is_wp_error( $api": {
+  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:dynamic: \"install_plugins_table_api_args_{$tab}\"": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:dynamic: \"views_{$this->screen->id}\", $views ); $this->screen->render_screen_reader_content( 'heading_views' ); printf( /* translators: %s: https://wordpress.org/plugins/ */ '<p>' . __( 'Plugins extend and expand the functionality of WordPress. You may install plugins from the <a href=\"%s\">WordPress Plugin Directory</a> right on this page, or upload a plugin in .zip format by clicking the button above.'": {
+  "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:dynamic: \"views_{$this->screen->id}\"": {
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:install_plugins_nonmenu_tabs": {
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks"
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:install_plugins_table_header": {
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks"
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:install_plugins_tabs": {
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks"
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:plugin_install_action_links": {
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks"
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:plugin_install_description": {
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks"
+    "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::ajax_user_can": {
     "cases": [

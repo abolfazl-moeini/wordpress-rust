@@ -11,7 +11,8 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-error.php:WP_Error::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",

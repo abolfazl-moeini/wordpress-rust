@@ -16,13 +16,15 @@
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-debug-data.php:theme_auto_update_debug_string": {
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::check_for_updates": {
     "cases": [

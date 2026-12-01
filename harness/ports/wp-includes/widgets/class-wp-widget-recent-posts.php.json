@@ -11,27 +11,31 @@
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-recent-posts.php:widget_posts_args": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-recent-posts.php:widget_title": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-recent-posts.php:WP_Widget_Recent_Posts::__construct": {
     "rust": "wprs_model::core_widgets::core_widget",
     "cases": [
       "suite:WP_Widget_Recent_Posts::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-recent-posts.php:WP_Widget_Recent_Posts::form": {
     "rust": "wprs_theme::classic::widget_forms::form",

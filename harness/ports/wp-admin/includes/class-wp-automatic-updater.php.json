@@ -51,7 +51,8 @@
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:automatic_updates_debug_email": {
     "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::send_debug_email",
@@ -71,25 +72,29 @@
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/includes/class-wp-automatic-updater.php:dynamic: \"auto_update_{$type}\", $update, $item ); if ( ! $update ) { if ( 'core' === $type": {
+  "hook:wp-admin/includes/class-wp-automatic-updater.php:dynamic: \"auto_update_{$type}\"": {
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:https_local_ssl_verify": {
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:pre_auto_update": {
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-automatic-updater.php:send_core_update_notification_email": {
     "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::send_core_update_notification_email",
@@ -143,7 +148,8 @@
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::send_core_update_notification_email": {
     "rust": "wp-admin/wprs-admin/src/wp_automatic_updater.rs::WpAutomaticUpdater::send_core_update_notification_email",
@@ -177,12 +183,14 @@
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-automatic-updater.php:WP_Automatic_Updater::update": {
     "cases": [
       "taxonomy-api:upgrader-core"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs"
+    "rust": "wp-admin/wprs-admin/src/screens/upgrader_core_api.rs",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

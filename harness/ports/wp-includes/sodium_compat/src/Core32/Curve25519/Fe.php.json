@@ -9,48 +9,56 @@
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetUnset",
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetGet",
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::__debugInfo"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::__debugInfo": {
     "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::__debugInfo)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::__debugInfo"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray": {
     "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::fromIntArray": {
     "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::fromIntArray)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::fromIntArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetExists": {
     "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::offsetExists)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetExists"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetGet": {
     "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::offsetGet)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetGet"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetSet": {
     "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::offsetSet)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetSet"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Curve25519/Fe.php:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetUnset": {
     "rust": "wprs_auth::sodium::core32_curve::Core32Fe (ParagonIE_Sodium_Core32_Curve25519_Fe::offsetUnset)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::offsetUnset"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

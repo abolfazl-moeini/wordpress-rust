@@ -16,7 +16,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::_get_plugin_from_callback",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:_list_meta_row": {
     "rust": "src/admin/post_ajax.rs::list_meta_row",
@@ -35,25 +36,29 @@
     "cases": [
       "taxonomy-api:template-post-media",
       "golden:_wp_admin_html_begin:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:_post_states": {
     "rust": "src/admin/screen_post_api.rs::post_states_html",
     "cases": [
       "golden:_wp_admin_html_begin:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:_wp_admin_html_begin": {
     "rust": "src/admin/screen_post_api.rs::wp_admin_html_begin",
     "cases": [
       "golden:_wp_admin_html_begin:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:_wp_block_editor_posts_page_notice": {
     "rust": "src/admin/screen_post_api.rs::wp_block_editor_posts_page_notice",
     "cases": [
       "golden:_wp_admin_html_begin:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:_wp_posts_page_notice": {
     "rust": "src/admin/template_misc_api.rs::wp_posts_page_notice",
@@ -89,7 +94,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::compression_test",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:convert_to_screen": {
     "rust": "src/admin/template_misc_api.rs::convert_to_screen",
@@ -101,13 +107,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::do_accordion_sections",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:do_block_editor_incompatible_meta_box": {
     "rust": "src/admin/screen_post_api.rs::do_block_editor_incompatible_meta_box",
     "cases": [
       "golden:_wp_admin_html_begin:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:do_meta_boxes": {
     "rust": "src/admin/dashboard.rs::sorted_boxes",
@@ -134,20 +142,23 @@
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::find_posts_div",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:get_inline_data": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_inline_data",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:get_media_states": {
     "rust": "src/admin/taxonomy_media_helpers.rs::get_media_states",
     "cases": [
       "taxonomy-api:template-post-media",
       "golden:_wp_admin_html_begin:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:get_post_states": {
     "rust": "src/admin/nav_menus.rs::post_states",
@@ -186,13 +197,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::list_meta",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:meta_form": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::meta_form",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:page_template_dropdown": {
     "rust": "src/admin/edit.rs::page_templates",
@@ -204,7 +217,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::parent_dropdown",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:remove_meta_box": {
     "rust": "src/admin/template_misc_api.rs::remove_meta_box",
@@ -234,13 +248,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::touch_time",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:wp_category_checklist": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_category_checklist",
     "cases": [
       "taxonomy-api:template-post-media"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:wp_comment_reply": {
     "rust": "src/admin/comments_list.rs::comment_reply",
@@ -266,7 +282,8 @@
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_import_upload_form",
     "cases": [
       "taxonomy-api:template-post-media"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:wp_link_category_checklist": {
     "rust": "admin::links::form::categories (all link categories and stored or default selection)",
@@ -290,13 +307,15 @@
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_terms_checklist",
     "cases": [
       "taxonomy-api:template-post-media"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/template.php:add_inline_data": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_body_class": {
     "rust": "src/admin/page.rs (dispatches admin_body_class)",
@@ -309,126 +328,147 @@
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_footer": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_head": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_footer_scripts": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_scripts": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_styles": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_xml_ns": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:display_media_states": {
     "rust": "src/admin/taxonomy_media_helpers.rs::get_media_states",
     "cases": [
       "taxonomy-api:template-post-media"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/template.php:display_post_states": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
-  "hook:wp-admin/includes/template.php:dynamic: \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale() )": {
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_head-{$hook_suffix}\"": {
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
-  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_footer_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-footer.php */ do_action( 'admin_print_footer_scripts' ); ?> </div> <script>if(typeof wpOnload==='function')wpOnload();</script> </body> </html> <?php } /** * Echoes or returns the post states as HTML. * * @since 2.7.0 * @since 5.3.0 Added the `$display` parameter and a return value. * * @see get_post_states() * * @param WP_Post $post The post to retrieve states for. * @param bool $display Optional. Whether to display the post states as an HTML string. * Default true. * @return string Post states string. */ function _post_states( $post, $display = true ) { $post_states = get_post_states( $post ); $post_states_html = ''; if ( ! empty( $post_states": {
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_footer_scripts-{$hook_suffix}\"": {
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
-  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_scripts' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_'": {
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_scripts-{$hook_suffix}\"": {
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
-  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_styles-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_styles' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_print_scripts-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_print_scripts' ); /** This action is documented in wp-admin/admin-header.php */ do_action( \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale(": {
+  "hook:wp-admin/includes/template.php:dynamic: \"admin_print_styles-{$hook_suffix}\"": {
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:editable_slug": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:import_upload_size_limit": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_import_upload_form",
     "cases": [
       "taxonomy-api:template-post-media"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/template.php:post_states_html": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:postmeta_form_keys": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:postmeta_form_limit": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:the_category": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_terms_checklist",
     "cases": [
       "taxonomy-api:template-post-media"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/template.php:wp_comment_reply": {
     "cases": [
       "taxonomy-api:admin-template-post-hooks"
     ],
-    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks"
+    "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:wp_terms_checklist_args": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_terms_checklist",
     "cases": [
       "taxonomy-api:template-post-media"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -16,6 +16,7 @@ import secrets
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -511,20 +512,38 @@ def prepare():
     prepare_inventory()
 
 
+def inventory_is_current():
+    path = LOCAL / 'inventory.json'
+    if not path.exists():
+        return False
+    inventory = json.loads(path.read_text())
+    parser = ROOT / 'harness/php/inventory.php'
+    return (inventory.get('reference_version') == PIN['version']
+            and inventory.get('static_parser_sha256') == hashlib.sha256(parser.read_bytes()).hexdigest())
+
+
 def prepare_inventory():
-    print(execute([native.PHP, ROOT / 'harness/php/inventory.php', ROOT / 'reference/wordpress', LOCAL / 'inventory.json']).strip())
-    print(native.wp('eval-file', str(ROOT / 'harness/php/runtime-inventory.php'), str(LOCAL / 'inventory.json')))
-    commands = json.loads(native.wp('cli', 'cmd-dump'))
-    inventory = json.loads((LOCAL / 'inventory.json').read_text())
-    def walk(command, prefix=''):
-        name = (prefix + ' ' + command.get('name', '')).strip()
-        if name and name != 'wp':
-            inventory['symbols'].append({'id': f'cli-command:WP-CLI:{name}', 'kind': 'cli-command', 'name': name, 'source': 'WP-CLI 2.11.0'})
-        for child in command.get('subcommands', []):
-            walk(child, name)
-    walk(commands)
-    inventory['symbols'].sort(key=lambda s: s['id'])
-    json_write(LOCAL / 'inventory.json', inventory)
+    # A failed runtime scan must leave the previous inventory available for retry.
+    with tempfile.TemporaryDirectory(prefix='.inventory-', dir=LOCAL) as scratch:
+        path = Path(scratch) / 'inventory.json'
+        print(execute([native.PHP, ROOT / 'harness/php/inventory.php',
+                       ROOT / 'reference/wordpress', path]).strip())
+        print(native.wp('eval-file', str(ROOT / 'harness/php/runtime-inventory.php'), str(path)))
+        commands = json.loads(native.wp('cli', 'cmd-dump'))
+        inventory = json.loads(path.read_text())
+
+        def walk(command, prefix=''):
+            name = (prefix + ' ' + command.get('name', '')).strip()
+            if name and name != 'wp':
+                inventory['symbols'].append({'id': f'cli-command:WP-CLI:{name}', 'kind': 'cli-command',
+                                             'name': name, 'source': 'WP-CLI 2.11.0'})
+            for child in command.get('subcommands', []):
+                walk(child, name)
+
+        walk(commands)
+        inventory['symbols'].sort(key=lambda s: s['id'])
+        json_write(path, inventory)
+        path.replace(LOCAL / 'inventory.json')
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -1607,7 +1626,7 @@ def run_suite(spec):
         prepare_instance()
     with stage('transfer (target DB reset)'):
         transfer()
-    if not (LOCAL / 'inventory.json').exists():
+    if not inventory_is_current():
         prepare_inventory()
     groups = suite_groups()
     corpus = json.loads((LOCAL / 'corpus.json').read_text())
@@ -1659,7 +1678,7 @@ def run(command, selected=None):
         if not BINARY.exists():
             with stage('build: cargo build'):
                 execute(['cargo', 'build'])
-        if not (LOCAL / 'inventory.json').exists():
+        if not inventory_is_current():
             with stage('prepare_instance (reference start + fixtures)'):
                 prepare_instance()
             prepare_inventory()
@@ -1675,7 +1694,7 @@ def run(command, selected=None):
             prepare_instance()
         with stage('transfer (target DB reset)'):
             transfer()
-        if not (LOCAL / 'inventory.json').exists():
+        if not inventory_is_current():
             prepare_inventory()
     elif command == 'case' and fixed_clock.marker() and not fixed_clock.active():
         # The queue's isolated precheck can reuse fixtures created by the

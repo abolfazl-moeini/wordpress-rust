@@ -3,12 +3,14 @@
     "rust": "wprs_mail::dsn::error_message",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\Exception::errorMessage"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/Exception.php:PHPMailer\\PHPMailer\\Exception::errorMessage": {
     "rust": "wprs_mail::dsn::error_message",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\Exception::errorMessage"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

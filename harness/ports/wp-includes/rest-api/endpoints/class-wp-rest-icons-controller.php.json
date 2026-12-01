@@ -9,19 +9,22 @@
     "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icons_Controller::get_icon"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_collection_params": {
     "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icons_Controller::get_icon"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_icon": {
     "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icons_Controller::get_icon"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_item": {
     "rust": "wp-includes/wprs-rest/src/icons.rs::get_icon",
@@ -33,13 +36,15 @@
     "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icons_Controller::get_icon"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_item_schema": {
     "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icons_Controller::get_icon"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::get_items": {
     "rust": "wp-includes/wprs-rest/src/icons.rs::get_icons",
@@ -51,7 +56,8 @@
     "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icons_Controller::get_icon"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-icons-controller.php:WP_REST_Icons_Controller::prepare_item_for_response": {
     "rust": "wp-includes/wprs-rest/src/icons.rs::icon_data",
@@ -63,6 +69,7 @@
     "rust": "wp-includes/wprs-rest/src/icons_controllers.rs",
     "cases": [
       "suite:WP_REST_Icons_Controller::get_icon"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

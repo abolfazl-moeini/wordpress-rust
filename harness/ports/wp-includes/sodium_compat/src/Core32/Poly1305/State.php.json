@@ -6,30 +6,35 @@
       "suite:ParagonIE_Sodium_Core32_Poly1305_State::update",
       "suite:ParagonIE_Sodium_Core32_Poly1305_State::blocks",
       "suite:ParagonIE_Sodium_Core32_Poly1305_State::finish"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Poly1305/State.php:ParagonIE_Sodium_Core32_Poly1305_State::__construct": {
     "rust": "wprs_auth::sodium::core32_ciphers::Core32Poly1305State (ParagonIE_Sodium_Core32_Poly1305_State::__construct)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Poly1305_State::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Poly1305/State.php:ParagonIE_Sodium_Core32_Poly1305_State::blocks": {
     "rust": "wprs_auth::sodium::core32_ciphers::Core32Poly1305State (ParagonIE_Sodium_Core32_Poly1305_State::blocks)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Poly1305_State::blocks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Poly1305/State.php:ParagonIE_Sodium_Core32_Poly1305_State::finish": {
     "rust": "wprs_auth::sodium::core32_ciphers::Core32Poly1305State (ParagonIE_Sodium_Core32_Poly1305_State::finish)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Poly1305_State::finish"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Poly1305/State.php:ParagonIE_Sodium_Core32_Poly1305_State::update": {
     "rust": "wprs_auth::sodium::core32_ciphers::Core32Poly1305State (ParagonIE_Sodium_Core32_Poly1305_State::update)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Poly1305_State::update"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -3,168 +3,196 @@
     "rust": "src/admin/filesystem_direct.rs::FsDirect",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::__construct": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::atime": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::atime",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::chdir": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::chdir",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::chgrp": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::chgrp",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::chmod": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::chmod",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::chown": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::chown",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::copy": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::copy",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::cwd": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::cwd",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::delete": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::delete",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::dirlist": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::dirlist",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::exists": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::exists",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::get_contents": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::get_contents",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::get_contents_array": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::get_contents_array",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::getchmod": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::getchmod",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::group": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::group",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::is_dir": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::is_dir",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::is_file": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::is_file",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::is_readable": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::is_readable",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::is_writable": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::is_writable",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::mkdir": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::mkdir",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::move": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::move_path",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::mtime": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::mtime",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::owner": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::owner",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::put_contents": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::put_contents",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::rmdir": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::rmdir",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::size": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::size",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-filesystem-direct.php:WP_Filesystem_Direct::touch": {
     "rust": "src/admin/filesystem_direct.rs::FsDirect::touch",
     "cases": [
       "taxonomy-api:fs-direct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

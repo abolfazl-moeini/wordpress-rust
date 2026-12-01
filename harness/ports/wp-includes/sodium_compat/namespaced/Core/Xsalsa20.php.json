@@ -4,6 +4,7 @@
     "cases": [
       "suite:ParagonIE_Sodium_Core_XSalsa20::xsalsa20",
       "suite:ParagonIE_Sodium_Core_XSalsa20::xsalsa20_xor"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

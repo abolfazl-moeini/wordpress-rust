@@ -21,6 +21,7 @@
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_negate",
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_add",
       "suite:ParagonIE_Sodium_Core_Ed25519::scalar_sub"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

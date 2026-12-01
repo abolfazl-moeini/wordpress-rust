@@ -11,13 +11,15 @@
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-search.php:WP_Widget_Search::__construct": {
     "rust": "wprs_model::core_widgets::core_widget",
     "cases": [
       "suite:WP_Widget_Search::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-search.php:WP_Widget_Search::form": {
     "rust": "wprs_theme::classic::widget_forms::form",

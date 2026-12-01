@@ -3,6 +3,7 @@
     "rust": "wprs_auth::sodium::compat",
     "cases": [
       "suite:ParagonIE_Sodium_Compat::crypto_aead_aes256gcm_is_available"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -11,7 +11,8 @@
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/footnotes.php:render_block_core_footnotes": {
     "rust": "wprs-theme::footnotes",
@@ -23,12 +24,14 @@
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/footnotes.php:wp_get_footnotes_from_revision": {
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

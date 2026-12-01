@@ -766,7 +766,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:clean_url": {
     "cases": [
@@ -775,11 +776,12 @@
     ],
     "rust": "wp-includes/wprs-formatting/src/url.rs (dispatches clean_url)"
   },
-  "hook:wp-includes/formatting.php:dynamic: \"sanitize_option_{$option}\", $value, $option, $original_value ); } /** * Maps a function to all non-iterable elements of an array or an object. * * This is similar to `array_walk_recursive()` but acts upon objects too. * * @since 4.4.0 * * @param mixed $value The array, object, or scalar. * @param callable $callback The function to map onto $value. * @return mixed The value with the callback applied to all non-arrays and non-objects inside it. * * @phpstan-template T * @phpstan-param T $value * @phpstan-return (T is array ? array<key-of<T>, mixed> : (T is object ? T : mixed)) */ function map_deep( $value, $callback ) { if ( is_array( $value": {
+  "hook:wp-includes/formatting.php:dynamic: \"sanitize_option_{$option}\"": {
+    "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks"
+    "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-includes/formatting.php:emoji_ext": {
     "cases": [
@@ -793,7 +795,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:emoji_svg_url": {
     "cases": [
@@ -801,7 +804,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:emoji_url": {
     "cases": [
@@ -821,7 +825,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:esc_xml": {
     "cases": [
@@ -829,7 +834,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:excerpt_length": {
     "cases": [
@@ -837,7 +843,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:excerpt_more": {
     "cases": [
@@ -845,7 +852,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:format_for_editor": {
     "cases": [
@@ -871,7 +879,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:js_escape": {
     "cases": [
@@ -879,7 +888,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:make_clickable_rel": {
     "cases": [
@@ -887,7 +897,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:no_texturize_shortcodes": {
     "cases": [
@@ -895,7 +906,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:no_texturize_tags": {
     "cases": [
@@ -903,7 +915,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:pre_ent2ncr": {
     "cases": [
@@ -924,7 +937,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:sanitize_file_name": {
     "cases": [
@@ -959,7 +973,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:sanitize_mime_type": {
     "cases": [
@@ -967,7 +982,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:sanitize_text_field": {
     "cases": [
@@ -1010,7 +1026,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:smilies_src": {
     "cases": [
@@ -1025,7 +1042,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:the_content": {
     "cases": [
@@ -1033,7 +1051,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:wp_mail_content_type": {
     "cases": [
@@ -1047,7 +1066,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:wp_spaces_regexp": {
     "cases": [
@@ -1080,7 +1100,8 @@
       "theme:tags-formatting-hooks"
     ],
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_formatting_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/formatting.php:wp_trim_words": {
     "cases": [

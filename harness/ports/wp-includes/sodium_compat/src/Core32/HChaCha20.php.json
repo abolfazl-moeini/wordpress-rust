@@ -4,18 +4,21 @@
     "cases": [
       "suite:ParagonIE_Sodium_Core32_HChaCha20::hChaCha20",
       "suite:ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/HChaCha20.php:ParagonIE_Sodium_Core32_HChaCha20::hChaCha20": {
     "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_HChaCha20::hChaCha20)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_HChaCha20::hChaCha20"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/HChaCha20.php:ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes": {
     "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_HChaCha20::hChaCha20Bytes"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

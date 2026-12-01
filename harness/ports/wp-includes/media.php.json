@@ -231,7 +231,8 @@
     "rust": "src/admin/media_ops.rs::is_gd_image",
     "cases": [
       "taxonomy-api:media-ops"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/media.php:next_image_link": {
     "rust": "wprs-theme::attachment::next_image_link",
@@ -483,7 +484,8 @@
     "rust": "src/admin/media_ops.rs::wp_imagecreatetruecolor",
     "cases": [
       "taxonomy-api:media-ops"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/media.php:wp_img_tag_add_auto_sizes": {
     "rust": "wprs-feeds::media::wp_img_tag_add_auto_sizes",
@@ -661,9 +663,10 @@
     "rust": "src/admin/media_ops.rs::media_upload_type_url_form",
     "cases": [
       "taxonomy-api:media-upload-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/media.php:dynamic: \"{$adjacent}_image_link\", $output, $attachment_id, $size, $text ); } /** * Displays next or previous image link that has the same post parent. * * Retrieves the current attachment object from the $post global. * * @since 2.5.0 * * @param bool $prev Optional. Whether to display the next (false) or previous (true) link. Default true. * @param string|int[] $size Optional. Image size. Accepts any registered image size name, or an array * of width and height values in pixels (in that order). Default 'thumbnail'. * @param bool $text Optional. Link text. Default false. */ function adjacent_image_link( $prev = true, $size = 'thumbnail', $text = false ) { echo get_adjacent_image_link( $prev, $size, $text ); } /** * Retrieves taxonomies attached to given the attachment. * * @since 2.5.0 * @since 4.7.0 Introduced the `$output` parameter. * * @param int|array|object $attachment Attachment ID, data array, or data object. * @param string $output Output type. 'names' to return an array of taxonomy names, * or 'objects' to return an array of taxonomy objects. * Default is 'names'. * @return string[]|WP_Taxonomy[] List of taxonomies or taxonomy names. Empty array on failure. */ function get_attachment_taxonomies( $attachment, $output = 'names' ) { if ( is_int( $attachment": {
+  "hook:wp-includes/media.php:dynamic: \"{$adjacent}_image_link\"": {
     "rust": "wprs-theme::attachment::get_adjacent_image_link",
     "cases": [
       "taxonomy-api:adjacent-image"
@@ -721,7 +724,8 @@
     "rust": "src/admin/media_ops.rs::wp_get_attachment_image_src_icon",
     "cases": [
       "taxonomy-api:media-templates"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:image_downsize": {
     "rust": "wprs-theme::attachment::image_downsize",
@@ -733,7 +737,8 @@
     "rust": "src/admin/media_ops.rs::wp_get_image_editor_output_format",
     "cases": [
       "taxonomy-api:media-templates"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:image_get_intermediate_size": {
     "rust": "wprs-theme::attachment::image_get_intermediate_size",
@@ -775,7 +780,8 @@
     "rust": "src/admin/media_ops.rs::wp_get_image_encode_quality",
     "cases": [
       "taxonomy-api:media-templates"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:max_srcset_image_width": {
     "rust": "wprs-theme::attachment::calculate_srcset_for",
@@ -793,55 +799,64 @@
     "rust": "src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_library_months_with_files": {
     "rust": "src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_library_show_audio_playlist": {
     "rust": "src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_library_show_video_playlist": {
     "rust": "src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_upload_tabs": {
     "rust": "src/admin/media_ops.rs::wp_enqueue_media_views_check",
     "cases": [
       "taxonomy-api:media-remaining"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_view_settings": {
     "rust": "src/admin/media_ops.rs::wp_enqueue_media_views_check",
     "cases": [
       "taxonomy-api:media-remaining"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:media_view_strings": {
     "rust": "src/admin/media_ops.rs::wp_enqueue_media_views_check",
     "cases": [
       "taxonomy-api:media-remaining"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:plupload_default_params": {
     "rust": "src/admin/media_ops.rs::wp_plupload_default_settings",
     "cases": [
       "taxonomy-api:media-upload-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:plupload_default_settings": {
     "rust": "src/admin/media_ops.rs::wp_plupload_default_settings",
     "cases": [
       "taxonomy-api:media-upload-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:post_gallery": {
     "rust": "wprs-theme::gallery_shortcode::render",
@@ -931,7 +946,8 @@
     "rust": "src/admin/media_ops.rs::wp_is_client_side_media_processing_enabled",
     "cases": [
       "taxonomy-api:media-ops"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:wp_constrain_dimensions": {
     "rust": "wprs-theme::media_filters::wp_constrain_dimensions",
@@ -950,13 +966,15 @@
     "rust": "src/admin/media_ops.rs::wp_get_image_encode_quality",
     "cases": [
       "taxonomy-api:media-templates"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:wp_enqueue_media": {
     "rust": "src/admin/media_ops.rs::media_buttons",
     "cases": [
       "taxonomy-api:media-more"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:wp_get_attachment_id3_keys": {
     "rust": "wprs-theme::media_filters::wp_get_attachment_id3_keys",
@@ -1009,7 +1027,8 @@
     "rust": "src/admin/media_ops.rs::wp_image_editor_choose",
     "cases": [
       "taxonomy-api:media-ops"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/media.php:wp_image_file_matches_image_meta": {
     "rust": "wprs-feeds::media::wp_image_file_matches_image_meta",

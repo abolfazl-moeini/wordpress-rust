@@ -5,24 +5,28 @@
       "suite:ParagonIE_Sodium_Core_AEGIS256::decrypt",
       "suite:ParagonIE_Sodium_Core_AEGIS256::encrypt",
       "suite:ParagonIE_Sodium_Core_AEGIS256::init"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AEGIS256.php:ParagonIE_Sodium_Core_AEGIS256::decrypt": {
     "rust": "wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS256::decrypt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AEGIS256::decrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AEGIS256.php:ParagonIE_Sodium_Core_AEGIS256::encrypt": {
     "rust": "wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS256::encrypt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AEGIS256::encrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core/AEGIS256.php:ParagonIE_Sodium_Core_AEGIS256::init": {
     "rust": "wprs_auth::sodium::aegis (ParagonIE_Sodium_Core_AEGIS256::init)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_AEGIS256::init"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

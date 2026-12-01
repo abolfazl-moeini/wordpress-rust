@@ -4,18 +4,21 @@
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Poly1305::onetimeauth",
       "suite:ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Poly1305.php:ParagonIE_Sodium_Core32_Poly1305::onetimeauth": {
     "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_Poly1305::onetimeauth)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Poly1305::onetimeauth"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Poly1305.php:ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify": {
     "rust": "wprs_auth::sodium::core32_ciphers (ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Poly1305::onetimeauth_verify"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

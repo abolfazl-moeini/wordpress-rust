@@ -4,90 +4,104 @@
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_av::GetId3Riff"
+    "rust": "wprs_media::getid3_av::GetId3Riff",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::Analyze": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_av::GetId3Riff"
+    "rust": "wprs_media::getid3_av::GetId3Riff",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::EitherEndian2Int": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_av::GetId3Riff"
+    "rust": "wprs_media::getid3_av::GetId3Riff",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseBITMAPINFOHEADER": {
     "rust": "wprs_media::getid3_modules::riff_parse_bitmapinfoheader",
     "cases": [
       "suite:getid3_riff::ParseBITMAPINFOHEADER"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseDIVXTAG": {
     "rust": "wprs_media::getid3_modules::riff_parse_divxtag",
     "cases": [
       "suite:getid3_riff::ParseDIVXTAG"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFF": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_av::GetId3Riff"
+    "rust": "wprs_media::getid3_av::GetId3Riff",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFFAMV": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_av::GetId3Riff"
+    "rust": "wprs_media::getid3_av::GetId3Riff",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::ParseRIFFdata": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_av::GetId3Riff"
+    "rust": "wprs_media::getid3_av::GetId3Riff",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::fourccLookup": {
     "rust": "wprs_media::getid3_modules::riff_fourcc_lookup",
     "cases": [
       "suite:getid3_riff::fourccLookup"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::parseComments": {
     "rust": "wprs_media::getid3_modules::riff_parse_comments",
     "cases": [
       "suite:getid3_riff::parseComments"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::parseWAVEFORMATex": {
     "rust": "wprs_media::getid3_modules::riff_parse_waveformatex",
     "cases": [
       "suite:getid3_riff::parseWAVEFORMATex"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::parseWavPackHeader": {
     "cases": [
       "suite:getid3_riff::Analyze",
       "taxonomy-api:getid3-modules"
     ],
-    "rust": "wprs_media::getid3_av::GetId3Riff"
+    "rust": "wprs_media::getid3_av::GetId3Riff",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::wFormatTagLookup": {
     "rust": "wprs_media::getid3_modules::riff_wformat_tag_lookup",
     "cases": [
       "suite:getid3_riff::wFormatTagLookup"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/ID3/module.audio-video.riff.php:getid3_riff::waveSNDMtagLookup": {
     "rust": "wprs_media::getid3_modules::riff_wave_sndm_tag_lookup",
     "cases": [
       "suite:getid3_riff::waveSNDMtagLookup"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

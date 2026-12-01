@@ -3,6 +3,7 @@
     "rust": "wprs_http_client::ai_client::enums::ENUMS",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -6,7 +6,7 @@
       "admin:core-writes"
     ]
   },
-  "hook:wp-admin/update.php:dynamic: \"update-custom_{$action}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } }": {
+  "hook:wp-admin/update.php:dynamic: \"update-custom_{$action}\"": {
     "rust": "wp-admin/wprs-admin/src/screens/update.rs::serve",
     "cases": [
       "taxonomy-api:custom-update-action"

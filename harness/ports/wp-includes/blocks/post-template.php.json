@@ -9,7 +9,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::register_block_core_post_template",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/post-template.php:render_block_core_post_template": {
     "rust": "wprs-theme::query_loop::post_template (main and custom queries; enhanced pagination unsupported)",

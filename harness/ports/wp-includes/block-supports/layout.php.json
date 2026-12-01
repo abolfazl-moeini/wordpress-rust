@@ -9,7 +9,8 @@
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_get_child_layout_style_rules": {
     "rust": "wprs-theme::layout",
@@ -27,13 +28,15 @@
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_get_layout_definitions": {
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_get_layout_style": {
     "rust": "wprs-theme::layout (flow, constrained, flex, grid)",
@@ -45,7 +48,8 @@
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_render_layout_support_flag": {
     "rust": "wprs-blocks::render core filter table + wprs-theme::layout",
@@ -57,18 +61,21 @@
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_restore_image_outer_container": {
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/layout.php:wp_sanitize_block_gap_value": {
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

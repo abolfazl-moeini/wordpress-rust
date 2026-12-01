@@ -4,30 +4,35 @@
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::__construct",
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::withStatus"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::__construct": {
     "rust": "wprs_http_client::psr7_message::Message::__construct",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::getReasonPhrase": {
     "rust": "wprs_http_client::psr7_message::Message::getReasonPhrase",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::getReasonPhrase"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::getStatusCode": {
     "rust": "wprs_http_client::psr7_message::Message::getStatusCode",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::getStatusCode"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Response.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::withStatus": {
     "rust": "wprs_http_client::psr7_message::Message::withStatus",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Response::withStatus"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

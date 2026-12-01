@@ -3,66 +3,77 @@
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::__construct": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::get_body_content": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::get_body_content"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::get_final_requested_uri": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::get_final_requested_uri"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::get_header": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::get_header"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::get_header_line": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::get_header_line"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::get_headers": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::get_headers"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::get_permanent_uri": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::get_permanent_uri"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::get_status_code": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::get_status_code"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::has_header": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::has_header"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/HTTP/RawTextResponse.php:SimplePie\\HTTP\\RawTextResponse::with_header": {
     "rust": "wprs_http_client::simplepie::http_response::RawTextResponse",
     "cases": [
       "suite:SimplePie\\HTTP\\RawTextResponse::with_header"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

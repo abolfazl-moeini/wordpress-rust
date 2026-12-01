@@ -3,7 +3,8 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::handle_legacy_widget_preview_iframe",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/blocks/legacy-widget.php:register_block_core_legacy_widget": {
     "rust": "wprs-blocks::registry (core block.json registration of legacy_widget)",

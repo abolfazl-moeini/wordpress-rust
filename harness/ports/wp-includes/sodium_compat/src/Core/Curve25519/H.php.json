@@ -7,6 +7,7 @@
       "suite:ParagonIE_Sodium_Core_Curve25519::ge_double_scalarmult_vartime",
       "suite:ParagonIE_Sodium_Core_Curve25519::ge_p3_to_cached",
       "suite:ParagonIE_Sodium_Core_Curve25519::ge_frombytes_negate_vartime"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

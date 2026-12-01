@@ -3,6 +3,7 @@
     "rust": "wprs_auth::sodium::curve25519_h",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Curve25519_Fe::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

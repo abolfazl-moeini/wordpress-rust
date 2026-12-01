@@ -4,83 +4,95 @@
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::appendStrategy": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::clearCache": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::evaluateCondition": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::findOneByType": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::getFromCache": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::getStrategies": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::instantiateClass": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::prependStrategy": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::safeClassExists": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Http/Discovery/ClassDiscovery.php:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::storeInCache": {
     "rust": "wp-admin/wprs-admin/src/screens/http_discovery_api.rs",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Http\\Discovery\\ClassDiscovery::setStrategies",
       "taxonomy-api:http-discovery"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

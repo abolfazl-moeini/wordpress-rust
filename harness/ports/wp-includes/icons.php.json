@@ -21,24 +21,28 @@
     "rust": "wprs-rest::icons_api::wp_register_icon",
     "cases": [
       "taxonomy-api:icons-and-pattern-cats"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/icons.php:wp_register_icon_collection": {
     "rust": "wprs-rest::icons_api::wp_register_icon_collection",
     "cases": [
       "taxonomy-api:icons-and-pattern-cats"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/icons.php:wp_unregister_icon": {
     "rust": "wprs-rest::icons_api::wp_unregister_icon",
     "cases": [
       "taxonomy-api:icons-and-pattern-cats"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/icons.php:wp_unregister_icon_collection": {
     "rust": "wprs-rest::icons_api::wp_unregister_icon_collection",
     "cases": [
       "taxonomy-api:icons-and-pattern-cats"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

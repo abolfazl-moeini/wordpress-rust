@@ -15,7 +15,8 @@
     "rust": "src/block_supports_helpers.rs",
     "cases": [
       "suite:wp_register_alignment_support"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/dimensions.php:wp_render_dimensions_support": {
     "rust": "wprs-blocks::render::dimensions_support (aspect-ratio/min-height; plain CSS tokens)",

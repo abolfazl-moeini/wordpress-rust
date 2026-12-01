@@ -3,12 +3,14 @@
     "rust": "wprs_http_client::ai_client::http::throw_if_not_successful",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil::throwIfNotSuccessful"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Util/ResponseUtil.php:WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil::throwIfNotSuccessful": {
     "rust": "wprs_http_client::ai_client::http::throw_if_not_successful",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Util\\ResponseUtil::throwIfNotSuccessful"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

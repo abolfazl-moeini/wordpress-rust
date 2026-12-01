@@ -3,6 +3,7 @@
     "rust": "wprs_auth::sodium::SodiumError",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Util::substr"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }
