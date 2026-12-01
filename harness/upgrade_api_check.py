@@ -1149,10 +1149,11 @@ def plugin_admin_payload(wp_root):
     p_incompat = "<?php\n/*\nPlugin Name: Wprs Future Plugin\nVersion: 1.0\nRequires at least: 99.0\n*/\n"
     mu_code = "<?php\n/*\nPlugin Name: Wprs MU Probe\nVersion: 1.0\n*/\n"
     dropin_code = "<?php\n/*\nPlugin Name: Wprs Dropin Probe\nVersion: 1.0\n*/\n"
-    setup = [
-        "DELETE FROM {prefix}options WHERE option_name IN ('wp_force_deactivated_plugins', 'uninstall_plugins')",
-    ]
+    reset_options = "DELETE FROM {prefix}options WHERE option_name IN ('wp_force_deactivated_plugins', 'uninstall_plugins')"
     calls = [
+        # WordPress has already loaded its autoloaded options. Use the SQL
+        # probe so the reset also invalidates the option cache on both sides.
+        {'fn': 'sql', 'args': [reset_options]},
         # Create clean plugin fixtures
         {'fn': 'plugin_write_fixture', 'args': ['plugins/wprs-probe-one/wprs-probe-one.php', p1_code, wp_root]},
         {'fn': 'plugin_write_fixture', 'args': ['plugins/wprs-probe-one/extra.php', '<?php // extra', wp_root]},
@@ -1183,10 +1184,7 @@ def plugin_admin_payload(wp_root):
         {'fn': 'plugin_remove_fixture', 'args': ['mu-plugins/wprs-mu-probe.php', wp_root]},
         {'fn': 'plugin_remove_fixture', 'args': ['maintenance.php', wp_root]},
     ]
-    teardown = [
-        "DELETE FROM {prefix}options WHERE option_name IN ('wp_force_deactivated_plugins', 'uninstall_plugins')",
-    ]
-    return {'setup': setup, 'calls': calls, 'teardown': teardown}
+    return {'setup': [], 'calls': calls, 'teardown': [reset_options]}
 
 
 def noop_pointers_skins_payload(probe_file):

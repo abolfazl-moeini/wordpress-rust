@@ -360,6 +360,7 @@ fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
         if !Path::new(pkg).is_file() && !pkg.starts_with("http://") && !pkg.starts_with("https://")
         {
             cli.log(b"Starting update...");
+            super::init::schedule_temp_backup_cleanup(&mut cli.ctx)?;
             // Core_Upgrader::upgrade() acquires and releases `core_updater.lock`
             // via WP_Upgrader::create_lock() / release_lock().
             let now = wprs_auth::cookie::AuthContext::now(&cli.ctx);

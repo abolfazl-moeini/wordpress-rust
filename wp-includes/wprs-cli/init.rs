@@ -97,6 +97,19 @@ pub(super) fn core_cron_events(ctx: &mut Ctx, installing: bool) -> Result<(), Ha
     Ok(())
 }
 
+/// WP_Upgrader::init() schedules weekly cleanup before attempting an upgrade.
+pub(super) fn schedule_temp_backup_cleanup(ctx: &mut Ctx) -> Result<(), Halt> {
+    use crate::admin::cron;
+    let hook = "wp_delete_temp_updater_backups";
+    if cron::next_scheduled(ctx, hook)
+        .map_err(super::theme::admin_error)?
+        .is_none()
+    {
+        cron::schedule_event(ctx, "weekly", hook).map_err(super::theme::admin_error)?;
+    }
+    Ok(())
+}
+
 /// check_theme_switched() (init, priority 99): the `after_switch_theme`
 /// callbacks once after `wp theme activate` switched themes. A classic
 /// theme runs it from its own `init`, which WP-CLI loads but wprs's CLI
