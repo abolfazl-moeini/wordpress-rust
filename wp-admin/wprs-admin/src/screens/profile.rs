@@ -340,6 +340,12 @@ pub(crate) struct Profile {
 
 const PROFILE_HELP: &str = "<p>Your profile contains information about you (your &#8220;account&#8221;) as well as some personal options related to using WordPress.</p><p>You can change your password, turn on keyboard shortcuts, change the color scheme of your WordPress administration screens, and turn off the WYSIWYG (Visual) editor, among other things. You can hide the Toolbar (formerly called the Admin Bar) from the front end of your site, however it cannot be disabled on the admin screens.</p><p>You can select the language you wish to use while using the WordPress administration screen without affecting the language site visitors see.</p><p>Your username cannot be changed, but you can use other fields to enter your real name or a nickname, and change which name to display on your posts.</p><p>You can log out of other devices, such as your phone or a public computer, by clicking the Log Out Everywhere Else button.</p><p>Required fields are indicated; the rest are optional. Profile information will only be displayed if your theme is set up to do so.</p><p>Remember to click the Update Profile button when you are finished.</p>";
 
+pub(crate) fn user_help_sidebar(article: &str, label: &str) -> String {
+    format!(
+        "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/{article}/\">{label}</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>"
+    )
+}
+
 /// user-edit.php up to admin-header.php for profile.php without arguments.
 pub(crate) fn prepare(ctx: &mut Ctx, admin: &mut Admin) -> Result<Profile> {
     let user_id = admin.user_id;
@@ -397,7 +403,10 @@ pub(crate) fn prepare_user(
     admin
         .screen
         .add_help(("overview".into(), "Overview".into(), PROFILE_HELP.into()));
-    admin.screen.set_help_sidebar("<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/users-your-profile-screen/\">Documentation on User Profiles</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>".into());
+    admin.screen.set_help_sidebar(user_help_sidebar(
+        "users-your-profile-screen",
+        "Documentation on User Profiles",
+    ));
     // The default switch branch: current_user_can( 'edit_user', $user_id ).
     let id = i64::try_from(user_id).map_err(|_| "user IDs past i64")?;
     if !wprs_auth::capabilities::current_user_can(ctx, b"edit_user", &[Value::Int(id)])

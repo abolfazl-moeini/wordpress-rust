@@ -1,6 +1,6 @@
 //! wp-admin/user-edit.php's update action (also profile.php's), with
 //! edit_user() and wp_update_user()/wp_insert_user() for an existing user,
-//! and wp-admin/user-new.php up to its writes.
+//! and wp-admin/user-new.php's form and create-user action.
 //!
 //! An update that fails edit_user()'s checks re-renders the form under its
 //! errors. A changed email sends wp_update_user's "Email Changed" notice.
@@ -1280,9 +1280,156 @@ pub(crate) fn serve(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result
     super::screens::user_edit_form(ctx, admin, user_id as u64, profile, &referer, query, &[])
 }
 
-/// user-new.php: the permission check, then the createuser action up to
-/// its writes. Creating a user always sends the admin notification mail
-/// (wp_send_new_user_notifications), so it refuses.
+/// user-new.php's single-site Add User screen.
+fn new_user_form(ctx: &mut Ctx, admin: &mut Admin, request: &Request) -> Result<Response> {
+    for hook in ["user_new_form_tag", "user_new_form", "random_password"] {
+        require_unhooked(ctx, hook)?;
+    }
+    admin.title = "Add User".into();
+    admin.parent_file = "users.php".into();
+    admin.submenu_file = Some("user-new.php".into());
+    admin.screen.id = "user".into();
+    admin.screen.base = "user".into();
+    admin.screen_action = "add".into();
+    admin.screen.add_help(("overview".into(), "Overview".into(), concat!(
+        "<p>To add a new user to your site, fill in the form on this screen and click the Add User button at the bottom.</p>",
+        "<p>New users are automatically assigned a password, which they can change after logging in. You can view or edit the assigned password by clicking the Show Password button. The username cannot be changed once the user has been added.</p>",
+        "<p>By default, new users will receive an email letting them know they&#8217;ve been added as a user for your site. This email will also contain a password reset link. Uncheck the box if you do not want to send the new user a welcome email.</p>",
+        "<p>Remember to click the Add User button at the bottom of this screen when you are finished.</p>",
+    ).into()));
+    admin.screen.add_help(("user-roles".into(), "User Roles".into(), concat!(
+        "<p>Here is a basic overview of the different user roles and the permissions associated with each one:</p><ul>",
+        "<li>Subscribers can read comments/comment/receive newsletters, etc. but cannot create regular site content.</li>",
+        "<li>Contributors can write and manage their posts but not publish posts or upload media files.</li>",
+        "<li>Authors can publish and manage their own posts, and are able to upload files.</li>",
+        "<li>Editors can publish posts, manage posts as well as manage other people&#8217;s posts, etc.</li>",
+        "<li>Administrators have access to all the administration features.</li></ul>",
+    ).into()));
+    admin
+        .screen
+        .set_help_sidebar(super::profile::user_help_sidebar(
+            "users-add-new-screen",
+            "Documentation on Adding New Users",
+        ));
+    admin.enqueue_script("wp-ajax-response")?;
+    admin.enqueue_script("user-profile")?;
+
+    let menu = super::menu::output(ctx, admin)?;
+    let mut body = page::header(ctx, admin, &menu)?;
+    let mut notices = String::new();
+    if matches!(request.get.get_bytes(b"update"), Some(Value::String(update)) if update == b"add") {
+        notices.push_str(
+            r#"<div id="message" class="notice updated is-dismissible"><p>User added.</p></div>"#,
+        );
+    }
+    let nonce = super::profile::nonce_field(ctx, "create-user", "_wpnonce_create-user")?;
+    super::profile::available_languages(ctx)?;
+    let password =
+        wprs_auth::pluggable::generate_password_special(24).map_err(|e| e.to_string())?;
+    let password = page::esc_attr(ctx, password.as_bytes())?;
+    let roles = if admin.can(ctx, "promote_users")? {
+        let role = page::option_bytes(ctx, "default_role")?;
+        let options = super::users::dropdown_roles(ctx, &lossy(&role))?;
+        format!(
+            r#"<tr class="form-field">
+            <th scope="row"><label for="role">Role</label></th>
+            <td><select name="role" id="role">{options}</select></td>
+        </tr>"#
+        )
+    } else {
+        String::new()
+    };
+    let content = format!(
+        r#"
+<div class="wrap">
+<h1 id="add-new-user">
+Add User</h1>
+{notices}
+<div id="ajax-response"></div>
+<p>Create a brand new user and add them to this site.</p>
+<form method="post" name="createuser" id="createuser" class="validate" novalidate="novalidate">
+<input name="action" type="hidden" value="createuser" />
+{nonce}
+<table class="form-table" role="presentation">
+    <tr class="form-field form-required">
+        <th scope="row"><label for="user_login">Username <span class="description">(required)</span></label></th>
+        <td><input name="user_login" type="text" id="user_login" class="ltr" value="" aria-required="true" autocapitalize="none" autocorrect="off" autocomplete="off" maxlength="60" /></td>
+    </tr>
+    <tr class="form-field form-required">
+        <th scope="row"><label for="email">Email <span class="description">(required)</span></label></th>
+        <td><input name="email" type="email" id="email" value="" /></td>
+    </tr>
+    <tr class="form-field">
+        <th scope="row"><label for="first_name">First Name </label></th>
+        <td><input name="first_name" type="text" id="first_name" value="" /></td>
+    </tr>
+    <tr class="form-field">
+        <th scope="row"><label for="last_name">Last Name </label></th>
+        <td><input name="last_name" type="text" id="last_name" value="" /></td>
+    </tr>
+    <tr class="form-field">
+        <th scope="row"><label for="url">Website</label></th>
+        <td><input name="url" type="url" id="url" class="code" value="" /></td>
+    </tr>
+    <tr class="form-field form-required user-pass1-wrap">
+        <th scope="row"><label for="pass1">
+            Password
+            <span class="description hide-if-js">(required)</span>
+        </label></th>
+        <td>
+            <input type="hidden" value=" " /><!-- #24364 workaround -->
+            <button type="button" class="button wp-generate-pw hide-if-no-js">Generate password</button>
+            <div class="wp-pwd">
+                <div class="password-input-wrapper">
+                    <input type="password" name="pass1" id="pass1" class="regular-text ltr" autocomplete="new-password" spellcheck="false" data-reveal="1" data-pw="{password}" aria-describedby="pass-strength-result" />
+                    <div style="display:none" id="pass-strength-result" aria-live="polite"></div>
+                </div>
+                <button type="button" class="button wp-hide-pw user-new-password-toggle hide-if-no-js" data-toggle="0" aria-label="Hide password">
+                    <span class="dashicons dashicons-hidden" aria-hidden="true"></span>
+                    <span class="text">Hide</span>
+                </button>
+            </div>
+        </td>
+    </tr>
+    <tr class="form-field form-required user-pass2-wrap hide-if-js">
+        <th scope="row"><label for="pass2">Repeat Password <span class="description">(required)</span></label></th>
+        <td>
+            <input type="password" name="pass2" id="pass2" autocomplete="new-password" spellcheck="false" aria-describedby="pass2-desc" />
+            <p class="description" id="pass2-desc">Type the password again.</p>
+        </td>
+    </tr>
+    <tr class="pw-weak">
+        <th>Confirm Password</th>
+        <td><label>
+            <input type="checkbox" name="pw_weak" class="pw-checkbox" />
+            Confirm use of weak password
+        </label></td>
+    </tr>
+    <tr>
+        <th scope="row">Send User Notification</th>
+        <td>
+            <input type="checkbox" name="send_user_notification" id="send_user_notification" value="1" checked='checked' />
+            <label for="send_user_notification">Send the new user an email about their account</label>
+        </td>
+    </tr>
+    {roles}
+</table>
+<p class="submit"><input type="submit" name="createuser" id="createusersub" class="button button-primary" value="Add User" /></p>
+</form>
+</div>
+"#
+    );
+    body.extend(content.into_bytes());
+    body.extend(page::footer(ctx, admin)?);
+    let headers = page::response_headers(ctx, admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
+}
+
+/// user-new.php: permissions, form rendering, and the createuser submission.
 pub(crate) fn user_new(ctx: &mut Ctx, query: &str) -> Result<Response> {
     let request = Request::parse(ctx, query)?;
     let admin = match super::screens::bootstrap(ctx, "user-new.php", "")? {
@@ -1334,6 +1481,6 @@ pub(crate) fn user_new(ctx: &mut Ctx, query: &str) -> Result<Response> {
             }
             create_user(ctx, &mut admin, &request)
         }
-        _ => unsupported("the Add User form (its random data-pw needs a comparison rule)"),
+        _ => new_user_form(ctx, &mut admin, &request),
     }
 }
