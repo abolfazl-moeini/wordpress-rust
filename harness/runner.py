@@ -3,6 +3,7 @@
 import argparse
 import atexit
 import signal
+from collections import deque
 from contextlib import contextmanager
 import hashlib
 import importlib.machinery
@@ -1450,6 +1451,11 @@ def start_shards():
     if sorted(m for modules in plan for m in modules) != sorted(STATE_SUITES):
         raise RuntimeError('SHARD_PLAN must list every state suite once')
     shards = []
+    # A parent error or a partly launched gate must stop its own children.
+    atexit.register(stop_shards, shards)
+    log_directory = os.environ.get('WPRS_SHARD_LOG_DIR')
+    if log_directory:
+        Path(log_directory).mkdir(parents=True, exist_ok=True)
     for i, modules in enumerate(plan, 1):
         name = f'{instance.CHECKOUT}s{i}'
         directory = shard_dir(name)
@@ -1457,14 +1463,12 @@ def start_shards():
         (directory / 'shard-report.json').unlink(missing_ok=True)
         env = {**os.environ, 'WPRS_INSTANCE': name, 'WPRS_SHARD_OF': instance.NAME}
         env.pop('WPRS_INSTANCE_DIR', None)
-        log = (directory / 'shard.log').open('w')
-        process = subprocess.Popen([sys.executable, str(ROOT / 'harness/runner.py'), 'shard', ','.join(modules)],
-                                   cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
-        shards.append((name, modules, process, log))
-    print('State suites running on shard instances: ' + ', '.join(n for n, *_ in shards))
-    # A main run that fails must not leave shards (and their servers) holding
-    # ports for the next run.
-    atexit.register(stop_shards, shards)
+        log_path = Path(log_directory) / f'{name}.log' if log_directory else directory / 'shard.log'
+        with log_path.open('w') as log:
+            process = subprocess.Popen([sys.executable, '-u', str(ROOT / 'harness/runner.py'), 'shard', ','.join(modules)],
+                                       cwd=ROOT, env=env, stdout=log, stderr=subprocess.STDOUT)
+        shards.append((name, modules, process, log_path))
+    print('State suites running on shard instances: ' + ', '.join(n for n, *_ in shards), flush=True)
     return shards
 
 
@@ -1479,15 +1483,40 @@ def stop_shards(shards):
             process.kill()
 
 
+def shard_failure(name, modules, log_path, reason):
+    # The queue can direct output outside its resettable instances from the
+    # start, keeping lines written even if the whole gate is killed. Other
+    # callers get an archived copy when the parent observes the failure.
+    evidence = log_path
+    try:
+        if log_path.parent == shard_dir(name):
+            archive = SHARED / 'shard-failures'
+            archive.mkdir(parents=True, exist_ok=True)
+            copy = Path(tempfile.mkdtemp(prefix=f'{name}-', dir=archive)) / log_path.name
+            shutil.copyfile(log_path, copy)
+            evidence = copy
+    except OSError as error:
+        print(f'Could not archive shard {name} log: {error}', file=sys.stderr)
+    try:
+        with evidence.open(errors='replace') as log:
+            for line in deque(log, maxlen=32):
+                print(f'[{name}] {line.rstrip()}', file=sys.stderr)
+    except OSError as error:
+        print(f'Could not read shard {name} log: {error}', file=sys.stderr)
+    return RuntimeError(f'Shard {name} ({", ".join(modules)}) failed ({reason}); log: {evidence}')
+
+
 def join_shards(shards):
     cases = []
-    for name, modules, process, log in shards:
-        process.wait()
-        log.close()
+    for name, modules, process, log_path in shards:
+        code = process.wait()
+        if code:
+            raise shard_failure(name, modules, log_path, f'exit status {code}')
         report = shard_dir(name) / 'shard-report.json'
-        if process.returncode or not report.exists():
-            raise RuntimeError(f'Shard {name} ({", ".join(modules)}) failed; inspect {shard_dir(name) / "shard.log"}')
-        data = json.loads(report.read_text())
+        try:
+            data = json.loads(report.read_text())
+        except (OSError, ValueError) as error:
+            raise shard_failure(name, modules, log_path, str(error)) from error
         cases.extend(data['cases'])
         STAGES.extend((f'[{name}] {stage_name}', seconds) for stage_name, seconds in data['stages'])
     return cases
@@ -1501,12 +1530,15 @@ def run_shard(modules):
     unknown = set(modules) - set(STATE_SUITES)
     if unknown:
         raise RuntimeError('Unknown state suites: ' + ', '.join(sorted(unknown)))
+    print('Shard: starting reference and loading fixtures')
     with stage('prepare_instance (reference start + fixtures)'):
         prepare_instance()
+    print('Shard: transferring fixture to target')
     with stage('transfer (target DB reset)'):
         transfer()
     cases = []
     for module in modules:
+        print(f'Shard: running {module}')
         with stage(f'cases: {module}'):
             cases.extend(state_suite(module, None))
     json_write(LOCAL / 'shard-report.json', {'cases': cases, 'stages': STAGES})

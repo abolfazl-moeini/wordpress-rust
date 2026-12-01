@@ -1649,6 +1649,7 @@ function wprs_customize_api($sc) {
     }
     if ($op === 'manager_starter_and_misc') {
         $prev_user = get_current_user_id();
+        $mgr_sc = null;
         wp_set_current_user(1);
         $tmp_bad = tempnam(sys_get_temp_dir(), 'wprs_vid_') . '.avi';
         $tmp_unk = tempnam(sys_get_temp_dir(), 'wprs_vid_') . '.xyzunk';
@@ -1690,7 +1691,8 @@ function wprs_customize_api($sc) {
             }
 
             // import_theme_starter_content + _save_starter_content_changeset (no-op when empty)
-            $mgr_sc = new WP_Customize_Manager();
+            // Own this changeset even if the fixture already has an unpublished one.
+            $mgr_sc = new WP_Customize_Manager(['changeset_uuid' => wp_generate_uuid4()]);
             $mgr_sc->import_theme_starter_content([
                 'options' => ['blogdescription' => 'Starter Tagline'],
                 'theme_mods' => ['custom_mod' => 'starter_val'],
@@ -1762,6 +1764,12 @@ function wprs_customize_api($sc) {
                 'load_inst_summary' => $load_inst_summary,
             ];
         } finally {
+            // import_theme_starter_content() saves an auto-draft when
+            // customize_register has already fired in this probe.
+            $starter_changeset = $mgr_sc?->changeset_post_id();
+            if ($starter_changeset !== null) {
+                wp_delete_post($starter_changeset, true);
+            }
             wp_delete_attachment($att_bad, true);
             wp_delete_attachment($att_ok, true);
             @unlink($tmp_bad);

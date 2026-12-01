@@ -65,3 +65,59 @@ def describe(result, family):
     lines.insert(0, f"Gate: {verdict} ({result['known_failures']} known failure(s) in the baseline, "
                     f"{len(result['regressions'])} new)")
     return '\n'.join(lines)
+
+
+def accepted_report(report, log_lines, known):
+    """Project a successful queue verdict onto the original case results."""
+    cases = report['cases']
+    initial = evaluate(cases, known, complete=True)
+    rerun_passes = []
+    first_verdict = verdict_line = ''
+    for line in log_lines:
+        line = line.rstrip('\n')
+        if line.startswith('gate: re-running '):
+            rerun_passes = []
+        if line.startswith('gate:   ') and line.endswith(': passed alone'):
+            rerun_passes.append(line[len('gate:   '):-len(': passed alone')])
+        if line.startswith('Gate: '):
+            first_verdict = first_verdict or line
+            verdict_line = line
+
+    initial_line = describe(initial, report['fixture_family']).splitlines()[0]
+    if first_verdict != initial_line:
+        raise ValueError('Batch log does not match the original report verdict')
+
+    accepted = set()
+    if initial['passed']:
+        if verdict_line != initial_line:
+            raise ValueError('Batch log does not confirm the report verdict')
+    else:
+        expected = initial['regressions']
+        rerun_verdict = f"Gate: PASS (after isolated re-run of {len(expected)} case(s): {' '.join(expected)})"
+        if not expected or verdict_line != rerun_verdict or rerun_passes != expected:
+            raise ValueError('Batch log does not confirm every accepted isolated re-run')
+        accepted.update(expected)
+
+    projected = [{'id': case['id'], 'passed': case['passed'] or case['id'] in accepted}
+                 for case in cases]
+    if not evaluate(projected, known, complete=True)['passed']:
+        raise ValueError('Accepted results do not satisfy the baseline')
+    return {'reference_version': report['reference_version'], 'cases': projected,
+            'passed_on_isolated_rerun': sorted(accepted)}
+
+
+if __name__ == '__main__':
+    import argparse
+
+    parser = argparse.ArgumentParser(description='Build a parity report from an accepted queue gate')
+    parser.add_argument('report', type=Path)
+    parser.add_argument('batch_log', type=Path)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    try:
+        report = json.loads(args.report.read_text())
+        with args.batch_log.open(errors='replace') as log:
+            result = accepted_report(report, log, load(report['fixture_family']))
+        args.output.write_text(json.dumps(result, separators=(',', ':')) + '\n')
+    except (OSError, ValueError, KeyError) as error:
+        parser.exit(1, f'Parity report: {error}\n')
