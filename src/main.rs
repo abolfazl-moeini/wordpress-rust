@@ -763,12 +763,11 @@ impl Ctx {
     }
 
     /// WordPress `AUTOSAVE_INTERVAL` constant (default 60 seconds).
-    pub(crate) fn autosave_interval(&self) -> i64 {
+    pub(crate) fn autosave_interval(&self) -> wprs_php::Value {
         self.wp_constants
             .get("AUTOSAVE_INTERVAL")
-            .map(config::Constant::to_int)
-            .filter(|&n| n > 0)
-            .unwrap_or(60)
+            .map(config::Constant::to_php_value)
+            .unwrap_or(wprs_php::Value::Int(60))
     }
 }
 
@@ -1055,9 +1054,25 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         }
         let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
         if !installing && !state.plugins.is_empty() {
-            let active = active_plugin_files(&mut ctx);
-            for err in state.plugins.load_active(&active, &mut ctx) {
-                tracing::error!(%err, path, "Compiled plugin failed during load");
+            let active = match active_plugin_files(&mut ctx) {
+                Ok(active) => active,
+                Err(error) => {
+                    tracing::error!(%error, "Could not read active plugins");
+                    let _ = sender.send(not_implemented("active_plugins"));
+                    return;
+                }
+            };
+            if active.iter().any(|file| state.plugins.get(file).is_none()) {
+                let _ = sender.send(not_implemented("an uncompiled active plugin"));
+                return;
+            }
+            let errors = state.plugins.load_active(&active, &mut ctx);
+            if !errors.is_empty() {
+                for error in errors {
+                    tracing::error!(%error, path, "Compiled plugin failed during load");
+                }
+                let _ = sender.send(StatusCode::INTERNAL_SERVER_ERROR.into_response());
+                return;
             }
             wprs_sdk::hooks::do_action(&mut ctx, wprs_sdk::hooks::PLUGINS_LOADED, &[]);
         }
@@ -1145,14 +1160,18 @@ async fn front_entry(
 }
 
 /// Extract active plugin files from the `active_plugins` option.
-fn active_plugin_files(ctx: &mut Ctx) -> Vec<String> {
-    let Ok(wprs_php::Value::Array(arr)) = wprs_options::get(ctx, "active_plugins", None) else {
-        return Vec::new();
+fn active_plugin_files(ctx: &mut Ctx) -> Result<Vec<String>, String> {
+    let value = wprs_options::get(ctx, "active_plugins", None).map_err(|e| e.to_string())?;
+    let wprs_php::Value::Array(active) = value else {
+        return Err("active_plugins is not an array".into());
     };
-    arr.iter()
-        .filter_map(|(_, value)| match value {
-            wprs_php::Value::String(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
-            _ => None,
+    active
+        .iter()
+        .map(|(_, value)| match value {
+            wprs_php::Value::String(file) => std::str::from_utf8(file)
+                .map(str::to_owned)
+                .map_err(|e| e.to_string()),
+            _ => Err("active_plugins contains a non-string entry".into()),
         })
         .collect()
 }
@@ -1918,50 +1937,8 @@ impl wprs_rest::RestContext for Ctx {
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
     }
-    fn compiled_plugins(&self) -> Vec<wprs_rest::CompiledPlugin> {
-        self.plugins
-            .list()
-            .into_iter()
-            .map(|meta| wprs_rest::CompiledPlugin {
-                slug: meta.slug,
-                file: meta.file,
-                name: meta.name,
-                version: meta.version,
-                description: meta.description,
-                author: meta.author,
-                author_uri: meta.author_uri,
-                plugin_uri: meta.plugin_uri,
-                text_domain: meta.text_domain,
-                requires_wp: meta.requires_wp,
-                requires_php: meta.requires_php,
-            })
-            .collect()
-    }
-    fn activate_compiled_plugin(&mut self, file: &str) -> Result<bool, String> {
-        let registry = Arc::clone(&self.plugins);
-        if registry.get(file).is_none() {
-            return Ok(false);
-        }
-        registry.activate(file, self).map_err(|e| e.to_string())?;
-        wprs_sdk::hooks::do_action(
-            self,
-            wprs_sdk::hooks::ACTIVATED_PLUGIN,
-            &[wprs_php::Value::String(file.as_bytes().to_vec())],
-        );
-        Ok(true)
-    }
-    fn deactivate_compiled_plugin(&mut self, file: &str) -> Result<bool, String> {
-        let registry = Arc::clone(&self.plugins);
-        if registry.get(file).is_none() {
-            return Ok(false);
-        }
-        registry.deactivate(file, self).map_err(|e| e.to_string())?;
-        wprs_sdk::hooks::do_action(
-            self,
-            wprs_sdk::hooks::DEACTIVATED_PLUGIN,
-            &[wprs_php::Value::String(file.as_bytes().to_vec())],
-        );
-        Ok(true)
+    fn has_compiled_plugins(&self) -> bool {
+        !self.plugins.is_empty()
     }
     fn insert_rest_comment(
         &mut self,

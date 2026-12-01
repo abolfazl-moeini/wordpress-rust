@@ -151,7 +151,7 @@ pub(crate) fn wp_just_in_time_script_localization(ctx: &mut Ctx, scripts: &mut W
         "autosave",
         "autosaveL10n",
         assoc(vec![
-            ("autosaveInterval", Value::Int(autosave_interval)),
+            ("autosaveInterval", autosave_interval),
             ("blog_id", Value::Int(1)),
         ]),
     );

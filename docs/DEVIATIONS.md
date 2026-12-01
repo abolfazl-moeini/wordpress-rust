@@ -316,12 +316,25 @@ redirect. Deleting plugins, plugin updates, the activation error scrape and
 resuming paused plugins answer 501. An `active_plugins` list naming a plugin
 answers 501: that plugin's code cannot run.
 
+Rust extension discovery supplies metadata to `wprs doctor`. General
+extension linking and registration are unsupported. `wprs build` rejects
+extension manifests it cannot link. Plugin management in wp-admin and the
+REST API refuses compiled-in Rust plugins until it can render their
+metadata and execute their lifecycle operations correctly.
+
 Harness: `harness/admin_core_check.py` moves the reference's stock PHP
 plugins (Akismet, Hello Dolly) out of its site for that suite and restores
 them afterwards; the harness's own oracle mu-plugin hides must-use plugins
 from list screens (`show_advanced_plugins`) and from the Site Health Info tab
 (`debug_information`), since it is test configuration and wprs has no
 must-use plugins.
+
+## The admin script compression probe
+
+When WordPress selects gzip or raw deflate for `wp-compression-test&test=2`,
+it sends the probe compressed with PHP's zlib settings. wprs answers 501
+for those encodings until it can produce the same bytes. Requests for which
+WordPress selects no encoding have the matching `-1` response.
 
 ## WXR exports refuse shared term IDs
 
