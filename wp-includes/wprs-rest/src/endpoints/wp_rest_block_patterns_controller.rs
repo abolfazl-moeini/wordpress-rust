@@ -51,19 +51,21 @@ fn migrate(category: &str) -> &str {
 /// registered, with its loaded content).
 fn prepare<C: RestContext>(
     ctx: &mut C,
-    theme: &'static wprs_theme::bundled::Bundled,
+    stylesheet: &str,
+    theme: Option<&'static wprs_theme::bundled::Bundled>,
     pattern: &serde_json::Value,
     content: &str,
 ) -> Result<Value, RestError> {
     // get_all_registered: apply_block_hooks_to_content; then
     // resolve_pattern_blocks over the parsed content.
     let blocks = wprs_blocks::Parser::new(content.as_bytes()).parse();
-    let blocks = inject_theme(blocks, theme.stylesheet);
+    let blocks = inject_theme(blocks, stylesheet);
     let mut state = crate::templates::PatternState {
         inner_content: None,
         seen: Vec::new(),
     };
-    let blocks = crate::templates::resolve_pattern_blocks(ctx, theme, blocks, &mut state)?;
+    let blocks =
+        crate::templates::resolve_pattern_blocks(ctx, stylesheet, theme, blocks, &mut state)?;
     let content = wprs_blocks::serialize::blocks(&blocks)
         .map_err(|e| RestError::Unsupported(e.to_string()))?;
     let mut data = Vec::new();
@@ -142,18 +144,29 @@ pub(crate) fn get_items<C: RestContext>(ctx: &mut C) -> Outcome {
     ] {
         crate::require_unhooked(ctx, hook)?;
     }
-    let theme = crate::global_styles::active_theme(ctx)?;
+    let (stylesheet, theme) = crate::global_styles::current_theme(ctx)?;
     let mut items = Vec::new();
     for pattern in core_patterns()["patterns"].as_array().into_iter().flatten() {
         let content = pattern["content"].as_str().unwrap_or_default().to_string();
-        items.push(prepare(ctx, theme, pattern, &content)?);
+        items.push(prepare(ctx, stylesheet, theme, pattern, &content)?);
     }
-    for pattern in wprs_theme::patterns::theme_patterns(theme) {
-        let slug = pattern["name"].as_str().unwrap_or_default();
-        let Some(content) = wprs_theme::patterns::registered_content(ctx, theme, slug)? else {
-            return crate::unsupported(format!("content of pattern {slug}"));
-        };
-        items.push(prepare(ctx, theme, pattern, &content)?);
+    match theme {
+        Some(bundled) => {
+            for pattern in wprs_theme::patterns::theme_patterns(bundled) {
+                let slug = pattern["name"].as_str().unwrap_or_default();
+                let Some(content) = wprs_theme::patterns::registered_content(ctx, bundled, slug)?
+                else {
+                    return crate::unsupported(format!("content of pattern {slug}"));
+                };
+                items.push(prepare(ctx, stylesheet, Some(bundled), pattern, &content)?);
+            }
+        }
+        None => {
+            for pattern in wprs_theme::classic::registered_block_patterns(ctx) {
+                let content = pattern["content"].as_str().unwrap_or_default().to_string();
+                items.push(prepare(ctx, stylesheet, None, &pattern, &content)?);
+            }
+        }
     }
     Ok(Ok(RestResponse::new(list(items))))
 }

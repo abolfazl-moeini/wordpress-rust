@@ -96,29 +96,19 @@ pub fn image_type(data: &[u8]) -> Result<Option<i64>, MediaError> {
 }
 
 /// Whether an ISO Base Media file's major or compatible brands name an
-/// AVIF or HEIF image (which getimagesize() may read); MP4 video brands
-/// such as isom/avc1/mp41 do not.
+/// AVIF image (which PHP 8.3 getimagesize() / exif_imagetype() reads as
+/// IMAGETYPE_AVIF); HEIC/HEIF and MP4 video brands return false in PHP 8.3
+/// getimagesize() (WordPress handles HEIC via wp_get_image_mime() instead).
 fn ftyp_may_be_image(data: &[u8]) -> bool {
     let size = data
         .get(0..4)
         .map_or(0, |b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as usize)
         .min(data.len());
     let brands = data.get(8..size).unwrap_or_default();
-    brands.chunks(4).any(|brand| {
-        matches!(
-            brand,
-            b"avif"
-                | b"avis"
-                | b"heic"
-                | b"heix"
-                | b"heim"
-                | b"heis"
-                | b"hevc"
-                | b"hevx"
-                | b"mif1"
-                | b"msf1"
-        )
-    }) || size < 16
+    brands
+        .chunks(4)
+        .any(|brand| matches!(brand, b"avif" | b"avis"))
+        || size < 16
 }
 
 /// getimagesize(): width, height, type and MIME type, or None when the data

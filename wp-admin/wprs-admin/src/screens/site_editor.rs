@@ -13,6 +13,7 @@ use crate::{Ctx, login};
 use wprs_feeds::Response;
 use wprs_php::{Key, PhpArray, Value};
 use wprs_query::{QueryContext as _, Row};
+use wprs_theme::ThemeContext as _;
 
 fn assoc(pairs: Vec<(&str, Value)>) -> Value {
     let mut array = PhpArray::new();
@@ -240,6 +241,7 @@ fn prepare(
     {
         post = load_post(ctx, lossy(id).parse().unwrap_or(0))?;
     }
+    let (stylesheet, bundled) = wprs_theme::bundled::current(ctx).map_err(|e| e.to_string())?;
     let site_url = login::site_url(ctx, "", None)?;
     let posts_per_page = option(ctx, "posts_per_page")?;
     let styles = super::block_editor_settings::theme_styles(ctx)?;
@@ -252,7 +254,7 @@ fn prepare(
             "defaultTemplatePartAreas".to_string(),
             template_part_areas(),
         ),
-        ("supportsLayout".to_string(), Value::Bool(true)),
+        ("supportsLayout".to_string(), Value::Bool(bundled.is_some())),
         ("supportsTemplatePartsMode".to_string(), Value::Bool(false)),
         (
             "__experimentalAdditionalBlockPatterns".to_string(),
@@ -275,9 +277,7 @@ fn prepare(
             return Ok(Err("Invalid post type.".into()));
         }
     }
-    let theme = wprs_theme::bundled::active(ctx).map_err(|e| e.to_string())?;
     let styles_id = user_global_styles_post_id(ctx)?;
-    let stylesheet = theme.stylesheet;
     let mut paths: Vec<(String, &str)> = vec![
         ("/wp/v2/media".into(), "OPTIONS"),
         ("/wp/v2/pages".into(), "OPTIONS"),
@@ -388,8 +388,12 @@ fn prepare(
     admin.enqueue_style("wp-edit-site")?;
     admin.enqueue_style("wp-format-library")?;
     super::media_enqueue::wp_enqueue_media(ctx, admin, None)?;
-    // current_theme_supports( 'wp-block-styles' ) is false for the bundled
-    // block themes.
+    if wprs_theme::classic::supports::current_theme_supports(ctx, "wp-block-styles", &[])
+        .map_err(|e| e.to_string())?
+        && ctx.theme_state().classic.editor_styles.is_empty()
+    {
+        admin.enqueue_style("wp-block-library-theme")?;
+    }
     enqueue_block_editor_assets(ctx, admin)?;
     require_unhooked(ctx, "site_editor_no_javascript_message")?;
     Ok(Ok("\n<div class=\"edit-site\" id=\"site-editor\">\n\t\t<div class=\"wrap hide-if-js site-editor-no-js\">\n\t\t<h1 class=\"wp-heading-inline\">Edit Site</h1>\n\t\t<div class=\"notice notice-error hide-if-js\"><p>The site editor requires JavaScript. Please enable JavaScript in your browser settings.</p></div>\t</div>\n</div>\n\n".into()))
