@@ -1271,10 +1271,21 @@ fn wp_core(ctx: &mut Ctx, admin: &Admin) -> Result<Section> {
     } else {
         user_locale
     };
-    let timezone = lossy(&page::option_bytes(ctx, "timezone_string")?);
-    if timezone.is_empty() {
-        return unsupported("Site Health info for sites with a UTC offset");
-    }
+    // wp_timezone_string() (wp-includes/functions.php).
+    let timezone = {
+        let tz = lossy(&page::option_bytes(ctx, "timezone_string")?);
+        if !tz.is_empty() {
+            tz
+        } else {
+            let offset = option(ctx, "gmt_offset")?.to_float();
+            let hours = offset.trunc() as i64;
+            let minutes = offset - (hours as f64);
+            let sign = if offset < 0.0 { '-' } else { '+' };
+            let abs_hour = hours.unsigned_abs();
+            let abs_mins = (minutes * 60.0).abs().trunc() as u64;
+            format!("{sign}{abs_hour:02}:{abs_mins:02}")
+        }
+    };
     let home = lossy(&page::option_bytes(ctx, "home")?);
     let siteurl = lossy(&page::option_bytes(ctx, "siteurl")?);
     let user_count = match option(ctx, "user_count")? {

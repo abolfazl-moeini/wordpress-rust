@@ -1761,8 +1761,16 @@ pub fn generate_attachment_metadata_with_extra_sizes<C: RestContext>(
     if mime.starts_with("video/") || mime.starts_with("audio/") {
         return unsupported("audio and video attachment metadata (getID3)");
     }
-    if mime == "application/pdf" {
-        return unsupported("PDF previews");
+    // Without a PDF rasterizer (matching WP_Image_Editor_GD where
+    // supports_mime_type('application/pdf') is false), WordPress records only
+    // `filesize` in attachment metadata.
+    if mime == "application/pdf"
+        && ctx
+            .hooks()
+            .has("fallback_intermediate_image_sizes", None, None)
+            .to_bool()
+    {
+        return unsupported("fallback_intermediate_image_sizes callbacks");
     }
     let mut meta = PhpArray::new();
     meta.insert(

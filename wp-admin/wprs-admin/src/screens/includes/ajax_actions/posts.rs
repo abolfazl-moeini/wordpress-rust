@@ -751,39 +751,30 @@ fn get_sample_permalink(
     Ok((permalink, post_name))
 }
 
-/// wp_ajax_sample_permalink() and get_sample_permalink_html().
-fn sample_permalink(ctx: &mut Ctx, request: &Request) -> Result<Response> {
-    if !ajax_nonce_ok(ctx, request, "samplepermalink", "samplepermalinknonce")? {
-        return ajax_die(ctx, 403, "-1");
-    }
-    let post_id = posted_text(request, "post_id")?.map_or(0, |b| int(&b));
-    if post_id == 0 {
-        return ajax_die(ctx, 200, "");
-    }
-    if !can(ctx, "edit_post", &[Value::Int(post_id)])? {
-        return ajax_die(ctx, 200, "-1");
-    }
-    let Some(post) = post_row(ctx, post_id)? else {
-        return ajax_die(ctx, 200, "");
-    };
-    let title = posted_text(request, "new_title")?.unwrap_or_default();
-    let slug = posted_text(request, "new_slug")?;
-    let (permalink, post_name) = get_sample_permalink(ctx, &post, Some(&title), slug.as_deref())?;
-    let status = field(&post, "post_status");
-    let orig_name = field(&post, "post_name");
-    let post_type = field(&post, "post_type");
+/// wp-admin/includes/post.php::get_sample_permalink_html().
+pub(crate) fn get_sample_permalink_html(
+    ctx: &mut Ctx,
+    post: &Row,
+    title: Option<&[u8]>,
+    slug: Option<&[u8]>,
+) -> Result<String> {
+    let post_id = wprs_query::wp_query::post_id(post);
+    let (permalink, post_name) = get_sample_permalink(ctx, post, title, slug)?;
+    let status = field(post, "post_status");
+    let orig_name = field(post, "post_name");
+    let post_type = field(post, "post_type");
     let mut view_link: Option<Vec<u8>> = None;
     let mut preview_target = String::new();
     if can(ctx, "read_post", &[Value::Int(post_id)])? {
         if status == b"draft" || orig_name.is_empty() {
-            let base = wprs_feeds::content::get_permalink(ctx, &post).map_err(|e| e.to_string())?;
+            let base = wprs_feeds::content::get_permalink(ctx, post).map_err(|e| e.to_string())?;
             let preview =
                 login::add_query_arg(ctx, &[("preview", Value::String(b"true".to_vec()))], &base)?;
             view_link = Some(preview);
             preview_target = format!(" target='wp-preview-{post_id}'");
         } else if status == b"publish" || post_type == b"attachment" {
             view_link =
-                Some(wprs_feeds::content::get_permalink(ctx, &post).map_err(|e| e.to_string())?);
+                Some(wprs_feeds::content::get_permalink(ctx, post).map_err(|e| e.to_string())?);
         } else {
             let replaced = lossy(&permalink)
                 .replace("%pagename%", &lossy(&orig_name))
@@ -847,6 +838,27 @@ fn sample_permalink(ctx: &mut Ctx, request: &Request) -> Result<Response> {
             esc_html(ctx, &post_name)?
         ));
     }
+    Ok(out)
+}
+
+/// wp_ajax_sample_permalink() and get_sample_permalink_html().
+fn sample_permalink(ctx: &mut Ctx, request: &Request) -> Result<Response> {
+    if !ajax_nonce_ok(ctx, request, "samplepermalink", "samplepermalinknonce")? {
+        return ajax_die(ctx, 403, "-1");
+    }
+    let post_id = posted_text(request, "post_id")?.map_or(0, |b| int(&b));
+    if post_id == 0 {
+        return ajax_die(ctx, 200, "");
+    }
+    if !can(ctx, "edit_post", &[Value::Int(post_id)])? {
+        return ajax_die(ctx, 200, "-1");
+    }
+    let Some(post) = post_row(ctx, post_id)? else {
+        return ajax_die(ctx, 200, "");
+    };
+    let title = posted_text(request, "new_title")?.unwrap_or_default();
+    let slug = posted_text(request, "new_slug")?;
+    let out = get_sample_permalink_html(ctx, &post, Some(&title), slug.as_deref())?;
     ajax_die(ctx, 200, &out)
 }
 

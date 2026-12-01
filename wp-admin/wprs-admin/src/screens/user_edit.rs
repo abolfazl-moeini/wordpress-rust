@@ -1334,6 +1334,152 @@ pub(crate) fn user_new(ctx: &mut Ctx, query: &str) -> Result<Response> {
             }
             create_user(ctx, &mut admin, &request)
         }
-        _ => unsupported("the Add User form (its random data-pw needs a comparison rule)"),
+        _ => render_user_new_form(ctx, admin, &request),
     }
+}
+
+const USER_NEW_OVERVIEW_HELP: &str = "<p>To add a new user to your site, fill in the form on this screen and click the Add User button at the bottom.</p><p>New users are automatically assigned a password, which they can change after logging in. You can view or edit the assigned password by clicking the Show Password button. The username cannot be changed once the user has been added.</p><p>By default, new users will receive an email letting them know they&#8217;ve been added as a user for your site. This email will also contain a password reset link. Uncheck the box if you do not want to send the new user a welcome email.</p><p>Remember to click the Add User button at the bottom of this screen when you are finished.</p>";
+
+const USER_NEW_ROLES_HELP: &str = "<p>Here is a basic overview of the different user roles and the permissions associated with each one:</p><ul><li>Subscribers can read comments/comment/receive newsletters, etc. but cannot create regular site content.</li><li>Contributors can write and manage their posts but not publish posts or upload media files.</li><li>Authors can publish and manage their own posts, and are able to upload files.</li><li>Editors can publish posts, manage posts as well as manage other people&#8217;s posts, etc.</li><li>Administrators have access to all the administration features.</li></ul>";
+
+/// wp-admin/user-new.php GET form (single-site).
+fn render_user_new_form(ctx: &mut Ctx, mut admin: Admin, request: &Request) -> Result<Response> {
+    for hook in ["user_new_form_tag", "user_new_form", "random_password"] {
+        require_unhooked(ctx, hook)?;
+    }
+    admin.title = "Add User".into();
+    admin.parent_file = "users.php".into();
+    admin.submenu_file = Some("user-new.php".into());
+    admin.screen.add_help((
+        "overview".into(),
+        "Overview".into(),
+        USER_NEW_OVERVIEW_HELP.into(),
+    ));
+    admin.screen.add_help((
+        "user-roles".into(),
+        "User Roles".into(),
+        USER_NEW_ROLES_HELP.into(),
+    ));
+    admin.screen.set_help_sidebar(
+        "<p><strong>For more information:</strong></p><p><a href=\"https://wordpress.org/documentation/article/users-add-new-screen/\">Documentation on Adding New Users</a></p><p><a href=\"https://wordpress.org/support/forums/\">Support forums</a></p>"
+            .into(),
+    );
+    admin.enqueue_script("wp-ajax-response")?;
+    admin.enqueue_script("user-profile")?;
+
+    let mut notice = String::new();
+    if let Some(Value::String(update)) = request.get.get(&Key::from_bytes(b"update".to_vec()))
+        && update == b"add"
+    {
+        notice.push_str(
+            "<div id=\"message\" class=\"updated notice is-dismissible\"><p>User added.</p></div>\n",
+        );
+    }
+
+    let nonce_html = super::profile::nonce_field(ctx, "create-user", "_wpnonce_create-user")?;
+    let initial_pw =
+        wprs_auth::pluggable::generate_password_special(24).map_err(|e| e.to_string())?;
+    let pw_attr = page::esc_attr(ctx, initial_pw.as_bytes())?;
+
+    let role_row = if admin.can(ctx, "promote_users")? {
+        let default_role = match page::option(ctx, "default_role")? {
+            Value::String(s) => lossy(&s),
+            _ => String::from("subscriber"),
+        };
+        let roles_html = super::users::dropdown_roles(ctx, &default_role)?;
+        format!(
+            "\t<tr class=\"form-field\">\n\t\t<th scope=\"row\"><label for=\"role\">Role</label></th>\n\t\t<td><select name=\"role\" id=\"role\">\n\t\t\t{roles_html}\t\t\t</select>\n\t\t</td>\n\t</tr>\n"
+        )
+    } else {
+        String::new()
+    };
+
+    let content = format!(
+        "<div class=\"wrap\">\n\
+<h1 id=\"add-new-user\">Add User</h1>\n\
+{notice}\
+<p>Create a brand new user and add them to this site.</p>\n\
+<form method=\"post\" name=\"createuser\" id=\"createuser\" class=\"validate\" novalidate=\"novalidate\">\n\
+<input name=\"action\" type=\"hidden\" value=\"createuser\" />\n\
+{nonce_html}\
+<table class=\"form-table\" role=\"presentation\">\n\
+\t<tr class=\"form-field form-required\">\n\
+\t\t<th scope=\"row\"><label for=\"user_login\">Username <span class=\"description\">(required)</span></label></th>\n\
+\t\t<td><input name=\"user_login\" type=\"text\" id=\"user_login\" class=\"ltr\" value=\"\" aria-required=\"true\" autocapitalize=\"none\" autocorrect=\"off\" autocomplete=\"off\" maxlength=\"60\" /></td>\n\
+\t</tr>\n\
+\t<tr class=\"form-field form-required\">\n\
+\t\t<th scope=\"row\"><label for=\"email\">Email <span class=\"description\">(required)</span></label></th>\n\
+\t\t<td><input name=\"email\" type=\"email\" id=\"email\" value=\"\" /></td>\n\
+\t</tr>\n\
+\t<tr class=\"form-field\">\n\
+\t\t<th scope=\"row\"><label for=\"first_name\">First Name </label></th>\n\
+\t\t<td><input name=\"first_name\" type=\"text\" id=\"first_name\" value=\"\" /></td>\n\
+\t</tr>\n\
+\t<tr class=\"form-field\">\n\
+\t\t<th scope=\"row\"><label for=\"last_name\">Last Name </label></th>\n\
+\t\t<td><input name=\"last_name\" type=\"text\" id=\"last_name\" value=\"\" /></td>\n\
+\t</tr>\n\
+\t<tr class=\"form-field\">\n\
+\t\t<th scope=\"row\"><label for=\"url\">Website</label></th>\n\
+\t\t<td><input name=\"url\" type=\"url\" id=\"url\" class=\"code\" value=\"\" /></td>\n\
+\t</tr>\n\
+\t<tr class=\"form-field form-required user-pass1-wrap\">\n\
+\t\t<th scope=\"row\">\n\
+\t\t\t<label for=\"pass1\">Password <span class=\"description hide-if-js\">(required)</span></label>\n\
+\t\t</th>\n\
+\t\t<td>\n\
+\t\t\t<input type=\"hidden\" value=\" \" /><!-- #24364 workaround -->\n\
+\t\t\t<button type=\"button\" class=\"button wp-generate-pw hide-if-no-js\">Generate password</button>\n\
+\t\t\t<div class=\"wp-pwd\">\n\
+\t\t\t\t<div class=\"password-input-wrapper\">\n\
+\t\t\t\t\t<input type=\"password\" name=\"pass1\" id=\"pass1\" class=\"regular-text ltr\" autocomplete=\"new-password\" spellcheck=\"false\" data-reveal=\"1\" data-pw=\"{pw_attr}\" aria-describedby=\"pass-strength-result\" />\n\
+\t\t\t\t\t<div style=\"display:none\" id=\"pass-strength-result\" aria-live=\"polite\"></div>\n\
+\t\t\t\t</div>\n\
+\t\t\t\t<button type=\"button\" class=\"button wp-hide-pw user-new-password-toggle hide-if-no-js\" data-toggle=\"0\" aria-label=\"Hide password\">\n\
+\t\t\t\t\t<span class=\"dashicons dashicons-hidden\" aria-hidden=\"true\"></span>\n\
+\t\t\t\t\t<span class=\"text\">Hide</span>\n\
+\t\t\t\t</button>\n\
+\t\t\t</div>\n\
+\t\t</td>\n\
+\t</tr>\n\
+\t<tr class=\"form-field form-required user-pass2-wrap hide-if-js\">\n\
+\t\t<th scope=\"row\"><label for=\"pass2\">Repeat Password <span class=\"description\">(required)</span></label></th>\n\
+\t\t<td>\n\
+\t\t<input type=\"password\" name=\"pass2\" id=\"pass2\" autocomplete=\"new-password\" spellcheck=\"false\" aria-describedby=\"pass2-desc\" />\n\
+\t\t<p class=\"description\" id=\"pass2-desc\">Type the password again.</p>\n\
+\t\t</td>\n\
+\t</tr>\n\
+\t<tr class=\"pw-weak\">\n\
+\t\t<th>Confirm Password</th>\n\
+\t\t<td>\n\
+\t\t\t<label>\n\
+\t\t\t\t<input type=\"checkbox\" name=\"pw_weak\" class=\"pw-checkbox\" />\n\
+\t\t\t\tConfirm use of weak password\n\
+\t\t\t</label>\n\
+\t\t</td>\n\
+\t</tr>\n\
+\t<tr>\n\
+\t\t<th scope=\"row\">Send User Notification</th>\n\
+\t\t<td>\n\
+\t\t\t<input type=\"checkbox\" name=\"send_user_notification\" id=\"send_user_notification\" value=\"1\" checked='checked' />\n\
+\t\t\t<label for=\"send_user_notification\">Send the new user an email about their account</label>\n\
+\t\t</td>\n\
+\t</tr>\n\
+{role_row}\
+</table>\n\
+<p class=\"submit\"><input type=\"submit\" name=\"createuser\" id=\"createusersub\" class=\"button button-primary\" value=\"Add User\"  /></p>\n\
+</form>\n\
+</div>\n"
+    );
+
+    let menu_html = super::menu::output(ctx, &mut admin)?;
+    let mut body = page::header(ctx, &mut admin, &menu_html)?;
+    body.extend(content.into_bytes());
+    body.extend(page::footer(ctx, &mut admin)?);
+    let headers = page::response_headers(ctx, &admin)?;
+    Ok(Response {
+        status: 200,
+        headers,
+        body,
+    })
 }

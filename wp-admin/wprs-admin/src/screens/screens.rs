@@ -796,8 +796,13 @@ fn editor_screen(ctx: &mut Ctx, pagenow: &'static str, query: &str) -> Result<Re
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
     };
-    if request.action == b"delete" {
-        return match super::editor::delete(ctx, &mut admin, &request)? {
+    if matches!(request.action.as_slice(), b"delete" | b"trash" | b"untrash") {
+        let outcome = match request.action.as_slice() {
+            b"delete" => super::editor::delete(ctx, &mut admin, &request)?,
+            b"trash" => super::editor::trash(ctx, &mut admin, &request)?,
+            _ => super::editor::untrash(ctx, &mut admin, &request)?,
+        };
+        return match outcome {
             Ok(location) => {
                 let headers = page::response_headers(ctx, &admin)?;
                 login::redirect(ctx, headers, location.into_bytes(), 302)

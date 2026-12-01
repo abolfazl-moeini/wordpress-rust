@@ -528,22 +528,88 @@ fn php_trim(bytes: &[u8]) -> &[u8] {
     &bytes[start..end]
 }
 
-/// Refuses, before anything is written, every due event whose callbacks the
-/// port does not run.
-fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result<(), RestError> {
+/// Checks one due event before running it, returning `Err` if its callback
+/// cannot be run yet. Structural validation of the cron array itself stays
+/// fatal, while an unsupported callback only prevents that single event from
+/// running so unrelated scheduled events (e.g. `publish_future_post`) are not
+/// blocked behind `do_pings` with default `ping_sites`.
+fn check_event<C: RestContext>(ctx: &mut C, name: &str, args: &Value) -> Result<(), RestError> {
+    crate::require_unhooked(ctx, name)?;
+    if !PORTED_HOOKS.contains(&name)
+        && !REMOVED_HOOKS.contains(&name)
+        && crate::cron_core_hooks::CORE_HOOKED.contains(&name)
+    {
+        return unsupported(format!("the {name} cron event"));
+    }
+    if !matches!(args, Value::Array(_)) {
+        return unsupported("cron events without an argument array");
+    }
+    value_args_key(args)?;
+    match name {
+        "publish_future_post" => {
+            if let Some(id) = future_post_id(args)?
+                && let Some(post) = crate::posts::get_post(ctx, id)?
+            {
+                let ty = crate::post_writes::field(&post, "post_type");
+                if !matches!(ty.as_slice(), b"post" | b"page") {
+                    return unsupported("publishing scheduled posts of other types");
+                }
+            }
+        }
+        "wp_scheduled_delete" => scheduled_delete(ctx, false)?,
+        "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, false)?,
+        "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, false)?,
+        "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, false)?,
+        "wp_privacy_personal_data_cleanup_requests" => {
+            crate::require_unhooked(ctx, "user_request_key_expiration")?;
+        }
+        "wp_site_health_scheduled_check" => {
+            ctx.site_health_scheduled_check(false)
+                .map_err(RestError::Unsupported)?;
+        }
+        "wp_update_comment_type_batch" => {
+            crate::require_unhooked(ctx, "wp_update_comment_type_batch_size")?;
+            crate::require_unhooked(ctx, "clean_comment_cache")?;
+        }
+        "wp_split_shared_term_batch" => {
+            require_unfiltered(
+                ctx,
+                &[
+                    "split_shared_term",
+                    "clean_term_cache",
+                    "clean_taxonomy_cache",
+                ],
+            )?;
+        }
+        "do_pings" => check_do_pings(ctx)?,
+        "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
+            if let Some(id) = scheduled_attachment_id(ctx, args)? {
+                crate::media_writes::wp_delete_attachment_check(ctx, id)?;
+            }
+        }
+        "wp_delete_temp_updater_backups" => {
+            delete_temp_updater_backups(ctx, 0, false)?;
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// Validates cron array structure and determines whether at least one due
+/// event is runnable. If every due event is unsupported, returns the first
+/// unsupported error before touching the `doing_cron` lock.
+fn preflight_ready<C: RestContext>(
+    ctx: &mut C,
+    ready: &[(i64, PhpArray)],
+) -> Result<Option<RestError>, RestError> {
+    let mut runnable = false;
+    let mut first_err: Option<RestError> = None;
     for (_, hooks) in ready {
         for (hook, events) in hooks.iter() {
             let Key::String(name) = hook else {
                 return unsupported("cron hooks with integer names");
             };
             let name = String::from_utf8_lossy(name).into_owned();
-            crate::require_unhooked(ctx, &name)?;
-            if !PORTED_HOOKS.contains(&name.as_str())
-                && !REMOVED_HOOKS.contains(&name.as_str())
-                && crate::cron_core_hooks::CORE_HOOKED.contains(&name.as_str())
-            {
-                return unsupported(format!("the {name} cron event"));
-            }
             let Value::Array(events) = events else {
                 return unsupported("malformed cron hook entries");
             };
@@ -552,61 +618,21 @@ fn check_ready<C: RestContext>(ctx: &mut C, ready: &[(i64, PhpArray)]) -> Result
                     return unsupported("malformed cron events");
                 };
                 let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
-                if !matches!(args, Value::Array(_)) {
-                    return unsupported("cron events without an argument array");
-                }
-                value_args_key(&args)?;
-                match name.as_str() {
-                    "publish_future_post" => {
-                        if let Some(id) = future_post_id(&args)?
-                            && let Some(post) = crate::posts::get_post(ctx, id)?
-                        {
-                            let ty = crate::post_writes::field(&post, "post_type");
-                            if !matches!(ty.as_slice(), b"post" | b"page") {
-                                return unsupported("publishing scheduled posts of other types");
-                            }
+                match check_event(ctx, &name, &args) {
+                    Ok(()) => runnable = true,
+                    Err(e) => {
+                        if first_err.is_none() {
+                            first_err = Some(e);
                         }
                     }
-                    "wp_scheduled_delete" => scheduled_delete(ctx, false)?,
-                    "wp_scheduled_auto_draft_delete" => delete_auto_drafts(ctx, false)?,
-                    "recovery_mode_clean_expired_keys" => clean_recovery_keys(ctx, false)?,
-                    "wp_privacy_delete_old_export_files" => delete_old_export_files(ctx, false)?,
-                    "wp_privacy_personal_data_cleanup_requests" => {
-                        crate::require_unhooked(ctx, "user_request_key_expiration")?;
-                    }
-                    "wp_site_health_scheduled_check" => {
-                        ctx.site_health_scheduled_check(false)
-                            .map_err(RestError::Unsupported)?;
-                    }
-                    "wp_update_comment_type_batch" => {
-                        crate::require_unhooked(ctx, "wp_update_comment_type_batch_size")?;
-                        crate::require_unhooked(ctx, "clean_comment_cache")?;
-                    }
-                    "wp_split_shared_term_batch" => {
-                        require_unfiltered(
-                            ctx,
-                            &[
-                                "split_shared_term",
-                                "clean_term_cache",
-                                "clean_taxonomy_cache",
-                            ],
-                        )?;
-                    }
-                    "do_pings" => check_do_pings(ctx)?,
-                    "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
-                        if let Some(id) = scheduled_attachment_id(ctx, &args)? {
-                            crate::media_writes::wp_delete_attachment_check(ctx, id)?;
-                        }
-                    }
-                    "wp_delete_temp_updater_backups" => {
-                        delete_temp_updater_backups(ctx, 0, false)?;
-                    }
-                    _ => {}
                 }
             }
         }
     }
-    Ok(())
+    if !runnable && let Some(err) = first_err {
+        return Err(err);
+    }
+    Ok(first_err)
 }
 
 fn post_type_of(post: &wprs_query::Row) -> Result<&'static crate::posts::PostType, RestError> {
@@ -900,7 +926,7 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
     if ready.is_empty() {
         return Ok(());
     }
-    check_ready(ctx, &ready)?;
+    let mut first_skipped = preflight_ready(ctx, &ready)?;
     let gmt_time = microtime;
     let mut transient = wprs_options::transients::get(ctx, "doing_cron")?;
     let doing: Value = match doing_wp_cron {
@@ -947,6 +973,12 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
                 let Value::Array(event) = event else { continue };
                 let schedule = event.get(&key("schedule")).cloned().unwrap_or(Value::Null);
                 let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
+                if let Err(err) = check_event(ctx, &hook, &args) {
+                    if first_skipped.is_none() {
+                        first_skipped = Some(err);
+                    }
+                    continue;
+                }
                 if schedule.to_bool() {
                     // An error is only logged (cron_reschedule_event_error).
                     reschedule_event(ctx, timestamp, &schedule, &hook, &args, now)?;
@@ -954,7 +986,7 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
                 unschedule_event(ctx, timestamp, &hook, &args)?;
                 run_event(ctx, &hook, &args, now)?;
                 if cron_lock(ctx)?.as_deref() != Some(doing_bytes.as_slice()) {
-                    return Ok(());
+                    return first_skipped.map_or(Ok(()), Err);
                 }
             }
         }
@@ -962,7 +994,7 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
     if cron_lock(ctx)?.as_deref() == Some(doing_bytes.as_slice()) {
         wprs_options::transients::delete(ctx, "doing_cron")?;
     }
-    Ok(())
+    first_skipped.map_or(Ok(()), Err)
 }
 
 /// do_action_ref_array( $hook, $args ) with the core callbacks ported.

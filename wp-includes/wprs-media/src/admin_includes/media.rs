@@ -2152,17 +2152,26 @@ fn read_audio_metadata_inner(
     };
     let xing = vbri.is_none() && (marker == b"Xing" || marker == b"Info");
     // The frames' bitrates in stream order; without a Xing/Info header
-    // they must all match the first frame's header exactly.
+    // bitrate must stay constant, while padding (head[2] & 0x02, toggled on
+    // 44.1 kHz streams) and Joint Stereo mode extension (head[3] & 0x30) may
+    // legitimately vary per frame.
     let mut bitrates = Vec::new();
     let mut at = 0;
     while at < data.len() {
         let head = data.get(at..at + 4).unwrap_or_default();
         let this = frame(head)?;
         let same = if xing || vbri.is_some() {
-            // Only the bitrate and the mode extension may differ.
-            head[2] & 0x0f == header[2] & 0x0f && head[3] & !0x30 == header[3] & !0x30
+            // Bitrate, padding, and mode extension may differ between frames.
+            head[0] == header[0]
+                && head[1] == header[1]
+                && head[2] & 0x0d == header[2] & 0x0d
+                && head[3] & !0x30 == header[3] & !0x30
         } else {
-            head == header
+            // Constant bitrate: padding and mode extension may still vary.
+            head[0] == header[0]
+                && head[1] == header[1]
+                && head[2] & 0xfd == header[2] & 0xfd
+                && head[3] & !0x30 == header[3] & !0x30
         };
         if !same {
             return unsupported("streams with differing frame headers");
@@ -2179,8 +2188,19 @@ fn read_audio_metadata_inner(
         None
     };
     let lame_at = 4 + side_info + 120;
+    // In PHP getID3 (module.audio.mp3.php:104), LAME strings embedded in CBR
+    // frame padding are ignored when there is no Xing/Info header, and only
+    // scanned in the last frame when an incomplete LAME header version doesn't
+    // end in a digit or ')'.
+    let lame_needs_tail_scan = lame.as_ref().is_some_and(|l| {
+        l.encoder.starts_with(b"LAME3.")
+            && !l
+                .encoder
+                .last()
+                .is_some_and(|b| b.is_ascii_digit() || *b == b')')
+    });
     if data.windows(4).enumerate().any(|(i, w)| {
-        (w == b"LAME" && !(lame.is_some() && i == lame_at)) || w == b"TAG+" || w == b"APET"
+        (lame_needs_tail_scan && w == b"LAME" && i != lame_at) || w == b"TAG+" || w == b"APET"
     }) || data.len() >= 128 && &data[data.len() - 128..data.len() - 125] == b"TAG"
     {
         return unsupported("tags and encoder headers");

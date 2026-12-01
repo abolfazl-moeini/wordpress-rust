@@ -228,15 +228,18 @@ pub(crate) fn async_upload(
     let rest_err = |e: wprs_rest::RestError| e.to_string();
     let (body, content_type) = (ctx.rest_body.0.clone(), ctx.rest_body.1.clone());
     let content_type = content_type.unwrap_or_default();
-    if !content_type
+    let media_type = content_type
         .split(|b| *b == b';')
         .next()
-        .is_some_and(|t| t.trim_ascii().eq_ignore_ascii_case(b"multipart/form-data"))
-    {
-        return super::unsupported("async-upload.php requests without a multipart body");
+        .map(|t| t.trim_ascii().to_ascii_lowercase())
+        .unwrap_or_default();
+    let is_multipart = media_type == b"multipart/form-data";
+    let is_form = media_type == b"application/x-www-form-urlencoded";
+    if !is_multipart && !is_form && !body.is_empty() {
+        return super::unsupported(
+            "async-upload.php requests without a multipart or form-urlencoded body",
+        );
     }
-    let parsed = media_writes::parse_multipart_files(&body, &content_type, b"async-upload")
-        .map_err(rest_err)?;
     // $_REQUEST: the query string, then the POST fields.
     let mut request: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
     if let Some(get) = wprs_php::functions::parse_str(query.as_bytes()) {
@@ -246,10 +249,25 @@ pub(crate) fn async_upload(
             }
         }
     }
-    for (name, value) in &parsed.fields {
-        request.retain(|(n, _)| n != name);
-        request.push((name.clone(), value.clone()));
-    }
+    let uploaded_file = if is_multipart {
+        let parsed = media_writes::parse_multipart_files(&body, &content_type, b"async-upload")
+            .map_err(rest_err)?;
+        for (name, value) in &parsed.fields {
+            request.retain(|(n, _)| n != name);
+            request.push((name.clone(), value.clone()));
+        }
+        parsed.file
+    } else {
+        if is_form && let Some(post) = wprs_php::functions::parse_str(&body) {
+            for (key, value) in post.iter() {
+                if let (wprs_php::Key::String(key), wprs_php::Value::String(value)) = (key, value) {
+                    request.retain(|(n, _)| n != key);
+                    request.push((key.clone(), value.clone()));
+                }
+            }
+        }
+        None
+    };
     let field = |name: &str| {
         request
             .iter()
@@ -260,7 +278,7 @@ pub(crate) fn async_upload(
         if action != b"upload-attachment" {
             return super::unsupported("async-upload.php actions other than upload-attachment");
         }
-        return upload_attachment(ctx, admin, &field, parsed.file);
+        return upload_attachment(ctx, admin, &field, uploaded_file);
     }
     if !admin.can(ctx, "upload_files")? {
         return super::unsupported("the async-upload.php upload_files wp_die()");
@@ -274,6 +292,10 @@ pub(crate) fn async_upload(
         }
         return fetch_item(ctx, admin, attachment_id);
     }
+    if !is_multipart {
+        return super::unsupported("async-upload.php file uploads without a multipart body");
+    }
+    let parsed_file = uploaded_file;
     // check_admin_referer( 'media-form' ).
     let nonce = field("_wpnonce").unwrap_or_default();
     if !super::media_ajax::verify_nonce(ctx, &nonce, "media-form")? {
@@ -303,7 +325,7 @@ pub(crate) fn async_upload(
             post_id = 0;
         }
     }
-    let Some(file) = parsed.file else {
+    let Some(file) = parsed_file else {
         return super::unsupported("async-upload.php without a file");
     };
     let id = match media_handle_upload(ctx, &file, post_id)? {
