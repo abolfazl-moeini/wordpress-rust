@@ -140,6 +140,8 @@ pub struct Dependencies {
     pub default_version: String,
     pub default_dirs: Vec<String>,
     pub text_direction: String,
+    pub locale: String,
+    pub languages_dir: Option<std::path::PathBuf>,
     do_concat: bool,
     print_code: String,
     concat: String,
@@ -161,6 +163,8 @@ impl Dependencies {
             default_version: default_version.into(),
             default_dirs: default_dirs.iter().map(|d| (*d).to_string()).collect(),
             text_direction: "ltr".into(),
+            locale: String::new(),
+            languages_dir: None,
             do_concat: false,
             print_code: String::new(),
             concat: String::new(),
@@ -356,6 +360,30 @@ impl Dependencies {
         }
         d.data = Some(script);
         Ok(true)
+    }
+
+    /// Replace an existing `localize` payload for `handle`.
+    pub fn replace_localize(
+        &mut self,
+        handle: &str,
+        object_name: &str,
+        l10n: Vec<(String, L10n)>,
+    ) -> Result<bool, ScriptError> {
+        if let Some(d) = self.get_mut(handle) {
+            d.data = None;
+        }
+        self.localize(handle, object_name, l10n)
+    }
+
+    /// Replace the inline script list (`before` or `after`) for `handle`.
+    pub fn replace_inline_script(&mut self, handle: &str, data: &str, after: bool) -> bool {
+        let Some(d) = self.get_mut(handle) else {
+            return false;
+        };
+        let target = if after { &mut d.after } else { &mut d.before };
+        target.clear();
+        target.push(data.into());
+        true
     }
 
     fn in_default_dir(&self, src: &str) -> bool {
@@ -620,6 +648,15 @@ impl Dependencies {
             }
         }
         self.extra_script(ctx, handle, true, out)?;
+        let translations_tag = self.print_translations_tag(ctx, handle, &obj)?;
+        if !translations_tag.is_empty() {
+            if self.do_concat {
+                self.print_html
+                    .push_str(&String::from_utf8_lossy(&translations_tag));
+            } else {
+                out.extend_from_slice(&translations_tag);
+            }
+        }
         let inline_tag = [before.as_slice(), &after].concat();
         let Some(mut src) = obj.src.clone().filter(|s| !s.is_empty()) else {
             if !inline_tag.is_empty() {
@@ -684,6 +721,58 @@ impl Dependencies {
             out.extend(tag.into_bytes());
         }
         Ok(true)
+    }
+
+    /// `WP_Scripts::print_translations()` for JED JSON files in `languages_dir`.
+    fn print_translations_tag<C: ScriptsContext>(
+        &self,
+        ctx: &mut C,
+        handle: &str,
+        obj: &Dependency,
+    ) -> Result<Vec<u8>, ScriptError> {
+        let Some(domain) = obj.textdomain.as_deref().filter(|d| !d.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        if self.locale.is_empty() || self.locale == "en_US" {
+            return Ok(Vec::new());
+        }
+        let Some(lang_dir) = &self.languages_dir else {
+            return Ok(Vec::new());
+        };
+        let Some(raw_src) = obj.src.as_deref().filter(|s| !s.is_empty()) else {
+            return Ok(Vec::new());
+        };
+        let stripped = raw_src
+            .strip_prefix(self.base_url.as_str())
+            .unwrap_or(raw_src);
+        let relative = stripped.trim_start_matches('/');
+        let unmin = relative
+            .strip_suffix(".min.js")
+            .map(|stem| format!("{stem}.js"))
+            .unwrap_or_else(|| relative.to_owned());
+        let file_base = if domain == "default" {
+            self.locale.clone()
+        } else {
+            format!("{domain}-{}", self.locale)
+        };
+        let handle_path = lang_dir.join(format!("{file_base}-{handle}.json"));
+        let md5_hex = wprs_php::functions::md5_hex(unmin.as_bytes());
+        let md5_path = lang_dir.join(format!("{file_base}-{md5_hex}.json"));
+        let json_translations = std::fs::read_to_string(&handle_path)
+            .or_else(|_| std::fs::read_to_string(&md5_path))
+            .ok();
+        let Some(json_translations) = json_translations else {
+            return Ok(Vec::new());
+        };
+        let source_url = rawurlencode(&format!("{handle}-js-translations"));
+        let js = format!(
+            "( function( domain, translations ) {{\n\tvar localeData = translations.locale_data[ domain ] || translations.locale_data.messages;\n\tlocaleData[\"\"].domain = domain;\n\twp.i18n.setLocaleData( localeData, domain );\n}} )( \"{domain}\", {json_translations} );\n//# sourceURL={source_url}"
+        );
+        wp_get_inline_script_tag(
+            ctx,
+            &js,
+            vec![("id".into(), text(&format!("{handle}-js-translations")))],
+        )
     }
 
     /// WP_Styles::print_inline_style( $handle, false ).

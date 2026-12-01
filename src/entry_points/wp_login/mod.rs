@@ -846,18 +846,22 @@ impl Login {
             )
         );
         let site_name = bloginfo_display(ctx, "name", "blogname")?;
-        let login_title = [
-            title.as_bytes(),
-            b" &lsaquo; ",
-            &site_name,
-            b" &#8212; WordPress",
-        ]
-        .concat();
+        let title_tpl = wprs_feeds::i18n::translate(ctx, "%1$s &lsaquo; %2$s &#8212; WordPress")
+            .map_err(|e| e.to_string())?;
+        let login_title = wprs_feeds::i18n::sprintf_str(
+            &title_tpl,
+            &[title, &String::from_utf8_lossy(&site_name)],
+        )
+        .into_bytes();
         let login_title = filter(ctx, "login_title", &login_title, &[s(title)])?;
         let html_type = bloginfo_display(ctx, "html_type", "html_type")?;
         let charset_raw = charset(ctx)?;
         let charset = filter(ctx, "bloginfo", &charset_raw, &[s("charset")])?;
-        self.w("<!DOCTYPE html>\n\t<html lang=\"en-US\">\n\t<head>\n\t<meta http-equiv=\"Content-Type\" content=\"");
+        let lang_attrs =
+            wprs_feeds::i18n::language_attributes(ctx, "html").map_err(|e| e.to_string())?;
+        self.w("<!DOCTYPE html>\n\t<html ");
+        self.wb(&lang_attrs);
+        self.w(">\n\t<head>\n\t<meta http-equiv=\"Content-Type\" content=\"");
         self.wb(&html_type);
         self.w("; charset=");
         self.wb(&charset);
@@ -890,18 +894,29 @@ impl Login {
         if option(ctx, "site_icon")?.to_int() != 0 {
             return unsupported("site icon links");
         }
-        let header_url = filter(ctx, "login_headerurl", b"https://wordpress.org/", &[])?;
-        let header_text = filter(ctx, "login_headertext", b"Powered by WordPress", &[])?;
+        let default_header_url = wprs_feeds::i18n::translate(ctx, "https://wordpress.org/")
+            .map_err(|e| e.to_string())?;
+        let default_header_text =
+            wprs_feeds::i18n::translate(ctx, "Powered by WordPress").map_err(|e| e.to_string())?;
+        let header_url = filter(ctx, "login_headerurl", default_header_url.as_bytes(), &[])?;
+        let header_text = filter(ctx, "login_headertext", default_header_text.as_bytes(), &[])?;
         let mut classes = vec![
             format!("login-action-{}", self.action),
             "wp-core-ui".into(),
             "admin-color-modern".into(),
         ];
+        if wprs_feeds::i18n::is_rtl(ctx).map_err(|e| e.to_string())? {
+            classes.push("rtl".into());
+        }
         if self.interim_login {
             classes.push("interim-login".into());
             self.w("\t<style>html{background-color: transparent;}</style>\n\t\t");
         }
-        classes.push("locale-en-us".into());
+        let locale_slug = wprs_feeds::i18n::site_locale(ctx)
+            .map_err(|e| e.to_string())?
+            .to_ascii_lowercase()
+            .replace('_', "-");
+        classes.push(format!("locale-{locale_slug}"));
         let classes = esc_attr(ctx, classes.join(" ").as_bytes())?;
         self.w("</head>\n\t<body class=\"login no-js ");
         self.wb(&classes);
@@ -978,11 +993,15 @@ impl Login {
             let home = home_url(ctx, "/")?;
             let home = esc_url(ctx, &home)?;
             let name = bloginfo_display(ctx, "title", "blogname")?;
+            let go_to_tpl = wprs_feeds::i18n::translate_context(ctx, "&larr; Go to %s", "site")
+                .map_err(|e| e.to_string())?;
+            let go_to =
+                wprs_feeds::i18n::sprintf_str(&go_to_tpl, &[&String::from_utf8_lossy(&name)]);
             let link = [
                 b"<a href=\"".as_slice(),
                 &home,
-                b"\">&larr; Go to ",
-                &name,
+                b"\">",
+                go_to.as_bytes(),
                 b"</a>",
             ]
             .concat();
@@ -1023,9 +1042,10 @@ impl Login {
 
     /// login_footer()'s language switcher form for the installed languages.
     fn language_switcher(&mut self, ctx: &mut Ctx, languages: Vec<Vec<u8>>) -> Result<()> {
+        let lang_lbl = wprs_feeds::i18n::translate(ctx, "Language").map_err(|e| e.to_string())?;
         self.w("\t\t\t<div class=\"language-switcher\">\n\t\t\t\t<form id=\"language-switcher\" method=\"get\">\n\n\t\t\t\t\t<label for=\"language-switcher-locales\">\n\t\t\t\t\t\t");
-        // _e( 'Language' ): the en_US locale has no translations loaded.
-        self.w("Language<span class=\"dashicons dashicons-translation\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</label>\n\n\t\t\t\t\t");
+        self.w(&lang_lbl);
+        self.w("<span class=\"dashicons dashicons-translation\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</label>\n\n\t\t\t\t\t");
         let selected = determine_locale(ctx)?;
         require_unhooked(ctx, "login_language_dropdown_args")?;
         let dropdown = wp_dropdown_languages(ctx, &languages, &selected)?;
@@ -1064,8 +1084,11 @@ impl Login {
             }
             Some(_) => return unsupported("non-string action in the language switcher"),
         }
-        // esc_attr_e( 'Change' ) in the en_US locale.
-        self.w("\n\t\t\t\t\t\t<input type=\"submit\" class=\"button\" value=\"Change\">\n\n\t\t\t\t\t</form>\n\t\t\t\t</div>\n\t\t");
+        let change_raw = wprs_feeds::i18n::translate(ctx, "Change").map_err(|e| e.to_string())?;
+        let change_attr = esc_attr(ctx, change_raw.as_bytes())?;
+        self.w("\n\t\t\t\t\t\t<input type=\"submit\" class=\"button\" value=\"");
+        self.wb(&change_attr);
+        self.w("\">\n\n\t\t\t\t\t</form>\n\t\t\t\t</div>\n\t\t");
         Ok(())
     }
 
@@ -1161,7 +1184,8 @@ impl Login {
         if self.get("reauth").is_some_and(|v| v.to_bool()) {
             clear_auth_cookies(ctx, headers)?;
         }
-        self.header(ctx, "Log In", b"", &errors)?;
+        let log_in_title = wprs_feeds::i18n::translate(ctx, "Log In").map_err(|e| e.to_string())?;
+        self.header(ctx, &log_in_title, b"", &errors)?;
         let has_errors = errors.has_errors();
         let mut aria = "";
         if has_errors {
@@ -1178,9 +1202,26 @@ impl Login {
             .map_err(|e| e.to_string())?;
         let action = site_url(ctx, "wp-login.php", Some("login_post"))?;
         let action = esc_url(ctx, &action)?;
+        let lbl_user = wprs_feeds::i18n::translate(ctx, "Username or Email Address")
+            .map_err(|e| e.to_string())?;
+        let lbl_pass = wprs_feeds::i18n::translate(ctx, "Password").map_err(|e| e.to_string())?;
+        let lbl_show_pw =
+            wprs_feeds::i18n::translate(ctx, "Show password").map_err(|e| e.to_string())?;
+        let lbl_show_pw_attr = esc_attr(ctx, lbl_show_pw.as_bytes())?;
+        let lbl_remember =
+            wprs_feeds::i18n::translate(ctx, "Remember Me").map_err(|e| e.to_string())?;
+        let lbl_help = wprs_feeds::i18n::translate(ctx, "Help").map_err(|e| e.to_string())?;
+        let lbl_help_text = wprs_feeds::i18n::translate(
+            ctx,
+            "Selecting \"Remember Me\" increases the length of time until you&#8217;re asked to log in again on this device. To keep your account secure, use this option only on your personal devices.",
+        )
+        .map_err(|e| e.to_string())?;
+        let lbl_log_in_attr = esc_attr(ctx, log_in_title.as_bytes())?;
         self.w("\n\t\t<form name=\"loginform\" id=\"loginform\" action=\"");
         self.wb(&action);
-        self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"user_login\"");
+        self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">");
+        self.w(&lbl_user);
+        self.w("</label>\n\t\t\t\t<input type=\"text\" name=\"log\" id=\"user_login\"");
         self.w(aria);
         self.w(" class=\"input ltr\" value=\"");
         let user_login = if matches!(errors.code(), Some("incorrect_password" | "empty_password")) {
@@ -1193,14 +1234,18 @@ impl Login {
         };
         let user_login = bytes(user_login, "login field")?;
         self.wb(&esc_attr(ctx, &user_login)?);
-        self.w("\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\n\t\t\t<div class=\"user-pass-wrap\">\n\t\t\t\t<label for=\"user_pass\">Password</label>\n\t\t\t\t<div class=\"wp-pwd\">\n\t\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\"");
+        self.w("\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\n\t\t\t<div class=\"user-pass-wrap\">\n\t\t\t\t<label for=\"user_pass\">");
+        self.w(&lbl_pass);
+        self.w("</label>\n\t\t\t\t<div class=\"wp-pwd\">\n\t\t\t\t\t<input type=\"password\" name=\"pwd\" id=\"user_pass\"");
         self.w(aria);
-        self.w(" class=\"input password-input ltr\" value=\"\" size=\"20\" autocomplete=\"current-password\" spellcheck=\"false\" required=\"required\" />\n\t\t\t\t\t<button type=\"button\" class=\"button button-secondary wp-hide-pw hide-if-no-js\" data-toggle=\"0\" aria-label=\"Show password\">\n\t\t\t\t\t\t<span class=\"dashicons dashicons-visibility\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</button>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t");
+        self.w(" class=\"input password-input ltr\" value=\"\" size=\"20\" autocomplete=\"current-password\" spellcheck=\"false\" required=\"required\" />\n\t\t\t\t\t<button type=\"button\" class=\"button button-secondary wp-hide-pw hide-if-no-js\" data-toggle=\"0\" aria-label=\"");
+        self.wb(&lbl_show_pw_attr);
+        self.w("\">\n\t\t\t\t\t\t<span class=\"dashicons dashicons-visibility\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</button>\n\t\t\t\t</div>\n\t\t\t</div>\n\t\t\t");
         do_action(ctx, "login_form", &[]);
         let help = filter(
             ctx,
             "login_remember_me_help_text",
-            "Selecting \"Remember Me\" increases the length of time until you&#8217;re asked to log in again on this device. To keep your account secure, use this option only on your personal devices.".as_bytes(),
+            lbl_help_text.as_bytes(),
             &[],
         )?;
         self.w("\t\t\t<p class=\"forgetmenot\">\n\t\t\t\t<input name=\"rememberme\" type=\"checkbox\" id=\"rememberme\" value=\"forever\" ");
@@ -1211,10 +1256,14 @@ impl Login {
         {
             self.w(" checked='checked'");
         }
-        self.w(" />\n\t\t\t\t<label for=\"rememberme\">Remember Me</label>\n\t\t\t\t");
-        let toggletip = toggletip(ctx, &help, "rememberme-help-toggletip", "Help")?;
+        self.w(" />\n\t\t\t\t<label for=\"rememberme\">");
+        self.w(&lbl_remember);
+        self.w("</label>\n\t\t\t\t");
+        let toggletip = toggletip(ctx, &help, "rememberme-help-toggletip", &lbl_help)?;
         self.wb(&toggletip);
-        self.w("\t\t\t</p>\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"Log In\" />\n\t\t\t\t");
+        self.w("\t\t\t</p>\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"");
+        self.wb(&lbl_log_in_attr);
+        self.w("\" />\n\t\t\t\t");
         if self.interim_login {
             self.w("\t\t\t\t\t<input type=\"hidden\" name=\"interim-login\" value=\"1\" />\n\t\t\t\t\t");
         } else {
@@ -1234,10 +1283,14 @@ impl Login {
             }
             let lost = wp_lostpassword_url(ctx)?;
             let lost = esc_url(ctx, &lost)?;
+            let lbl_lost = wprs_feeds::i18n::translate(ctx, "Lost your password?")
+                .map_err(|e| e.to_string())?;
             let link = [
                 b"<a class=\"wp-login-lost-password\" href=\"".as_slice(),
                 &lost,
-                b"\">Lost your password?</a>",
+                b"\">",
+                lbl_lost.as_bytes(),
+                b"</a>",
             ]
             .concat();
             let link = filter(ctx, "lost_password_html_link", &link, &[])?;
@@ -1716,10 +1769,12 @@ fn determine_locale(ctx: &mut Ctx) -> Result<Vec<u8>> {
     require_unhooked(ctx, "pre_determine_locale")?;
     require_unhooked(ctx, "locale")?;
     require_unhooked(ctx, "determine_locale")?;
-    if !option_bytes(ctx, "WPLANG")?.is_empty() {
-        return unsupported("determine_locale for a non-default site locale");
+    let wplang = option_bytes(ctx, "WPLANG")?;
+    if wplang.is_empty() {
+        Ok(b"en_US".to_vec())
+    } else {
+        Ok(wplang)
     }
-    Ok(b"en_US".to_vec())
 }
 
 /// formatting.php::sanitize_url( $url ): esc_url( $url, null, 'db' ).
@@ -1862,7 +1917,8 @@ fn toggletip(ctx: &mut Ctx, content: &[u8], id: &str, label: &str) -> Result<Vec
     let id = esc_attr(ctx, id.as_bytes())?;
     let label = esc_attr(ctx, label.as_bytes())?;
     let content = esc_html(ctx, content)?;
-    let close = esc_attr(ctx, b"Close")?;
+    let close_raw = wprs_feeds::i18n::translate(ctx, "Close").map_err(|e| e.to_string())?;
+    let close = esc_attr(ctx, close_raw.as_bytes())?;
     Ok([
         b"<span class=\"".as_slice(),
         &classes,
@@ -2013,9 +2069,8 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             return unsupported("non-HTTP site URLs (force_ssl_admin)");
         }
     }
-    if !option_bytes(ctx, "WPLANG")?.is_empty() {
-        return unsupported("non-default site locales");
-    }
+    let wplang = option_bytes(ctx, "WPLANG")?;
+    let is_non_default_locale = !wplang.is_empty() && wplang != b"en_US";
     if option_bytes(ctx, "html_type")? != b"text/html" {
         return unsupported("non-HTML html_type");
     }
@@ -2034,6 +2089,9 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
     if get.get(&key("checkemail")).is_some() {
         action = "checkemail".into();
+    }
+    if is_non_default_locale && !(ctx.method == "GET" && action == "login") {
+        return unsupported("non-default site locales for non-GET login actions");
     }
     const DEFAULT_ACTIONS: &[&str] = &[
         "confirm_admin_email",
@@ -2231,7 +2289,7 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     let zxcvbn_src = includes_url(ctx, "/js/zxcvbn.min.js")?;
     let ajax_url = admin_url(ctx, "admin-ajax.php", "relative")?;
     let reset_nonce = nonce(ctx, &format!("reset-password-for-{user_id}"))?;
-    let scripts = wprs_scripts::defaults::scripts(&wprs_scripts::defaults::ScriptData {
+    let mut scripts = wprs_scripts::defaults::scripts(&wprs_scripts::defaults::ScriptData {
         base_url: lossy(&site),
         version: version.clone(),
         zxcvbn_src: lossy(&zxcvbn_src),
@@ -2244,7 +2302,41 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         secure: false,
     })
     .map_err(|e| e.to_string())?;
-    let styles = wprs_scripts::defaults::styles(&lossy(&site), &version, false);
+    scripts.locale = wprs_feeds::i18n::site_locale(ctx).map_err(|e| e.to_string())?;
+    scripts.languages_dir = {
+        use wprs_feeds::FeedContext;
+        ctx.languages_dir()
+    };
+    let is_rtl = wprs_feeds::i18n::is_rtl(ctx).map_err(|e| e.to_string())?;
+    if is_rtl {
+        scripts.replace_inline_script(
+            "wp-i18n",
+            "wp.i18n.setLocaleData( { 'text direction\\u0004ltr': [ 'rtl' ] } );",
+            true,
+        );
+    }
+    if scripts.locale != "en_US" {
+        let tx = |ctx: &mut Ctx, s: &str, c: &str| -> Result<wprs_scripts::L10n> {
+            Ok(wprs_scripts::L10n::Text(
+                wprs_feeds::i18n::translate_context(ctx, s, c).map_err(|e| e.to_string())?,
+            ))
+        };
+        let pws = vec![
+            (
+                "unknown".into(),
+                tx(ctx, "Password strength unknown", "password strength")?,
+            ),
+            ("short".into(), tx(ctx, "Very weak", "password strength")?),
+            ("bad".into(), tx(ctx, "Weak", "password strength")?),
+            ("good".into(), tx(ctx, "Medium", "password strength")?),
+            ("strong".into(), tx(ctx, "Strong", "password strength")?),
+            ("mismatch".into(), tx(ctx, "Mismatch", "password mismatch")?),
+        ];
+        scripts
+            .replace_localize("password-strength-meter", "pwsL10n", pws)
+            .map_err(|e| e.to_string())?;
+    }
+    let styles = wprs_scripts::defaults::styles(&lossy(&site), &version, is_rtl);
     let mut page = Login {
         action: action.clone(),
         interim_login,
