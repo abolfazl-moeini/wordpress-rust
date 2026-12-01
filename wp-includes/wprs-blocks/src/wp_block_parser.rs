@@ -116,25 +116,28 @@ impl<'a> Parser<'a> {
     pub fn new(document: &'a [u8]) -> Self {
         // Index possible JSON-attribute terminators once. Repeated malformed
         // `{` openers must not each scan the rest of a large request body.
+        // Skip scanning altogether if the document has no HTML comments.
         let mut attribute_endings = Vec::new();
-        for (at, byte) in document.iter().enumerate() {
-            if *byte != b'}' {
-                continue;
-            }
-            let mut after = at + 1;
-            while document.get(after).is_some_and(|&b| whitespace(b)) {
-                after += 1;
-            }
-            if after == at + 1 {
-                continue;
-            }
-            let void = document.get(after) == Some(&b'/');
-            let end = after + usize::from(void);
-            if document
-                .get(end..)
-                .is_some_and(|tail| tail.starts_with(b"-->"))
-            {
-                attribute_endings.push((at, after, void, end + 3));
+        if wprs_php::contains_bytes(document, b"<!--") {
+            let mut pos = 0;
+            while let Some(off) = document[pos..].iter().position(|&b| b == b'}') {
+                let at = pos + off;
+                pos = at + 1;
+                let mut after = at + 1;
+                while document.get(after).is_some_and(|&b| whitespace(b)) {
+                    after += 1;
+                }
+                if after == at + 1 {
+                    continue;
+                }
+                let void = document.get(after) == Some(&b'/');
+                let end = after + usize::from(void);
+                if document
+                    .get(end..)
+                    .is_some_and(|tail| tail.starts_with(b"-->"))
+                {
+                    attribute_endings.push((at, after, void, end + 3));
+                }
             }
         }
         Self {
@@ -242,6 +245,10 @@ impl<'a> Parser<'a> {
     pub fn next_token(&self) -> Option<Token> {
         let mut at = self.offset;
         while at + 4 <= self.document.len() {
+            let off = self.document[at..self.document.len() - 3]
+                .iter()
+                .position(|&b| b == b'<')?;
+            at += off;
             if self.document[at..].starts_with(b"<!--")
                 && let Some(token) = self.token_at(at)
             {

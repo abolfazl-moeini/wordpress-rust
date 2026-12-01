@@ -194,39 +194,44 @@ pub(crate) fn style_tag<C: ThemeContext>(
         );
     }
     if !style.after.is_empty() {
-        let source = match &style.inlined_src {
-            Some(src) if style.after.len() == 1 && !src.is_empty() => src.clone(),
-            _ => format!("{}-inline-css", style.handle).into_bytes(),
+        let mut inline_id = Vec::with_capacity(style.handle.len() + 11);
+        inline_id.extend_from_slice(style.handle.as_bytes());
+        inline_id.extend_from_slice(b"-inline-css");
+        let source: &[u8] = match &style.inlined_src {
+            Some(src) if style.after.len() == 1 && !src.is_empty() => src.as_slice(),
+            _ => inline_id.as_slice(),
         };
-        let body = [
-            style.after.join("\n").as_bytes(),
-            b"\n/*# sourceURL=",
-            &source,
-            b" */",
-        ]
-        .concat();
-        let mut processor =
-            wprs_html::tag_processor::TagProcessor::new(b"<style></style>".to_vec());
-        processor.next_tag(None);
-        processor.set_attribute(
-            b"id",
-            wprs_html::tag_processor::AttributeValue::Text(
-                format!("{}-inline-css", style.handle).into_bytes(),
-            ),
-        );
-        let tag = [
-            b"<style id=\"".as_slice(),
-            &esc_attr(ctx, format!("{}-inline-css", style.handle).as_bytes())?,
-            b"\">\n",
-            &body,
-            b"\n</style>\n",
-        ]
-        .concat();
-        if body.windows(8).any(|w| w.eq_ignore_ascii_case(b"</style>")) {
-            return unsupported("inline styles containing a style end tag");
+        let escaped_id = esc_attr(ctx, &inline_id)?;
+        let joined_len: usize = style.after.iter().map(String::len).sum::<usize>()
+            + style.after.len().saturating_sub(1);
+        let body_len = joined_len + 15 + source.len() + 3;
+        out.reserve(12 + escaped_id.len() + 3 + body_len + 10);
+        out.extend_from_slice(b"<style id=\"");
+        out.extend_from_slice(&escaped_id);
+        out.extend_from_slice(b"\">\n");
+        let body_start = out.len();
+        for (i, chunk) in style.after.iter().enumerate() {
+            if i > 0 {
+                out.push(b'\n');
+            }
+            out.extend_from_slice(chunk.as_bytes());
         }
-        let _ = processor;
-        out.extend(tag);
+        out.extend_from_slice(b"\n/*# sourceURL=");
+        out.extend_from_slice(source);
+        out.extend_from_slice(b" */");
+        let body = &out[body_start..];
+        let mut pos = 0;
+        while let Some(off) = body[pos..].iter().position(|&b| b == b'<') {
+            let at = pos + off;
+            if body
+                .get(at..at + 8)
+                .is_some_and(|w| w.eq_ignore_ascii_case(b"</style>"))
+            {
+                return unsupported("inline styles containing a style end tag");
+            }
+            pos = at + 1;
+        }
+        out.extend_from_slice(b"\n</style>\n");
     }
     Ok(out)
 }

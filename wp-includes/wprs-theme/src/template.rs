@@ -77,19 +77,35 @@ fn make(theme: &str, slug: &str, kind: &str, content: String, source: &str) -> T
 pub(crate) fn inject_theme_attribute(content: &str, theme: &str) -> Result<String, ThemeError> {
     file_content(content, theme)
 }
+fn cached_bundled_file_content(content: &'static str, theme: &str) -> Result<String, ThemeError> {
+    use std::collections::HashMap;
+    use std::sync::{OnceLock, RwLock};
+    static CACHE: OnceLock<RwLock<HashMap<(usize, String), String>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let key = (content.as_ptr() as usize, theme.to_owned());
+    if let Some(hit) = cache.read().expect("bundled file_content cache").get(&key) {
+        return Ok(hit.clone());
+    }
+    let rendered = file_content(content, theme)?;
+    cache
+        .write()
+        .expect("bundled file_content cache")
+        .insert(key, rendered.clone());
+    Ok(rendered)
+}
 fn file_content(content: &str, theme: &str) -> Result<String, ThemeError> {
+    if !wprs_php::contains_bytes(content.as_bytes(), b"<!-- wp:") {
+        return Ok(content.to_owned());
+    }
     fn inject(blocks: &mut [wprs_blocks::Block], theme: &str) {
         for block in blocks {
             if block.name.as_deref() == Some(b"core/template-part")
                 && let Value::Array(attrs) = &mut block.attrs
-            {
-                let key = Key::from_bytes(b"theme".to_vec());
-                if attrs
-                    .get(&key)
+                && attrs
+                    .get_bytes(b"theme")
                     .is_none_or(|value| matches!(value, Value::Null))
-                {
-                    attrs.insert(key, text(theme));
-                }
+            {
+                attrs.insert(Key::from_bytes(b"theme".to_vec()), text(theme));
             }
             inject(&mut block.inner_blocks, theme);
         }
@@ -196,7 +212,7 @@ pub fn get_block_template<C: QueryContext>(
                 theme,
                 slug,
                 kind,
-                file_content(content, theme)?,
+                cached_bundled_file_content(content, theme)?,
                 "theme",
             ))
         })
@@ -220,7 +236,7 @@ pub fn get_published_part<C: QueryContext>(
                 theme,
                 slug,
                 "wp_template_part",
-                file_content(content, theme)?,
+                cached_bundled_file_content(content, theme)?,
                 "theme",
             ))
         })
@@ -323,7 +339,7 @@ fn resolve<C: QueryContext>(
                 theme,
                 slug,
                 "wp_template",
-                file_content(file, theme)?,
+                cached_bundled_file_content(file, theme)?,
                 "theme",
             )));
         }

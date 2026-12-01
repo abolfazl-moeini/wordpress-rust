@@ -909,17 +909,22 @@ fn sprintf_s(format: &[u8], value: &[u8]) -> Result<Vec<u8>, FeedError> {
 }
 
 pub fn replace(text: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(text.len());
-    let mut i = 0;
-    while i < text.len() {
-        if !from.is_empty() && text[i..].starts_with(from) {
-            out.extend_from_slice(to);
-            i += from.len();
-        } else {
-            out.push(text[i]);
-            i += 1;
-        }
+    if from.is_empty() {
+        return text.to_vec();
     }
+    let Some(first) = wprs_php::find_bytes(text, from) else {
+        return text.to_vec();
+    };
+    let mut out = Vec::with_capacity(text.len());
+    out.extend_from_slice(&text[..first]);
+    out.extend_from_slice(to);
+    let mut i = first + from.len();
+    while let Some(off) = wprs_php::find_bytes(&text[i..], from) {
+        out.extend_from_slice(&text[i..i + off]);
+        out.extend_from_slice(to);
+        i += off + from.len();
+    }
+    out.extend_from_slice(&text[i..]);
     out
 }
 
@@ -1759,7 +1764,7 @@ fn trim_excerpt_cb<C: FeedContext + 'static>(ctx: &mut C, a: &[Value]) -> Result
         let mut content = get_the_content_with(ctx, Some(b""), false, &post, true)?;
         content = shortcodes::strip_shortcodes(ctx, &content)?;
         content = excerpt_remove_blocks(ctx, &content)?;
-        if content.windows(8).any(|w| w == b"data-fn=") {
+        if wprs_php::contains_bytes(&content, b"data-fn=") {
             content = pcre::preg_replace(b"_<sup data-fn=\"[^\"]+\" class=\"[^\"]+\">\\s*<a href=\"[^\"]+\" id=\"[^\"]+\">\\d+</a>\\s*</sup>_", b"", &content, None)?.0;
         }
         let image_removed = ctx
