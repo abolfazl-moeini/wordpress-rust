@@ -277,9 +277,11 @@ fn unported_legacy_transient_hook_refuses_writes_before_side_effects() {
 }
 
 #[test]
-fn deferred_site_option_network_paths_refuse_before_hooks_cache_or_sql() {
+fn multisite_site_option_without_sitemeta_backend_returns_unsupported() {
     use wprs_options::site;
     use wprs_php::Value;
+    // This mock `Context` does not override `sitemeta_*` methods, so multisite
+    // sitemeta reads/writes fail explicitly with `OptionError::Unsupported`.
     let mut ctx = Context {
         multisite: true,
         ..Context::default()
@@ -300,7 +302,6 @@ fn deferred_site_option_network_paths_refuse_before_hooks_cache_or_sql() {
         site::delete(&mut ctx, "subject"),
         Err(OptionError::Unsupported(_))
     ));
-    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
     assert!(matches!(
         wprs_options::site::prime(&mut ctx, &["subject"]),
         Err(OptionError::Unsupported(_))
@@ -317,10 +318,7 @@ fn deferred_site_option_network_paths_refuse_before_hooks_cache_or_sql() {
         wprs_options::site_transients::delete(&mut ctx, "subject"),
         Err(OptionError::Unsupported(_))
     ));
-    assert_eq!((ctx.cache.hits, ctx.cache.misses, ctx.reads), (0, 0, 0));
-    assert_eq!(ctx.hooks.did_filter("pre_site_transient_subject"), 0);
-    assert_eq!(ctx.hooks.did_filter("pre_site_option"), 0);
-    assert_eq!(ctx.hooks.did_action("pre_delete_site_option_subject"), 0);
+    assert_eq!(ctx.reads, 0);
 }
 
 #[test]
@@ -424,7 +422,7 @@ impl wprs_options::transients::TransientCleanupContext for Context {
     }
 }
 #[test]
-fn bulk_transient_cleanup_respects_external_cache_force_and_deferred_networks() {
+fn bulk_transient_cleanup_respects_external_cache_force_and_multisite() {
     use wprs_options::transients::delete_expired;
     let mut ctx = Context {
         external_cache: true,
@@ -437,12 +435,11 @@ fn bulk_transient_cleanup_respects_external_cache_force_and_deferred_networks() 
     assert_eq!(delete_expired(&mut ctx, true), Ok(()));
     assert_eq!(ctx.cleanup_calls, [(false, 42), (true, 42)]);
     assert_eq!((ctx.reads, ctx.cache.hits, ctx.cache.misses), (0, 0, 0));
+    // On multisite, delete_expired runs blog-level transient cleanup (site
+    // transients live in wp_sitemeta).
     ctx.multisite = true;
-    assert!(matches!(
-        delete_expired(&mut ctx, true),
-        Err(OptionError::Unsupported(_))
-    ));
-    assert_eq!(ctx.cleanup_calls.len(), 2);
+    assert_eq!(delete_expired(&mut ctx, true), Ok(()));
+    assert_eq!(ctx.cleanup_calls, [(false, 42), (true, 42), (false, 42)]);
 }
 #[test]
 fn bulk_transient_cleanup_attempts_both_source_queries_even_if_first_fails() {
