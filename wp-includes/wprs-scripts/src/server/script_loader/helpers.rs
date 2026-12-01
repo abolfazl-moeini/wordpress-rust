@@ -145,12 +145,13 @@ pub(crate) fn wp_just_in_time_script_localization(ctx: &mut Ctx, scripts: &mut W
         }
         Value::Array(a)
     };
-    // AUTOSAVE_INTERVAL is 60; the site is blog 1.
+    // AUTOSAVE_INTERVAL (default 60); the site is blog 1.
+    let autosave_interval = ctx.autosave_interval();
     scripts.localize(
         "autosave",
         "autosaveL10n",
         assoc(vec![
-            ("autosaveInterval", Value::Int(60)),
+            ("autosaveInterval", Value::Int(autosave_interval)),
             ("blog_id", Value::Int(1)),
         ]),
     );
