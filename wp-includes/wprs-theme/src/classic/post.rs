@@ -84,11 +84,19 @@ pub fn post_class<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 /// get_post_format(): None is `false`.
 pub fn get_post_format<C: ThemeContext>(ctx: &mut C) -> Result<Option<Vec<u8>>, ThemeError> {
     let post = the_post_row(ctx)?;
+    get_post_format_for(ctx, &post)
+}
+
+/// get_post_format( $post ) with an explicit post.
+pub fn get_post_format_for<C: ThemeContext>(
+    ctx: &mut C,
+    post: &wprs_query::Row,
+) -> Result<Option<Vec<u8>>, ThemeError> {
     // post_type_supports( $type, 'post-formats' ): only posts.
-    if content::field(&post, "post_type") != b"post" {
+    if content::field(post, "post_type") != b"post" {
         return Ok(None);
     }
-    let terms = wprs_feeds::terms::get_the_terms(ctx, post_id(&post), "post_format")?;
+    let terms = wprs_feeds::terms::get_the_terms(ctx, post_id(post), "post_format")?;
     Ok(terms
         .first()
         .map(|term| content::replace(&content::field(term, "slug"), b"post-format-", b"")))

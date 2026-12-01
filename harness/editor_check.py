@@ -1235,6 +1235,11 @@ def requests(data):
          {'id': '{id}', 'format': 'standard'}),
         ('GET', '/?rest_route=/wp/v2/posts/{id}&context=edit', None),
     ]))
+    out.append(('administrator:flow-aside-post-list', 'administrator', 'FLOW', '/wp-admin/post-new.php', [
+        ('POST', '/?rest_route=/wp/v2/posts/{id}',
+         {'id': '{id}', 'title': 'Aside in All Posts', 'status': 'publish'}),
+        ('GET', '/wp-admin/edit.php', None),
+    ], None, None, [['option', 'update', 'default_post_format', 'aside']]))
     # REST widgets on a block theme (wp_render_widget + _wp_block_theme_register_classic_sidebars).
     out.append(('administrator:widgets-get-block-theme', 'administrator', 'GET',
                 '/?rest_route=/wp/v2/widgets&context=edit', None))
@@ -1709,7 +1714,7 @@ def flow(fetch, origins, data, user, steps):
     for method, path, body in steps:
         path = path.replace('{id}', post_id)
         body = json.loads(json.dumps(body).replace('"{id}"', post_id).replace('{id}', post_id)) if body is not None else None
-        actor = data['users']['anonymous'] if not path.startswith('/?rest_route=') else user
+        actor = user if path.startswith(('/?rest_route=', '/wp-admin/')) else data['users']['anonymous']
         # Writes stamp the current time: both start on a later fixed second
         # (harness/fixed_clock.py). A front-end or REST GET writes nothing
         # dated and may share the previous step's second.
