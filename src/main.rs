@@ -600,6 +600,7 @@ struct Ctx {
     user_agent: Option<Vec<u8>>,
     /// `$_SERVER['HTTP_REFERER']`.
     http_referer: Option<Vec<u8>>,
+    http_accept_encoding: Option<Vec<u8>>,
     http_origin: Option<Vec<u8>>,
     method_override: Option<Vec<u8>>,
     /// `$_COOKIE`: names with values URL-decoded as PHP does.
@@ -674,6 +675,7 @@ impl Ctx {
             request_ip: None,
             user_agent: None,
             http_referer: None,
+            http_accept_encoding: None,
             http_origin: None,
             method_override: None,
             cookies: Vec::new(),
@@ -713,6 +715,15 @@ impl Ctx {
             mail: Arc::clone(&state.mail),
             ..Ctx::new(method, Arc::clone(&state.database), connection)
         }
+    }
+
+    /// WordPress `AUTOSAVE_INTERVAL` constant (default 60 seconds).
+    pub(crate) fn autosave_interval(&self) -> i64 {
+        self.wp_constants
+            .get("AUTOSAVE_INTERVAL")
+            .map(config::Constant::to_int)
+            .filter(|&n| n > 0)
+            .unwrap_or(60)
     }
 }
 
@@ -785,13 +796,8 @@ fn log_request_sql(path: &str, query: &str, status: u16, queries: &[String]) {
 }
 
 /// Constants whose REST post-write effects (trash lifetime, revision limits,
-/// media trash, autosaves) are not ported; their defaults are.
-const WRITE_CONSTANTS: &[&str] = &[
-    "EMPTY_TRASH_DAYS",
-    "WP_POST_REVISIONS",
-    "MEDIA_TRASH",
-    "AUTOSAVE_INTERVAL",
-];
+/// media trash) are not ported; their defaults are.
+const WRITE_CONSTANTS: &[&str] = &["EMPTY_TRASH_DAYS", "WP_POST_REVISIONS", "MEDIA_TRASH"];
 
 /// Constants whose wp-login.php effects (cookie paths/names, SSL, relocation,
 /// script concatenation and compression, locale) are not ported.
@@ -845,6 +851,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     let http_referer = request
         .headers()
         .get("referer")
+        .map(|v| v.as_bytes().to_vec());
+    let http_accept_encoding = request
+        .headers()
+        .get("accept-encoding")
         .map(|v| v.as_bytes().to_vec());
     let request_host = request
         .headers()
@@ -978,6 +988,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             request_ip,
             user_agent,
             http_referer,
+            http_accept_encoding,
             http_origin,
             method_override,
             cookies,

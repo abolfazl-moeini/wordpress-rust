@@ -2181,6 +2181,7 @@ dependencies = [
  "clap",
  "crc32fast",
  "dns-lookup",
+ "flate2",
  "getrandom 0.3.4",
  "httpdate",
  "rayon",
