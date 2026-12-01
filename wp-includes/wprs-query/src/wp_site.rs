@@ -65,7 +65,7 @@ impl WpSite {
                 _ => Ok(None),
             };
         }
-        let blogs_table = format!("{}blogs", ctx.table_prefix());
+        let blogs_table = format!("{}blogs", ctx.base_prefix());
         let rows = ctx.query_rows(&format!(
             "SELECT * FROM {blogs_table} WHERE blog_id = {site_id} LIMIT 1"
         ))?;

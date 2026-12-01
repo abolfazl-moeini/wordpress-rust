@@ -207,11 +207,15 @@ pub fn set<C: TransientContext>(
 /// not invalidate option/object caches or fire per-transient hooks.
 pub trait TransientCleanupContext: TransientContext {
     fn delete_expired_rows(&mut self, site: bool, before: i64) -> Result<(), OptionError>;
+    /// Multisite cleanup of expired `_site_transient_*` rows in `{base_prefix}sitemeta`.
+    fn delete_expired_sitemeta_rows(&mut self, _before: i64) -> Result<(), OptionError> {
+        Ok(())
+    }
 }
 
-/// option.php::delete_expired_transients, single-site paths. External-cache
-/// bypass precedes clock/SQL access. Both source SQL statements are attempted;
-/// a database failure is reported after the second statement, without rollback.
+/// option.php::delete_expired_transients. External-cache bypass precedes
+/// clock/SQL access. Both source SQL statements are attempted; a database
+/// failure is reported after the second statement, without rollback.
 pub fn delete_expired<C: TransientCleanupContext>(
     ctx: &mut C,
     force_db: bool,
@@ -220,14 +224,13 @@ pub fn delete_expired<C: TransientCleanupContext>(
     if !force_db && flags.external_cache {
         return Ok(());
     }
-    if flags.multisite {
-        return Err(OptionError::Unsupported(
-            "multisite transient cleanup is deferred",
-        ));
-    }
     let before = ctx.unix_time()?;
     let ordinary = ctx.delete_expired_rows(false, before);
     let before = ctx.unix_time()?;
-    let site = ctx.delete_expired_rows(true, before);
+    let site = if flags.multisite {
+        ctx.delete_expired_sitemeta_rows(before)
+    } else {
+        ctx.delete_expired_rows(true, before)
+    };
     ordinary.and(site)
 }

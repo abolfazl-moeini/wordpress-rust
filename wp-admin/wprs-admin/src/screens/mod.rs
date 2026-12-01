@@ -119,8 +119,10 @@ pub(crate) mod ms_deprecated_network_hooks_api;
 pub(crate) mod ms_functions_api;
 pub(crate) mod ms_site_network_blogs_load_constants_api;
 mod multisite_entries;
+pub(crate) mod multisite_ops;
 pub(crate) mod nav_menu_api;
 mod nav_menus;
+mod network_admin;
 pub(crate) mod option_meta_hooks_api;
 pub(crate) mod options;
 pub(crate) mod page;
@@ -320,12 +322,26 @@ fn auth_cookie_user(ctx: &mut Ctx) -> Result<Option<u64>> {
     require_unhooked(ctx, "determine_current_user")?;
     let siteurl = page::option_bytes(ctx, "siteurl")?;
     let names = wprs_auth::cookie::CookieNames::new(&siteurl);
-    let auth = ctx
+    let mut auth = ctx
         .cookies
         .iter()
         .find(|(n, _)| n == names.auth.as_bytes())
         .map(|(_, v)| v.clone())
         .filter(|v| !v.is_empty());
+    // In WordPress Multisite, COOKIEHASH is derived from the network's siteurl
+    // (wp-includes/ms-default-constants.php::ms_cookie_constants). Fall back to
+    // the network siteurl cookie when accessing a sub-site wp-admin.
+    if auth.is_none() && ctx.is_multisite {
+        let net_url = multisite_ops::network_site_url(ctx, "");
+        let net_trimmed = net_url.trim_end_matches('/');
+        let net_names = wprs_auth::cookie::CookieNames::new(net_trimmed.as_bytes());
+        auth = ctx
+            .cookies
+            .iter()
+            .find(|(n, _)| n == net_names.auth.as_bytes())
+            .map(|(_, v)| v.clone())
+            .filter(|v| !v.is_empty());
+    }
     match auth {
         Some(cookie) => wprs_auth::cookie::wp_validate_auth_cookie(ctx, &cookie, "auth", false)
             .map_err(|e| e.to_string()),

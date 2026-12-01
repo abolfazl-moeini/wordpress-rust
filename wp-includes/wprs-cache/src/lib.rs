@@ -691,7 +691,20 @@ impl ObjectCache {
     /// wp-includes/class-wp-object-cache.php::switch_to_blog.
     pub fn switch_to_blog(&mut self, blog_id: i64) {
         self.options_version = self.options_version.wrapping_add(1);
-        self.blog_id = blog_id;
+        if self.blog_id != blog_id {
+            self.blog_id = blog_id;
+            self.shared_alloptions = None;
+            // Clear blog-scoped fast-path maps so posts/terms/comments from one
+            // blog never leak into another after switch_to_blog().
+            self.posts.clear();
+            self.post_queries.clear();
+            self.comments.clear();
+            self.comment_queries.clear();
+            self.terms.clear();
+            self.term_queries.clear();
+            self.object_terms.clear();
+            self.meta.retain(|(group, _), _| *group == MetaGroup::User);
+        }
     }
     /// wp-includes/functions.php::wp_suspend_cache_addition. Only bool values
     /// update the setting; all others query the current request-owned flag.

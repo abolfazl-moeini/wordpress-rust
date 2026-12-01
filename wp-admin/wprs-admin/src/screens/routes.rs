@@ -67,10 +67,13 @@ const TABLES: &[&[Screen]] = &[
     super::users::SCREENS,
 ];
 
-/// The screen a request path routes to: `/wp-admin/` is index.php.
+/// The screen a request path routes to: `/wp-admin/` is index.php,
+/// `/wp-admin/network/` is network/index.php, `/wp-admin/user/` is user/index.php.
 pub(crate) fn find(path: &str) -> Option<&'static Screen> {
     let file = match path.strip_prefix("/wp-admin/")? {
         "" => "index.php",
+        "network/" | "network" => "network/index.php",
+        "user/" | "user" => "user/index.php",
         file => file,
     };
     TABLES

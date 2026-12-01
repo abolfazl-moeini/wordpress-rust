@@ -7,7 +7,6 @@ use wprs_hooks::{apply_filters, do_action};
 use wprs_php::Value;
 
 pub fn get<C: TransientContext>(ctx: &mut C, name: &str) -> Result<Value, OptionError> {
-    site::single_site(ctx)?;
     let transient = string(name.as_bytes());
     let pre = apply_filters(
         ctx,
@@ -53,7 +52,6 @@ pub fn get<C: TransientContext>(ctx: &mut C, name: &str) -> Result<Value, Option
 }
 
 pub fn delete<C: TransientContext>(ctx: &mut C, name: &str) -> Result<bool, OptionError> {
-    site::single_site(ctx)?;
     let transient = string(name.as_bytes());
     do_action(
         ctx,
@@ -84,7 +82,6 @@ pub fn set<C: TransientContext>(
     value: Value,
     expiration: &Value,
 ) -> Result<bool, OptionError> {
-    site::single_site(ctx)?;
     if ctx
         .hooks()
         .has("setted_site_transient", None, None)

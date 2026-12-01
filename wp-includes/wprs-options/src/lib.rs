@@ -55,6 +55,26 @@ pub trait OptionsContext: HookContext {
     fn option_rows(&mut self, autoload: Option<&[Vec<u8>]>) -> Result<Rows, OptionError>;
     fn option_rows_named(&mut self, names: &[Vec<u8>]) -> Result<Rows, OptionError>;
     fn option_value(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError>;
+    /// Current multisite network ID (`get_current_network_id()`), defaults to 1.
+    fn network_id(&self) -> i64 {
+        1
+    }
+    /// Read one row from `{base_prefix}sitemeta` for `(network_id, name)`.
+    fn network_option_value(
+        &mut self,
+        _network_id: i64,
+        _name: &[u8],
+    ) -> Result<Option<Vec<u8>>, OptionError> {
+        Err(OptionError::Unsupported("multisite sitemeta read"))
+    }
+    /// Batch-read rows from `{base_prefix}sitemeta` for `(network_id, names)`.
+    fn network_option_rows_named(
+        &mut self,
+        _network_id: i64,
+        _names: &[Vec<u8>],
+    ) -> Result<Rows, OptionError> {
+        Err(OptionError::Unsupported("multisite sitemeta batch read"))
+    }
 }
 fn string(bytes: &[u8]) -> Value {
     Value::String(bytes.to_vec())
@@ -497,6 +517,32 @@ pub trait OptionsWriteContext:
     ) -> Result<bool, OptionError>;
     fn option_autoload(&mut self, name: &[u8]) -> Result<Option<Vec<u8>>, OptionError>;
     fn delete_option_row(&mut self, name: &[u8]) -> Result<bool, OptionError>;
+    /// Insert one row into `{base_prefix}sitemeta`.
+    fn insert_network_option_row(
+        &mut self,
+        _network_id: i64,
+        _name: &[u8],
+        _value: &[u8],
+    ) -> Result<bool, OptionError> {
+        Err(OptionError::Unsupported("multisite sitemeta insert"))
+    }
+    /// Update one row in `{base_prefix}sitemeta`.
+    fn update_network_option_row(
+        &mut self,
+        _network_id: i64,
+        _name: &[u8],
+        _value: &[u8],
+    ) -> Result<bool, OptionError> {
+        Err(OptionError::Unsupported("multisite sitemeta update"))
+    }
+    /// Delete one row from `{base_prefix}sitemeta`.
+    fn delete_network_option_row(
+        &mut self,
+        _network_id: i64,
+        _name: &[u8],
+    ) -> Result<bool, OptionError> {
+        Err(OptionError::Unsupported("multisite sitemeta delete"))
+    }
 }
 
 /// wp-includes/option.php::wp_protect_special_option guard.

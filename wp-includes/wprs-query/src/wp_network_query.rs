@@ -195,7 +195,7 @@ impl NetworkQuery {
             return Ok(Value::Array(out));
         }
 
-        let site_table = format!("{}site", ctx.table_prefix());
+        let site_table = format!("{}site", ctx.base_prefix());
         let mut networks = PhpArray::new();
         let mut idx = 0i64;
         for id in ids {
@@ -238,7 +238,7 @@ impl NetworkQuery {
         &mut self,
         ctx: &mut C,
     ) -> Result<NetworkIdsResult, QueryError> {
-        let site_table = format!("{}site", ctx.table_prefix());
+        let site_table = format!("{}site", ctx.base_prefix());
         let order = Self::parse_order(get(&self.query_vars, "order"));
         let orderby_val = get(&self.query_vars, "orderby").cloned();
         let orderby = match &orderby_val {
