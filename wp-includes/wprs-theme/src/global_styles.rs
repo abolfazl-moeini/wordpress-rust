@@ -145,10 +145,12 @@ pub fn get_global_settings_from_data(
         full_path.push(block);
     }
     full_path.extend_from_slice(path);
-    let settings = crate::theme_json::get_settings(merged_data);
-    array_get(&settings, &full_path)
-        .cloned()
-        .unwrap_or(settings)
+    match merged_data.get("settings") {
+        Some(settings) if !settings.is_null() => array_get(settings, &full_path)
+            .cloned()
+            .unwrap_or_else(|| settings.clone()),
+        _ => serde_json::json!([]),
+    }
 }
 
 /// Pure helper for `wp_get_global_styles( $path, $context )` on already-merged
@@ -174,8 +176,12 @@ pub fn get_global_styles_from_data(
     } else {
         merged_data
     };
-    let styles = data.get("styles").cloned().unwrap_or(serde_json::json!([]));
-    Ok(array_get(&styles, &full_path).cloned().unwrap_or(styles))
+    match data.get("styles") {
+        Some(styles) => Ok(array_get(styles, &full_path)
+            .cloned()
+            .unwrap_or_else(|| styles.clone())),
+        None => Ok(serde_json::json!([])),
+    }
 }
 
 fn merged_for_origin<C: ThemeContext>(
@@ -187,7 +193,7 @@ fn merged_for_origin<C: ThemeContext>(
             return crate::theme_json::classic_theme_merged(ctx);
         }
         let theme = crate::bundled::active(ctx)?;
-        return Ok(Arc::new(crate::theme_json::theme_merged(theme).clone()));
+        return Ok(crate::theme_json::theme_merged_arc(theme));
     }
     merged(ctx)
 }

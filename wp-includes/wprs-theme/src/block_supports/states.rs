@@ -495,15 +495,15 @@ pub fn render<C: ThemeContext>(
     value: &Value,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let block = wprs_blocks::render::block_from_value(value)
+    let name = wprs_blocks::render::shallow_block_name(value)
         .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
-    let Some(name) = block.name.as_deref() else {
+    let Some(name) = name else {
         return Ok(Some(content.to_vec()));
     };
     let Some(block_type) = registry::get_registered(name) else {
         return Ok(Some(content.to_vec()));
     };
-    let Value::Array(attrs) = &block.attrs else {
+    let Some(attrs) = wprs_blocks::render::shallow_block_attrs(value) else {
         return Ok(Some(content.to_vec()));
     };
     let Some(style) = non_empty_array(registry::array_get(attrs, &["style"])) else {
@@ -513,27 +513,27 @@ pub fn render<C: ThemeContext>(
     let pseudo = pseudo_states(name);
     let mut rules = Vec::new();
     for state in pseudo {
-        if let Some(state_style) = non_empty_array(style.get(&key(state))) {
+        if let Some(state_style) = non_empty_array(style.get_bytes(state.as_bytes())) {
             state_rules(&mut rules, state, state_style, block_type, None)?;
         }
     }
     for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
-        let Some(viewport) = non_empty_array(style.get(&key(breakpoint))) else {
+        let Some(viewport) = non_empty_array(style.get_bytes(breakpoint.as_bytes())) else {
             continue;
         };
         let mut root = viewport.clone();
-        root.remove(&key("elements"));
+        root.remove_bytes(b"elements");
         for state in pseudo {
-            root.remove(&key(state));
+            root.remove_bytes(state.as_bytes());
         }
         if !root.is_empty() {
             state_rules(&mut rules, "", &root, block_type, Some(media_query))?;
         }
-        if let Some(elements) = non_empty_array(viewport.get(&key("elements"))) {
+        if let Some(elements) = non_empty_array(viewport.get_bytes(b"elements")) {
             element_rules(&mut rules, elements, block_type, media_query)?;
         }
         for state in pseudo {
-            if let Some(state_style) = non_empty_array(viewport.get(&key(state))) {
+            if let Some(state_style) = non_empty_array(viewport.get_bytes(state.as_bytes())) {
                 state_rules(
                     &mut rules,
                     state,

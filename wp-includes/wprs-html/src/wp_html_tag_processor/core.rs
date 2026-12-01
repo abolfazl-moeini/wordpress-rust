@@ -210,19 +210,50 @@ fn strspn(s: &[u8], set: &[u8], at: usize) -> usize {
         rest.iter().take_while(|c| set.contains(c)).count()
     })
 }
+#[inline]
 fn strcspn(s: &[u8], set: &[u8], at: usize) -> usize {
-    s.get(at..).map_or(0, |rest| {
-        rest.iter().take_while(|c| !set.contains(c)).count()
-    })
+    let Some(rest) = s.get(at..) else {
+        return 0;
+    };
+    match set {
+        [a] => rest.iter().position(|&c| c == *a).unwrap_or(rest.len()),
+        [a, b] => rest
+            .iter()
+            .position(|&c| c == *a || c == *b)
+            .unwrap_or(rest.len()),
+        _ => rest.iter().take_while(|c| !set.contains(c)).count(),
+    }
 }
+#[inline]
 fn strpos(s: &[u8], needle: &[u8], at: usize) -> Option<usize> {
     if at > s.len() {
         return None;
     }
-    s[at..]
-        .windows(needle.len())
-        .position(|w| w == needle)
-        .map(|p| p + at)
+    let hay = &s[at..];
+    let nlen = needle.len();
+    if nlen == 0 {
+        return Some(at);
+    }
+    if nlen > hay.len() {
+        return None;
+    }
+    let first = needle[0];
+    if nlen == 1 {
+        return hay.iter().position(|&b| b == first).map(|i| at + i);
+    }
+    let last_idx = nlen - 1;
+    let last = needle[last_idx];
+    let end = hay.len() - nlen;
+    let mut i = 0;
+    while i <= end {
+        let off = hay[i..=end].iter().position(|&b| b == first)?;
+        let pos = i + off;
+        if hay[pos + last_idx] == last && hay[pos + 1..pos + last_idx] == needle[1..last_idx] {
+            return Some(at + pos);
+        }
+        i = pos + 1;
+    }
+    None
 }
 /// `~</(name)~i` replaced through `replacement( matched_name )`.
 fn replace_closer(content: &[u8], name: &[u8], replacement: impl Fn(&[u8]) -> Vec<u8>) -> Vec<u8> {

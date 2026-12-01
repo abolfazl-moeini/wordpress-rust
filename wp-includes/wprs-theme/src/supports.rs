@@ -39,6 +39,16 @@ fn styles_to_applied(styles: style_engine::Styles) -> Applied {
 
 /// block-supports/colors.php::wp_apply_colors_support.
 pub fn colors<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    if matches!(&block.attrs, Value::Array(a) if a.is_empty()) {
+        return Ok(Applied::default());
+    }
+    if attribute(block, &["textColor"]).is_none()
+        && attribute(block, &["backgroundColor"]).is_none()
+        && attribute(block, &["gradient"]).is_none()
+        && attribute(block, &["style", "color"]).is_none()
+    {
+        return Ok(Applied::default());
+    }
     let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
         return Ok(Applied::default());
     };
@@ -143,6 +153,11 @@ fn px(value: &Value) -> Result<Value, ThemeError> {
 
 /// block-supports/border.php::wp_apply_border_support.
 pub fn border<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    if attribute(block, &["borderColor"]).is_none()
+        && attribute(block, &["style", "border"]).is_none()
+    {
+        return Ok(Applied::default());
+    }
     let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
         return Ok(Applied::default());
     };
@@ -267,6 +282,12 @@ pub fn font_size_value<C: ThemeContext>(ctx: &mut C, size: &Value) -> Result<Val
 
 /// block-supports/typography.php::wp_apply_typography_support.
 pub fn typography<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    if attribute(block, &["fontSize"]).is_none()
+        && attribute(block, &["fontFamily"]).is_none()
+        && attribute(block, &["style", "typography"]).is_none()
+    {
+        return Ok(Applied::default());
+    }
     let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
         return Ok(Applied::default());
     };
@@ -362,7 +383,11 @@ pub fn typography<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied
     if has("textIndent") && !skip("textIndent") && isset(stored("textIndent")) {
         styles.push(("textIndent", stored("textIndent").unwrap().clone()));
     }
-    let engine = style_engine::get_styles(ctx, &group("typography", styles), None, false, true)?;
+    let engine = if styles.is_empty() {
+        style_engine::Styles::default()
+    } else {
+        style_engine::get_styles(ctx, &group("typography", styles), None, false, true)?
+    };
     let mut classes = Vec::new();
     if !engine.classnames.is_empty() {
         classes.push(engine.classnames);
@@ -379,6 +404,9 @@ pub fn typography<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied
 
 /// block-supports/spacing.php::wp_apply_spacing_support.
 pub fn spacing<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    if attribute(block, &["style", "spacing"]).is_none() {
+        return Ok(Applied::default());
+    }
     let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
         return Ok(Applied::default());
     };
@@ -410,6 +438,9 @@ pub fn spacing<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, T
 
 /// block-supports/dimensions.php::wp_apply_dimensions_support.
 pub fn dimensions<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    if attribute(block, &["style", "dimensions"]).is_none() {
+        return Ok(Applied::default());
+    }
     let Some(block_type) = block.name.as_deref().and_then(registry::get_registered) else {
         return Ok(Applied::default());
     };
@@ -446,19 +477,17 @@ pub fn dimensions<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied
 
 /// block-supports/shadow.php::wp_apply_shadow_support.
 pub fn shadow<C: ThemeContext>(ctx: &mut C, block: &Block) -> Result<Applied, ThemeError> {
+    let Some(shadow_val) = attribute(block, &["style", "shadow"]) else {
+        return Ok(Applied::default());
+    };
     let block_type = block.name.as_deref().and_then(registry::get_registered);
     if !registry::block_has_support(block_type, &["shadow"], false)
         || registry::should_skip_serialization(block_type, "shadow", None)
     {
         return Ok(Applied::default());
     }
-    let mut styles = wprs_php::PhpArray::new();
-    styles.insert(
-        key("shadow"),
-        attribute(block, &["style", "shadow"])
-            .cloned()
-            .unwrap_or(Value::Null),
-    );
+    let mut styles = wprs_php::PhpArray::with_capacity(1);
+    styles.insert(key("shadow"), shadow_val.clone());
     let engine = style_engine::get_styles(ctx, &Value::Array(styles), None, false, false)?;
     Ok(Applied {
         class: Vec::new(),

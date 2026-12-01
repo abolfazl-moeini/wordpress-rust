@@ -1297,6 +1297,69 @@ pub fn theme_merged(theme: &'static Bundled) -> &'static Value {
     &bundled_data(theme)["merged"]
 }
 
+/// Shared `Arc<Value>` for `theme_merged(theme)`, allocated once per bundled theme.
+pub fn theme_merged_arc(theme: &'static Bundled) -> Arc<Value> {
+    static CACHE: OnceLock<RwLock<std::collections::HashMap<&'static str, Arc<Value>>>> =
+        OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(hit) = cache
+        .read()
+        .expect("theme_merged_arc")
+        .get(theme.stylesheet)
+    {
+        return Arc::clone(hit);
+    }
+    let mut guard = cache.write().expect("theme_merged_arc");
+    Arc::clone(
+        guard
+            .entry(theme.stylesheet)
+            .or_insert_with(|| Arc::new(theme_merged(theme).clone())),
+    )
+}
+
+/// Cached `templateParts` area lookup for a bundled theme's `theme.json`,
+/// parsed once per bundled theme instead of re-parsing JSON per template part.
+pub(crate) fn bundled_template_part_area(
+    theme: &'static Bundled,
+    slug: &str,
+) -> Option<&'static str> {
+    type PartAreas = &'static [(String, String)];
+    type PartAreaCache = RwLock<std::collections::HashMap<&'static str, PartAreas>>;
+    static CACHE: OnceLock<PartAreaCache> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    let entries: PartAreas = if let Some(&hit) = cache
+        .read()
+        .expect("template_part_area")
+        .get(theme.stylesheet)
+    {
+        hit
+    } else {
+        let mut guard = cache.write().expect("template_part_area");
+        guard.entry(theme.stylesheet).or_insert_with(|| {
+            let data: Value = serde_json::from_str(theme.theme_json).expect("pinned theme.json");
+            let pairs: Vec<(String, String)> = data["templateParts"]
+                .as_array()
+                .map(|parts| {
+                    parts
+                        .iter()
+                        .filter_map(|part| {
+                            Some((
+                                part["name"].as_str()?.to_owned(),
+                                part["area"].as_str()?.to_owned(),
+                            ))
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            Box::leak(pairs.into_boxed_slice())
+        })
+    };
+    entries
+        .iter()
+        .find(|(name, _)| name == slug)
+        .map(|(_, area)| area.as_str())
+}
+
 /// WP_Theme_JSON_Resolver::get_theme_data( array(), array( 'with_supports' => false ) )
 /// raw data for a bundled theme (theme.json normalized without classic theme supports).
 pub fn theme_raw_data(theme: &'static Bundled) -> Result<Value, ThemeError> {

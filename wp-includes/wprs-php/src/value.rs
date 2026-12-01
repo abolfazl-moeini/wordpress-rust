@@ -1,8 +1,80 @@
 //! PHP values use byte strings and insertion-ordered arrays. No request globals.
 
 use indexmap::{Equivalent, IndexMap};
-use std::hash::{Hash, Hasher};
-use std::sync::Arc;
+use std::collections::hash_map::RandomState;
+use std::hash::{BuildHasher, Hash, Hasher};
+use std::sync::{Arc, OnceLock};
+
+const FX_K: u64 = 0x517c_c1b7_2722_0a95;
+
+#[derive(Clone, Copy, Debug, Default)]
+struct FastBuildHasher;
+
+struct FastHasher(u64);
+
+impl FastHasher {
+    #[inline]
+    fn add(&mut self, word: u64) {
+        self.0 = (self.0.rotate_left(5) ^ word).wrapping_mul(FX_K);
+    }
+}
+
+impl Hasher for FastHasher {
+    #[inline]
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    #[inline]
+    fn write(&mut self, mut bytes: &[u8]) {
+        while bytes.len() >= 8 {
+            let chunk: [u8; 8] = bytes[..8].try_into().expect("8 bytes");
+            self.add(u64::from_ne_bytes(chunk));
+            bytes = &bytes[8..];
+        }
+        if bytes.len() >= 4 {
+            let chunk: [u8; 4] = bytes[..4].try_into().expect("4 bytes");
+            self.add(u64::from(u32::from_ne_bytes(chunk)));
+            bytes = &bytes[4..];
+        }
+        if bytes.len() >= 2 {
+            let chunk: [u8; 2] = bytes[..2].try_into().expect("2 bytes");
+            self.add(u64::from(u16::from_ne_bytes(chunk)));
+            bytes = &bytes[2..];
+        }
+        if let Some(&b) = bytes.first() {
+            self.add(u64::from(b));
+        }
+    }
+
+    #[inline]
+    fn write_u8(&mut self, i: u8) {
+        self.add(u64::from(i));
+    }
+
+    #[inline]
+    fn write_i64(&mut self, i: i64) {
+        self.add(i as u64);
+    }
+
+    #[inline]
+    fn write_usize(&mut self, i: usize) {
+        self.add(i as u64);
+    }
+}
+
+impl BuildHasher for FastBuildHasher {
+    type Hasher = FastHasher;
+
+    #[inline]
+    fn build_hasher(&self) -> FastHasher {
+        static SEED: OnceLock<u64> = OnceLock::new();
+        let seed = *SEED.get_or_init(|| RandomState::new().hash_one(FX_K));
+        FastHasher(seed)
+    }
+}
+
+type FastIndexMap = IndexMap<Key, Value, FastBuildHasher>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Key {
@@ -11,15 +83,17 @@ pub enum Key {
 }
 
 impl Hash for Key {
+    #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self {
             Self::Int(n) => {
-                0u8.hash(state);
-                n.hash(state);
+                state.write_u8(0);
+                state.write_i64(*n);
             }
             Self::String(bytes) => {
-                1u8.hash(state);
-                bytes.hash(state);
+                state.write_u8(1);
+                state.write_usize(bytes.len());
+                state.write(bytes);
             }
         }
     }
@@ -32,21 +106,24 @@ enum KeyRef<'a> {
 }
 
 impl Hash for KeyRef<'_> {
+    #[inline]
     fn hash<H: Hasher>(&self, state: &mut H) {
         match self {
             Self::Int(n) => {
-                0u8.hash(state);
-                n.hash(state);
+                state.write_u8(0);
+                state.write_i64(*n);
             }
             Self::String(bytes) => {
-                1u8.hash(state);
-                bytes.hash(state);
+                state.write_u8(1);
+                state.write_usize(bytes.len());
+                state.write(bytes);
             }
         }
     }
 }
 
 impl Equivalent<Key> for KeyRef<'_> {
+    #[inline]
     fn equivalent(&self, key: &Key) -> bool {
         match (self, key) {
             (Self::Int(a), Key::Int(b)) => a == b,
@@ -56,17 +133,32 @@ impl Equivalent<Key> for KeyRef<'_> {
     }
 }
 
+#[inline]
 fn parse_canonical_i64(bytes: &[u8]) -> Option<i64> {
     let first = *bytes.first()?;
-    if !first.is_ascii_digit() && first != b'-' {
+    if first == b'0' {
+        return (bytes.len() == 1).then_some(0);
+    }
+    let digits = if first == b'-' {
+        let rest = &bytes[1..];
+        if !matches!(rest.first(), Some(b'1'..=b'9')) {
+            return None;
+        }
+        rest
+    } else if matches!(first, b'1'..=b'9') {
+        bytes
+    } else {
+        return None;
+    };
+    if digits.len() > 19 || !digits.iter().all(u8::is_ascii_digit) {
         return None;
     }
-    let text = std::str::from_utf8(bytes).ok()?;
-    let integer = text.parse::<i64>().ok()?;
-    (integer.to_string() == text).then_some(integer)
+    // All bytes are valid ASCII ('-' + digits), so from_utf8 always succeeds.
+    std::str::from_utf8(bytes).ok()?.parse::<i64>().ok()
 }
 
 impl<'a> KeyRef<'a> {
+    #[inline]
     fn from_bytes(bytes: &'a [u8]) -> Self {
         match parse_canonical_i64(bytes) {
             Some(integer) => Self::Int(integer),
@@ -78,6 +170,7 @@ impl<'a> KeyRef<'a> {
 impl Key {
     /// PHP array-key conversion: only canonical signed decimal integer strings
     /// within the host's 64-bit integer range become integer keys.
+    #[inline]
     pub fn from_bytes(bytes: Vec<u8>) -> Self {
         match parse_canonical_i64(&bytes) {
             Some(integer) => Self::Int(integer),
@@ -88,7 +181,7 @@ impl Key {
 
 #[derive(Clone, Debug, Default)]
 pub struct PhpArray {
-    entries: Option<Arc<IndexMap<Key, Value>>>,
+    entries: Option<Arc<FastIndexMap>>,
 }
 
 impl PartialEq for PhpArray {
@@ -113,6 +206,19 @@ impl PhpArray {
         Self::default()
     }
 
+    pub fn with_capacity(capacity: usize) -> Self {
+        if capacity == 0 {
+            Self::default()
+        } else {
+            Self {
+                entries: Some(Arc::new(IndexMap::with_capacity_and_hasher(
+                    capacity,
+                    FastBuildHasher,
+                ))),
+            }
+        }
+    }
+
     pub fn insert(&mut self, key: Key, value: Value) {
         let key = match key {
             Key::String(bytes) => Key::from_bytes(bytes),
@@ -120,15 +226,17 @@ impl PhpArray {
         };
         Arc::make_mut(
             self.entries
-                .get_or_insert_with(|| Arc::new(IndexMap::new())),
+                .get_or_insert_with(|| Arc::new(IndexMap::with_hasher(FastBuildHasher))),
         )
         .insert(key, value);
     }
 
+    #[inline]
     pub fn get(&self, key: &Key) -> Option<&Value> {
         self.entries.as_deref()?.get(key)
     }
 
+    #[inline]
     pub fn get_bytes(&self, bytes: &[u8]) -> Option<&Value> {
         self.entries.as_deref()?.get(&KeyRef::from_bytes(bytes))
     }
@@ -140,6 +248,14 @@ impl PhpArray {
         Arc::make_mut(self.entries.as_mut()?).get_mut(key)
     }
 
+    pub fn get_mut_bytes(&mut self, bytes: &[u8]) -> Option<&mut Value> {
+        let key_ref = KeyRef::from_bytes(bytes);
+        let idx = self.entries.as_deref()?.get_index_of(&key_ref)?;
+        Arc::make_mut(self.entries.as_mut()?)
+            .get_index_mut(idx)
+            .map(|(_, v)| v)
+    }
+
     pub fn remove(&mut self, key: &Key) -> Option<Value> {
         if !self.entries.as_deref()?.contains_key(key) {
             return None;
@@ -147,8 +263,34 @@ impl PhpArray {
         Arc::make_mut(self.entries.as_mut()?).shift_remove(key)
     }
 
+    pub fn remove_bytes(&mut self, bytes: &[u8]) -> Option<Value> {
+        let key_ref = KeyRef::from_bytes(bytes);
+        if !self.entries.as_deref()?.contains_key(&key_ref) {
+            return None;
+        }
+        Arc::make_mut(self.entries.as_mut()?).shift_remove(&key_ref)
+    }
+
+    #[inline]
+    pub fn len(&self) -> usize {
+        self.entries.as_deref().map_or(0, IndexMap::len)
+    }
+
+    #[inline]
     pub fn is_empty(&self) -> bool {
         self.entries.as_deref().is_none_or(IndexMap::is_empty)
+    }
+
+    /// O(1) identity check: returns true when both arrays share the exact same
+    /// backing Arc or are both empty.
+    #[inline]
+    pub fn same_arc(&self, other: &Self) -> bool {
+        match (&self.entries, &other.entries) {
+            (None, None) => true,
+            (None, Some(r)) => r.is_empty(),
+            (Some(l), None) => l.is_empty(),
+            (Some(l), Some(r)) => Arc::ptr_eq(l, r) || (l.is_empty() && r.is_empty()),
+        }
     }
 
     pub fn iter(&self) -> impl Iterator<Item = (&Key, &Value)> {
@@ -195,19 +337,45 @@ impl Value {
             },
             serde_json::Value::String(value) => Self::String(value.into_bytes()),
             serde_json::Value::Array(values) => {
-                let mut array = PhpArray::new();
+                let mut array = PhpArray::with_capacity(values.len());
                 for (index, value) in values.into_iter().enumerate() {
                     array.insert(Key::Int(index as i64), Self::from_json(value));
                 }
                 Self::Array(array)
             }
             serde_json::Value::Object(values) => {
-                let mut array = PhpArray::new();
+                let mut array = PhpArray::with_capacity(values.len());
                 for (key, value) in values {
                     array.insert(Key::from_bytes(key.into_bytes()), Self::from_json(value));
                 }
                 Self::Array(array)
             }
+        }
+    }
+
+    /// O(1) identity check for fast unchanged detection (e.g. after filters):
+    /// returns true when `self` and `other` are guaranteed equal without
+    /// traversing nested arrays or objects.
+    #[inline]
+    pub fn same_arc(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Null, Self::Null) => true,
+            (Self::Bool(a), Self::Bool(b)) => a == b,
+            (Self::Int(a), Self::Int(b)) => a == b,
+            (Self::Float(a), Self::Float(b)) => a.to_bits() == b.to_bits() && !a.is_nan(),
+            (Self::String(a), Self::String(b)) => a == b,
+            (Self::Array(a), Self::Array(b)) => a.same_arc(b),
+            (
+                Self::Object {
+                    class: c1,
+                    properties: p1,
+                },
+                Self::Object {
+                    class: c2,
+                    properties: p2,
+                },
+            ) => c1 == c2 && p1.same_arc(p2),
+            _ => false,
         }
     }
 

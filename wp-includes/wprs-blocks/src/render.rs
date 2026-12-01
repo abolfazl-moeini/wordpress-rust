@@ -8,6 +8,7 @@
 //! explicit [`RenderError::Unsupported`], never silently skipped output.
 use crate::Block;
 use crate::registry::{self, BlockType, block_has_support, should_skip_serialization};
+use std::borrow::Cow;
 use std::fmt;
 use wprs_hooks::{Callback, HookContext, Registry, StateMap, apply_filters};
 use wprs_html::tag_processor::TagProcessor;
@@ -262,8 +263,8 @@ pub trait RenderContext: HookContext {
 fn key(name: &str) -> Key {
     Key::from_bytes(name.as_bytes().to_vec())
 }
-fn list(values: impl IntoIterator<Item = Value>) -> Value {
-    let mut array = PhpArray::new();
+fn list_with_len(len: usize, values: impl IntoIterator<Item = Value>) -> Value {
+    let mut array = PhpArray::with_capacity(len);
     for (i, value) in values.into_iter().enumerate() {
         array.insert(Key::Int(i as i64), value);
     }
@@ -273,7 +274,7 @@ fn list(values: impl IntoIterator<Item = Value>) -> Value {
 /// The PHP parsed-block array.
 pub fn block_value(block: &Block) -> Value {
     stacker::maybe_grow(64 * 1024, 2 * 1024 * 1024, || {
-        let mut fields = PhpArray::new();
+        let mut fields = PhpArray::with_capacity(5);
         fields.insert(
             key("blockName"),
             block.name.clone().map_or(Value::Null, Value::String),
@@ -281,12 +282,16 @@ pub fn block_value(block: &Block) -> Value {
         fields.insert(key("attrs"), block.attrs.clone());
         fields.insert(
             key("innerBlocks"),
-            list(block.inner_blocks.iter().map(block_value)),
+            list_with_len(
+                block.inner_blocks.len(),
+                block.inner_blocks.iter().map(block_value),
+            ),
         );
         fields.insert(key("innerHTML"), Value::String(block.inner_html.clone()));
         fields.insert(
             key("innerContent"),
-            list(
+            list_with_len(
+                block.inner_content.len(),
                 block
                     .inner_content
                     .iter()
@@ -302,23 +307,23 @@ pub fn block_from_value(value: &Value) -> Result<Block, RenderError> {
     let Value::Array(fields) = value else {
         return unsupported("non-array parsed block from render_block_data");
     };
-    let name = match fields.get(&key("blockName")) {
+    let name = match fields.get_bytes(b"blockName") {
         Some(Value::String(s)) => Some(s.clone()),
         Some(Value::Null) | None => None,
         _ => return unsupported("non-string blockName"),
     };
     let attrs = fields
-        .get(&key("attrs"))
+        .get_bytes(b"attrs")
         .cloned()
         .unwrap_or(Value::Array(PhpArray::new()));
     let mut block = Block::freeform(b"");
     block.name = name;
     block.attrs = attrs;
-    block.inner_html = match fields.get(&key("innerHTML")) {
+    block.inner_html = match fields.get_bytes(b"innerHTML") {
         Some(Value::String(s)) => s.clone(),
         _ => Vec::new(),
     };
-    block.inner_content = match fields.get(&key("innerContent")) {
+    block.inner_content = match fields.get_bytes(b"innerContent") {
         Some(Value::Array(list)) => list
             .iter()
             .map(|(_, v)| match v {
@@ -329,7 +334,7 @@ pub fn block_from_value(value: &Value) -> Result<Block, RenderError> {
             .collect::<Result<_, _>>()?,
         _ => Vec::new(),
     };
-    block.inner_blocks = match fields.get(&key("innerBlocks")) {
+    block.inner_blocks = match fields.get_bytes(b"innerBlocks") {
         Some(Value::Array(list)) => list
             .iter()
             .map(|(_, v)| block_from_value(v))
@@ -339,26 +344,189 @@ pub fn block_from_value(value: &Value) -> Result<Block, RenderError> {
     Ok(block)
 }
 
+/// Shallow read of `blockName` from a parsed-block `Value` without deserializing
+/// `innerBlocks`.
+pub fn shallow_block_name(value: &Value) -> Result<Option<&[u8]>, RenderError> {
+    let Value::Array(fields) = value else {
+        return unsupported("non-array parsed block from render_block_data");
+    };
+    match fields.get_bytes(b"blockName") {
+        Some(Value::String(s)) => Ok(Some(s.as_slice())),
+        Some(Value::Null) | None => Ok(None),
+        _ => unsupported("non-string blockName"),
+    }
+}
+
+/// Shallow read of `attrs` from a parsed-block `Value` without deserializing
+/// `innerBlocks`.
+pub fn shallow_block_attrs(value: &Value) -> Option<&PhpArray> {
+    match value {
+        Value::Array(fields) => match fields.get_bytes(b"attrs") {
+            Some(Value::Array(attrs)) => Some(attrs),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+#[inline]
+fn opt_same_arc(a: Option<&Value>, b: Option<&Value>) -> bool {
+    match (a, b) {
+        (Some(x), Some(y)) => x.same_arc(y),
+        (None, None) => true,
+        _ => false,
+    }
+}
+
+/// Returns true when the five `Block` fields of `filtered` are identical in O(1)
+/// to those of `original` (ignoring extra keys such as `parentLayout`).
+fn same_block_fields(filtered: &Value, original: &Value) -> bool {
+    if filtered.same_arc(original) {
+        return true;
+    }
+    let (Value::Array(fa), Value::Array(fb)) = (filtered, original) else {
+        return false;
+    };
+    opt_same_arc(fa.get_bytes(b"blockName"), fb.get_bytes(b"blockName"))
+        && opt_same_arc(fa.get_bytes(b"attrs"), fb.get_bytes(b"attrs"))
+        && opt_same_arc(fa.get_bytes(b"innerBlocks"), fb.get_bytes(b"innerBlocks"))
+        && opt_same_arc(fa.get_bytes(b"innerHTML"), fb.get_bytes(b"innerHTML"))
+        && opt_same_arc(fa.get_bytes(b"innerContent"), fb.get_bytes(b"innerContent"))
+}
+
+/// Reconstruct a `Block` from `filtered`, borrowing `original` without copying
+/// when the five `Block` fields are unchanged, and reusing `original.inner_blocks`
+/// when `innerBlocks` was untouched.
+fn block_from_value_or_reuse<'a>(
+    filtered: &Value,
+    original: &'a Block,
+    original_value: &Value,
+) -> Result<(Cow<'a, Block>, bool), RenderError> {
+    if same_block_fields(filtered, original_value) {
+        return Ok((Cow::Borrowed(original), false));
+    }
+    let Value::Array(fields) = filtered else {
+        return unsupported("non-array parsed block from render_block_data");
+    };
+    let same_inner = matches!(
+        original_value,
+        Value::Array(orig_fields)
+            if opt_same_arc(
+                fields.get_bytes(b"innerBlocks"),
+                orig_fields.get_bytes(b"innerBlocks"),
+            )
+    );
+    if same_inner {
+        let name = match fields.get_bytes(b"blockName") {
+            Some(Value::String(s)) => Some(s.clone()),
+            Some(Value::Null) | None => None,
+            _ => return unsupported("non-string blockName"),
+        };
+        let attrs = fields
+            .get_bytes(b"attrs")
+            .cloned()
+            .unwrap_or(Value::Array(PhpArray::new()));
+        let inner_html = match fields.get_bytes(b"innerHTML") {
+            Some(Value::String(s)) => s.clone(),
+            _ => Vec::new(),
+        };
+        let inner_content = match fields.get_bytes(b"innerContent") {
+            Some(Value::Array(list)) => list
+                .iter()
+                .map(|(_, v)| match v {
+                    Value::String(s) => Ok(Some(s.clone())),
+                    Value::Null => Ok(None),
+                    _ => unsupported("non-string innerContent chunk"),
+                })
+                .collect::<Result<_, _>>()?,
+            _ => Vec::new(),
+        };
+        return Ok((
+            Cow::Owned(Block::from_parts(
+                name,
+                attrs,
+                original.inner_blocks.clone(),
+                inner_html,
+                inner_content,
+            )),
+            true,
+        ));
+    }
+    Ok((Cow::Owned(block_from_value(filtered)?), true))
+}
+
+/// Produce the canonical 5-field parsed-block `Value` for `render_block_context`
+/// without recursively rebuilding `innerBlocks` when unchanged.
+fn context_block_value(filtered: &Value, original_value: &Value, block: &Block) -> Value {
+    if same_block_fields(filtered, original_value) {
+        return original_value.clone();
+    }
+    if let (Value::Array(fields), Value::Array(orig_fields)) = (filtered, original_value)
+        && opt_same_arc(
+            fields.get_bytes(b"innerBlocks"),
+            orig_fields.get_bytes(b"innerBlocks"),
+        )
+        && opt_same_arc(
+            fields.get_bytes(b"innerHTML"),
+            orig_fields.get_bytes(b"innerHTML"),
+        )
+        && opt_same_arc(
+            fields.get_bytes(b"innerContent"),
+            orig_fields.get_bytes(b"innerContent"),
+        )
+    {
+        let mut copy = PhpArray::with_capacity(5);
+        copy.insert(
+            key("blockName"),
+            block.name.clone().map_or(Value::Null, Value::String),
+        );
+        copy.insert(key("attrs"), block.attrs.clone());
+        copy.insert(
+            key("innerBlocks"),
+            orig_fields
+                .get_bytes(b"innerBlocks")
+                .cloned()
+                .unwrap_or_else(|| Value::Array(PhpArray::new())),
+        );
+        copy.insert(
+            key("innerHTML"),
+            orig_fields
+                .get_bytes(b"innerHTML")
+                .cloned()
+                .unwrap_or_else(|| Value::String(Vec::new())),
+        );
+        copy.insert(
+            key("innerContent"),
+            orig_fields
+                .get_bytes(b"innerContent")
+                .cloned()
+                .unwrap_or_else(|| Value::Array(PhpArray::new())),
+        );
+        return Value::Array(copy);
+    }
+    block_value(block)
+}
+
 fn attr<'a>(block: &'a Value, path: &[&str]) -> Option<&'a Value> {
     let Value::Array(fields) = block else {
         return None;
     };
-    let Some(Value::Array(attrs)) = fields.get(&key("attrs")) else {
+    let Some(Value::Array(attrs)) = fields.get_bytes(b"attrs") else {
         return None;
     };
     registry::array_get(attrs, path)
 }
-fn block_name(block: &Value) -> Option<Vec<u8>> {
+fn block_name_ref(block: &Value) -> Option<&[u8]> {
     match block {
-        Value::Array(fields) => match fields.get(&key("blockName")) {
-            Some(Value::String(s)) => Some(s.clone()),
+        Value::Array(fields) => match fields.get_bytes(b"blockName") {
+            Some(Value::String(s)) => Some(s.as_slice()),
             _ => None,
         },
         _ => None,
     }
 }
 fn block_type_of(block: &Value) -> Option<&'static BlockType> {
-    block_name(block).and_then(|n| registry::get_registered(&n))
+    block_name_ref(block).and_then(registry::get_registered)
 }
 /// PHP empty().
 fn empty(value: Option<&Value>) -> bool {
@@ -392,20 +560,21 @@ pub fn render_block<C: RenderContext>(ctx: &mut C, parsed: &Block) -> Result<Vec
         ctx,
         "render_block_data",
         value.clone(),
-        &[value, Value::Null],
+        &[value.clone(), Value::Null],
     );
     take_error(ctx)?;
-    let parsed = block_from_value(&filtered)?;
-    let mut context = PhpArray::new();
+    let (parsed, _) = block_from_value_or_reuse(&filtered, parsed, &value)?;
+    let mut context = PhpArray::with_capacity(2);
     if let Some((id, post_type)) = ctx.current_post() {
         context.insert(key("postId"), Value::Int(id));
         context.insert(key("postType"), Value::String(post_type));
     }
+    let ctx_block = context_block_value(&filtered, &value, &parsed);
     let context = apply_filters(
         ctx,
         "render_block_context",
         Value::Array(context),
-        &[block_value(&parsed), Value::Null],
+        &[ctx_block, Value::Null],
     );
     take_error(ctx)?;
     let Value::Array(context) = context else {
@@ -537,10 +706,18 @@ fn render_children<C: RenderContext>(
     value: &Value,
     offsets: &mut Vec<usize>,
 ) -> Result<ChildrenResult, RenderError> {
-    let mut content = Vec::new();
+    let mut content = Vec::with_capacity(block.inner_html.len());
     let mut updated_blocks = Vec::new();
     let mut inner_contexts = Vec::new();
     let mut index = 0;
+    let value_inner_blocks = match value {
+        Value::Array(fields) => match fields.get_bytes(b"innerBlocks") {
+            Some(Value::Array(arr)) => Some(arr),
+            _ => None,
+        },
+        _ => None,
+    };
+    let mut parent_cache: Option<Value> = None;
     for chunk in &block.inner_content {
         match chunk {
             Some(text) => content.extend_from_slice(text),
@@ -549,11 +726,14 @@ fn render_children<C: RenderContext>(
                 let Some(inner) = block.inner_blocks.get(index) else {
                     return unsupported("innerContent without a matching inner block");
                 };
-                let inner_value = block_value(inner);
-                let parent = Value::Object {
+                let inner_value = value_inner_blocks
+                    .and_then(|arr| arr.get(&Key::Int(index as i64)))
+                    .cloned()
+                    .unwrap_or_else(|| block_value(inner));
+                let parent = parent_cache.get_or_insert_with(|| Value::Object {
                     class: "WP_Block".into(),
                     properties: {
-                        let mut p = PhpArray::new();
+                        let mut p = PhpArray::with_capacity(2);
                         p.insert(
                             key("name"),
                             block.name.clone().map_or(Value::Null, Value::String),
@@ -561,7 +741,7 @@ fn render_children<C: RenderContext>(
                         p.insert(key("parsed_block"), value.clone());
                         p
                     },
-                };
+                });
                 let pre = apply_filters(
                     ctx,
                     "pre_render_block",
@@ -579,15 +759,17 @@ fn render_children<C: RenderContext>(
                         &[inner_value.clone(), parent.clone()],
                     );
                     take_error(ctx)?;
-                    let inner = block_from_value(&filtered)?;
-                    if filtered != inner_value {
-                        updated_blocks.push((index, inner.clone()));
+                    let (inner_cow, changed) =
+                        block_from_value_or_reuse(&filtered, inner, &inner_value)?;
+                    if changed {
+                        updated_blocks.push((index, inner_cow.as_ref().clone()));
                     }
+                    let ctx_block = context_block_value(&filtered, &inner_value, &inner_cow);
                     let context = apply_filters(
                         ctx,
                         "render_block_context",
                         Value::Array(PhpArray::new()),
-                        &[block_value(&inner), parent],
+                        &[ctx_block, parent.clone()],
                     );
                     take_error(ctx)?;
                     let Value::Array(context) = context else {
@@ -598,7 +780,7 @@ fn render_children<C: RenderContext>(
                         inner_contexts.push((index, provided.clone()));
                     }
                     content.extend(with_provided_context(ctx, provided, |ctx| {
-                        render_with_value(ctx, &inner, filtered)
+                        render_with_value(ctx, &inner_cow, filtered)
                     })?);
                 }
                 index += 1;
@@ -624,18 +806,18 @@ fn render_inner<C: RenderContext>(
     }
     let mut computed = None;
     if let Some(Value::Array(attrs)) = match &value {
-        Value::Array(fields) => fields.get(&key("attrs")),
+        Value::Array(fields) => fields.get_bytes(b"attrs"),
         _ => None,
-    } && attr(&value, &["metadata", "bindings"]).is_some()
+    } && registry::array_get(attrs, &["metadata", "bindings"]).is_some()
     {
         // WP_Block::$available_context: ancestors' provided context over
         // the global post's postId/postType.
         let mut context = ctx.render_state().context.clone();
         if let Some((id, post_type)) = ctx.current_post() {
-            if context.get(&key("postId")).is_none() {
+            if context.get_bytes(b"postId").is_none() {
                 context.insert(key("postId"), Value::Int(id));
             }
-            if context.get(&key("postType")).is_none() {
+            if context.get_bytes(b"postType").is_none() {
                 context.insert(key("postType"), Value::String(post_type));
             }
         }
@@ -695,12 +877,14 @@ fn render_rest<C: RenderContext>(
             let mut child = ctx.render_state().context.clone();
             for (name, attribute) in &t.provides_context {
                 let given = match &block.attrs {
-                    Value::Array(attrs) => attrs.get(&key(attribute)).cloned(),
+                    Value::Array(attrs) => attrs.get_bytes(attribute.as_bytes()).cloned(),
                     _ => None,
                 };
-                if let Some(value) =
-                    given.or_else(|| t.attribute_defaults.get(&key(attribute)).cloned())
-                {
+                if let Some(value) = given.or_else(|| {
+                    t.attribute_defaults
+                        .get_bytes(attribute.as_bytes())
+                        .cloned()
+                }) {
                     child.insert(key(name), value);
                 }
             }
@@ -813,7 +997,7 @@ fn render_rest<C: RenderContext>(
     let wp_block = Value::Object {
         class: "WP_Block".into(),
         properties: {
-            let mut p = PhpArray::new();
+            let mut p = PhpArray::with_capacity(1);
             p.insert(
                 key("name"),
                 block.name.clone().map_or(Value::Null, Value::String),
@@ -822,9 +1006,15 @@ fn render_rest<C: RenderContext>(
         },
     };
     if let Some(name) = block.name.as_deref() {
-        let name = String::from_utf8_lossy(name).into_owned();
-        if !ctx.render_state().rendered_blocks.contains(&name) {
-            ctx.render_state().rendered_blocks.push(name);
+        let already = ctx
+            .render_state()
+            .rendered_blocks
+            .iter()
+            .any(|b| b.as_bytes() == name);
+        if !already {
+            ctx.render_state()
+                .rendered_blocks
+                .push(String::from_utf8_lossy(name).into_owned());
         }
     }
     let content = apply_filters(
@@ -834,14 +1024,10 @@ fn render_rest<C: RenderContext>(
         &[value.clone(), wp_block.clone()],
     );
     take_error(ctx)?;
-    let hook = format!(
-        "render_block_{}",
-        block
-            .name
-            .as_deref()
-            .map(String::from_utf8_lossy)
-            .unwrap_or_default()
-    );
+    let hook: Cow<'static, str> = match block.name.as_deref() {
+        None => Cow::Borrowed("render_block_"),
+        Some(name) => Cow::Owned(format!("render_block_{}", String::from_utf8_lossy(name))),
+    };
     let content = apply_filters(ctx, &hook, content, &[value, wp_block]);
     take_error(ctx)?;
     let mut content = match content {
@@ -906,7 +1092,7 @@ pub fn do_blocks<C: RenderContext>(
 ) -> Result<(Vec<u8>, bool), RenderError> {
     let blocks =
         crate::parse_blocks(ctx, content).map_err(|e| RenderError::Unsupported(e.into()))?;
-    let mut output = Vec::new();
+    let mut output = Vec::with_capacity(content.len());
     for block in &blocks {
         output.extend(render_block(ctx, block)?);
     }
@@ -915,7 +1101,7 @@ pub fn do_blocks<C: RenderContext>(
 
 /// blocks.php::has_blocks for a content string.
 pub fn has_blocks(content: &[u8]) -> bool {
-    content.windows(8).any(|w| w == b"<!-- wp:")
+    wprs_php::contains_bytes(content, b"<!-- wp:")
 }
 
 type Hook<C> = fn(&mut C, &[Value]) -> Result<Value, RenderError>;
@@ -1040,8 +1226,15 @@ fn restore_group_inner_container<C: RenderContext>(
     ctx: &mut C,
     a: &[Value],
 ) -> Result<Value, RenderError> {
+    if ctx.theme_has_theme_json() {
+        return Ok(Value::String(content_of(a)));
+    }
     let content = content_of(a);
     let block = block_of(a);
+    let layout = attr(block, &["layout", "type"]);
+    if matches!(layout, Some(Value::String(t)) if t == b"flex" || t == b"grid") {
+        return Ok(Value::String(content));
+    }
     let tag_name = match attr(block, &["tagName"]) {
         Some(Value::String(tag)) => tag.clone(),
         Some(Value::Null) | None => b"div".to_vec(),
@@ -1054,12 +1247,9 @@ fn restore_group_inner_container<C: RenderContext>(
         b"\\b[^>]*wp-block-group(\\s|\")[^>]*>)(\\s*<div\\b[^>]*wp-block-group__inner-container(\\s|\")[^>]*>)((.|\\S|\\s)*)/U",
     ]
     .concat();
-    let layout = attr(block, &["layout", "type"]);
-    if ctx.theme_has_theme_json()
-        || wprs_php::pcre::preg_match(&with_inner_container, &content)
-            .map_err(|e| RenderError::Unsupported(format!("{e:?}")))?
-            .is_some()
-        || matches!(layout, Some(Value::String(t)) if t == b"flex" || t == b"grid")
+    if wprs_php::pcre::preg_match(&with_inner_container, &content)
+        .map_err(|e| RenderError::Unsupported(format!("{e:?}")))?
+        .is_some()
     {
         return Ok(Value::String(content));
     }
@@ -1072,7 +1262,7 @@ fn restore_group_inner_container<C: RenderContext>(
     };
     if processor.next_tag(Some(&query)) {
         for class_name in processor.class_list() {
-            if class_name.windows(10).any(|w| w == b"is-layout-") {
+            if wprs_php::contains_bytes(&class_name, b"is-layout-") {
                 processor.remove_class(&class_name);
                 layout_classes.push(class_name);
             }
@@ -1118,8 +1308,14 @@ fn restore_group_inner_container<C: RenderContext>(
     Ok(Value::String(updated))
 }
 
+fn content_slice(args: &[Value]) -> &[u8] {
+    match args.first() {
+        Some(Value::String(s)) => s.as_slice(),
+        _ => b"",
+    }
+}
 fn content_of(args: &[Value]) -> Vec<u8> {
-    args.first().map(bytes).unwrap_or_default()
+    content_slice(args).to_vec()
 }
 /// settings.php::_wp_get_presets_class_name: md5( serialize( $block ) ).
 fn presets_class_name(block: &Value) -> Result<Vec<u8>, RenderError> {
@@ -1140,18 +1336,17 @@ fn add_first_class(content: &[u8], class: &[u8]) -> Value {
     Value::String(tags.get_updated_html())
 }
 /// strtok over " \t\f\r\n" for the first class token with a prefix.
-fn class_with_prefix(block: &Value, prefix: &[u8]) -> Option<Vec<u8>> {
+fn class_with_prefix<'a>(block: &'a Value, prefix: &[u8]) -> Option<&'a [u8]> {
     let Some(Value::String(class)) = attr(block, &["className"]) else {
         return None;
     };
-    if !class.windows(prefix.len()).any(|w| w == prefix) {
+    if !wprs_php::contains_bytes(class, prefix) {
         return None;
     }
     class
         .split(|c| b" \t\x0c\r\n".contains(c))
         .filter(|t| !t.is_empty())
         .find(|t| t.starts_with(prefix))
-        .map(<[u8]>::to_vec)
 }
 
 /// default-filters.php / block-supports registrations on the render hooks,
@@ -1224,7 +1419,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                     .is_some_and(|v| !matches!(v, Value::Null))
             {
                 let block = block.clone();
-                if let Some(content) = ctx.render_typography_support(&block, &content_of(a))? {
+                if let Some(content) = ctx.render_typography_support(&block, content_slice(a))? {
                     return Ok(Value::String(content));
                 }
                 return unsupported("typography font size support");
@@ -1238,7 +1433,13 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_strip_inline_note_markers",
         10,
         1,
-        |_, a| Ok(Value::String(wp_strip_inline_note_markers(content_of(a)))),
+        |_, a| {
+            let slice = content_slice(a);
+            if !wprs_php::contains_bytes(slice, b"wp-note") {
+                return Ok(Value::String(slice.to_vec()));
+            }
+            Ok(Value::String(wp_strip_inline_note_markers(slice.to_vec())))
+        },
     );
     add(
         registry,
@@ -1247,15 +1448,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         |_, a| {
-            let content = content_of(a);
+            let slice = content_slice(a);
             let block = block_of(a);
-            if empty(Some(&Value::String(content.clone())))
+            if slice.is_empty()
+                || slice == b"0"
                 || !block_has_support(block_type_of(block), &["__experimentalSettings"], false)
                 || empty(attr(block, &["settings"]))
             {
-                return Ok(Value::String(content));
+                return Ok(Value::String(slice.to_vec()));
             }
-            Ok(add_first_class(&content, &presets_class_name(block)?))
+            Ok(add_first_class(slice, &presets_class_name(block)?))
         },
     );
     add(
@@ -1264,12 +1466,9 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_elements_class_name",
         10,
         2,
-        |_, a| {
-            let content = content_of(a);
-            match class_with_prefix(block_of(a), b"wp-elements-") {
-                None => Ok(Value::String(content)),
-                Some(class) => Ok(add_first_class(&content, &class)),
-            }
+        |_, a| match class_with_prefix(block_of(a), b"wp-elements-") {
+            None => Ok(Value::String(content_of(a))),
+            Some(class) => Ok(add_first_class(content_slice(a), class)),
         },
     );
     add(
@@ -1286,7 +1485,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             if !supports && empty(attr(block, &["style"])) {
                 return Ok(Value::String(content_of(a)));
             }
-            if let Some(content) = ctx.render_layout_support(block, &content_of(a))? {
+            if let Some(content) = ctx.render_layout_support(block, content_slice(a))? {
                 return Ok(Value::String(content));
             }
             unsupported("layout block support")
@@ -1306,7 +1505,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 return Ok(Value::String(content_of(a)));
             }
             let block = block.clone();
-            if let Some(content) = ctx.render_position_support(&block, &content_of(a))? {
+            if let Some(content) = ctx.render_position_support(&block, content_slice(a))? {
                 return Ok(Value::String(content));
             }
             unsupported("position block support")
@@ -1336,18 +1535,22 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         3,
         |ctx, a| {
             let block = block_of(a);
-            if block_name(block).is_none()
-                || !block_has_support(block_type_of(block), &["filter", "duotone"], false)
-            {
+            let Some(name) = block_name_ref(block) else {
+                return Ok(Value::String(content_of(a)));
+            };
+            if !block_has_support(
+                registry::get_registered(name),
+                &["filter", "duotone"],
+                false,
+            ) {
                 return Ok(Value::String(content_of(a)));
             }
             let has_attribute = attr(block, &["style", "color", "duotone"])
                 .is_some_and(|v| !matches!(v, Value::Null));
-            let name = block_name(block).unwrap_or_default();
-            if !has_attribute && ctx.global_duotone_enabled(&name)? == Some(false) {
+            if !has_attribute && ctx.global_duotone_enabled(name)? == Some(false) {
                 return Ok(Value::String(content_of(a)));
             }
-            if let Some(output) = ctx.render_duotone_support(block, &content_of(a))? {
+            if let Some(output) = ctx.render_duotone_support(block, content_slice(a))? {
                 return Ok(Value::String(output));
             }
             unsupported("duotone block support")
@@ -1377,7 +1580,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 return Ok(Value::String(content_of(a)));
             }
             let block = block.clone();
-            if let Some(content) = ctx.render_background_support(&block, &content_of(a))? {
+            if let Some(content) = ctx.render_background_support(&block, content_slice(a))? {
                 return Ok(Value::String(content));
             }
             unsupported("background block support")
@@ -1390,20 +1593,23 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         |_, a| {
-            let content = content_of(a);
+            let slice = content_slice(a);
             let block = block_of(a);
-            if empty(Some(&Value::String(content.clone()))) || empty(attr(block, &["className"])) {
-                return Ok(Value::String(content));
+            if slice.is_empty() || slice == b"0" {
+                return Ok(Value::String(slice.to_vec()));
             }
             let Some(Value::String(class)) = attr(block, &["className"]) else {
-                return Ok(Value::String(content));
+                return Ok(Value::String(slice.to_vec()));
             };
+            if class.is_empty() || class == b"0" || !wprs_php::contains_bytes(class, b"is-style-") {
+                return Ok(Value::String(slice.to_vec()));
+            }
             let found = wprs_php::pcre::preg_match(b"/\\bis-style-(\\S+?--\\d+)\\b/", class)
                 .map_err(|e| RenderError::Unsupported(format!("{e:?}")))?;
             let Some(Some((start, end))) = found.and_then(|groups| groups.first().copied()) else {
-                return Ok(Value::String(content));
+                return Ok(Value::String(slice.to_vec()));
             };
-            let mut tags = wprs_html::tag_processor::TagProcessor::new(content);
+            let mut tags = wprs_html::tag_processor::TagProcessor::new(slice.to_vec());
             if tags.next_tag(None) {
                 tags.add_class(&class[start..end]);
             }
@@ -1417,34 +1623,33 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         |ctx, a| {
-            let content = content_of(a);
             let block = block_of(a);
             let Some(t) = block_type_of(block) else {
-                return Ok(Value::String(content));
+                return Ok(Value::String(content_of(a)));
             };
             let visibility = attr(block, &["metadata", "blockVisibility"]);
             if matches!(visibility, Some(Value::Bool(false))) {
                 return Ok(Value::String(Vec::new()));
             }
             if !block_has_support(Some(t), &["visibility"], true) {
-                return Ok(Value::String(content));
+                return Ok(Value::String(content_of(a)));
             }
             if let Some(Value::Array(config)) = visibility
                 && !config.is_empty()
             {
                 let viewport = registry::array_get(config, &["viewport"]);
                 let Some(viewport @ Value::Array(v)) = viewport else {
-                    return Ok(Value::String(content));
+                    return Ok(Value::String(content_of(a)));
                 };
                 if v.is_empty() {
-                    return Ok(Value::String(content));
+                    return Ok(Value::String(content_of(a)));
                 }
-                if let Some(content) = ctx.render_block_visibility(viewport, &content)? {
+                if let Some(content) = ctx.render_block_visibility(viewport, content_slice(a))? {
                     return Ok(Value::String(content));
                 }
                 return unsupported("viewport block visibility");
             }
-            Ok(Value::String(content))
+            Ok(Value::String(content_of(a)))
         },
     );
     add(
@@ -1453,18 +1658,15 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         "wp_render_custom_css_class_name",
         10,
         2,
-        |_, a| {
-            let content = content_of(a);
-            match class_with_prefix(block_of(a), b"wp-custom-css-") {
-                None => Ok(Value::String(content)),
-                Some(class) => {
-                    let mut tags = TagProcessor::new(content);
-                    if tags.next_tag(None) {
-                        tags.add_class(b"has-custom-css");
-                        tags.add_class(&class);
-                    }
-                    Ok(Value::String(tags.get_updated_html()))
+        |_, a| match class_with_prefix(block_of(a), b"wp-custom-css-") {
+            None => Ok(Value::String(content_of(a))),
+            Some(class) => {
+                let mut tags = TagProcessor::new(content_of(a));
+                if tags.next_tag(None) {
+                    tags.add_class(b"has-custom-css");
+                    tags.add_class(class);
                 }
+                Ok(Value::String(tags.get_updated_html()))
             }
         },
     );
@@ -1475,18 +1677,18 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         |ctx, a| {
-            let content = content_of(a);
+            let slice = content_slice(a);
             let block = block_of(a);
-            if block_name(block).is_none() || content.is_empty() || content == b"0" {
-                return Ok(Value::String(content));
+            if block_name_ref(block).is_none() || slice.is_empty() || slice == b"0" {
+                return Ok(Value::String(slice.to_vec()));
             }
             let style = attr(block, &["style"]);
             if !matches!(style, Some(Value::Array(s)) if !s.is_empty())
                 || block_type_of(block).is_none()
             {
-                return Ok(Value::String(content));
+                return Ok(Value::String(slice.to_vec()));
             }
-            if let Some(content) = ctx.render_states_support(block, &content)? {
+            if let Some(content) = ctx.render_states_support(block, slice)? {
                 return Ok(Value::String(content));
             }
             unsupported("block pseudo-state and responsive styles")
@@ -1499,19 +1701,19 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         11,
         2,
         |ctx, a| {
-            if block_name(block_of(a)).as_deref() != Some(b"core/navigation") || empty(a.first()) {
+            let block = block_of(a);
+            if block_name_ref(block) != Some(b"core/navigation") || empty(a.first()) {
                 return Ok(Value::String(content_of(a)));
             }
-            let block = block_of(a);
-            let content = content_of(a);
-            if let Some(content) = ctx.navigation_container_classes(block, &content)? {
+            let slice = content_slice(a);
+            if let Some(content) = ctx.navigation_container_classes(block, slice)? {
                 return Ok(Value::String(content));
             }
-            if !content.windows(10).any(|w| w == b"wp-states-")
+            if !wprs_php::contains_bytes(slice, b"wp-states-")
                 && empty(attr(block, &["style", "@mobile", "layout"]))
                 && empty(attr(block, &["style", "@tablet", "layout"]))
             {
-                return Ok(Value::String(content_of(a)));
+                return Ok(Value::String(slice.to_vec()));
             }
             unsupported("navigation container support classes")
         },
@@ -1523,11 +1725,11 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let content = content_of(a);
-            if empty(Some(&Value::String(content.clone()))) {
+            let slice = content_slice(a);
+            if slice.is_empty() || slice == b"0" {
                 return Ok(a.first().cloned().unwrap_or(Value::Null));
             }
-            let mut processor = TagProcessor::new(content);
+            let mut processor = TagProcessor::new(slice.to_vec());
             let query = wprs_html::tag_processor::Query {
                 tag_name: Some(b"p".to_vec()),
                 ..Default::default()
@@ -1547,16 +1749,19 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let mut block = a.first().cloned().unwrap_or(Value::Null);
-            if block_name(&block).as_deref() == Some(b"core/gallery")
-                && let Value::Array(fields) = &mut block
-                && let Some(Value::Array(inner)) = fields.get_mut(&key("innerBlocks"))
+            let first = a.first().unwrap_or(&Value::Null);
+            if block_name_ref(first) != Some(b"core/gallery") {
+                return Ok(first.clone());
+            }
+            let mut block = first.clone();
+            if let Value::Array(fields) = &mut block
+                && let Some(Value::Array(inner)) = fields.get_mut_bytes(b"innerBlocks")
             {
                 let children: Vec<(Key, Value)> =
                     inner.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
                 for (index, mut child) in children {
                     let child = &mut child;
-                    if block_name(child).as_deref() != Some(b"core/image")
+                    if block_name_ref(child) != Some(b"core/image")
                         || attr(child, &["data-id"]).is_some_and(|v| !matches!(v, Value::Null))
                     {
                         continue;
@@ -1573,7 +1778,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                         Some(_) => return unsupported("gallery image data-id escaping"),
                     };
                     if let Value::Array(fields) = child {
-                        match fields.get_mut(&key("attrs")) {
+                        match fields.get_mut_bytes(b"attrs") {
                             Some(Value::Array(attrs)) => {
                                 attrs.insert(key("data-id"), Value::String(id));
                             }
@@ -1593,23 +1798,23 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
-            if block_name(&block).as_deref() == Some(b"core/latest-posts")
-                && !empty(attr(&block, &["categories"]))
-                && matches!(attr(&block, &["categories"]), Some(Value::String(_)))
+            let first = a.first().unwrap_or(&Value::Null);
+            if block_name_ref(first) == Some(b"core/latest-posts")
+                && !empty(attr(first, &["categories"]))
+                && matches!(attr(first, &["categories"]), Some(Value::String(_)))
             {
                 // array( array( 'id' => absint( $categories ) ) ).
-                let mut block = block;
+                let mut block = first.clone();
                 if let Value::Array(fields) = &mut block
-                    && let Some(Value::Array(attrs)) = fields.get(&key("attrs")).cloned()
+                    && let Some(Value::Array(attrs)) = fields.get_bytes(b"attrs").cloned()
                 {
                     let id = attrs
-                        .get(&key("categories"))
+                        .get_bytes(b"categories")
                         .map_or(0, Value::to_int)
                         .unsigned_abs() as i64;
-                    let mut item = PhpArray::new();
+                    let mut item = PhpArray::with_capacity(1);
                     item.insert(key("id"), Value::Int(id));
-                    let mut list = PhpArray::new();
+                    let mut list = PhpArray::with_capacity(1);
                     list.insert(Key::Int(0), Value::Array(item));
                     let mut attrs = attrs;
                     attrs.insert(key("categories"), Value::Array(list));
@@ -1617,7 +1822,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 }
                 return Ok(block);
             }
-            Ok(block)
+            Ok(first.clone())
         },
     );
     add(
@@ -1627,39 +1832,41 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let mut block = a.first().cloned().unwrap_or(Value::Null);
-            if block_name(&block).as_deref() == Some(b"core/navigation") {
-                for (property, prefix) in [
-                    ("fontStyle", b"var:preset|font-style|".as_slice()),
-                    ("fontWeight", b"var:preset|font-weight|"),
-                    ("textDecoration", b"var:preset|text-decoration|"),
-                    ("textTransform", b"var:preset|text-transform|"),
-                ] {
-                    let value = attr(&block, &["style", "typography", property]);
-                    if empty(value) {
-                        continue;
+            let first = a.first().unwrap_or(&Value::Null);
+            if block_name_ref(first) != Some(b"core/navigation") {
+                return Ok(first.clone());
+            }
+            let mut block = first.clone();
+            for (property, prefix) in [
+                ("fontStyle", b"var:preset|font-style|".as_slice()),
+                ("fontWeight", b"var:preset|font-weight|"),
+                ("textDecoration", b"var:preset|text-decoration|"),
+                ("textTransform", b"var:preset|text-transform|"),
+            ] {
+                let value = attr(&block, &["style", "typography", property]);
+                if empty(value) {
+                    continue;
+                }
+                let updated = match value {
+                    Some(Value::String(v)) => {
+                        let stripped = v.strip_prefix(prefix).unwrap_or(v.as_slice());
+                        let final_val =
+                            if property == "textDecoration" && stripped == b"strikethrough" {
+                                b"line-through".as_slice()
+                            } else {
+                                stripped
+                            };
+                        (final_val != v.as_slice()).then(|| final_val.to_vec())
                     }
-                    let updated = match value {
-                        Some(Value::String(v)) => {
-                            let stripped = v.strip_prefix(prefix).unwrap_or(v.as_slice());
-                            let final_val =
-                                if property == "textDecoration" && stripped == b"strikethrough" {
-                                    b"line-through".as_slice()
-                                } else {
-                                    stripped
-                                };
-                            (final_val != v.as_slice()).then(|| final_val.to_vec())
-                        }
-                        _ => return unsupported("navigation typographic preset migration"),
-                    };
-                    if let Some(new_val) = updated
-                        && let Value::Array(fields) = &mut block
-                        && let Some(Value::Array(attrs)) = fields.get_mut(&key("attrs"))
-                        && let Some(Value::Array(style)) = attrs.get_mut(&key("style"))
-                        && let Some(Value::Array(typography)) = style.get_mut(&key("typography"))
-                    {
-                        typography.insert(key(property), Value::String(new_val));
-                    }
+                    _ => return unsupported("navigation typographic preset migration"),
+                };
+                if let Some(new_val) = updated
+                    && let Value::Array(fields) = &mut block
+                    && let Some(Value::Array(attrs)) = fields.get_mut_bytes(b"attrs")
+                    && let Some(Value::Array(style)) = attrs.get_mut_bytes(b"style")
+                    && let Some(Value::Array(typography)) = style.get_mut_bytes(b"typography")
+                {
+                    typography.insert(key(property), Value::String(new_val));
                 }
             }
             Ok(block)
@@ -1672,18 +1879,17 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
-            // The enhanced-query stack is only ever non-empty below a core/query
-            // block with enhanced pagination, which is not ported.
-            let enhanced = matches!(
-                attr(&block, &["enhancedPagination"]),
-                Some(Value::Bool(true))
-            ) && attr(&block, &["queryId"])
-                .is_some_and(|v| !matches!(v, Value::Null));
-            if block_name(&block).as_deref() == Some(b"core/query") && enhanced {
+            let first = a.first().unwrap_or(&Value::Null);
+            if block_name_ref(first) == Some(b"core/query")
+                && matches!(
+                    attr(first, &["enhancedPagination"]),
+                    Some(Value::Bool(true))
+                )
+                && attr(first, &["queryId"]).is_some_and(|v| !matches!(v, Value::Null))
+            {
                 return unsupported("query enhanced pagination");
             }
-            Ok(block)
+            Ok(first.clone())
         },
     );
     add(
@@ -1693,11 +1899,11 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |ctx, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
-            if block_type_of(&block).is_none() || empty(attr(&block, &["style", "elements"])) {
-                return Ok(block);
+            let first = a.first().unwrap_or(&Value::Null);
+            if block_type_of(first).is_none() || empty(attr(first, &["style", "elements"])) {
+                return Ok(first.clone());
             }
-            ctx.elements_support_styles(block)
+            ctx.elements_support_styles(first.clone())
         },
     );
     add(
@@ -1707,16 +1913,19 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         3,
         |_, a| {
-            let mut block = a.first().cloned().unwrap_or(Value::Null);
+            let first = a.first().unwrap_or(&Value::Null);
             if let Some(Value::Object { properties, .. }) = a.get(2)
-                && let Some(parent) = properties.get(&key("parsed_block"))
+                && let Some(parent) = properties.get_bytes(b"parsed_block")
                 && let Some(layout) =
                     attr(parent, &["layout"]).filter(|v| !matches!(v, Value::Null))
-                && let Value::Array(fields) = &mut block
             {
-                fields.insert(key("parentLayout"), layout.clone());
+                let mut block = first.clone();
+                if let Value::Array(fields) = &mut block {
+                    fields.insert(key("parentLayout"), layout.clone());
+                }
+                return Ok(block);
             }
-            Ok(block)
+            Ok(first.clone())
         },
     );
     add(
@@ -1726,13 +1935,13 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |ctx, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
-            if let Some(Value::String(class)) = attr(&block, &["className"])
-                && class.windows(9).any(|w| w == b"is-style-")
+            let first = a.first().unwrap_or(&Value::Null);
+            if let Some(Value::String(class)) = attr(first, &["className"])
+                && wprs_php::contains_bytes(class, b"is-style-")
             {
-                return ctx.block_style_variation(block);
+                return ctx.block_style_variation(first.clone());
             }
-            Ok(block)
+            Ok(first.clone())
         },
     );
     add(
@@ -1742,14 +1951,14 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |ctx, a| {
-            let block = a.first().cloned().unwrap_or(Value::Null);
-            if let Some(Value::String(css)) = attr(&block, &["style", "css"])
+            let first = a.first().unwrap_or(&Value::Null);
+            if let Some(Value::String(css)) = attr(first, &["style", "css"])
                 && css.iter().any(|c| !b" \t\n\r\0\x0b".contains(c))
-                && block_has_support(block_type_of(&block), &["customCSS"], true)
+                && block_has_support(block_type_of(first), &["customCSS"], true)
             {
-                return ctx.custom_css_support_styles(block);
+                return ctx.custom_css_support_styles(first.clone());
             }
-            Ok(block)
+            Ok(first.clone())
         },
     );
 
@@ -1779,16 +1988,16 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         1,
         |_, a| {
-            let mut context = match a.first() {
-                Some(Value::Array(c)) => c.clone(),
-                _ => PhpArray::new(),
+            let Some(Value::Array(c)) = a.first() else {
+                return Ok(Value::Array(PhpArray::new()));
             };
-            if matches!(context.get(&key("postType")), Some(Value::String(t)) if t == b"wp_template")
-            {
-                context.remove(&key("postId"));
-                context.remove(&key("postType"));
+            if matches!(c.get_bytes(b"postType"), Some(Value::String(t)) if t == b"wp_template") {
+                let mut context = c.clone();
+                context.remove_bytes(b"postId");
+                context.remove_bytes(b"postType");
+                return Ok(Value::Array(context));
             }
-            Ok(Value::Array(context))
+            Ok(Value::Array(c.clone()))
         },
     );
     add(
@@ -1798,9 +2007,9 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         10,
         2,
         |_, a| {
-            let context = a.first().cloned().unwrap_or(Value::Null);
-            let parsed_block = a.get(1).cloned().unwrap_or(Value::Null);
-            Ok(block_core_gallery_render_context(&context, &parsed_block))
+            let context = a.first().unwrap_or(&Value::Null);
+            let parsed_block = a.get(1).unwrap_or(&Value::Null);
+            Ok(block_core_gallery_render_context(context, parsed_block))
         },
     );
     add(
@@ -1811,7 +2020,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
         2,
         |ctx, a| {
             let block = block_of(a);
-            if block_name(block).as_deref() != Some(b"core/tabs") {
+            if block_name_ref(block) != Some(b"core/tabs") {
                 return Ok(a.first().cloned().unwrap_or(Value::Null));
             }
             let tabs_id = match attr(block, &["anchor"]) {
@@ -1823,18 +2032,18 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
             // block's tab-panel children, by anchor or position.
             let mut list = PhpArray::new();
             let inner = match block {
-                Value::Array(fields) => match fields.get(&key("innerBlocks")) {
+                Value::Array(fields) => match fields.get_bytes(b"innerBlocks") {
                     Some(Value::Array(inner)) => inner.clone(),
                     _ => PhpArray::new(),
                 },
                 _ => PhpArray::new(),
             };
             for (_, panels) in inner.iter() {
-                if block_name(panels).as_deref() != Some(b"core/tab-panels") {
+                if block_name_ref(panels) != Some(b"core/tab-panels") {
                     continue;
                 }
                 let tabs = match panels {
-                    Value::Array(fields) => match fields.get(&key("innerBlocks")) {
+                    Value::Array(fields) => match fields.get_bytes(b"innerBlocks") {
                         Some(Value::Array(tabs)) => tabs.clone(),
                         _ => PhpArray::new(),
                     },
@@ -1842,7 +2051,7 @@ pub fn register_defaults<C: RenderContext + 'static>(registry: &mut Registry<C>)
                 };
                 let mut index = 0;
                 for (_, tab) in tabs.iter() {
-                    if block_name(tab).as_deref() != Some(b"core/tab-panel") {
+                    if block_name_ref(tab) != Some(b"core/tab-panel") {
                         continue;
                     }
                     let anchor = attr(tab, &["anchor"]).filter(|v| v.to_bool());
@@ -1970,7 +2179,7 @@ fn dimensions_support(block: &Value, content: Vec<u8>) -> Result<Value, RenderEr
 /// `<mark class="wp-note">` markers (opener and matching closer), keeping the
 /// text they wrap.
 pub fn wp_strip_inline_note_markers(content: Vec<u8>) -> Vec<u8> {
-    if !content.windows(7).any(|w| w == b"wp-note") {
+    if !wprs_php::contains_bytes(&content, b"wp-note") {
         return content;
     }
     let mut processor = TagProcessor::new(content);
@@ -1999,7 +2208,7 @@ pub fn wp_strip_inline_note_markers(content: Vec<u8>) -> Vec<u8> {
 /// adds a unique `galleryId` (PHP `uniqid()` format: 8 hex seconds + 5 hex microseconds)
 /// to the block context when rendering a `core/gallery` block.
 pub fn block_core_gallery_render_context(context: &Value, parsed_block: &Value) -> Value {
-    if block_name(parsed_block).as_deref() == Some(b"core/gallery") {
+    if block_name_ref(parsed_block) == Some(b"core/gallery") {
         let mut out = match context {
             Value::Array(c) => c.clone(),
             _ => PhpArray::new(),
