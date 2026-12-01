@@ -8,7 +8,8 @@
   },
   "hook:wp-admin/includes/class-walker-nav-menu-edit.php:wp_nav_menu_item_custom_fields": {
     "cases": [
-      "taxonomy-api:final-single-remaining-hooks"
+      "taxonomy-api:final-single-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

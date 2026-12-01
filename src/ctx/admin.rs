@@ -41,6 +41,8 @@ impl wprs_admin::upgrade_helpers::UpgradeDbContext for Ctx {
     fn upgrade_constant_str(&self, name: &str) -> Option<String> {
         self.wp_constants.get(name).and_then(|v| match v {
             crate::config::Constant::String(s) => Some(s.clone()),
+            crate::config::Constant::Bool(true) => Some("true".to_owned()),
+            crate::config::Constant::Bool(false) => Some("false".to_owned()),
             _ => None,
         })
     }
@@ -73,5 +75,18 @@ impl wprs_admin::upgrade_helpers::UpgradeDbContext for Ctx {
 
     fn upgrade_current_user_can(&mut self, cap: &str) -> bool {
         wprs_auth::capabilities::current_user_can(self, cap.as_bytes(), &[]).unwrap_or(false)
+    }
+
+    fn upgrade_theme_info(&mut self, slug: &str) -> Option<(String, String, String, bool)> {
+        let theme = crate::wp_theme::wp_get_theme(self, slug.as_bytes()).ok()?;
+        let exists = theme.exists();
+        let name = theme
+            .get(self, "Name")
+            .ok()
+            .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
+            .unwrap_or_default();
+        let stylesheet = String::from_utf8_lossy(theme.get_stylesheet()).into_owned();
+        let template = String::from_utf8_lossy(theme.get_template()).into_owned();
+        Some((name, stylesheet, template, exists))
     }
 }

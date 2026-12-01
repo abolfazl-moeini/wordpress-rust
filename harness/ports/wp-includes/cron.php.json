@@ -132,6 +132,7 @@
     "status": "verified",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme-api:cron",
       "theme:tags-cron-hooks"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -230,6 +231,7 @@
     "status": "verified",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme-api:cron",
       "theme:tags-cron-hooks"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

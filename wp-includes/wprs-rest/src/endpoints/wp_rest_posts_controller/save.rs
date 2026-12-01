@@ -2402,16 +2402,22 @@ pub fn wp_save_post_fields<C: RestContext>(
         },
         None => None,
     };
-    let post_type = match &before {
-        Some(before) => field(before, "post_type"),
-        None => post_type.to_vec(),
+    let post_type = if !post_type.is_empty() {
+        post_type.to_vec()
+    } else if let Some(before) = &before {
+        field(before, "post_type")
+    } else {
+        b"post".to_vec()
     };
     let ty = match post_type.as_slice() {
         b"post" => &posts::POST,
         b"page" => &posts::PAGE,
         _ => return unsupported("wp_insert_post for other post types"),
     };
-    let prepared: Prepared = fields;
+    let mut prepared: Prepared = fields;
+    if before.is_some() {
+        prepared.push(("post_type", post_type));
+    }
     Ok(
         match insert_post_with(ctx, ty, before, &prepared, false, false)? {
             Ok(id) => Ok(id),

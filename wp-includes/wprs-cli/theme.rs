@@ -60,10 +60,10 @@ pub(super) static COMMANDS: &[Command] = &[
     },
     Command {
         path: "theme delete",
-        alias: None,
+        alias: Some("uninstall"),
         synopsis: "[<theme>...] [--all] [--force]",
         params: &[],
-        run: None,
+        run: Some(delete),
     },
     Command {
         path: "theme disable",
@@ -91,7 +91,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<theme|zip|url>... [--version=<version>] [--force] [--activate] [--insecure]",
         params: &[],
-        run: None,
+        run: Some(install),
     },
     Command {
         path: "theme is-active",
@@ -154,14 +154,14 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "[<theme>] [--dir]",
         params: &[],
-        run: None,
+        run: Some(path),
     },
     Command {
         path: "theme search",
         alias: None,
         synopsis: "<search> [--page=<page>] [--per-page=<per-page>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[SEARCH_FORMAT],
+        run: Some(search),
     },
     Command {
         path: "theme status",
@@ -174,8 +174,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "theme update",
         alias: None,
         synopsis: "[<theme>...] [--all] [--exclude=<theme-names>] [--minor] [--patch] [--format=<format>] [--version=<version>] [--dry-run] [--insecure]",
-        params: &[],
-        run: None,
+        params: &[UPDATE_FORMAT],
+        run: Some(update),
     },
 ];
 
@@ -331,17 +331,17 @@ fn get_theme(cli: &mut Cli, name: &str) -> Result<Option<crate::admin::themes::I
     }
 }
 
-/// WP_CLI\Fetchers\Theme::get_check(): wp_get_theme( $name ) when it
-/// exists, else the error with find_inexact_match()'s suggestion over
-/// wp_get_themes().
+/// WP_CLI\Fetchers\Theme::get_check(): calls `wp_get_themes( array( 'errors' => null ) )`
+/// (which refreshes the `theme_roots` site transient), returning the exact
+/// stylesheet match or an error with `find_inexact_match()`'s suggestion.
 pub(super) fn fetch_check(
     cli: &mut Cli,
     name: &str,
 ) -> Result<crate::admin::themes::Installed, Halt> {
-    if let Some(theme) = get_theme(cli, name)? {
-        return Ok(theme);
+    let mut themes = installed(cli)?;
+    if let Some(pos) = themes.iter().position(|t| t.stylesheet == name) {
+        return Ok(themes.swap_remove(pos));
     }
-    let themes = installed(cli)?;
     let lower: Vec<String> = themes.iter().map(|t| t.stylesheet.to_lowercase()).collect();
     let target = name.to_lowercase();
     let options: Vec<&str> = lower.iter().map(String::as_str).collect();
@@ -355,6 +355,23 @@ pub(super) fn fetch_check(
         msg.push_str(&format!(" Did you mean '{inexact}'?"));
     }
     Err(cli.error(&msg))
+}
+
+/// Theme_Command::path: prints themes root or a theme's `style.css` (or dir with `--dir`).
+fn path(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let themes_dir = cli.root.join("wp-content/themes");
+    let out = if let Some(name) = args.first() {
+        let theme = fetch_check(cli, name)?;
+        let mut p = themes_dir.join(theme.stylesheet);
+        if !flag(assoc, "dir") {
+            p.push("style.css");
+        }
+        p
+    } else {
+        themes_dir
+    };
+    cli.line(out.to_string_lossy().as_bytes());
+    Ok(())
 }
 
 /// Theme_Command::is_installed: wp_get_theme( $theme )->exists().
@@ -401,6 +418,61 @@ fn activate(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> 
 /// Theme_Command::enable / disable: both refuse on single-site installs.
 fn multisite_only(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
     Err(cli.error("This is not a multisite installation."))
+}
+
+/// Theme_Command::delete (`@alias uninstall`).
+fn delete(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    let Some(args) = check_optional_args_and_all(cli, args, all)? else {
+        return Ok(());
+    };
+    let force = flag(assoc, "force");
+    let mut successes = 0usize;
+    let mut errors = 0usize;
+    for theme in fetch_many(cli, &args)? {
+        let slug = theme.stylesheet;
+        if is_active_theme(cli, slug)? && !force {
+            if !all {
+                cli.warning(&format!("Can't delete the currently active theme: {slug}"));
+                errors += 1;
+            }
+            continue;
+        }
+        if is_active_parent_theme(cli, slug)? && !force {
+            if !all {
+                cli.warning(&format!(
+                    "Can't delete the parent of the currently active theme: {slug}"
+                ));
+                errors += 1;
+            }
+            continue;
+        }
+        let theme_dir = cli.root.join("wp-content/themes").join(slug);
+        if theme_dir.exists() {
+            match std::fs::remove_dir_all(&theme_dir) {
+                Ok(()) => {
+                    cli.log(format!("Deleted '{slug}' theme.").as_bytes());
+                    successes += 1;
+                }
+                Err(e) => {
+                    cli.warning(&format!("Could not fully remove the theme {slug}: {e}"));
+                    errors += 1;
+                }
+            }
+        } else {
+            cli.warning(&format!("The requested theme {slug} does not exist."));
+            errors += 1;
+        }
+    }
+    report_batch_results(
+        cli,
+        "theme",
+        "deleted",
+        "Deleted",
+        args.len(),
+        successes,
+        errors,
+    )
 }
 
 /// ParseThemeNameInput::check_optional_args_and_all() (default verb 'install').
@@ -684,4 +756,128 @@ fn auto_updates_status(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<
     Formatter::new(assoc, &["name", "status"])
         .prefix("theme")
         .display_items(cli, results)
+}
+
+const UPDATE_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "summary"],
+    default: Some("table"),
+};
+
+/// Theme_Command::update (offline: no remote WordPress.org updates available).
+fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let all = flag(assoc, "all");
+    if !all && args.is_empty() {
+        return Err(cli.error("Please specify one or more themes, or use --all."));
+    }
+    if assoc.get("version").is_some() {
+        return Err(super::unsupported("`wp theme update --version`"));
+    }
+    theme_info::update_check(cli)?;
+    if !all {
+        let existing = installed(cli)?;
+        for name in args {
+            if !existing.iter().any(|t| t.stylesheet == name) {
+                let lower: Vec<String> = existing
+                    .iter()
+                    .map(|t| t.stylesheet.to_lowercase())
+                    .collect();
+                let target = name.to_lowercase();
+                let options: Vec<&str> = lower.iter().map(String::as_str).collect();
+                let inexact = if options.contains(&target.as_str()) {
+                    target
+                } else {
+                    super::suggestion(&target, &options).to_string()
+                };
+                let mut msg = format!("The '{name}' theme could not be found.");
+                if !inexact.is_empty() {
+                    msg.push_str(&format!(" Did you mean '{inexact}'?"));
+                }
+                return Err(cli.error(&msg));
+            }
+        }
+    }
+    let format = assoc
+        .get("format")
+        .map(arg_string)
+        .unwrap_or_else(|| "table".to_string());
+    if matches!(format.as_str(), "json" | "csv") {
+        return Ok(());
+    }
+    if flag(assoc, "dry-run") {
+        cli.log(b"No theme updates available.");
+    } else {
+        cli.success("Theme already updated.");
+    }
+    Ok(())
+}
+
+const SEARCH_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "count", "yaml"],
+    default: Some("table"),
+};
+
+/// Theme_Command::install (CommandWithUpgrade::install).
+fn install(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    let existing = installed(cli)?;
+    let mut errors = 0usize;
+    for slug in args {
+        if slug.is_empty() {
+            cli.warning("Ignoring ambiguous empty slug value.");
+            continue;
+        }
+        if cli.ctx.block_external_http {
+            cli.warning(&format!(
+                "{slug}: An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>."
+            ));
+            if !existing.iter().any(|t| t.stylesheet == slug) {
+                let lower: Vec<String> = existing
+                    .iter()
+                    .map(|t| t.stylesheet.to_lowercase())
+                    .collect();
+                let target = slug.to_lowercase();
+                let options: Vec<&str> = lower.iter().map(String::as_str).collect();
+                let inexact = if options.contains(&target.as_str()) {
+                    target
+                } else {
+                    super::suggestion(&target, &options).to_string()
+                };
+                let mut msg = format!("The '{slug}' theme could not be found.");
+                if !inexact.is_empty() {
+                    msg.push_str(&format!(" Did you mean '{inexact}'?"));
+                }
+                cli.warning(&msg);
+            }
+            errors += 1;
+        } else {
+            return Err(super::unsupported(
+                "installing themes from wordpress.org or zip files",
+            ));
+        }
+    }
+    if errors > 0 {
+        return Err(cli.error("No themes installed."));
+    }
+    if args.len() > 1 {
+        cli.success("Themes already installed.");
+    } else {
+        cli.success("Theme already installed.");
+    }
+    Ok(())
+}
+
+/// Theme_Command::search (CommandWithUpgrade::search).
+fn search(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    if cli.ctx.block_external_http {
+        Err(cli.error(
+            "An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>. Try again",
+        ))
+    } else {
+        Err(super::unsupported(
+            "searching the wordpress.org theme directory",
+        ))
+    }
 }

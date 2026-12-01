@@ -38,6 +38,20 @@ const AUTO_UPDATES_STATUS_FORMAT: Param = Param {
     default: Some("table"),
 };
 
+const UPDATE_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a particular format.",
+    options: &["table", "csv", "json", "summary"],
+    default: Some("table"),
+};
+
+const VERIFY_FORMAT: Param = Param {
+    name: "format",
+    desc: "Render output in a specific format.",
+    options: &["table", "json", "csv", "yaml", "count"],
+    default: Some("table"),
+};
+
 const PLUGIN_OBJ_FIELDS: &[&str] = &[
     "name",
     "status",
@@ -109,7 +123,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<plugin|zip|url>... [--version=<version>] [--force] [--activate] [--activate-network] [--insecure]",
         params: &[],
-        run: None,
+        run: Some(install),
     },
     Command {
         path: "plugin is-active",
@@ -143,8 +157,8 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "plugin search",
         alias: None,
         synopsis: "<search> [--page=<page>] [--per-page=<per-page>] [--field=<field>] [--fields=<fields>] [--format=<format>]",
-        params: &[],
-        run: None,
+        params: &[LIST_FORMAT],
+        run: Some(search),
     },
     Command {
         path: "plugin status",
@@ -171,15 +185,15 @@ pub(super) static COMMANDS: &[Command] = &[
         path: "plugin update",
         alias: None,
         synopsis: "[<plugin>...] [--all] [--exclude=<name>] [--minor] [--patch] [--format=<format>] [--version=<version>] [--dry-run] [--insecure]",
-        params: &[],
-        run: None,
+        params: &[UPDATE_FORMAT],
+        run: Some(update),
     },
     Command {
         path: "plugin verify-checksums",
         alias: None,
         synopsis: "[<plugin>...] [--all] [--strict] [--version=<version>] [--format=<format>] [--insecure] [--exclude=<name>]",
-        params: &[],
-        run: None,
+        params: &[VERIFY_FORMAT],
+        run: Some(verify_checksums),
     },
 ];
 
@@ -215,7 +229,7 @@ fn optional_args_and_all(
 /// wp_update_plugins() offline (the CommandWithUpgrade `upgrade_refresh`
 /// that `status` runs first): no plugin is installed, so `checked` is empty
 /// and a due check only stamps last_checked, as when the request fails.
-fn update_check(cli: &mut Cli) -> Result<(), Halt> {
+pub(super) fn update_check(cli: &mut Cli) -> Result<(), Halt> {
     crate::admin::require_unhooked(&mut cli.ctx, "plugins_update_check_locales")
         .map_err(super::theme::admin_error)?;
     crate::admin::themes::offline_update_check(&mut cli.ctx, "update_plugins", 12 * 3600, &[])
@@ -308,22 +322,99 @@ fn is_installed(_cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), 
 
 /// Plugin_Command::path. Without a plugin it prints WP_PLUGIN_DIR, which
 /// wprs does not have.
+/// Plugin_Command::path.
 fn path(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
     match args.first() {
         Some(name) => Err(not_found(cli, name)),
-        None => Err(super::unsupported("`wp plugin path` without a plugin")),
+        None => {
+            let dir = cli.root.join("wp-content/plugins");
+            cli.line(dir.to_string_lossy().as_bytes());
+            Ok(())
+        }
     }
 }
 
-/// Plugin_Command::status. Without a plugin it lists the installed and
-/// must-use plugins; wprs has no must-use plugin list.
-fn status(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
-    match args.first() {
-        Some(name) => {
-            update_check(cli)?;
-            Err(not_found(cli, name))
+/// Scan `wp-content/mu-plugins/*.php` like WordPress's `get_mu_plugins()`.
+fn mu_plugins(root: &std::path::Path) -> Vec<(String, String)> {
+    let dir = root.join("wp-content/mu-plugins");
+    let Ok(entries) = std::fs::read_dir(&dir) else {
+        return Vec::new();
+    };
+    let mut files: Vec<String> = entries
+        .flatten()
+        .filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with('.') || !name.ends_with(".php") {
+                return None;
+            }
+            entry.path().is_file().then_some(name)
+        })
+        .collect();
+    files.sort();
+    files
+        .into_iter()
+        .map(|file| {
+            let version = read_plugin_header_version(&dir.join(&file));
+            let name = file.strip_suffix(".php").unwrap_or(&file).to_string();
+            (name, version)
+        })
+        .collect()
+}
+
+/// Extract `Version:` from the first 8 KiB of a plugin file (`get_file_data`).
+fn read_plugin_header_version(path: &std::path::Path) -> String {
+    use std::io::Read;
+    let Ok(mut file) = std::fs::File::open(path) else {
+        return String::new();
+    };
+    let mut buf = vec![0u8; 8192];
+    let n = file.read(&mut buf).unwrap_or(0);
+    let text = String::from_utf8_lossy(&buf[..n]).replace('\r', "\n");
+    for line in text.lines() {
+        let trimmed = line.trim_start_matches([' ', '\t', '/', '*', '#', '@']);
+        if trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("version:") {
+            let val = trimmed[8..].trim();
+            let val = val
+                .split("*/")
+                .next()
+                .unwrap_or(val)
+                .split("?>")
+                .next()
+                .unwrap_or(val)
+                .trim();
+            return val.to_string();
         }
-        None => Err(super::unsupported("`wp plugin status` without a plugin")),
+    }
+    String::new()
+}
+
+/// Plugin_Command::status (CommandWithUpgrade::status / status_all).
+fn status(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    update_check(cli)?;
+    match args.first() {
+        Some(name) => Err(not_found(cli, name)),
+        None => {
+            let items = mu_plugins(&cli.root);
+            let n = items.len();
+            let noun = if n == 1 { "plugin" } else { "plugins" };
+            cli.log(format!("{n} installed {noun}:").as_bytes());
+            let padding = items.iter().map(|(name, _)| name.len()).max().unwrap_or(0);
+            for (name, version) in &items {
+                let mut line = format!("  M {name:<padding$}");
+                if !version.is_empty() {
+                    line.push(' ');
+                    line.push_str(version);
+                }
+                cli.line(line.as_bytes());
+            }
+            cli.line(b"");
+            if items.is_empty() {
+                cli.line(b"Legend: ");
+            } else {
+                cli.line(b"Legend: M = Must Use");
+            }
+            Ok(())
+        }
     }
 }
 
@@ -372,4 +463,71 @@ fn auto_updates_status(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<
     Formatter::new(assoc, &["name", "status"])
         .prefix("plugin")
         .display_items(cli, Vec::new())
+}
+
+/// Plugin_Command::update (CommandWithUpgrade::update_many).
+fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let Some(args) = optional_args_and_all(cli, args, assoc, "installed")? else {
+        return Ok(());
+    };
+    update_check(cli)?;
+    get_many(cli, &args);
+    let failed = args.len();
+    Err(cli.error(&format!("No plugins updated ({failed} failed).")))
+}
+
+/// Checksum_Plugin_Command::__invoke (`wp plugin verify-checksums`).
+fn verify_checksums(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if flag(assoc, "all") {
+        cli.success("Plugin already verified.");
+        return Ok(());
+    }
+    get_many(cli, args);
+    Err(cli.error(
+        "You need to specify either one or more plugin slugs to check or use the --all flag to check all plugins.",
+    ))
+}
+
+/// Plugin_Command::install (CommandWithUpgrade::install).
+fn install(cli: &mut Cli, args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    let mut errors = 0usize;
+    for slug in args {
+        if slug.is_empty() {
+            cli.warning("Ignoring ambiguous empty slug value.");
+            continue;
+        }
+        if cli.ctx.block_external_http {
+            cli.warning(&format!(
+                "{slug}: An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>."
+            ));
+            cli.warning(&format!("The '{slug}' plugin could not be found."));
+            errors += 1;
+        } else {
+            return Err(super::unsupported(
+                "installing plugins from wordpress.org or zip files",
+            ));
+        }
+    }
+    if errors > 0 {
+        return Err(cli.error("No plugins installed."));
+    }
+    if args.len() > 1 {
+        cli.success("Plugins already installed.");
+    } else {
+        cli.success("Plugin already installed.");
+    }
+    Ok(())
+}
+
+/// Plugin_Command::search (CommandWithUpgrade::search).
+fn search(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    if cli.ctx.block_external_http {
+        Err(cli.error(
+            "An unexpected error occurred. Something may be wrong with WordPress.org or this server&#8217;s configuration. If you continue to have problems, please try the <a href=\"https://wordpress.org/support/forums/\">support forums</a>. Try again",
+        ))
+    } else {
+        Err(super::unsupported(
+            "searching the wordpress.org plugin directory",
+        ))
+    }
 }

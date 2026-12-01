@@ -83,6 +83,102 @@ def program(rng):
     return {'op': 'cron', 'steps': steps}
 
 
+def hook_programs():
+    """Deterministic differential coverage for all 11 hooks in wp-includes/cron.php."""
+    return [
+        # cron_schedules: add custom schedule, core keys win over override
+        {'op': 'cron', 'steps': [
+            ['set_cron', {'version': 2}],
+            ['filter', 'cron_schedules', {'every_five': {'interval': 300, 'display': 'Every 5 Min'}, 'hourly': {'interval': 1, 'display': 'Override'}}],
+            ['schedules'],
+            ['event', 3000000000, 'every_five', 'my_hook', [], True],
+            ['get_schedule', 'my_hook', []],
+            ['dump'],
+        ]},
+        # pre_schedule_event: short-circuit false/true/wp_error on single and recurring
+        {'op': 'cron', 'steps': [
+            ['set_cron', {'version': 2}],
+            ['filter', 'pre_schedule_event', False],
+            ['single', 3000000000, 'my_hook', [], False],
+            ['single', 3000000000, 'my_hook', [], True],
+            ['event', 3000000000, 'hourly', 'my_hook', [], True],
+            ['filter', 'pre_schedule_event', 'wp_error'],
+            ['single', 3000000000, 'my_hook', [], False],
+            ['single', 3000000000, 'my_hook', [], True],
+            ['filter', 'pre_schedule_event', True],
+            ['event', 3000000000, 'hourly', 'my_hook', [], True],
+            ['dump'],
+        ]},
+        # schedule_event: disallowing event via filter
+        {'op': 'cron', 'steps': [
+            ['set_cron', {'version': 2}],
+            ['filter', 'schedule_event', False],
+            ['single', 3000000000, 'my_hook', [], False],
+            ['single', 3000000000, 'my_hook', [], True],
+            ['event', 3000000000, 'hourly', 'my_hook', [], False],
+            ['event', 3000000000, 'hourly', 'my_hook', [], True],
+            ['dump'],
+        ]},
+        # pre_reschedule_event: short-circuit on valid timestamp (never touches time())
+        {'op': 'cron', 'steps': [
+            ['set_cron', {'version': 2}],
+            ['filter', 'pre_reschedule_event', False],
+            ['reschedule', 3000000000, 'hourly', 'my_hook', [], False],
+            ['reschedule', 3000000000, 'hourly', 'my_hook', [], True],
+            ['filter', 'pre_reschedule_event', 'wp_error'],
+            ['reschedule', 3000000000, 'hourly', 'my_hook', [], False],
+            ['reschedule', 3000000000, 'hourly', 'my_hook', [], True],
+            ['filter', 'pre_reschedule_event', True],
+            ['reschedule', 3000000000, 'hourly', 'my_hook', [], True],
+            ['dump'],
+        ]},
+        # pre_unschedule_event, pre_clear_scheduled_hook, pre_unschedule_hook
+        {'op': 'cron', 'steps': [
+            ['set_cron', {'version': 2}],
+            ['event', 3000000000, 'hourly', 'my_hook', [], True],
+            ['filter', 'pre_unschedule_event', False],
+            ['unschedule', 3000000000, 'my_hook', [], False],
+            ['unschedule', 3000000000, 'my_hook', [], True],
+            ['filter', 'pre_unschedule_event', 'wp_error'],
+            ['unschedule', 3000000000, 'my_hook', [], True],
+            ['filter', 'pre_clear_scheduled_hook', False],
+            ['clear', 'my_hook', [], False],
+            ['clear', 'my_hook', [], True],
+            ['filter', 'pre_clear_scheduled_hook', 7],
+            ['clear', 'my_hook', [], True],
+            ['filter', 'pre_unschedule_hook', False],
+            ['unschedule_hook', 'my_hook', False],
+            ['unschedule_hook', 'my_hook', True],
+            ['filter', 'pre_unschedule_hook', 4],
+            ['unschedule_hook', 'my_hook', True],
+            ['dump'],
+        ]},
+        # pre_get_scheduled_event, wp_next_scheduled, get_schedule, pre_get_ready_cron_jobs
+        {'op': 'cron', 'steps': [
+            ['set_cron', {'version': 2}],
+            ['event', 3000000000, 'hourly', 'my_hook', [1], True],
+            ['next', 'my_hook', [1]],
+            ['filter', 'wp_next_scheduled', 3000099999],
+            ['next', 'my_hook', [1]],
+            ['filter', 'wp_next_scheduled', False],
+            ['next', 'my_hook', [1]],
+            ['filter', 'wp_next_scheduled', None],
+            ['filter', 'get_schedule', 'custom_override'],
+            ['get_schedule', 'my_hook', [1]],
+            ['get_schedule', 'missing_hook', []],
+            ['filter', 'get_schedule', None],
+            ['filter', 'pre_get_scheduled_event', False],
+            ['get_event', 'my_hook', [1], None],
+            ['next', 'my_hook', [1]],
+            ['get_schedule', 'my_hook', [1]],
+            ['filter', 'pre_get_scheduled_event', None],
+            ['filter', 'pre_get_ready_cron_jobs', {'1000': {'h': {}}}],
+            ['ready'],
+            ['dump'],
+        ]},
+    ]
+
+
 def programs(count=1000):
     rng = random.Random(20261212)
-    return [program(rng) for _ in range(count)]
+    return [program(rng) for _ in range(count)] + hook_programs()

@@ -102,6 +102,20 @@
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
+  "hook:wp-includes/update.php:dynamic: \"update_plugins_{$hostname}\"": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ],
+    "unverified": "The translation composite has no differential observation of this hook through its corresponding production caller."
+  },
+  "hook:wp-includes/update.php:dynamic: \"update_themes_{$hostname}\"": {
+    "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ],
+    "unverified": "The translation composite has no differential observation of this hook through its corresponding production caller."
+  },
   "hook:wp-includes/update.php:plugins_update_check_locales": {
     "cases": [
       "taxonomy-api:core-final-remaining-classes-hooks"
@@ -118,7 +132,8 @@
   },
   "hook:wp-includes/update.php:wp_get_update_data": {
     "cases": [
-      "taxonomy-api:core-final-remaining-classes-hooks"
+      "taxonomy-api:core-final-remaining-classes-hooks",
+      "upgrade-api:update-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "unverified": "PHP uses a fixed hook count and does not exercise this symbol."

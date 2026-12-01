@@ -15,7 +15,8 @@
   },
   "hook:wp-admin/includes/class-wp-themes-list-table.php:theme_action_links": {
     "cases": [
-      "taxonomy-api:misc-two-one-remaining-hooks"
+      "taxonomy-api:misc-two-one-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

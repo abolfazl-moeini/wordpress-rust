@@ -13,12 +13,16 @@ mod comment;
 mod comment_list;
 mod comment_meta;
 mod comment_write;
+mod config;
 mod core;
 mod cron;
 mod db;
 mod embed;
+mod eval_import;
 mod export;
 mod format;
+mod help;
+mod i18n;
 mod init;
 mod language;
 mod maintenance_mode;
@@ -29,14 +33,17 @@ mod media_regenerate;
 mod menu;
 mod menu_item;
 mod meta;
+mod multisite;
 mod object_terms;
 mod option;
+mod package;
 mod plugin;
 mod post;
 mod post_meta;
 mod post_type;
 mod rewrite;
 mod role;
+mod scaffold;
 mod search_replace;
 mod site;
 mod taxonomy;
@@ -65,24 +72,31 @@ static TABLES: &[&[Command]] = &[
     cli_cmd::COMMANDS,
     comment::COMMANDS,
     comment_meta::COMMANDS,
+    config::COMMANDS,
     core::COMMANDS,
     cron::COMMANDS,
     db::COMMANDS,
     embed::COMMANDS,
+    eval_import::COMMANDS,
     export::COMMANDS,
+    help::COMMANDS,
+    i18n::COMMANDS,
     language::COMMANDS,
     maintenance_mode::COMMANDS,
     menu::COMMANDS,
     media::COMMANDS,
     menu_item::COMMANDS,
+    multisite::COMMANDS,
     object_terms::COMMANDS,
     option::COMMANDS,
+    package::COMMANDS,
     plugin::COMMANDS,
     post::COMMANDS,
     post_meta::COMMANDS,
     post_type::COMMANDS,
     rewrite::COMMANDS,
     role::COMMANDS,
+    scaffold::COMMANDS,
     search_replace::COMMANDS,
     site::COMMANDS,
     taxonomy::COMMANDS,
@@ -268,6 +282,9 @@ pub(super) struct Globals {
     pub quiet: bool,
     /// Whether --url was given (WP_CLI::set_url sets REQUEST_URI).
     url: bool,
+    url_value: Option<String>,
+    /// Optional `--user=<id|login|email>` global parameter.
+    user: Option<String>,
 }
 
 fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
@@ -276,6 +293,8 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         path: None,
         quiet: false,
         url: false,
+        url_value: None,
+        user: None,
     };
     if let Some(value) = assoc.remove("config") {
         match value {
@@ -289,7 +308,12 @@ fn take_globals(assoc: &mut Assoc) -> Result<Globals, Halt> {
         };
         match (*name, value) {
             ("path", Arg::Str(path)) => globals.path = Some(path.into()),
-            ("url", Arg::Str(_)) => globals.url = true,
+            ("url", Arg::Str(u)) => {
+                globals.url = true;
+                globals.url_value = Some(u);
+            }
+            ("user", Arg::Str(u)) => globals.user = Some(u),
+            ("skip-plugins" | "skip-themes" | "skip-packages", _) => {}
             ("color", _) => {}
             ("quiet", Arg::Bool(quiet)) => globals.quiet = quiet,
             _ => {
@@ -304,7 +328,7 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
     let (positional, mut assoc) = parse_args(argv);
     let globals = take_globals(&mut assoc)?;
     let Some(top) = positional.first() else {
-        return Err(unsupported("'wp help'"));
+        return help::run_help(&[]);
     };
     let all = || TABLES.iter().flat_map(|table| table.iter());
     if !all().any(|c| c.path.split(' ').next() == Some(top.as_str())) {
@@ -373,11 +397,38 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
         return Err(unsupported(format_args!("'wp {}' yet", command.path)));
     };
     let args = positional[depth..].to_vec();
+    if command.synopsis.contains("--url=")
+        && let Some(ref url_val) = globals.url_value
+    {
+        assoc.set("url", Arg::Str(url_val.clone()));
+    }
     let (args, assoc) = validate(command, args, assoc)?;
+    if let Some(result) = cli_cmd::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    if let Some(result) = help::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    if let Some(result) = config::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    if let Some(result) = i18n::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    if let Some(result) = package::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
+    if let Some(result) = eval_import::try_run_before_wp_load(command.path, &globals, &args, &assoc)
+    {
+        return result;
+    }
+    if let Some(result) = core::try_run_before_wp_load(command.path, &globals, &args, &assoc) {
+        return result;
+    }
     if let Some(result) = db::try_run_after_wp_config_load(command.path, &globals, &args, &assoc) {
         return result;
     }
-    let (ctx, db_config) = boot(&globals)?;
+    let (ctx, db_config) = boot(&globals, command.path)?;
     let mut cli = Cli {
         ctx,
         db_config,
@@ -388,6 +439,10 @@ fn dispatch(argv: Vec<String>) -> Result<(), Halt> {
             root.canonicalize().unwrap_or(root)
         },
     };
+    if let Some(user_arg) = &globals.user {
+        let uid = user::fetch_check(&mut cli, user_arg)?;
+        wprs_rest::RestContext::set_current_user(&mut cli.ctx, uid as u64);
+    }
     run(&mut cli, &args, &assoc)
 }
 
@@ -405,7 +460,7 @@ pub(super) fn read_db_config(globals: &Globals) -> Result<wprs_db::DatabaseConfi
 }
 
 /// The booted site's request context (ADR 0016: a logged-out GET of `/`).
-fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
+fn boot(globals: &Globals, command: &str) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
     let root = globals.path.clone().unwrap_or_else(|| PathBuf::from("."));
     let config = match (&globals.config, &globals.path) {
         (Some(config), _) => config.clone(),
@@ -435,11 +490,19 @@ fn boot(globals: &Globals) -> Result<(Ctx, wprs_db::DatabaseConfig), Halt> {
         ..Ctx::booted(&boot, "GET", connection)
     };
     // Runner::load_wordpress: without --user, kses_remove_filters on init.
-    wprs_theme::ThemeContext::theme_state(&mut ctx)
-        .features
-        .get_mut::<wprs_rest::KsesFiltersRemoved>()
-        .0 = true;
-    init::core_cron_events(&mut ctx)?;
+    if globals.user.is_none() {
+        wprs_theme::ThemeContext::theme_state(&mut ctx)
+            .features
+            .get_mut::<wprs_rest::KsesFiltersRemoved>()
+            .0 = true;
+    }
+    // WP_CLI::Runner defines WP_INSTALLING for these commands. In that mode
+    // WP_Recovery_Mode::initialize does not schedule its cleanup event.
+    let installing = matches!(
+        command,
+        "core is-installed" | "core update-db" | "core install" | "core multisite-install"
+    );
+    init::core_cron_events(&mut ctx, installing)?;
     init::core_block_css_files(&mut ctx, &root)?;
     init::check_theme_switched(&mut ctx)?;
     Ok((ctx, db_config))
@@ -817,13 +880,71 @@ fn export_string(s: &[u8], out: &mut Vec<u8>) {
     out.push(b'\'');
 }
 
+/// PHP 8.3 var_export() of a float (serialize_precision = -1, always with a
+/// decimal point or exponent, uppercase E).
+fn export_float(value: f64, out: &mut Vec<u8>) {
+    if value.is_nan() {
+        out.extend_from_slice(b"NAN");
+        return;
+    }
+    if value.is_infinite() {
+        out.extend_from_slice(if value.is_sign_negative() {
+            b"-INF"
+        } else {
+            b"INF"
+        });
+        return;
+    }
+    if value == 0.0 {
+        out.extend_from_slice(if value.is_sign_negative() {
+            b"-0.0"
+        } else {
+            b"0.0"
+        });
+        return;
+    }
+    let sign = if value.is_sign_negative() { "-" } else { "" };
+    let scientific = format!("{:e}", value.abs());
+    let (mantissa, exponent) = scientific.split_once('e').expect("scientific format");
+    let exponent: i32 = exponent.parse().expect("scientific exponent");
+    let text = if !(-4..17).contains(&exponent) {
+        let fraction = if mantissa.contains('.') { "" } else { ".0" };
+        format!("{sign}{mantissa}{fraction}E{exponent:+}")
+    } else {
+        let digits = mantissa.replace('.', "");
+        let point = exponent + 1;
+        if point <= 0 {
+            format!("{sign}0.{}{digits}", "0".repeat((-point) as usize))
+        } else if point as usize >= digits.len() {
+            format!(
+                "{sign}{digits}{}.0",
+                "0".repeat(point as usize - digits.len())
+            )
+        } else {
+            let (whole, fraction) = digits.split_at(point as usize);
+            format!("{sign}{whole}.{fraction}")
+        }
+    };
+    out.extend_from_slice(text.as_bytes());
+}
+
+/// Strip PHP's `\0*\0` (protected) or `\0Class\0` (private) property prefix.
+fn unmangle_property_key(s: &[u8]) -> &[u8] {
+    if let Some(rest) = s.strip_prefix(b"\0")
+        && let Some(end) = rest.iter().position(|&b| b == 0)
+    {
+        return &rest[end + 1..];
+    }
+    s
+}
+
 /// PHP's var_export( $value, true ) (php_var_export_ex).
 pub(super) fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Result<(), Halt> {
     match value {
         Value::Null => out.extend_from_slice(b"NULL"),
         Value::Bool(b) => out.extend_from_slice(if *b { b"true" } else { b"false" }),
         Value::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
-        Value::Float(_) => return Err(unsupported("var_export() of floats")),
+        Value::Float(f) => export_float(*f, out),
         Value::String(s) => export_string(s, out),
         Value::Object { class, properties } if class.eq_ignore_ascii_case("stdClass") => {
             // PHP 7.3+: `(object) array(` with properties at level + 2.
@@ -847,6 +968,32 @@ pub(super) fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Resu
             }
             out.push(b')');
         }
+        Value::Object { class, properties } => {
+            // PHP 7.3+: `\Class::__set_state(array(` with properties at level + 2.
+            if level > 1 {
+                out.push(b'\n');
+                out.extend(std::iter::repeat_n(b' ', level - 1));
+            }
+            if !class.starts_with('\\') {
+                out.push(b'\\');
+            }
+            out.extend_from_slice(class.as_bytes());
+            out.extend_from_slice(b"::__set_state(array(\n");
+            for (key, item) in properties.iter() {
+                out.extend(std::iter::repeat_n(b' ', level + 2));
+                match key {
+                    Key::Int(n) => out.extend_from_slice(n.to_string().as_bytes()),
+                    Key::String(s) => export_string(unmangle_property_key(s), out),
+                }
+                out.extend_from_slice(b" => ");
+                var_export(item, level + 2, out)?;
+                out.extend_from_slice(b",\n");
+            }
+            if level > 1 {
+                out.extend(std::iter::repeat_n(b' ', level - 1));
+            }
+            out.extend_from_slice(b"))");
+        }
         Value::Array(array) => {
             if level > 1 {
                 out.push(b'\n');
@@ -868,7 +1015,6 @@ pub(super) fn var_export(value: &Value, level: usize, out: &mut Vec<u8>) -> Resu
             }
             out.push(b')');
         }
-        Value::Object { .. } => return Err(unsupported("var_export() of objects")),
     }
     Ok(())
 }
@@ -992,6 +1138,41 @@ mod tests {
         assert_eq!(
             String::from_utf8(out).unwrap(),
             "array (\n  'a' => \n  array (\n    0 => 1,\n    1 => 'it\\'s',\n  ),\n  'b' => true,\n  'c' => NULL,\n)"
+        );
+    }
+
+    #[test]
+    fn var_export_floats_and_objects() {
+        for (f, expected) in [
+            (0.0, "0.0"),
+            (-0.0, "-0.0"),
+            (1.0, "1.0"),
+            (1.5, "1.5"),
+            (1e16, "10000000000000000.0"),
+            (1e17, "1.0E+17"),
+            (0.0001, "0.0001"),
+            (1e-5, "1.0E-5"),
+            (f64::INFINITY, "INF"),
+            (f64::NEG_INFINITY, "-INF"),
+            (f64::NAN, "NAN"),
+        ] {
+            let mut out = Vec::new();
+            var_export(&Value::Float(f), 1, &mut out).unwrap();
+            assert_eq!(String::from_utf8(out).unwrap(), expected);
+        }
+        let mut props = PhpArray::new();
+        props.insert(Key::from_bytes(b"a".to_vec()), Value::Int(1));
+        props.insert(Key::from_bytes(b"\0*\0b".to_vec()), Value::Int(2));
+        props.insert(Key::from_bytes(b"\0Bar\0c".to_vec()), Value::Int(3));
+        let obj = Value::Object {
+            class: "Bar".into(),
+            properties: props,
+        };
+        let mut out = Vec::new();
+        var_export(&obj, 1, &mut out).unwrap();
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "\\Bar::__set_state(array(\n   'a' => 1,\n   'b' => 2,\n   'c' => 3,\n))"
         );
     }
 }

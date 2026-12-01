@@ -174,7 +174,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user>...",
         params: &[],
-        run: None,
+        run: Some(super::multisite::not_multisite),
     },
     Command {
         path: "user term",
@@ -188,7 +188,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<user>...",
         params: &[],
-        run: None,
+        run: Some(super::multisite::not_multisite),
     },
     Command {
         path: "user update",

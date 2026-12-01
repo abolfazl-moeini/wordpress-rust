@@ -50,6 +50,7 @@
   "function:wp-admin/includes/upgrade.php:make_site_theme": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::make_site_theme",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:make_site_theme"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -57,6 +58,7 @@
   "function:wp-admin/includes/upgrade.php:make_site_theme_from_default": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::make_site_theme_from_default",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:make_site_theme"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -64,6 +66,7 @@
   "function:wp-admin/includes/upgrade.php:make_site_theme_from_oldschool": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::make_site_theme_from_oldschool",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:make_site_theme"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -113,6 +116,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_100": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_100",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -120,6 +124,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_101": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_101",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -127,6 +132,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_110": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_110",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -134,6 +140,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_130": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_130",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -141,6 +148,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_160": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_160",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -148,6 +156,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_210": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_210",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -155,6 +164,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_230": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_230",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -162,6 +172,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_230_old_tables": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_230_old_tables",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -169,6 +180,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_230_options_table": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_230_options_table",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_100"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -176,6 +188,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_250": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_250",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -183,6 +196,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_252": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_252",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -190,6 +204,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_260": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_260",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -197,6 +212,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_270": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_270",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -204,6 +220,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_280": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_280",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -211,6 +228,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_290": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_290",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -218,6 +236,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_300": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_300",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -225,6 +244,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_330": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_330",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -232,6 +252,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_340": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_340",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -239,6 +260,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_350": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_350",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -246,6 +268,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_370": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_370",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -253,6 +276,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_372": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_372",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -260,6 +284,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_380": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_380",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -267,6 +292,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_400": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_400",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -280,6 +306,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_430": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_430",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -287,6 +314,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_430_fix_comments": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_430_fix_comments",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -300,6 +328,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_440": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_440",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -307,6 +336,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_450": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_450",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -314,6 +344,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_460": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_460",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -405,6 +436,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_network": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_network",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -412,6 +444,7 @@
   "function:wp-admin/includes/upgrade.php:upgrade_old_slugs": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::upgrade_old_slugs",
     "cases": [
+      "upgrade-api:historical",
       "suite:upgrade_250"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -437,6 +470,7 @@
   "function:wp-admin/includes/upgrade.php:wp_install_maybe_enable_pretty_permalinks": {
     "rust": "wp-admin/wprs-admin/src/upgrade_legacy.rs::wp_install_maybe_enable_pretty_permalinks",
     "cases": [
+      "upgrade-api:upgrade-schema-extra",
       "suite:wp_install_maybe_enable_pretty_permalinks"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

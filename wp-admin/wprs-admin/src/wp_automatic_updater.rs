@@ -37,6 +37,37 @@ fn prop_str(val: &Value, name: &str) -> String {
         .unwrap_or_default()
 }
 
+fn prop_bool(val: &Value, name: &str) -> bool {
+    obj_props(val)
+        .and_then(|p| p.get(&key(name)))
+        .is_some_and(Value::to_bool)
+}
+
+fn version_cmp_au(a: &str, b: &str) -> std::cmp::Ordering {
+    let parse = |s: &str| -> Vec<u64> {
+        s.split('.')
+            .map(|p| {
+                p.chars()
+                    .take_while(|c| c.is_ascii_digit())
+                    .collect::<String>()
+                    .parse::<u64>()
+                    .unwrap_or(0)
+            })
+            .collect()
+    };
+    let va = parse(a);
+    let vb = parse(b);
+    let len = va.len().max(vb.len());
+    for i in 0..len {
+        let pa = va.get(i).copied().unwrap_or(0);
+        let pb = vb.get(i).copied().unwrap_or(0);
+        if pa != pb {
+            return pa.cmp(&pb);
+        }
+    }
+    std::cmp::Ordering::Equal
+}
+
 fn wp_specialchars_decode_quotes(s: &str) -> String {
     s.replace("&quot;", "\"")
         .replace("&#039;", "'")
@@ -217,6 +248,182 @@ impl WpAutomaticUpdater {
     pub fn has_fatal_error(&self) -> bool {
         let maintenance = Path::new(&self.abspath).join(".maintenance");
         maintenance.exists()
+    }
+
+    /// `WP_Automatic_Updater::has_fatal_error()` loopback SSL verify filter (`https_local_ssl_verify`).
+    pub fn check_local_ssl_verify<C: UpgradeDbContext>(&self, ctx: &mut C, url: &str) -> bool {
+        apply_filters(
+            ctx,
+            "https_local_ssl_verify",
+            Value::Bool(false),
+            &[Value::String(url.as_bytes().to_vec())],
+        )
+        .to_bool()
+    }
+
+    /// `WP_Automatic_Updater::should_update()`.
+    pub fn should_update<C: UpgradeDbContext + MailContext>(
+        &self,
+        ctx: &mut C,
+        kind: &str,
+        item: &Value,
+        context: &str,
+    ) -> Result<bool, ModelError> {
+        if self.is_disabled(ctx) {
+            return Ok(false);
+        }
+
+        if self.is_vcs_checkout(ctx, context) {
+            if kind == "core" {
+                let _ = self.send_core_update_notification_email(ctx, item)?;
+            }
+            return Ok(false);
+        }
+
+        let mut update = match kind {
+            "core" => {
+                let offered = prop_str(item, "current");
+                crate::wp_upgrader::CoreUpgrader::should_update_to_version(ctx, &offered)?
+            }
+            "plugin" | "theme" => {
+                let mut u = prop_bool(item, "autoupdate");
+                if !u && crate::update::wp_is_auto_update_enabled_for_type(ctx, kind) {
+                    let opt_name = format!("auto_update_{kind}s");
+                    let list =
+                        wprs_options::get(ctx, &opt_name, Some(Value::Array(PhpArray::new())))?;
+                    let item_key = prop_str(item, kind);
+                    if let Value::Array(arr) = list {
+                        u = arr
+                            .iter()
+                            .any(|(_, v)| v.to_string_bytes() == item_key.as_bytes());
+                    }
+                }
+                u
+            }
+            _ => prop_bool(item, "autoupdate"),
+        };
+
+        if prop_bool(item, "disable_autoupdate") {
+            update = false;
+        }
+
+        update = apply_filters(
+            ctx,
+            &format!("auto_update_{kind}"),
+            Value::Bool(update),
+            std::slice::from_ref(item),
+        )
+        .to_bool();
+
+        if !update {
+            if kind == "core" {
+                let _ = self.send_core_update_notification_email(ctx, item)?;
+            }
+            return Ok(false);
+        }
+
+        if kind == "core" {
+            let req_php = prop_str(item, "php_version");
+            if !req_php.is_empty() && version_cmp_au("8.3.0", &req_php) == std::cmp::Ordering::Less
+            {
+                return Ok(false);
+            }
+            let req_mysql = prop_str(item, "mysql_version");
+            if !req_mysql.is_empty() {
+                let rows = ctx.upgrade_query_rows("SELECT VERSION()")?;
+                let db_ver = rows
+                    .first()
+                    .and_then(|r| r.first())
+                    .and_then(|(_, v)| v.as_deref())
+                    .map(|b| String::from_utf8_lossy(b).into_owned())
+                    .unwrap_or_default();
+                let clean_db = db_ver.split('-').next().unwrap_or(&db_ver);
+                if version_cmp_au(clean_db, &req_mysql) == std::cmp::Ordering::Less {
+                    return Ok(false);
+                }
+            }
+        }
+
+        if matches!(kind, "plugin" | "theme") {
+            let req_php = prop_str(item, "requires_php");
+            if !req_php.is_empty() && version_cmp_au("8.3.0", &req_php) == std::cmp::Ordering::Less
+            {
+                return Ok(false);
+            }
+        }
+
+        Ok(true)
+    }
+
+    /// `WP_Automatic_Updater::update()` (checks `should_update`; refuses offline execution).
+    pub fn update<C: UpgradeDbContext + MailContext>(
+        &mut self,
+        ctx: &mut C,
+        kind: &str,
+        item: &Value,
+    ) -> Result<Value, ModelError> {
+        let context = self.abspath.clone();
+        if !self.should_update(ctx, kind, item, &context)? {
+            return Ok(Value::Bool(false));
+        }
+        wprs_hooks::do_action(
+            ctx,
+            "pre_auto_update",
+            &[
+                Value::String(kind.as_bytes().to_vec()),
+                item.clone(),
+                Value::String(context.into_bytes()),
+            ],
+        );
+        Err(ModelError::Unsupported(
+            "remote WP_Automatic_Updater::update is disabled offline",
+        ))
+    }
+
+    /// `WP_Automatic_Updater::run()` (disabled, lock, debug email, and completion hooks).
+    pub fn run<C: UpgradeDbContext + MailContext>(
+        &mut self,
+        ctx: &mut C,
+    ) -> Result<bool, ModelError> {
+        if self.is_disabled(ctx) {
+            return Ok(false);
+        }
+        if !crate::wp_upgrader::WpUpgrader::create_lock(ctx, "auto_updater", None)? {
+            return Ok(false);
+        }
+
+        let has_results = !self.update_results_core.is_empty()
+            || !self.update_results_plugin.is_empty()
+            || !self.update_results_theme.is_empty()
+            || !self.update_results_translation.is_empty();
+        if has_results {
+            let development_version = WP_VERSION.contains('-');
+            if apply_filters(
+                ctx,
+                "automatic_updates_send_debug_email",
+                Value::Bool(development_version),
+                &[],
+            )
+            .to_bool()
+            {
+                self.send_debug_email(ctx)?;
+            }
+            if let Some(core_res) = self.update_results_core.first() {
+                self.after_core_update(ctx, &core_res.item, core_res.error.as_ref())?;
+            } else if !self.update_results_plugin.is_empty()
+                || !self.update_results_theme.is_empty()
+            {
+                self.after_plugin_theme_update(ctx)?;
+            }
+            wprs_hooks::do_action(
+                ctx,
+                "automatic_updates_complete",
+                &[Value::Array(PhpArray::new())],
+            );
+        }
+
+        let _ = crate::wp_upgrader::WpUpgrader::release_lock(ctx, "auto_updater")?;
+        Ok(true)
     }
 
     /// `WP_Automatic_Updater::send_core_update_notification_email()`.

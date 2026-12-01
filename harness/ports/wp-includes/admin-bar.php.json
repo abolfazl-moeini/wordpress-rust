@@ -252,7 +252,8 @@
       "http:front-subscriber-archive",
       "http:front-subscriber-search",
       "http:front-subscriber-404"
-    ]
+    ],
+    "unverified": "The full-page cases compare emitted styles, but the pointer does not name the production enqueue callback or compare its registration and effects."
   },
   "function:wp-includes/admin-bar.php:wp_enqueue_admin_bar_header_styles": {
     "rust": "wprs-theme::page::render (toolbar print style)",
@@ -281,7 +282,8 @@
       "http:front-subscriber-archive",
       "http:front-subscriber-search",
       "http:front-subscriber-404"
-    ]
+    ],
+    "unverified": "The full-page cases compare emitted styles, but the pointer does not name the production enqueue callback or compare its registration and effects."
   },
   "hook:wp-includes/admin-bar.php:admin_bar_menu": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_bar_remaining_hooks",

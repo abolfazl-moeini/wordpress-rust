@@ -9,7 +9,8 @@
   },
   "hook:wp-admin/includes/class-wp-list-table.php:disable_months_dropdown": {
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -44,21 +45,24 @@
   },
   "hook:wp-admin/includes/class-wp-list-table.php:list_table_primary_column": {
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-list-table.php:months_dropdown_results": {
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-list-table.php:pre_months_dropdown_query": {
     "cases": [
-      "taxonomy-api:list-block-upgrader-remaining-hooks"
+      "taxonomy-api:list-block-upgrader-remaining-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

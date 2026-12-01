@@ -547,6 +547,27 @@ impl MsStore {
             .cloned()
     }
 
+    /// `get_blog_option( $id, $option, $default_value )` with the `blog_option_{$option}` filter
+    /// (`wp-includes/ms-blogs.php:382`).
+    pub fn get_blog_option_filtered<C: HookContext>(
+        &self,
+        ctx: &mut C,
+        blog_id: i64,
+        option: &str,
+        default_value: Value,
+    ) -> Value {
+        let base = match self.get_blog_option(blog_id, option) {
+            Some(v) => Value::String(v.into_bytes()),
+            None => default_value,
+        };
+        apply_filters(
+            ctx,
+            &format!("blog_option_{option}"),
+            base,
+            &[Value::Int(blog_id)],
+        )
+    }
+
     pub fn add_blog_option(&mut self, blog_id: i64, option: &str, value: &str) -> bool {
         let entry = self.blog_options.entry(blog_id).or_default();
         if entry.contains_key(option) {

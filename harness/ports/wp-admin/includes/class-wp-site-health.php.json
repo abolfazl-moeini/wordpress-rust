@@ -8,91 +8,104 @@
   },
   "hook:wp-admin/includes/class-wp-site-health.php:enable_loading_advanced_cache_dropin": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:https_local_ssl_verify": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_autoloaded_options_action_to_perform": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_autoloaded_options_limit_description": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_autoloaded_options_size_limit": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_available_object_cache_services": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_good_response_time_threshold": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_page_cache_supported_cache_headers": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_persistent_object_cache_notes": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_persistent_object_cache_thresholds": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_persistent_object_cache_url": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_should_suggest_persistent_object_cache": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-site-health.php:site_status_test_php_modules": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_site_health_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
@@ -116,7 +129,8 @@
     "cases": [
       "admin:core"
     ],
-    "notes": "Initializes Site Health screen and test registry"
+    "notes": "Initializes Site Health screen and test registry",
+    "unverified": "The page comparison does not compare the constructor state or the callbacks it registers."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::admin_body_class": {
     "cases": [
@@ -129,7 +143,8 @@
     "cases": [
       "admin:core"
     ],
-    "notes": "Lists available object cache services"
+    "notes": "Lists available object cache services",
+    "unverified": "The cited Rust code evaluates cache thresholds. It does not probe the available cache services compared by the PHP method."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::can_perform_loopback": {
     "cases": [
@@ -142,21 +157,24 @@
     "cases": [
       "admin:core-writes"
     ],
-    "notes": "Checks page caching headers and response times"
+    "notes": "Checks page caching headers and response times",
+    "unverified": "The Rust async handler returns a fixed page-cache result. The cited case does not compare a live page-cache probe."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::check_wp_version_check_exists": {
     "rust": "src/admin/site_health.rs::wordpress_version",
     "cases": [
       "admin:core"
     ],
-    "notes": "Checks for wp_version_check scheduled event"
+    "notes": "Checks for wp_version_check scheduled event",
+    "unverified": "The named Rust code reads update transients. The cited page comparison does not isolate the missing version-check cron event."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::detect_plugin_theme_auto_update_issues": {
     "rust": "src/admin/site_health.rs::plugin_theme_auto_updates",
     "cases": [
       "admin:core"
     ],
-    "notes": "Detects plugin and theme auto-update issues"
+    "notes": "Detects plugin and theme auto-update issues",
+    "unverified": "The Rust path assumes updates are disabled and returns a fixed result. The case does not compare plugin and theme issue detection."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::enqueue_scripts": {
     "rust": "src/admin/site_health.rs::localize",
@@ -176,35 +194,40 @@
     "cases": [
       "admin:core"
     ],
-    "notes": "Reads scheduled cron events for Site Health"
+    "notes": "Reads scheduled cron events for Site Health",
+    "unverified": "The status page compares rendered test results, without comparing the task list returned by the PHP helper."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_good_response_time_threshold": {
     "rust": "src/admin/site_health.rs::async_test",
     "cases": [
       "admin:core-writes"
     ],
-    "notes": "Returns page cache response time threshold"
+    "notes": "Returns page cache response time threshold",
+    "unverified": "The Rust path returns a fixed page-cache result and does not compare the response-time threshold."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_instance": {
     "rust": "src/admin/site_health.rs::serve",
     "cases": [
       "admin:core"
     ],
-    "notes": "Returns Site Health handler instance"
+    "notes": "Returns Site Health handler instance",
+    "unverified": "The page handler has no equivalent of the singleton lifecycle exercised by WordPress."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_page_cache_detail": {
     "rust": "src/admin/site_health.rs::async_test",
     "cases": [
       "admin:core-writes"
     ],
-    "notes": "Extracts page cache detection details"
+    "notes": "Extracts page cache detection details",
+    "unverified": "The Rust path returns a fixed page-cache result and does not gather or compare the PHP cache detail."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_page_cache_headers": {
     "rust": "src/admin/site_health.rs::async_test",
     "cases": [
       "admin:core-writes"
     ],
-    "notes": "Returns page cache header patterns"
+    "notes": "Returns page cache header patterns",
+    "unverified": "The Rust path returns a fixed page-cache result and does not inspect or compare cache headers."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::get_test_authorization_header": {
     "cases": [
@@ -385,21 +408,24 @@
     "cases": [
       "admin:core"
     ],
-    "notes": "Checks for late cron events"
+    "notes": "Checks for late cron events",
+    "unverified": "The cited page case does not isolate the result of the late cron check with controlled late jobs."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::has_missed_cron": {
     "rust": "src/admin/site_health.rs::scheduled_events",
     "cases": [
       "admin:core"
     ],
-    "notes": "Checks for missed cron events"
+    "notes": "Checks for missed cron events",
+    "unverified": "The cited page case does not isolate the result of the missed cron check with controlled missed jobs."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::is_development_environment": {
     "rust": "src/admin/site_health.rs::require_production",
     "cases": [
       "admin:core"
     ],
-    "notes": "Checks whether the site is in a development environment"
+    "notes": "Checks whether the site is in a development environment",
+    "unverified": "The cited page case runs in the default environment and does not compare the development environment check."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::maybe_create_scheduled_event": {
     "rust": "src/admin/site_health.rs::maybe_create_scheduled_event",
@@ -413,21 +439,24 @@
     "cases": [
       "admin:core"
     ],
-    "notes": "Executes a direct Site Health test and formats its result"
+    "notes": "Executes a direct Site Health test and formats its result",
+    "unverified": "The page comparison observes serialized results but does not compare the behavior of performing the supplied test callback."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::prepare_sql_data": {
     "rust": "src/admin/site_health.rs::sql_server",
     "cases": [
       "admin:core"
     ],
-    "notes": "Queries MySQL version and capabilities for Site Health"
+    "notes": "Queries MySQL version and capabilities for Site Health",
+    "unverified": "The cited page comparison does not isolate the SQL properties the PHP helper prepares."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::should_suggest_persistent_object_cache": {
     "rust": "src/admin/site_health.rs::persistent_object_cache",
     "cases": [
       "admin:core"
     ],
-    "notes": "Determines whether persistent object cache should be suggested"
+    "notes": "Determines whether persistent object cache should be suggested",
+    "unverified": "The status page observes the small-fixture result, but the Rust path refuses the branch that suggests a cache and the cases do not exercise it."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::show_site_health_tab": {
     "cases": [
@@ -440,20 +469,23 @@
     "cases": [
       "admin:core"
     ],
-    "notes": "Checks required and optional PHP extensions"
+    "notes": "Checks required and optional PHP extensions",
+    "unverified": "The Rust page reports its own runtime capabilities without performing the PHP extension availability checks."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::wp_cron_scheduled_check": {
     "rust": "src/admin/site_health.rs::maybe_create_scheduled_event",
     "cases": [
       "admin:core"
     ],
-    "notes": "Runs scheduled Site Health check"
+    "notes": "Runs scheduled Site Health check",
+    "unverified": "The cited Rust code schedules the event. The case does not compare execution of the scheduled checks."
   },
   "method:wp-admin/includes/class-wp-site-health.php:WP_Site_Health::wp_schedule_test_init": {
     "rust": "src/admin/site_health.rs::maybe_create_scheduled_event",
     "cases": [
       "admin:core"
     ],
-    "notes": "Initializes scheduled Site Health tests"
+    "notes": "Initializes scheduled Site Health tests",
+    "unverified": "The cited page case starts from seeded cron state and does not compare registration or execution of the initialization callback."
   }
 }

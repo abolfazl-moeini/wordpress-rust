@@ -1143,14 +1143,14 @@ fn sample_permalink<C: RestContext>(
         crate::post_writes::title_slug(ctx, &field(post, "post_title"), id.to_string().as_bytes())?;
     let parent = int(&field(post, "post_parent"));
     let slug = crate::post_save::unique_post_slug(ctx, slug, id, &status, ty, parent)?;
-    // get_permalink($post, true) on plain permalinks with the sample status.
+    // get_permalink($post, true) with the sample status ($leavename = true).
     let mut sample = post.clone();
     for (name, value) in sample.iter_mut() {
         if name == "post_status" {
             *value = Some(status.clone());
         }
     }
-    let link = content::get_permalink(ctx, &sample)?;
+    let link = wprs_feeds::permalinks::get_permalink_leavename(ctx, &sample, true)?;
     Ok((link, slug))
 }
 

@@ -1,119 +1,136 @@
 {
   "class:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:allow_dev_auto_core_updates": {
     "cases": [
-      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:allow_minor_auto_core_updates": {
     "cases": [
-      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:automatic_updater_disabled": {
     "cases": [
-      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:automatic_updates_is_vcs_checkout": {
     "cases": [
-      "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
+      "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::__construct": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::run_tests": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_accepts_dev_updates": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_accepts_minor_updates": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_all_files_writable": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_check_wp_filesystem_method": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_constants": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_filters_automatic_updater_disabled": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_if_failed_update": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_vcs_abspath": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_wp_automatic_updates_disabled": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::test_wp_version_check_attached": {
     "cases": [
-      "taxonomy-api:core-snoopy-lists-viewcfg-error-health"
+      "taxonomy-api:core-snoopy-lists-viewcfg-error-health",
+      "upgrade-api:site-health-auto-updates"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."

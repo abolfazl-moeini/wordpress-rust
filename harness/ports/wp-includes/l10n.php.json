@@ -363,6 +363,34 @@
     "rust": "wp-admin/wprs-admin/src/screens/l10n_core_api.rs",
     "unverified": "The named Rust implementation is only reached by harness code."
   },
+  "hook:wp-includes/l10n.php:dynamic: \"gettext_with_context_{$domain}\"": {
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_core_api.rs::L10nState",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ],
+    "unverified": "The composite exercises pinned PHP translation calls, but the cited Rust translation module is only called by the harness."
+  },
+  "hook:wp-includes/l10n.php:dynamic: \"gettext_{$domain}\"": {
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_core_api.rs::L10nState",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ],
+    "unverified": "The composite exercises pinned PHP translation calls, but the cited Rust translation module is only called by the harness."
+  },
+  "hook:wp-includes/l10n.php:dynamic: \"ngettext_with_context_{$domain}\"": {
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_core_api.rs::L10nState",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ],
+    "unverified": "The composite exercises pinned PHP translation calls, but the cited Rust translation module is only called by the harness."
+  },
+  "hook:wp-includes/l10n.php:dynamic: \"ngettext_{$domain}\"": {
+    "rust": "wp-admin/wprs-admin/src/screens/l10n_core_api.rs::L10nState",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ],
+    "unverified": "The composite exercises pinned PHP translation calls, but the cited Rust translation module is only called by the harness."
+  },
   "hook:wp-includes/l10n.php:get_available_languages": {
     "cases": [
       "taxonomy-api:l10n-core"

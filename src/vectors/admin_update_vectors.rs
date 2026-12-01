@@ -54,7 +54,7 @@ pub fn replay(function: &str, input: J) -> Result<J, Box<dyn std::error::Error>>
                 class: "stdClass".into(),
                 properties: root_props,
             };
-            let res = find_core_auto_update_from(&transient, |_| true);
+            let res = find_core_auto_update_from(&transient, |_| Ok(true))?;
             match res {
                 Value::Bool(false) => Ok(json!({ "found": false })),
                 Value::Object { properties, .. } => {
@@ -95,7 +95,12 @@ pub fn replay(function: &str, input: J) -> Result<J, Box<dyn std::error::Error>>
                                 Key::String(s) => String::from_utf8_lossy(s).into_owned(),
                                 Key::Int(i) => i.to_string(),
                             };
-                            map.insert(ks, J::String(String::from_utf8_lossy(&val.to_string_bytes()).into_owned()));
+                            map.insert(
+                                ks,
+                                J::String(
+                                    String::from_utf8_lossy(&val.to_string_bytes()).into_owned(),
+                                ),
+                            );
                         }
                         J::Object(map)
                     }

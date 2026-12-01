@@ -33,6 +33,10 @@ pub trait UpgradeDbContext:
     fn upgrade_prefix(&self) -> &str;
     fn upgrade_charset_collate(&self) -> String;
     fn upgrade_current_user_can(&mut self, cap: &str) -> bool;
+    /// Looks up an installed theme by stylesheet slug: `(name, stylesheet, template, exists)`.
+    fn upgrade_theme_info(&mut self, _slug: &str) -> Option<(String, String, String, bool)> {
+        None
+    }
 }
 
 /// `wp-admin/includes/upgrade.php::deslash()`.
@@ -439,6 +443,15 @@ fn version_lt(a: &str, b: &str) -> bool {
 
 /// `wp-admin/includes/schema.php::wp_get_db_schema()` for single-site scopes.
 pub fn wp_get_db_schema(prefix: &str, charset_collate: &str, scope: &str) -> String {
+    db_schema(prefix, charset_collate, scope, false)
+}
+
+/// `wp_get_db_schema( 'global' )` with `WP_INSTALLING_NETWORK` set.
+pub(super) fn network_install_schema(prefix: &str, charset_collate: &str) -> String {
+    db_schema(prefix, charset_collate, "global", true)
+}
+
+fn db_schema(prefix: &str, charset_collate: &str, scope: &str, multisite: bool) -> String {
     let max_index_length = 191;
     let blog_tables = format!(
         "CREATE TABLE {prefix}termmeta (\n\
@@ -577,6 +590,11 @@ CREATE TABLE {prefix}posts (\n\
 ) {charset_collate};\n"
     );
 
+    let multisite_user_columns = if multisite {
+        "\tspam tinyint(2) NOT NULL default '0',\n\tdeleted tinyint(2) NOT NULL default '0',\n"
+    } else {
+        ""
+    };
     let global_tables = format!(
         "CREATE TABLE {prefix}users (\n\
 \tID bigint(20) unsigned NOT NULL auto_increment,\n\
@@ -589,6 +607,7 @@ CREATE TABLE {prefix}posts (\n\
 \tuser_activation_key varchar(255) NOT NULL default '',\n\
 \tuser_status int(11) NOT NULL default '0',\n\
 \tdisplay_name varchar(250) NOT NULL default '',\n\
+{multisite_user_columns}\
 \tPRIMARY KEY  (ID),\n\
 \tKEY user_login_key (user_login),\n\
 \tKEY user_nicename (user_nicename),\n\
@@ -679,6 +698,7 @@ CREATE TABLE {prefix}signups (\n\
 
     match scope {
         "blog" => blog_tables,
+        "global" if multisite => format!("{global_tables}{ms_global_tables}"),
         "global" => global_tables,
         "ms_global" => ms_global_tables,
         _ => format!("{global_tables}{blog_tables}"),

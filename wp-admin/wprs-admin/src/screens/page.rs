@@ -1802,9 +1802,20 @@ fn admin_notices(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
         return unsupported("the default password nag");
     }
     // new_user_email_admin_notice: only on profile.php with ?updated=1.
-    // deactivated_plugins_notice / paused_*: no PHP plugins or paused extensions.
-    if option(ctx, "wp_force_deactivated_plugins")?.to_bool() {
-        return unsupported("the deactivated plugins notice");
+    // deactivated_plugins_notice() in wp-admin/includes/plugin.php:2600-2628.
+    if admin.pagenow != "plugins.php" && admin.can(ctx, "activate_plugins")? {
+        let deactivated = option(ctx, "wp_force_deactivated_plugins")?;
+        if matches!(deactivated, Value::Bool(false)) {
+            wprs_options::update(
+                ctx,
+                "wp_force_deactivated_plugins",
+                Value::Array(wprs_php::PhpArray::new()),
+                &Value::Bool(false),
+            )
+            .map_err(|e| e.to_string())?;
+        } else if deactivated.to_bool() {
+            return unsupported("the deactivated plugins notice");
+        }
     }
     // maintenance_nag: needs an update lock in the database.
     if option(ctx, "core_updater.lock")?.to_bool() {

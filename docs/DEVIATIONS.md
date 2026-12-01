@@ -367,3 +367,16 @@ two behaviours.
 Likewise `SimplePie\HTTP\Parser::chunked()` raises `AssertionError` for a chunk
 size above `PHP_INT_MAX` only when assertions are on (`zend.assertions=1`, the
 reference's setting); the port always raises it.
+
+## WP-CLI's own PHP deprecation notices
+
+On PHP 8.3 the pinned WP-CLI 2.11.0 phar prints `Deprecated:` notices from its
+bundled code (`symfony/finder`, `mustangostang-spyc` and `CLI_Alias_Command.php`)
+during `wp cli cache` and `wp cli alias`. The port does not reproduce them. The
+`cli:cache-alias` case alone runs the reference with those notices off. In a run
+with them on, removing only notices raised inside the phar left no difference in
+any of its 20 differing steps. No other case may use the setting without the
+same check. The branch had set it on seven more cases, which pass without it.
+
+`wp package uninstall missing/pkg` is not compared: the reference looks the name
+up in the online wp-cli.org package index, so its output depends on the network.

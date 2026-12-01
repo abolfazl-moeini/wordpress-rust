@@ -383,6 +383,49 @@ impl GetId3Handler {
         }
     }
 
+    /// Run a child handler sharing `self.host` (`$this->getid3`) with a fresh
+    /// string-mode/dependency state (mirrors `new getid3_other($this->getid3)`).
+    pub fn with_child<T>(
+        &mut self,
+        call_module: Option<&[u8]>,
+        string_mode: Option<&[u8]>,
+        f: impl FnOnce(&mut GetId3Handler) -> R<T>,
+    ) -> R<T> {
+        let saved_flag = self.data_string_flag;
+        let saved_data = std::mem::take(&mut self.data_string);
+        let saved_pos = self.data_string_position;
+        let saved_len = self.data_string_length;
+        let saved_dep = self.dependency_to.take();
+
+        self.dependency_to = call_module.and_then(|m| {
+            if m.is_empty() || m == b"0" {
+                None
+            } else {
+                let s = String::from_utf8_lossy(m).replace("getid3_", "");
+                Some(s.into_bytes())
+            }
+        });
+        if let Some(bytes) = string_mode {
+            self.data_string_flag = true;
+            self.data_string = bytes.to_vec();
+            self.data_string_position = 0;
+            self.data_string_length = bytes.len() as i64;
+        } else {
+            self.data_string_flag = false;
+            self.data_string_position = 0;
+            self.data_string_length = 0;
+        }
+
+        let res = f(self);
+
+        self.data_string_flag = saved_flag;
+        self.data_string = saved_data;
+        self.data_string_position = saved_pos;
+        self.data_string_length = saved_len;
+        self.dependency_to = saved_dep;
+        res
+    }
+
     /// `getid3_handler::error( $text )`
     pub fn error(&mut self, text: &[u8]) -> bool {
         push_info_msg(&mut self.host.info, b"error", text);

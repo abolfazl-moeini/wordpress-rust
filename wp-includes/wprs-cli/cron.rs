@@ -88,9 +88,32 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "",
         params: &[],
-        run: None,
+        run: Some(test_cron),
     },
 ];
+
+/// `Cron_Command::test`.
+fn test_cron(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
+    let const_truthy = |name: &str| -> bool {
+        match cli.ctx.wp_constants.get(name) {
+            Some(crate::config::Constant::Bool(b)) => *b,
+            Some(crate::config::Constant::String(s)) => !s.is_empty() && s != "0",
+            Some(crate::config::Constant::Integer(n)) => *n != 0,
+            None => false,
+        }
+    };
+    if const_truthy("DISABLE_WP_CRON") {
+        return Err(
+            cli.error("The DISABLE_WP_CRON constant is set to true. WP-Cron spawning is disabled.")
+        );
+    }
+    if const_truthy("ALTERNATE_WP_CRON") {
+        cli.warning(
+            "The ALTERNATE_WP_CRON constant is set to true. WP-Cron spawning is not asynchronous.",
+        );
+    }
+    Err(unsupported("wp cron test HTTP loopback spawn"))
+}
 
 /// Hooks that wp-includes, wp-admin or the bundled plugins give callbacks
 /// to; `wp cron event run` refuses them rather than run core jobs (several

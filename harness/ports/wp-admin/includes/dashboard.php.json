@@ -72,7 +72,8 @@
   "function:wp-admin/includes/dashboard.php:wp_dashboard_events_news": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_events_news",
     "cases": [
-      "taxonomy-api:user-fonts-dashboard-misc"
+      "taxonomy-api:user-fonts-dashboard-misc",
+      "upgrade-api:dashboard-api"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -93,7 +94,8 @@
   "function:wp-admin/includes/dashboard.php:wp_dashboard_primary_output": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_primary_output",
     "cases": [
-      "taxonomy-api:user-fonts-dashboard-misc"
+      "taxonomy-api:user-fonts-dashboard-misc",
+      "upgrade-api:dashboard-api"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -107,7 +109,8 @@
   "function:wp-admin/includes/dashboard.php:wp_dashboard_quota": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_quota",
     "cases": [
-      "taxonomy-api:user-fonts-dashboard-misc"
+      "taxonomy-api:user-fonts-dashboard-misc",
+      "upgrade-api:dashboard-api"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -121,7 +124,8 @@
   "function:wp-admin/includes/dashboard.php:wp_dashboard_recent_drafts": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_recent_drafts",
     "cases": [
-      "taxonomy-api:user-fonts-dashboard-misc"
+      "taxonomy-api:user-fonts-dashboard-misc",
+      "upgrade-api:dashboard-api"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -142,21 +146,24 @@
   "function:wp-admin/includes/dashboard.php:wp_dashboard_rss_control": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_rss_control",
     "cases": [
-      "taxonomy-api:user-fonts-dashboard-misc"
+      "taxonomy-api:user-fonts-dashboard-misc",
+      "upgrade-api:dashboard-api"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_rss_output": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_rss_output",
     "cases": [
-      "taxonomy-api:user-fonts-dashboard-misc"
+      "taxonomy-api:user-fonts-dashboard-misc",
+      "upgrade-api:dashboard-api"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_setup": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_setup",
     "cases": [
-      "taxonomy-api:user-fonts-dashboard-misc"
+      "taxonomy-api:user-fonts-dashboard-misc",
+      "upgrade-api:dashboard-api"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -184,7 +191,8 @@
   "function:wp-admin/includes/dashboard.php:wp_network_dashboard_right_now": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_network_dashboard_right_now",
     "cases": [
-      "taxonomy-api:user-fonts-dashboard-misc"
+      "taxonomy-api:user-fonts-dashboard-misc",
+      "upgrade-api:dashboard-api"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -211,189 +219,216 @@
   },
   "hook:wp-admin/includes/dashboard.php:activity_box_end": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:browse-happy-notice": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:comment_row_actions": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_glance_items": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_primary_feed": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_primary_link": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_primary_title": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_recent_drafts_query_args": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_recent_posts_query_args": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_secondary_feed": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_secondary_items": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_secondary_link": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_secondary_title": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:do_meta_boxes": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:enter_title_here": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:mu_activity_box_end": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:mu_rightnow_end": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:privacy_on_link_text": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:privacy_on_link_title": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:rightnow_end": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:wp_dashboard_setup": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:wp_dashboard_widgets": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:wp_network_dashboard_setup": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:wp_network_dashboard_widgets": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:wp_user_dashboard_setup": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:wp_user_dashboard_widgets": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/dashboard.php:wpmuadminresult": {
     "cases": [
-      "taxonomy-api:dashboard-hooks"
+      "taxonomy-api:dashboard-hooks",
+      "upgrade-api:dashboard-api"
     ],
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

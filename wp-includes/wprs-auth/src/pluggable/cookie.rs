@@ -59,7 +59,7 @@ impl Secrets {
         }
         Self { constants }
     }
-    fn get(&self, name: &str) -> Option<&[u8]> {
+    pub(crate) fn get(&self, name: &str) -> Option<&[u8]> {
         self.constants.get(name).map(Vec::as_slice)
     }
     /// wp_salt's $duplicated_keys: a value defined twice, or the placeholder.
