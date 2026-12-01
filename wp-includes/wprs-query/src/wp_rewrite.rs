@@ -207,6 +207,9 @@ impl Rewrite {
             {
                 return Ok(cached);
             }
+            if let Some(shared_rw) = ctx.cache().get_options_derived::<Self>("wp_rewrite") {
+                return Ok(shared_rw);
+            }
         }
         let permalink_structure = opt_string(ctx, "permalink_structure")?;
         // get_option() runs the option_{name} filter _wp_filter_taxonomy_base.
@@ -233,10 +236,15 @@ impl Rewrite {
             home_path_empty,
         };
         let post_version = cache_eligible.then(|| ctx.cache().options_version());
-        Ok(match ctx.rewrite_cache() {
+        let built = match ctx.rewrite_cache() {
             Some(cache) => cache.resolve(post_version, settings),
             None => settings.build(),
-        })
+        };
+        if cache_eligible {
+            ctx.cache()
+                .set_options_derived("wp_rewrite", Arc::clone(&built));
+        }
+        Ok(built)
     }
 
     pub fn new(

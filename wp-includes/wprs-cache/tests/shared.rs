@@ -305,3 +305,414 @@ fn concurrent_readers_and_writers_stay_coherent() {
     assert!(stats.hits > 0);
     assert!(stats.invalidations > 0);
 }
+
+#[test]
+fn wp_query_and_readonly_sql_cache_invalidate_on_dependent_table_writes() {
+    use wprs_cache::{SqlDepMask, WpQueryCacheEntry};
+
+    let shared: Arc<dyn PersistentCache> = Arc::new(SharedObjectCache::new(SharedCacheConfig {
+        max_entries: 1000,
+        ttl_secs: 60,
+    }));
+
+    // Verify SqlDepMask refuses non-deterministic / session-dependent SQL.
+    assert!(
+        SqlDepMask::from_readonly_select("SELECT SQL_CALC_FOUND_ROWS ID FROM wp_posts").is_none()
+    );
+    assert!(SqlDepMask::from_readonly_select("SELECT FOUND_ROWS()").is_none());
+    assert!(SqlDepMask::from_readonly_select("SELECT LAST_INSERT_ID()").is_none());
+    assert!(SqlDepMask::from_readonly_select("SELECT * FROM wp_posts ORDER BY RAND()").is_none());
+    assert!(
+        SqlDepMask::from_readonly_select("SELECT * FROM wp_posts WHERE post_date < NOW()")
+            .is_none()
+    );
+    assert!(SqlDepMask::from_readonly_select("UPDATE wp_posts SET post_title = 'x'").is_none());
+    assert!(SqlDepMask::from_readonly_select("SELECT * FROM wp_links").is_none());
+
+    // WP_Query SQL allows SQL_CALC_FOUND_ROWS and tracks joined tables.
+    let wpq_sql = "SELECT SQL_CALC_FOUND_ROWS wp_posts.ID FROM wp_posts LEFT JOIN wp_term_relationships ON (wp_posts.ID = wp_term_relationships.object_id) WHERE 1=1";
+    let wpq_mask = SqlDepMask::from_wp_query_sql(wpq_sql).expect("valid wp_query mask");
+    assert!(wpq_mask.contains(SharedGroup::Posts));
+    assert!(wpq_mask.contains(SharedGroup::Terms));
+    assert!(wpq_mask.contains(SharedGroup::ObjectTerms));
+
+    // Read-only template lookup SQL tracks posts + terms + object_terms.
+    let tpl_sql = "SELECT p.* FROM wp_posts p WHERE p.post_type = 'wp_template' AND p.ID IN (SELECT tr.object_id FROM wp_term_relationships tr INNER JOIN wp_term_taxonomy tt ON tr.term_taxonomy_id = tt.term_taxonomy_id INNER JOIN wp_terms t ON tt.term_id = t.term_id)";
+    let tpl_mask = SqlDepMask::from_readonly_select(tpl_sql).expect("valid readonly mask");
+
+    // Request 1 populates wp_query, sql_rows, sql_column, options_derived, and salted term-queries.
+    {
+        let mut req1 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        let wpq_stamp = req1.dep_stamp(wpq_mask).unwrap();
+        req1.set_wp_query(
+            "home_main".into(),
+            WpQueryCacheEntry::Ids {
+                ids: vec![5, 1],
+                found_posts: 6,
+            },
+            wpq_stamp,
+        );
+        let tpl_stamp = req1.dep_stamp(tpl_mask).unwrap();
+        req1.set_sql_rows(
+            tpl_sql.into(),
+            vec![vec![("ID".into(), Some(b"99".to_vec()))]],
+            tpl_stamp,
+        );
+        req1.set_sql_column(
+            "SELECT ID FROM wp_posts WHERE post_type = 'page'".into(),
+            vec![b"2".to_vec()],
+            req1.dep_stamp(SqlDepMask::single(SharedGroup::Posts))
+                .unwrap(),
+        );
+        req1.set_options_derived("wp_rewrite", Arc::new(String::from("compiled-rules")));
+        let salt = req1.get_last_changed(b"terms");
+        req1.set_salted(
+            &Value::String(b"tq:1".to_vec()),
+            Value::Int(42),
+            b"term-queries",
+            &[salt],
+            0,
+        )
+        .unwrap();
+        req1.add(
+            &Value::String(b"admin-slug".to_vec()),
+            Value::Int(1),
+            b"userslugs",
+            0,
+        )
+        .unwrap();
+        req1.add(
+            &Value::String(b"admin@example.test".to_vec()),
+            Value::Int(1),
+            b"useremail",
+            0,
+        )
+        .unwrap();
+    }
+
+    // Request 2 hits all of them across requests.
+    {
+        let mut req2 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        assert!(matches!(
+            req2.get_wp_query("home_main", wpq_mask),
+            Some(WpQueryCacheEntry::Ids { ref ids, found_posts: 6 }) if ids == &[5, 1]
+        ));
+        assert_eq!(req2.get_sql_rows(tpl_sql, tpl_mask).unwrap().len(), 1);
+        assert_eq!(
+            req2.get_sql_column(
+                "SELECT ID FROM wp_posts WHERE post_type = 'page'",
+                SqlDepMask::single(SharedGroup::Posts)
+            )
+            .unwrap(),
+            vec![b"2".to_vec()]
+        );
+        assert_eq!(
+            req2.get_options_derived::<String>("wp_rewrite")
+                .as_deref()
+                .map(String::as_str),
+            Some("compiled-rules")
+        );
+        let salt = req2.get_last_changed(b"terms");
+        assert_eq!(
+            req2.get_salted(&Value::String(b"tq:1".to_vec()), b"term-queries", &[salt])
+                .unwrap(),
+            Some(Value::Int(42))
+        );
+        assert_eq!(
+            req2.get(&Value::String(b"admin-slug".to_vec()), b"userslugs", false)
+                .unwrap()
+                .value,
+            Value::Int(1)
+        );
+        assert_eq!(
+            req2.get(
+                &Value::String(b"admin@example.test".to_vec()),
+                b"useremail",
+                false
+            )
+            .unwrap()
+            .value,
+            Value::Int(1)
+        );
+    }
+
+    // Writing to wp_term_relationships invalidates term-joined wp_query, template query, and term-queries,
+    // while leaving posts-only sql_column and options_derived intact.
+    shared.invalidate_sql(
+        "INSERT INTO wp_term_relationships (object_id, term_taxonomy_id) VALUES (1, 2)",
+    );
+    {
+        let mut req3 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        assert!(req3.get_wp_query("home_main", wpq_mask).is_none());
+        assert!(req3.get_sql_rows(tpl_sql, tpl_mask).is_none());
+        let salt = req3.get_last_changed(b"terms");
+        assert_eq!(
+            req3.get_salted(&Value::String(b"tq:1".to_vec()), b"term-queries", &[salt])
+                .unwrap(),
+            None
+        );
+        assert!(
+            req3.get_sql_column(
+                "SELECT ID FROM wp_posts WHERE post_type = 'page'",
+                SqlDepMask::single(SharedGroup::Posts)
+            )
+            .is_some()
+        );
+        assert!(req3.get_options_derived::<String>("wp_rewrite").is_some());
+    }
+
+    // Writing to wp_options invalidates options_derived.
+    shared.invalidate_sql(
+        "UPDATE wp_options SET option_value = '' WHERE option_name = 'permalink_structure'",
+    );
+    {
+        let mut req4 = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+        assert!(req4.get_options_derived::<String>("wp_rewrite").is_none());
+    }
+}
+
+#[test]
+fn sharded_shared_cache_high_concurrency_stress() {
+    let shared: Arc<dyn PersistentCache> = Arc::new(SharedObjectCache::new(SharedCacheConfig {
+        max_entries: 4000,
+        ttl_secs: 60,
+    }));
+    let threads = 16;
+    let barrier = Arc::new(Barrier::new(threads));
+    let mut handles = Vec::new();
+    for tid in 0..threads {
+        let shared = Arc::clone(&shared);
+        let barrier = Arc::clone(&barrier);
+        handles.push(thread::spawn(move || {
+            barrier.wait();
+            for iter in 0..200 {
+                let mut cache = ObjectCache::with_shared(false, 1, Some(Arc::clone(&shared)));
+                let id = ((tid * 31 + iter) % 128) as i64 + 1;
+                if tid == 0 && iter % 25 == 0 {
+                    shared.invalidate_sql("UPDATE wp_posts SET post_modified = '2026-12-01'");
+                } else {
+                    if cache.get_post(id).is_none() {
+                        cache.add_post(id, vec![("ID".into(), Some(id.to_string().into_bytes()))]);
+                    }
+                    if let Some(row) = cache.get_post(id) {
+                        assert_eq!(row[0].1.as_deref(), Some(id.to_string().as_bytes()));
+                    }
+                }
+            }
+        }));
+    }
+    for handle in handles {
+        handle.join().unwrap();
+    }
+    let stats = shared.stats();
+    assert!(stats.hits > 0);
+    assert!(stats.entries <= 4000);
+}
+
+#[test]
+fn page_cache_coherence_bypass_and_304_etag() {
+    use wprs_cache::{
+        PageCache, PageCacheConfig, PageCacheKey, PageCacheLookup,
+        page_cache::{is_request_cacheable, is_response_cacheable},
+    };
+
+    // Request eligibility rules: anonymous GET/HEAD only, no auth/commenter/postpass cookies, no POST.
+    assert!(is_request_cacheable(
+        "GET",
+        "/",
+        "",
+        &[],
+        false,
+        false,
+        false
+    ));
+    assert!(is_request_cacheable(
+        "HEAD",
+        "/?p=1",
+        "p=1",
+        &[],
+        false,
+        false,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "POST",
+        "/",
+        "",
+        &[],
+        false,
+        false,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "GET",
+        "/wp-admin/",
+        "",
+        &[],
+        false,
+        false,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "GET",
+        "/wp-login.php",
+        "",
+        &[],
+        false,
+        false,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "GET",
+        "/",
+        "preview=true",
+        &[],
+        false,
+        false,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "GET",
+        "/",
+        "",
+        &[],
+        true,
+        false,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "GET",
+        "/",
+        "",
+        &[],
+        false,
+        true,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "GET",
+        "/",
+        "",
+        &[(b"wordpress_logged_in_abc".to_vec(), b"tok".to_vec())],
+        false,
+        false,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "GET",
+        "/",
+        "",
+        &[(b"comment_author_hash".to_vec(), b"Alice".to_vec())],
+        false,
+        false,
+        false
+    ));
+    assert!(!is_request_cacheable(
+        "GET",
+        "/",
+        "",
+        &[(b"wp-postpass_abc".to_vec(), b"pw".to_vec())],
+        false,
+        false,
+        false
+    ));
+
+    // Response eligibility rules: 200/301/404, no Set-Cookie, no private/no-store.
+    assert!(is_response_cacheable(
+        200,
+        &[("Content-Type".into(), "text/html".into())],
+        100
+    ));
+    assert!(is_response_cacheable(404, &[], 50));
+    assert!(!is_response_cacheable(302, &[], 0));
+    assert!(!is_response_cacheable(500, &[], 0));
+    assert!(!is_response_cacheable(
+        200,
+        &[("Set-Cookie".into(), "a=b".into())],
+        100
+    ));
+    assert!(!is_response_cacheable(
+        200,
+        &[("Cache-Control".into(), "private, max-age=60".into())],
+        100
+    ));
+    assert!(!is_response_cacheable(
+        200,
+        &[("Cache-Control".into(), "no-store".into())],
+        100
+    ));
+
+    // Shared write_epoch between SharedObjectCache and PageCache guarantees instant invalidation.
+    let shared = Arc::new(SharedObjectCache::new(SharedCacheConfig::default()));
+    let page_cache = PageCache::new(
+        PageCacheConfig {
+            max_entries: 100,
+            ttl_secs: 60,
+        },
+        shared.write_epoch_arc(),
+    );
+    let key = PageCacheKey {
+        host: "127.0.0.1:8081".into(),
+        path: "/".into(),
+        query: String::new(),
+        mobile: false,
+        ie: Some(false),
+        origin: Vec::new(),
+        accept: Vec::new(),
+    };
+
+    assert!(matches!(
+        page_cache.lookup(&key, None),
+        PageCacheLookup::Miss
+    ));
+    let epoch = page_cache.current_epoch();
+    let stored = page_cache
+        .store(
+            key.clone(),
+            200,
+            vec![("Content-Type".into(), "text/html; charset=UTF-8".into())],
+            b"<html>Hello</html>".to_vec(),
+            epoch,
+        )
+        .expect("cacheable response stored");
+    assert!(!stored.etag.is_empty());
+
+    // Warm hit returns exact bytes.
+    match page_cache.lookup(&key, None) {
+        PageCacheLookup::Hit(resp) => {
+            assert_eq!(resp.status, 200);
+            assert_eq!(resp.body.as_ref(), b"<html>Hello</html>");
+            assert_eq!(resp.etag, stored.etag);
+        }
+        other => panic!("expected Hit, got {other:?}"),
+    }
+
+    // Matching If-None-Match (exact or weak W/) returns 304 NotModified.
+    assert!(matches!(
+        page_cache.lookup(&key, Some(stored.etag.as_bytes())),
+        PageCacheLookup::NotModified { .. }
+    ));
+    let weak = format!("W/{}", stored.etag);
+    assert!(matches!(
+        page_cache.lookup(&key, Some(weak.as_bytes())),
+        PageCacheLookup::NotModified { .. }
+    ));
+
+    // Any DB write instantly invalidates PageCache in O(1).
+    shared.invalidate_sql("UPDATE wp_posts SET post_title = 'Updated' WHERE ID = 1");
+    assert!(matches!(
+        page_cache.lookup(&key, None),
+        PageCacheLookup::Miss
+    ));
+
+    // Stale write-back with pre-write epoch is rejected.
+    assert!(
+        page_cache
+            .store(key.clone(), 200, vec![], b"stale".to_vec(), epoch)
+            .is_none()
+    );
+    assert!(matches!(
+        page_cache.lookup(&key, None),
+        PageCacheLookup::Miss
+    ));
+}

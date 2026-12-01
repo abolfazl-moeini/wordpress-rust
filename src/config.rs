@@ -27,8 +27,9 @@ pub struct Config {
 }
 
 /// Process-wide object cache configuration (`[cache]`, SPEC §5.5).
-/// Defaults to `shared = false` so external DB mutations (such as differential
-/// test harnesses) never see stale reads; enable `shared = true` in single-writer
+/// Defaults to `shared = false` and `page_cache = false` so external DB
+/// mutations (such as differential test harnesses) never see stale reads;
+/// enable `shared = true` (and optionally `page_cache = true`) in single-writer
 /// production deployments.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(deny_unknown_fields)]
@@ -39,6 +40,12 @@ pub struct CacheConfig {
     pub max_entries: usize,
     #[serde(default = "default_cache_ttl_secs")]
     pub ttl_secs: u64,
+    #[serde(default)]
+    pub page_cache: bool,
+    #[serde(default = "default_page_cache_max_entries")]
+    pub page_cache_max_entries: usize,
+    #[serde(default = "default_page_cache_ttl_secs")]
+    pub page_cache_ttl_secs: u64,
 }
 
 fn default_cache_max_entries() -> usize {
@@ -49,12 +56,23 @@ fn default_cache_ttl_secs() -> u64 {
     60
 }
 
+fn default_page_cache_max_entries() -> usize {
+    1_000
+}
+
+fn default_page_cache_ttl_secs() -> u64 {
+    60
+}
+
 impl Default for CacheConfig {
     fn default() -> Self {
         Self {
             shared: false,
             max_entries: default_cache_max_entries(),
             ttl_secs: default_cache_ttl_secs(),
+            page_cache: false,
+            page_cache_max_entries: default_page_cache_max_entries(),
+            page_cache_ttl_secs: default_page_cache_ttl_secs(),
         }
     }
 }
@@ -332,18 +350,25 @@ mod tests {
         assert!(!default_cfg.cache.shared);
         assert_eq!(default_cfg.cache.max_entries, 10_000);
         assert_eq!(default_cfg.cache.ttl_secs, 60);
+        assert!(!default_cfg.cache.page_cache);
+        assert_eq!(default_cfg.cache.page_cache_max_entries, 1_000);
+        assert_eq!(default_cfg.cache.page_cache_ttl_secs, 60);
         assert_eq!(default_cfg.server.max_body_bytes, 16 * 1024 * 1024);
         assert_eq!(default_cfg.server.request_timeout_secs, 120);
 
         let mut custom = valid();
         custom.push_str(
             "[cache]\nshared = true\nmax_entries = 25000\nttl_secs = 300\n\
+             page_cache = true\npage_cache_max_entries = 5000\npage_cache_ttl_secs = 120\n\
              [server]\nmax_body_bytes = 8388608\nrequest_timeout_secs = 30\n",
         );
         let cfg = Config::parse(&custom).unwrap();
         assert!(cfg.cache.shared);
         assert_eq!(cfg.cache.max_entries, 25_000);
         assert_eq!(cfg.cache.ttl_secs, 300);
+        assert!(cfg.cache.page_cache);
+        assert_eq!(cfg.cache.page_cache_max_entries, 5_000);
+        assert_eq!(cfg.cache.page_cache_ttl_secs, 120);
         assert_eq!(cfg.server.max_body_bytes, 8 * 1024 * 1024);
         assert_eq!(cfg.server.request_timeout_secs, 30);
     }

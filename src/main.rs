@@ -842,6 +842,7 @@ struct Boot {
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
     shared_cache: Option<Arc<dyn wprs_cache::PersistentCache>>,
+    page_cache: Option<Arc<wprs_cache::PageCache>>,
     server_limits: config::ServerConfig,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
     plugins: Arc<wprs_sdk::PluginRegistry<Ctx>>,
@@ -1059,6 +1060,96 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("content-type")
         .map(|value| value.as_bytes().to_vec());
+
+    // Opt-in strictly coherent anonymous full-page micro-cache fast path:
+    // serves cacheable GET/HEAD hits directly on the async edge without
+    // spawning onto rayon workers or checking out a MySQL connection.
+    let setup_pending = boot.setup.as_ref().is_some_and(install::Setup::pending);
+    let mut page_cache_slot: Option<(wprs_cache::PageCacheKey, u64)> = None;
+    if !setup_pending && let Some(page_cache) = &boot.page_cache {
+        if wprs_cache::page_cache::is_request_cacheable(
+            &method,
+            &path,
+            &query,
+            &cookies,
+            authorization,
+            wp_nonce.is_some(),
+            method_override.is_some(),
+        ) {
+            let key = wprs_cache::PageCacheKey {
+                host: String::from_utf8_lossy(&request_host).to_ascii_lowercase(),
+                path: path.clone(),
+                query: query.clone(),
+                mobile,
+                ie,
+                origin: http_origin.clone().unwrap_or_default(),
+                accept: accept.clone().unwrap_or_default(),
+            };
+            match page_cache.lookup(&key, asset_etag.as_deref()) {
+                wprs_cache::PageCacheLookup::Hit(cached) => {
+                    let body = if head {
+                        axum::body::Body::empty()
+                    } else {
+                        axum::body::Body::from(axum::body::Bytes::from_owner(Arc::clone(
+                            &cached.body,
+                        )))
+                    };
+                    let mut response = axum::response::Response::new(body);
+                    *response.status_mut() =
+                        StatusCode::from_u16(cached.status).unwrap_or(StatusCode::OK);
+                    for (name, value) in cached.headers.iter() {
+                        if let (Ok(name), Ok(value)) = (
+                            axum::http::HeaderName::from_bytes(name.as_bytes()),
+                            axum::http::HeaderValue::from_str(value),
+                        ) {
+                            response.headers_mut().append(name, value);
+                        }
+                    }
+                    if sql_debug_mode() != SqlDebugMode::Off {
+                        response.headers_mut().insert(
+                            axum::http::HeaderName::from_static("x-wprs-sql-count"),
+                            axum::http::HeaderValue::from_static("0"),
+                        );
+                    }
+                    return response;
+                }
+                wprs_cache::PageCacheLookup::NotModified { etag, headers } => {
+                    let mut response = axum::response::Response::new(axum::body::Body::empty());
+                    *response.status_mut() = StatusCode::NOT_MODIFIED;
+                    if let Ok(value) = axum::http::HeaderValue::from_str(&etag) {
+                        response
+                            .headers_mut()
+                            .insert(axum::http::header::ETAG, value);
+                    }
+                    for (name, value) in headers.iter() {
+                        if (name.eq_ignore_ascii_case("cache-control")
+                            || name.eq_ignore_ascii_case("vary")
+                            || name.eq_ignore_ascii_case("expires"))
+                            && let (Ok(name), Ok(value)) = (
+                                axum::http::HeaderName::from_bytes(name.as_bytes()),
+                                axum::http::HeaderValue::from_str(value),
+                            )
+                        {
+                            response.headers_mut().append(name, value);
+                        }
+                    }
+                    if sql_debug_mode() != SqlDebugMode::Off {
+                        response.headers_mut().insert(
+                            axum::http::HeaderName::from_static("x-wprs-sql-count"),
+                            axum::http::HeaderValue::from_static("0"),
+                        );
+                    }
+                    return response;
+                }
+                wprs_cache::PageCacheLookup::Miss => {
+                    page_cache_slot = Some((key, page_cache.current_epoch()));
+                }
+            }
+        } else {
+            page_cache.record_bypass();
+        }
+    }
+
     let max_body = boot.server_limits.max_body_bytes;
     let body = match axum::body::to_bytes(request.into_body(), max_body).await {
         Ok(body) => body.to_vec(),
@@ -1087,15 +1178,19 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             ) {
                 return response;
             }
-            let connection = match state.database.connection() {
-                Ok(connection) => connection,
-                Err(error) => {
-                    tracing::error!(%error, "Database checkout failed");
-                    return (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        Json(json!({"code":"wprs_database_unavailable"})),
-                    )
-                        .into_response();
+            let connection = if state.shared_cache.is_some() && !setup_pending {
+                state.database.lazy_connection()
+            } else {
+                match state.database.connection() {
+                    Ok(connection) => connection,
+                    Err(error) => {
+                        tracing::error!(%error, "Database checkout failed");
+                        return (
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            Json(json!({"code":"wprs_database_unavailable"})),
+                        )
+                            .into_response();
+                    }
                 }
             };
             let sql_debug = sql_debug_mode();
@@ -1149,19 +1244,45 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             };
             let mut response = match routed {
                 Ok(Some(feed)) => {
-                    let mut response =
-                        axum::response::Response::new(axum::body::Body::from(feed.body));
-                    *response.status_mut() =
-                        StatusCode::from_u16(feed.status).unwrap_or(StatusCode::OK);
-                    for (name, value) in feed.headers {
-                        if let (Ok(name), Ok(value)) = (
-                            axum::http::HeaderName::from_bytes(name.as_bytes()),
-                            axum::http::HeaderValue::from_str(&value),
-                        ) {
-                            response.headers_mut().append(name, value);
+                    if let (Some(page_cache), Some((cache_key, expected_epoch))) =
+                        (&state.page_cache, page_cache_slot)
+                        && let Some(cached) = page_cache.store(
+                            cache_key,
+                            feed.status,
+                            feed.headers.clone(),
+                            feed.body.clone(),
+                            expected_epoch,
+                        )
+                    {
+                        let mut response = axum::response::Response::new(axum::body::Body::from(
+                            axum::body::Bytes::from_owner(Arc::clone(&cached.body)),
+                        ));
+                        *response.status_mut() =
+                            StatusCode::from_u16(cached.status).unwrap_or(StatusCode::OK);
+                        for (name, value) in cached.headers.iter() {
+                            if let (Ok(name), Ok(value)) = (
+                                axum::http::HeaderName::from_bytes(name.as_bytes()),
+                                axum::http::HeaderValue::from_str(value),
+                            ) {
+                                response.headers_mut().append(name, value);
+                            }
                         }
+                        response
+                    } else {
+                        let mut response =
+                            axum::response::Response::new(axum::body::Body::from(feed.body));
+                        *response.status_mut() =
+                            StatusCode::from_u16(feed.status).unwrap_or(StatusCode::OK);
+                        for (name, value) in feed.headers {
+                            if let (Ok(name), Ok(value)) = (
+                                axum::http::HeaderName::from_bytes(name.as_bytes()),
+                                axum::http::HeaderValue::from_str(&value),
+                            ) {
+                                response.headers_mut().append(name, value);
+                            }
+                        }
+                        response
                     }
-                    response
                 }
                 Ok(None) => not_implemented("dispatch_entry_point"),
                 Err(error) => {
@@ -1268,6 +1389,25 @@ async fn health_endpoint(State(front): State<Arc<Front>>) -> impl IntoResponse {
         }
         None => json!({"shared": false}),
     };
+    let page_cache_json = match &boot.page_cache {
+        Some(pc) => {
+            let s = pc.stats();
+            json!({
+                "enabled": true,
+                "entries": s.entries,
+                "max_entries": s.max_entries,
+                "ttl_secs": s.ttl_secs,
+                "hits": s.hits,
+                "hits_304": s.hits_304,
+                "misses": s.misses,
+                "stores": s.stores,
+                "bypasses": s.bypasses,
+                "evictions": s.evictions,
+                "write_epoch": s.write_epoch,
+            })
+        }
+        None => json!({"enabled": false}),
+    };
     let (code, status) = if setup_pending {
         (StatusCode::OK, "setup")
     } else if db_ready {
@@ -1284,6 +1424,7 @@ async fn health_endpoint(State(front): State<Arc<Front>>) -> impl IntoResponse {
             "uptime_seconds": uptime_seconds,
             "db_ready": db_ready,
             "cache": cache,
+            "page_cache": page_cache_json,
         })),
     )
 }
@@ -1404,10 +1545,27 @@ fn boot(
     } else {
         None
     };
-    let database = if let Some(shared) = &shared_cache {
-        let observer_cache = Arc::clone(shared);
+    let page_cache: Option<Arc<wprs_cache::PageCache>> = if config.cache.page_cache {
+        let shared_epoch = shared_cache.as_ref().and_then(|c| c.write_epoch_arc());
+        Some(Arc::new(wprs_cache::PageCache::new(
+            wprs_cache::PageCacheConfig {
+                max_entries: config.cache.page_cache_max_entries,
+                ttl_secs: config.cache.page_cache_ttl_secs,
+            },
+            shared_epoch,
+        )))
+    } else {
+        None
+    };
+    let database = if shared_cache.is_some() || page_cache.is_some() {
+        let observer_cache = shared_cache.clone();
+        let observer_page = page_cache.clone();
         database.with_write_observer(Arc::new(move |sql| {
-            observer_cache.invalidate_sql(sql);
+            if let Some(shared) = &observer_cache {
+                shared.invalidate_sql(sql);
+            } else if let Some(pc) = &observer_page {
+                pc.invalidate_all();
+            }
         }))
     } else {
         database
@@ -1428,6 +1586,7 @@ fn boot(
             .is_some_and(config::Constant::to_bool),
         database: Arc::new(database),
         shared_cache,
+        page_cache,
         server_limits: config.server.clone(),
         hooks: Arc::new(hooks),
         plugins: Arc::new(wprs_sdk::PluginRegistry::new()),

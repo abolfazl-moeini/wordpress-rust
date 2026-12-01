@@ -85,9 +85,14 @@ fn sql_may_dirty_session(sql: &str) -> bool {
 
 /// A checked-out pooled MySQL connection with optional per-request SQL
 /// counting and statement logging (zero-allocation when logging is off).
+///
+/// Connections obtained via [`Database::lazy_connection`] defer checking out a
+/// pooled MySQL socket until the first actual SQL statement runs, so requests
+/// served completely from shared memory caches incur zero database pool locks.
 pub struct Connection {
-    inner: PooledConn,
+    inner: Option<PooledConn>,
     conn_id: u32,
+    lazy_db: Option<Database>,
     configured_connections: Arc<RwLock<HashSet<u32>>>,
     write_observer: Option<WriteObserver>,
     dirty_session: bool,
@@ -98,8 +103,10 @@ pub struct Connection {
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        if self.dirty_session {
-            self.inner.reset_connection(true);
+        if self.dirty_session
+            && let Some(inner) = self.inner.as_mut()
+        {
+            inner.reset_connection(true);
             if let Ok(mut set) = self.configured_connections.write() {
                 set.remove(&self.conn_id);
             }
@@ -115,8 +122,9 @@ impl Connection {
     ) -> Self {
         let conn_id = inner.as_ref().connection_id();
         Self {
-            inner,
+            inner: Some(inner),
             conn_id,
+            lazy_db: None,
             configured_connections,
             write_observer,
             dirty_session: false,
@@ -124,6 +132,49 @@ impl Connection {
             record_queries: false,
             queries: Vec::new(),
         }
+    }
+
+    fn lazy(db: Database) -> Self {
+        let configured_connections = Arc::clone(&db.configured_connections);
+        let write_observer = db.write_observer.clone();
+        Self {
+            inner: None,
+            conn_id: 0,
+            lazy_db: Some(db),
+            configured_connections,
+            write_observer,
+            dirty_session: false,
+            query_count: 0,
+            record_queries: false,
+            queries: Vec::new(),
+        }
+    }
+
+    fn ensure_connected(&mut self) -> mysql::Result<&mut PooledConn> {
+        if self.inner.is_none() {
+            let db = self.lazy_db.clone().ok_or_else(|| {
+                mysql::Error::IoError(std::io::Error::new(
+                    std::io::ErrorKind::NotConnected,
+                    "lazy connection missing database handle",
+                ))
+            })?;
+            let mut connected = db.connection().map_err(|_| {
+                mysql::Error::IoError(std::io::Error::new(
+                    std::io::ErrorKind::ConnectionRefused,
+                    "Could not check out pooled database connection",
+                ))
+            })?;
+            self.inner = connected.inner.take();
+            self.conn_id = connected.conn_id;
+            self.dirty_session = connected.dirty_session;
+        }
+        Ok(self.inner.as_mut().expect("connection initialized"))
+    }
+
+    /// Returns true if this connection has executed session-mutating SQL
+    /// (transactions, temporary tables, `SET`, locks, or errors).
+    pub fn is_dirty_session(&self) -> bool {
+        self.dirty_session
     }
 
     pub fn set_record_queries(&mut self, enabled: bool) {
@@ -172,7 +223,7 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.query(sql);
+        let result = self.ensure_connected().and_then(|conn| conn.query(sql));
         self.finish_sql(sql, result)
     }
 
@@ -183,7 +234,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.query_first(sql);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.query_first(sql));
         self.finish_sql(sql, result)
     }
 
@@ -193,7 +246,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.query_drop(sql);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.query_drop(sql));
         self.finish_sql(sql, result)
     }
 
@@ -205,7 +260,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.exec(sql, params);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.exec(sql, params));
         self.finish_sql(sql, result)
     }
 
@@ -217,7 +274,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.exec_first(sql, params);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.exec_first(sql, params));
         self.finish_sql(sql, result)
     }
 
@@ -228,7 +287,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.exec_drop(sql, params);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.exec_drop(sql, params));
         self.finish_sql(sql, result)
     }
 
@@ -240,16 +301,18 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.exec_batch(sql, params);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.exec_batch(sql, params));
         self.finish_sql(sql, result)
     }
 
     fn last_insert_id(&self) -> u64 {
-        self.inner.last_insert_id()
+        self.inner.as_ref().map_or(0, |c| c.last_insert_id())
     }
 
     fn affected_rows(&self) -> u64 {
-        self.inner.affected_rows()
+        self.inner.as_ref().map_or(0, |c| c.affected_rows())
     }
 }
 
@@ -625,6 +688,12 @@ impl Database {
             .query_first("SELECT 1")
             .map_err(|_| DbError::Connection)?;
         Ok(())
+    }
+
+    /// Create a lazy connection handle that defers pool checkout until the
+    /// first SQL statement executes.
+    pub fn lazy_connection(&self) -> Connection {
+        Connection::lazy(self.clone())
     }
 
     /// wp-includes/class-wpdb.php::set_charset and set_sql_mode default behavior.
@@ -1691,8 +1760,10 @@ impl Database {
         match std::str::from_utf8(sql) {
             Ok(text) => {
                 connection.record(text);
-                let result = connection.inner.query_iter(text);
-                let outcome = match result {
+                let outcome = match connection
+                    .ensure_connected()
+                    .and_then(|conn| conn.query_iter(text))
+                {
                     Ok(res) => collect_outcome(res).map_err(server),
                     Err(e) => Err(server(e)),
                 };
@@ -1709,8 +1780,10 @@ impl Database {
             Err(_) => {
                 let (text, _) = split_invalid_literals(sql);
                 connection.record(&text);
-                let result = connection.inner.query_iter(&text);
-                let outcome = match result {
+                let outcome = match connection
+                    .ensure_connected()
+                    .and_then(|conn| conn.query_iter(&text))
+                {
                     Ok(res) => collect_outcome(res).map_err(server),
                     Err(e) => Err(server(e)),
                 };
