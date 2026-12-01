@@ -171,20 +171,201 @@ fn item_permission<C: RestContext>(
             .map_err(|error| RestError::Unsupported(error.to_string()))?,
         "the sanitized plugin name",
     )?;
-    if basename(&file) != b"index.php" {
+    let normalized = basename(&file);
+    let normalized_str = String::from_utf8_lossy(&normalized);
+    let is_compiled = ctx
+        .compiled_plugins()
+        .iter()
+        .any(|p| p.file == normalized_str || p.slug == normalized_str.trim_end_matches(".php"));
+    if normalized != b"index.php" && !is_compiled {
         return Ok(Err(not_found()));
     }
     Ok(Ok(()))
 }
 
-fn get_items<C: RestContext>(ctx: &mut C, _: &handlers::Call<'_>) -> Outcome {
-    require_unhooked(ctx, "extra_plugin_headers")?;
-    Ok(Ok(RestResponse::new(list(vec![]))))
+fn active_plugin_list<C: RestContext>(ctx: &mut C) -> Result<Vec<String>, RestError> {
+    match wprs_options::get(ctx, "active_plugins", None)
+        .map_err(|e| RestError::Unsupported(e.to_string()))?
+    {
+        Value::Array(arr) => Ok(arr
+            .iter()
+            .filter_map(|(_, v)| match v {
+                Value::String(b) => Some(String::from_utf8_lossy(b).into_owned()),
+                _ => None,
+            })
+            .collect()),
+        _ => Ok(Vec::new()),
+    }
 }
 
-fn get_item<C: RestContext>(ctx: &mut C, _: &handlers::Call<'_>) -> Outcome {
+fn save_active_plugin_list<C: RestContext>(
+    ctx: &mut C,
+    mut files: Vec<String>,
+) -> Result<(), RestError> {
+    files.sort();
+    files.dedup();
+    let mut arr = PhpArray::new();
+    for (idx, file) in files.into_iter().enumerate() {
+        arr.insert(Key::Int(idx as i64), Value::String(file.into_bytes()));
+    }
+    wprs_options::update(ctx, "active_plugins", Value::Array(arr), &Value::Null)
+        .map_err(|e| RestError::Unsupported(e.to_string()))?;
+    Ok(())
+}
+
+fn format_plugin_item(plugin: &crate::CompiledPlugin, active: bool) -> Value {
+    let plugin_id = plugin.file.strip_suffix(".php").unwrap_or(&plugin.file);
+    assoc(vec![
+        ("plugin", text(plugin_id.as_bytes())),
+        ("status", text(if active { b"active" } else { b"inactive" })),
+        ("name", text(plugin.name.as_bytes())),
+        ("plugin_uri", text(plugin.plugin_uri.as_bytes())),
+        ("author", text(plugin.author.as_bytes())),
+        ("author_uri", text(plugin.author_uri.as_bytes())),
+        (
+            "description",
+            assoc(vec![
+                ("raw", text(plugin.description.as_bytes())),
+                ("rendered", text(plugin.description.as_bytes())),
+            ]),
+        ),
+        ("version", text(plugin.version.as_bytes())),
+        ("network_only", Value::Bool(false)),
+        ("requires_wp", text(plugin.requires_wp.as_bytes())),
+        ("requires_php", text(plugin.requires_php.as_bytes())),
+        ("textdomain", text(plugin.text_domain.as_bytes())),
+    ])
+}
+
+fn resolve_compiled_plugin<C: RestContext>(
+    ctx: &mut C,
+    request: &handlers::Call<'_>,
+) -> Result<Option<crate::CompiledPlugin>, RestError> {
+    let args = if request.args.is_empty() {
+        &request.query.raw
+    } else {
+        request.args
+    };
+    let Some(file) = plugin_arg(args, request.matched) else {
+        return Ok(None);
+    };
+    let file = crate::string_of(
+        wprs_formatting::text::sanitize_text_field(ctx, text(&[file, b".php"].concat()))
+            .map_err(|error| RestError::Unsupported(error.to_string()))?,
+        "the sanitized plugin name",
+    )?;
+    let normalized = basename(&file);
+    let normalized_str = String::from_utf8_lossy(&normalized);
+    let slug_guess = normalized_str.trim_end_matches(".php");
+    Ok(ctx
+        .compiled_plugins()
+        .into_iter()
+        .find(|p| p.file == normalized_str || p.slug == slug_guess))
+}
+
+fn get_items<C: RestContext>(ctx: &mut C, request: &handlers::Call<'_>) -> Outcome {
+    require_unhooked(ctx, "extra_plugin_headers")?;
+    let plugins = ctx.compiled_plugins();
+    if plugins.is_empty() {
+        return Ok(Ok(RestResponse::new(list(vec![]))));
+    }
+    let active = active_plugin_list(ctx)?;
+    let status_filter: Option<Vec<String>> =
+        match request.args.get(&Key::from_bytes(b"status".to_vec())) {
+            Some(Value::Array(arr)) => Some(
+                arr.iter()
+                    .filter_map(|(_, v)| match v {
+                        Value::String(s) => Some(String::from_utf8_lossy(s).into_owned()),
+                        _ => None,
+                    })
+                    .collect(),
+            ),
+            Some(Value::String(s)) => Some(vec![String::from_utf8_lossy(s).into_owned()]),
+            _ => None,
+        };
+    let search = match request.args.get(&Key::from_bytes(b"search".to_vec())) {
+        Some(Value::String(s)) if !s.is_empty() => {
+            Some(String::from_utf8_lossy(s).to_ascii_lowercase())
+        }
+        _ => None,
+    };
+    let mut items = Vec::new();
+    for plugin in &plugins {
+        let is_active = active.iter().any(|f| f == &plugin.file);
+        let state = if is_active { "active" } else { "inactive" };
+        if let Some(statuses) = &status_filter
+            && !statuses.iter().any(|s| s == state)
+        {
+            continue;
+        }
+        if let Some(needle) = &search {
+            let haystack = format!(
+                "{} {} {} {}",
+                plugin.name, plugin.description, plugin.author, plugin.slug
+            )
+            .to_ascii_lowercase();
+            if !haystack.contains(needle) {
+                continue;
+            }
+        }
+        items.push(format_plugin_item(plugin, is_active));
+    }
+    Ok(Ok(RestResponse::new(list(items))))
+}
+
+fn get_item<C: RestContext>(ctx: &mut C, request: &handlers::Call<'_>) -> Outcome {
     // The reference's index.php exists but has no plugin header.
     require_unhooked(ctx, "extra_plugin_headers")?;
+    let Some(plugin) = resolve_compiled_plugin(ctx, request)? else {
+        return Ok(Err(not_found()));
+    };
+    let active = active_plugin_list(ctx)?;
+    let is_active = active.iter().any(|f| f == &plugin.file);
+    Ok(Ok(RestResponse::new(format_plugin_item(
+        &plugin, is_active,
+    ))))
+}
+
+fn update_item<C: RestContext>(ctx: &mut C, request: &handlers::Call<'_>) -> Outcome {
+    require_unhooked(ctx, "extra_plugin_headers")?;
+    let Some(plugin) = resolve_compiled_plugin(ctx, request)? else {
+        return Ok(Err(not_found()));
+    };
+    let mut active = active_plugin_list(ctx)?;
+    let mut is_active = active.iter().any(|f| f == &plugin.file);
+    if let Some(Value::String(desired)) = request.args.get(&Key::from_bytes(b"status".to_vec())) {
+        match desired.as_slice() {
+            b"active" if !is_active => {
+                active.push(plugin.file.clone());
+                save_active_plugin_list(ctx, active)?;
+                ctx.activate_compiled_plugin(&plugin.file)
+                    .map_err(RestError::Unsupported)?;
+                is_active = true;
+            }
+            b"inactive" if is_active => {
+                active.retain(|f| f != &plugin.file);
+                save_active_plugin_list(ctx, active)?;
+                ctx.deactivate_compiled_plugin(&plugin.file)
+                    .map_err(RestError::Unsupported)?;
+                is_active = false;
+            }
+            _ => {}
+        }
+    }
+    Ok(Ok(RestResponse::new(format_plugin_item(
+        &plugin, is_active,
+    ))))
+}
+
+fn delete_item<C: RestContext>(ctx: &mut C, request: &handlers::Call<'_>) -> Outcome {
+    require_unhooked(ctx, "extra_plugin_headers")?;
+    if resolve_compiled_plugin(ctx, request)?.is_some() {
+        return Ok(Err(RestErrorResponse {
+            code: "rest_cannot_delete_compiled_plugin",
+            message: "Compiled-in Rust plugins must be removed from wp-content/plugins/ and rebuilt.",
+            status: 400,
+        }));
+    }
     Ok(Err(not_found()))
 }
 
@@ -243,8 +424,8 @@ pub(crate) fn handlers<C: RestContext>() -> Vec<Handler<C>> {
         Handler::new(COLLECTION, handlers::READABLE, get_items::<C>),
         Handler::new(COLLECTION, handlers::CREATABLE, create_item::<C>),
         Handler::new(ITEM, handlers::READABLE, get_item::<C>),
-        Handler::new(ITEM, handlers::EDITABLE, get_item::<C>),
-        Handler::new(ITEM, handlers::DELETABLE, get_item::<C>),
+        Handler::new(ITEM, handlers::EDITABLE, update_item::<C>),
+        Handler::new(ITEM, handlers::DELETABLE, delete_item::<C>),
     ]
 }
 

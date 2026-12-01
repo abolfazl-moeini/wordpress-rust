@@ -3211,9 +3211,81 @@ pub fn doctor(config_path: &Path, root: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Attribute a rustc/cargo diagnostic snippet to a plugin or theme under `wp-content/`.
+fn attribute_build_failure(stderr: &str) -> Option<(String, String)> {
+    for line in stderr.lines() {
+        for (kind, prefix) in [
+            ("plugin", "wp-content/plugins/"),
+            ("theme", "wp-content/themes/"),
+        ] {
+            if let Some(idx) = line.find(prefix) {
+                let rest = &line[idx + prefix.len()..];
+                if let Some(slug) = rest.split(['/', '\\', ':', ' ', '"', '\'']).next()
+                    && !slug.is_empty()
+                {
+                    return Some((kind.to_owned(), slug.to_owned()));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// CLI entry point for `wprs build [--release=true|false]` (SPEC §9.5).
+/// Wraps `cargo build` and attributes compilation errors to the offending plugin
+/// or theme without touching any running server process.
+pub fn build_site(release: bool) -> Result<()> {
+    let mut cmd = std::process::Command::new("cargo");
+    cmd.arg("build");
+    if release {
+        cmd.arg("--release");
+    }
+    let output = cmd.output()?;
+    if output.status.success() {
+        let profile = if release { "release" } else { "debug" };
+        println!(
+            "{}",
+            json!({
+                "ok": true,
+                "profile": profile,
+                "binary": format!("target/{profile}/wprs"),
+                "plugins": crate::auto_extensions::DISCOVERED_PLUGINS.len(),
+                "themes": crate::auto_extensions::DISCOVERED_THEMES.len(),
+            })
+        );
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    eprint!("{stderr}");
+    if let Some((kind, slug)) = attribute_build_failure(&stderr) {
+        return Err(
+            format!("build failed in {kind} {slug:?}; running server was not touched").into(),
+        );
+    }
+    Err("cargo build failed; running server was not touched".into())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn build_failure_attribution_identifies_plugin_and_theme() {
+        let plugin_err = "error[E0425]: cannot find value `x`\n --> wp-content/plugins/reading-time/src/lib.rs:12:5\n";
+        assert_eq!(
+            attribute_build_failure(plugin_err),
+            Some(("plugin".into(), "reading-time".into()))
+        );
+        let theme_err = "error: syntax error in wp-content/themes/acme-starter/src/lib.rs:4:1";
+        assert_eq!(
+            attribute_build_failure(theme_err),
+            Some(("theme".into(), "acme-starter".into()))
+        );
+        assert_eq!(
+            attribute_build_failure("error: failed in src/main.rs"),
+            None
+        );
+    }
 
     #[test]
     fn scaffold_plugin_and_theme_and_reject_invalid_slugs() {

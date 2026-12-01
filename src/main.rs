@@ -575,6 +575,12 @@ enum Command {
         #[arg(long, default_value = ".")]
         root: PathBuf,
     },
+    /// Rebuild `wprs` with any plugins or themes in `wp-content/` and report per-plugin diagnostics (SPEC §9.5).
+    Build {
+        /// Build with `--release` optimizations (default: true).
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        release: bool,
+    },
     #[cfg(feature = "harness-commands")]
     /// Generate the development parity ledger from the harness's JSON inventory.
     Parity {
@@ -622,6 +628,7 @@ struct Ctx {
     connection: wprs_db::Connection,
     database: Arc<wprs_db::Database>,
     hooks: wprs_hooks::Hooks<Self>,
+    plugins: Arc<wprs_sdk::PluginRegistry<Self>>,
     cache: wprs_cache::ObjectCache,
     rewrite_cache: wprs_query::rewrite::RewriteCache,
     deferred: Option<wprs_model::ModelError>,
@@ -698,6 +705,7 @@ impl Ctx {
             connection,
             database,
             hooks: wprs_hooks::Hooks::default(),
+            plugins: Arc::new(wprs_sdk::PluginRegistry::new()),
             cache: wprs_cache::ObjectCache::default(),
             rewrite_cache: Default::default(),
             deferred: None,
@@ -741,6 +749,7 @@ impl Ctx {
         Ctx {
             entities: Arc::clone(&state.entities),
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
+            plugins: Arc::clone(&state.plugins),
             cache: wprs_cache::ObjectCache::new(false, 1),
             secrets: Arc::clone(&state.secrets),
             unported_login_constant: state.unported_login_constant,
@@ -1481,6 +1490,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         },
         Command::Doctor { config, root } => tooling::doctor(&config, &root)?,
+        Command::Build { release } => tooling::build_site(release)?,
         #[cfg(feature = "harness-commands")]
         Command::Parity {
             inventory,
@@ -1904,6 +1914,51 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
+    }
+    fn compiled_plugins(&self) -> Vec<wprs_rest::CompiledPlugin> {
+        self.plugins
+            .list()
+            .into_iter()
+            .map(|meta| wprs_rest::CompiledPlugin {
+                slug: meta.slug,
+                file: meta.file,
+                name: meta.name,
+                version: meta.version,
+                description: meta.description,
+                author: meta.author,
+                author_uri: meta.author_uri,
+                plugin_uri: meta.plugin_uri,
+                text_domain: meta.text_domain,
+                requires_wp: meta.requires_wp,
+                requires_php: meta.requires_php,
+            })
+            .collect()
+    }
+    fn activate_compiled_plugin(&mut self, file: &str) -> Result<bool, String> {
+        let registry = Arc::clone(&self.plugins);
+        if registry.get(file).is_none() {
+            return Ok(false);
+        }
+        registry.activate(file, self).map_err(|e| e.to_string())?;
+        wprs_sdk::hooks::do_action(
+            self,
+            wprs_sdk::hooks::ACTIVATED_PLUGIN,
+            &[wprs_php::Value::String(file.as_bytes().to_vec())],
+        );
+        Ok(true)
+    }
+    fn deactivate_compiled_plugin(&mut self, file: &str) -> Result<bool, String> {
+        let registry = Arc::clone(&self.plugins);
+        if registry.get(file).is_none() {
+            return Ok(false);
+        }
+        registry.deactivate(file, self).map_err(|e| e.to_string())?;
+        wprs_sdk::hooks::do_action(
+            self,
+            wprs_sdk::hooks::DEACTIVATED_PLUGIN,
+            &[wprs_php::Value::String(file.as_bytes().to_vec())],
+        );
+        Ok(true)
     }
     fn insert_rest_comment(
         &mut self,
