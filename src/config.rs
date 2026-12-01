@@ -18,6 +18,72 @@ pub struct Config {
     /// `[themes]`: which compiled-in classic themes this site has installed.
     #[serde(default)]
     pub themes: ThemesConfig,
+    /// `[cache]`: optional process-wide object cache (SPEC §5.5).
+    #[serde(default)]
+    pub cache: CacheConfig,
+    /// `[server]`: optional HTTP request safety limits (SPEC §10).
+    #[serde(default)]
+    pub server: ServerConfig,
+}
+
+/// Process-wide object cache configuration (`[cache]`, SPEC §5.5).
+/// Defaults to `shared = false` so external DB mutations (such as differential
+/// test harnesses) never see stale reads; enable `shared = true` in single-writer
+/// production deployments.
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct CacheConfig {
+    #[serde(default)]
+    pub shared: bool,
+    #[serde(default = "default_cache_max_entries")]
+    pub max_entries: usize,
+    #[serde(default = "default_cache_ttl_secs")]
+    pub ttl_secs: u64,
+}
+
+fn default_cache_max_entries() -> usize {
+    10_000
+}
+
+fn default_cache_ttl_secs() -> u64 {
+    60
+}
+
+impl Default for CacheConfig {
+    fn default() -> Self {
+        Self {
+            shared: false,
+            max_entries: default_cache_max_entries(),
+            ttl_secs: default_cache_ttl_secs(),
+        }
+    }
+}
+
+/// HTTP server hardening limits (`[server]`, SPEC §10).
+#[derive(Deserialize, Clone, Debug)]
+#[serde(deny_unknown_fields)]
+pub struct ServerConfig {
+    #[serde(default = "default_max_body_bytes")]
+    pub max_body_bytes: usize,
+    #[serde(default = "default_request_timeout_secs")]
+    pub request_timeout_secs: u64,
+}
+
+fn default_max_body_bytes() -> usize {
+    16 * 1024 * 1024
+}
+
+fn default_request_timeout_secs() -> u64 {
+    120
+}
+
+impl Default for ServerConfig {
+    fn default() -> Self {
+        Self {
+            max_body_bytes: default_max_body_bytes(),
+            request_timeout_secs: default_request_timeout_secs(),
+        }
+    }
 }
 
 /// A WordPress site lists a theme in wp-admin when its directory is in
@@ -258,6 +324,28 @@ mod tests {
         assert!(
             Config::parse(&valid().replace("AUTH_KEY='SECRET_NEVER_LOG'", "AUTH_KEY=''")).is_err()
         );
+    }
+
+    #[test]
+    fn cache_and_server_config_defaults_and_overrides() {
+        let default_cfg = Config::parse(&valid()).unwrap();
+        assert!(!default_cfg.cache.shared);
+        assert_eq!(default_cfg.cache.max_entries, 10_000);
+        assert_eq!(default_cfg.cache.ttl_secs, 60);
+        assert_eq!(default_cfg.server.max_body_bytes, 16 * 1024 * 1024);
+        assert_eq!(default_cfg.server.request_timeout_secs, 120);
+
+        let mut custom = valid();
+        custom.push_str(
+            "[cache]\nshared = true\nmax_entries = 25000\nttl_secs = 300\n\
+             [server]\nmax_body_bytes = 8388608\nrequest_timeout_secs = 30\n",
+        );
+        let cfg = Config::parse(&custom).unwrap();
+        assert!(cfg.cache.shared);
+        assert_eq!(cfg.cache.max_entries, 25_000);
+        assert_eq!(cfg.cache.ttl_secs, 300);
+        assert_eq!(cfg.server.max_body_bytes, 8 * 1024 * 1024);
+        assert_eq!(cfg.server.request_timeout_secs, 30);
     }
 
     #[test]
