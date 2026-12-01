@@ -927,8 +927,26 @@ pub(crate) fn output(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     let parent_file = admin.parent_file.clone();
     let submenu_file = admin.submenu_file.clone();
     let typenow = admin.typenow.clone();
-    let mut out = String::from(
-        "\n<div id=\"adminmenumain\" role=\"navigation\" aria-label=\"Main menu\">\n<a href=\"#wpbody-content\" class=\"screen-reader-shortcut\">Skip to main content</a>\n<a href=\"#wp-toolbar\" class=\"screen-reader-shortcut\">Skip to toolbar</a>\n<div id=\"adminmenuback\"></div>\n<div id=\"adminmenuwrap\">\n<ul id=\"adminmenu\">\n\n",
+    let loaded = super::page::admin_locale(ctx, admin.user_id)?;
+    let translate_label = |label: &str| -> String {
+        if loaded.locale == "en_US" || label.is_empty() {
+            return label.to_owned();
+        }
+        // Preserve badge spans like `Comments <span class="awaiting-mod...">`.
+        if let Some(span_idx) = label.find(" <span") {
+            let prefix = &label[..span_idx];
+            let suffix = &label[span_idx..];
+            let translated = loaded.catalog.translate(prefix, None);
+            format!("{translated}{suffix}")
+        } else {
+            loaded.catalog.translate(label, None).to_owned()
+        }
+    };
+    let main_menu_label = esc_attr(ctx, super::page::tr_admin(&loaded, "Main menu").as_bytes())?;
+    let skip_main = super::page::tr_admin(&loaded, "Skip to main content");
+    let skip_toolbar = super::page::tr_admin(&loaded, "Skip to toolbar");
+    let mut out = format!(
+        "\n<div id=\"adminmenumain\" role=\"navigation\" aria-label=\"{main_menu_label}\">\n<a href=\"#wpbody-content\" class=\"screen-reader-shortcut\">{skip_main}</a>\n<a href=\"#wp-toolbar\" class=\"screen-reader-shortcut\">{skip_toolbar}</a>\n<div id=\"adminmenuback\"></div>\n<div id=\"adminmenuwrap\">\n<ul id=\"adminmenu\">\n\n"
     );
     let mut first = true;
     let menu = admin.menu.menu.clone();
@@ -1000,7 +1018,8 @@ pub(crate) fn output(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
             }
             _ => (String::new(), " dashicons-before".to_string()),
         };
-        let title = texturize(ctx, &entry[0])?;
+        let entry_label = translate_label(&entry[0]);
+        let title = texturize(ctx, &entry_label)?;
         let aria_hidden = if is_separator {
             " aria-hidden=\"true\""
         } else {
@@ -1012,13 +1031,12 @@ pub(crate) fn output(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         } else if !submenu_items.is_empty() {
             out.push_str(&format!("\n\t<a href='{}'{class} {aria}><div class='wp-menu-image{img_class}' aria-hidden='true'>{img}</div><div class='wp-menu-name'>{title}</div></a>", submenu_items[0][2]));
         } else if !entry[2].is_empty() && admin.can(ctx, &entry[1])? {
-            out.push_str(&format!("\n\t<a href='{}'{class} {aria}><div class='wp-menu-image{img_class}' aria-hidden='true'>{img}</div><div class='wp-menu-name'>{}</div></a>", entry[2], entry[0]));
+            out.push_str(&format!("\n\t<a href='{}'{class} {aria}><div class='wp-menu-image{img_class}' aria-hidden='true'>{img}</div><div class='wp-menu-name'>{entry_label}</div></a>", entry[2]));
         }
         if !submenu_items.is_empty() {
             out.push_str("\n\t<ul class='wp-submenu wp-submenu-wrap'>");
             out.push_str(&format!(
-                "<li class='wp-submenu-head' aria-hidden='true'>{}</li>",
-                entry[0]
+                "<li class='wp-submenu-head' aria-hidden='true'>{entry_label}</li>"
             ));
             let mut first_sub = true;
             for sub in &submenu_items {
@@ -1053,7 +1071,8 @@ pub(crate) fn output(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
                 } else {
                     format!(" class=\"{}\"", class.join(" "))
                 };
-                let title = texturize(ctx, &sub[0])?;
+                let sub_label = translate_label(&sub[0]);
+                let title = texturize(ctx, &sub_label)?;
                 out.push_str(&format!(
                     "<li{class}><a href='{}'{class}{aria}>{title}</a></li>",
                     sub[2]
@@ -1063,7 +1082,12 @@ pub(crate) fn output(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
         }
         out.push_str("</li>");
     }
-    out.push_str("<li id=\"collapse-menu\" class=\"hide-if-no-js\"><button type=\"button\" id=\"collapse-button\" aria-label=\"Collapse Main Menu\" aria-expanded=\"true\"><span class=\"collapse-button-icon\" aria-hidden=\"true\"></span><span class=\"collapse-button-label\">Collapse Menu</span></button></li>");
+    let collapse_aria = esc_attr(
+        ctx,
+        super::page::tr_admin(&loaded, "Collapse Main Menu").as_bytes(),
+    )?;
+    let collapse_label = super::page::tr_admin(&loaded, "Collapse Menu");
+    out.push_str(&format!("<li id=\"collapse-menu\" class=\"hide-if-no-js\"><button type=\"button\" id=\"collapse-button\" aria-label=\"{collapse_aria}\" aria-expanded=\"true\"><span class=\"collapse-button-icon\" aria-hidden=\"true\"></span><span class=\"collapse-button-label\">{collapse_label}</span></button></li>"));
     out.push_str("</ul>\n</div>\n</div>\n");
     Ok(out)
 }

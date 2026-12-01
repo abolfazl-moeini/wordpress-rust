@@ -248,7 +248,7 @@ pub(super) fn prepare(
         if trimmed.is_empty() || trimmed == b"0" {
             errors.add(
                 "password_reset_empty_space",
-                b"The password cannot be a space or all spaces.".to_vec(),
+                super::tr(ctx, "The password cannot be a space or all spaces.")?.into_bytes(),
                 false,
             );
         }
@@ -259,7 +259,7 @@ pub(super) fn prepare(
         if wprs_auth::pluggable::php_trim(&pass2) != p1.as_slice() {
             errors.add(
                 "password_reset_mismatch",
-                b"<strong>Error:</strong> The passwords do not match.".to_vec(),
+                super::tr(ctx, "<strong>Error:</strong> The passwords do not match.")?.into_bytes(),
                 false,
             );
         }
@@ -420,56 +420,88 @@ impl Login {
         if state.done {
             let login = wp_login_url(ctx)?;
             let login = esc_url(ctx, &login)?;
-            let message = [
-                b"Your password has been reset. <a href=\"".as_slice(),
-                &login,
-                b"\">Log in</a>",
-            ]
-            .concat();
-            let notice = admin_notice(&message, "info", "", &["message", "reset-pass"], true)?;
-            self.header(ctx, "Password Reset", &notice, &WpError::default())?;
+            let login_str = lossy(&login);
+            let done_msg = super::tr(ctx, "Your password has been reset.")?;
+            let login_lbl = super::tr(ctx, "Log in")?;
+            let message = format!("{done_msg} <a href=\"{login_str}\">{login_lbl}</a>");
+            let notice = admin_notice(
+                message.as_bytes(),
+                "info",
+                "",
+                &["message", "reset-pass"],
+                true,
+            )?;
+            let title_done = super::tr(ctx, "Password Reset")?;
+            self.header(ctx, &title_done, &notice, &WpError::default())?;
             return self.footer(ctx, "");
         }
         self.scripts.enqueue("utils").map_err(|e| e.to_string())?;
         self.scripts
             .enqueue("user-profile")
             .map_err(|e| e.to_string())?;
+        let enter_msg = super::tr(ctx, "Enter your new password below or generate one.")?;
         let notice = admin_notice(
-            b"Enter your new password below or generate one.",
+            enter_msg.as_bytes(),
             "info",
             "",
             &["message", "reset-pass"],
             true,
         )?;
-        self.header(ctx, "Reset Password", &notice, &state.errors)?;
+        let title_reset = super::tr(ctx, "Reset Password")?;
+        self.header(ctx, &title_reset, &notice, &state.errors)?;
         let action = site_url(ctx, "wp-login.php?action=resetpass", Some("login_post"))?;
         let action = esc_url(ctx, &action)?;
         let login = esc_attr(ctx, &state.rp_login)?;
         let generated =
             wprs_auth::pluggable::generate_password_special(16).map_err(|e| e.to_string())?;
         let generated = esc_attr(ctx, generated.as_bytes())?;
+        let lbl_new_pw = super::tr(ctx, "New password")?;
+        let lbl_hide_pw_raw = super::tr(ctx, "Hide password")?;
+        let lbl_hide_pw = esc_attr(ctx, lbl_hide_pw_raw.as_bytes())?;
+        let lbl_strength = super::tr(ctx, "Strength indicator")?;
+        let lbl_weak = super::tr(ctx, "Confirm use of weak password")?;
+        let lbl_confirm = super::tr(ctx, "Confirm new password")?;
+        let lbl_generate = super::tr(ctx, "Generate Password")?;
+        let lbl_save_raw = super::tr(ctx, "Save Password")?;
+        let lbl_save = esc_attr(ctx, lbl_save_raw.as_bytes())?;
+        let lbl_login = super::tr(ctx, "Log in")?;
+        let default_hint = super::tr(
+            ctx,
+            "Hint: The password should be at least twelve characters long. To make it stronger, use upper and lower case letters, numbers, and symbols like ! \" ? $ % ^ &amp; ).",
+        )?;
         self.w("\n\t\t<form name=\"resetpassform\" id=\"resetpassform\" action=\"");
         self.wb(&action);
         self.w("\" method=\"post\" autocomplete=\"off\">\n\t\t\t<input type=\"hidden\" id=\"user_login\" value=\"");
         self.wb(&login);
-        self.w("\" autocomplete=\"off\" />\n\n\t\t\t<div class=\"user-pass1-wrap\">\n\t\t\t\t<p>\n\t\t\t\t\t<label for=\"pass1\">New password</label>\n\t\t\t\t</p>\n\n\t\t\t\t<div class=\"wp-pwd\">\n\t\t\t\t\t<input type=\"password\" name=\"pass1\" id=\"pass1\" class=\"input password-input ltr\" size=\"24\" value=\"\" autocomplete=\"new-password\" spellcheck=\"false\" data-reveal=\"1\" data-pw=\"");
+        self.w("\" autocomplete=\"off\" />\n\n\t\t\t<div class=\"user-pass1-wrap\">\n\t\t\t\t<p>\n\t\t\t\t\t<label for=\"pass1\">");
+        self.w(&lbl_new_pw);
+        self.w("</label>\n\t\t\t\t</p>\n\n\t\t\t\t<div class=\"wp-pwd\">\n\t\t\t\t\t<input type=\"password\" name=\"pass1\" id=\"pass1\" class=\"input password-input ltr\" size=\"24\" value=\"\" autocomplete=\"new-password\" spellcheck=\"false\" data-reveal=\"1\" data-pw=\"");
         self.wb(&generated);
-        self.w("\" aria-describedby=\"pass-strength-result\" />\n\n\t\t\t\t\t<button type=\"button\" class=\"button button-secondary wp-hide-pw hide-if-no-js\" data-toggle=\"0\" aria-label=\"Hide password\">\n\t\t\t\t\t\t<span class=\"dashicons dashicons-hidden\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</button>\n\t\t\t\t\t<div id=\"pass-strength-result\" class=\"hide-if-no-js\" aria-live=\"polite\">Strength indicator</div>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"pw-weak\">\n\t\t\t\t\t<input type=\"checkbox\" name=\"pw_weak\" id=\"pw-weak\" class=\"pw-checkbox\" />\n\t\t\t\t\t<label for=\"pw-weak\">Confirm use of weak password</label>\n\t\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t<p class=\"user-pass2-wrap\">\n\t\t\t\t<label for=\"pass2\">Confirm new password</label>\n\t\t\t\t<input type=\"password\" name=\"pass2\" id=\"pass2\" class=\"input\" size=\"20\" value=\"\" autocomplete=\"new-password\" spellcheck=\"false\" />\n\t\t\t</p>\n\n\t\t\t<p class=\"description indicator-hint\">");
-        let hint = filter(
-            ctx,
-            "password_hint",
-            b"Hint: The password should be at least twelve characters long. To make it stronger, use upper and lower case letters, numbers, and symbols like ! \" ? $ % ^ &amp; ).",
-            &[],
-        )?;
+        self.w("\" aria-describedby=\"pass-strength-result\" />\n\n\t\t\t\t\t<button type=\"button\" class=\"button button-secondary wp-hide-pw hide-if-no-js\" data-toggle=\"0\" aria-label=\"");
+        self.wb(&lbl_hide_pw);
+        self.w("\">\n\t\t\t\t\t\t<span class=\"dashicons dashicons-hidden\" aria-hidden=\"true\"></span>\n\t\t\t\t\t</button>\n\t\t\t\t\t<div id=\"pass-strength-result\" class=\"hide-if-no-js\" aria-live=\"polite\">");
+        self.w(&lbl_strength);
+        self.w("</div>\n\t\t\t\t</div>\n\t\t\t\t<div class=\"pw-weak\">\n\t\t\t\t\t<input type=\"checkbox\" name=\"pw_weak\" id=\"pw-weak\" class=\"pw-checkbox\" />\n\t\t\t\t\t<label for=\"pw-weak\">");
+        self.w(&lbl_weak);
+        self.w("</label>\n\t\t\t\t</div>\n\t\t\t</div>\n\n\t\t\t<p class=\"user-pass2-wrap\">\n\t\t\t\t<label for=\"pass2\">");
+        self.w(&lbl_confirm);
+        self.w("</label>\n\t\t\t\t<input type=\"password\" name=\"pass2\" id=\"pass2\" class=\"input\" size=\"20\" value=\"\" autocomplete=\"new-password\" spellcheck=\"false\" />\n\t\t\t</p>\n\n\t\t\t<p class=\"description indicator-hint\">");
+        let hint = filter(ctx, "password_hint", default_hint.as_bytes(), &[])?;
         self.wb(&hint);
         self.w("</p>\n\n\t\t\t\t\t\t<input type=\"hidden\" name=\"rp_key\" value=\"");
         let key = esc_attr(ctx, &state.rp_key)?;
         self.wb(&key);
-        self.w("\" />\n\t\t\t<p class=\"submit reset-pass-submit\">\n\t\t\t\t<button type=\"button\" class=\"button wp-generate-pw hide-if-no-js skip-aria-expanded\">Generate Password</button>\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"Save Password\" />\n\t\t\t</p>\n\t\t</form>\n\n\t\t<p id=\"nav\">\n\t\t\t<a class=\"wp-login-log-in\" href=\"");
+        self.w("\" />\n\t\t\t<p class=\"submit reset-pass-submit\">\n\t\t\t\t<button type=\"button\" class=\"button wp-generate-pw hide-if-no-js skip-aria-expanded\">");
+        self.w(&lbl_generate);
+        self.w("</button>\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"");
+        self.wb(&lbl_save);
+        self.w("\" />\n\t\t\t</p>\n\t\t</form>\n\n\t\t<p id=\"nav\">\n\t\t\t<a class=\"wp-login-log-in\" href=\"");
         let login_url = wp_login_url(ctx)?;
         let login_url = esc_url(ctx, &login_url)?;
         self.wb(&login_url);
-        self.w("\">Log in</a>\n\t\t\t");
+        self.w("\">");
+        self.w(&lbl_login);
+        self.w("</a>\n\t\t\t");
         self.register_nav(ctx)?;
         self.w("\t\t</p>\n\t\t");
         self.footer(ctx, "pass1")

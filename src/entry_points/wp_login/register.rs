@@ -55,13 +55,17 @@ pub(crate) fn register_new_user(
     if sanitized.is_empty() {
         errors.add(
             "empty_username",
-            b"<strong>Error:</strong> Please enter a username.".to_vec(),
+            super::tr(ctx, "<strong>Error:</strong> Please enter a username.")?.into_bytes(),
             false,
         );
     } else if !valid {
         errors.add(
             "invalid_username",
-            b"<strong>Error:</strong> This username is invalid because it uses illegal characters. Please enter a valid username.".to_vec(),
+            super::tr(
+                ctx,
+                "<strong>Error:</strong> This username is invalid because it uses illegal characters. Please enter a valid username.",
+            )?
+            .into_bytes(),
             false,
         );
         sanitized = Vec::new();
@@ -71,7 +75,11 @@ pub(crate) fn register_new_user(
     {
         errors.add(
             "username_exists",
-            b"<strong>Error:</strong> This username is already registered. Please choose another one.".to_vec(),
+            super::tr(
+                ctx,
+                "<strong>Error:</strong> This username is already registered. Please choose another one.",
+            )?
+            .into_bytes(),
             false,
         );
     } else {
@@ -92,7 +100,11 @@ pub(crate) fn register_new_user(
         if listed {
             errors.add(
                 "invalid_username",
-                b"<strong>Error:</strong> Sorry, that username is not allowed.".to_vec(),
+                super::tr(
+                    ctx,
+                    "<strong>Error:</strong> Sorry, that username is not allowed.",
+                )?
+                .into_bytes(),
                 false,
             );
         }
@@ -100,13 +112,21 @@ pub(crate) fn register_new_user(
     if user_email.is_empty() {
         errors.add(
             "empty_email",
-            b"<strong>Error:</strong> Please type your email address.".to_vec(),
+            super::tr(
+                ctx,
+                "<strong>Error:</strong> Please type your email address.",
+            )?
+            .into_bytes(),
             false,
         );
     } else if !wprs_formatting::email::is_email(ctx, &user_email).to_bool() {
         errors.add(
             "invalid_email",
-            b"<strong>Error:</strong> The email address is not correct.".to_vec(),
+            super::tr(
+                ctx,
+                "<strong>Error:</strong> The email address is not correct.",
+            )?
+            .into_bytes(),
             false,
         );
     } else if wprs_model::user::email_exists(ctx, &user_email)
@@ -115,15 +135,14 @@ pub(crate) fn register_new_user(
     {
         let login = wp_login_url(ctx)?;
         let login = esc_url(ctx, &login)?;
+        let login_str = super::lossy(&login);
+        let tpl = super::tr(
+            ctx,
+            "<strong>Error:</strong> This email address is already registered. <a href=\"%s\">Log in</a> with this address or choose another one.",
+        )?;
         errors.add(
             "email_exists",
-            [
-                b"<strong>Error:</strong> This email address is already registered. <a href=\""
-                    .as_slice(),
-                &login,
-                b"\">Log in</a> with this address or choose another one.",
-            ]
-            .concat(),
+            tpl.replacen("%s", &login_str, 1).into_bytes(),
             false,
         );
     }
@@ -380,36 +399,55 @@ impl Login {
         };
         require_unhooked(ctx, "registration_redirect")?;
         let redirect_to = registration_redirect;
+        let notice_msg = super::tr(ctx, "Register For This Site")?;
         let notice = admin_notice(
-            b"Register For This Site",
+            notice_msg.as_bytes(),
             "info",
             "",
             &["message", "register"],
             true,
         )?;
-        self.header(ctx, "Registration Form", &notice, &errors)?;
+        let title_reg = super::tr(ctx, "Registration Form")?;
+        self.header(ctx, &title_reg, &notice, &errors)?;
         let action = site_url(ctx, "wp-login.php?action=register", Some("login_post"))?;
         let action = esc_url(ctx, &action)?;
+        let lbl_user = super::tr(ctx, "Username")?;
+        let lbl_email = super::tr(ctx, "Email")?;
+        let lbl_passmail = super::tr(ctx, "Registration confirmation will be emailed to you.")?;
+        let lbl_register_raw = super::tr(ctx, "Register")?;
+        let lbl_register = esc_attr(ctx, lbl_register_raw.as_bytes())?;
+        let lbl_login = super::tr(ctx, "Log in")?;
+        let lbl_lost = super::tr(ctx, "Lost your password?")?;
         self.w("\t\t<form name=\"registerform\" id=\"registerform\" action=\"");
         self.wb(&action);
-        self.w("\" method=\"post\" novalidate=\"novalidate\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">Username</label>\n\t\t\t\t<input type=\"text\" name=\"user_login\" id=\"user_login\" class=\"input ltr\" value=\"");
+        self.w("\" method=\"post\" novalidate=\"novalidate\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">");
+        self.w(&lbl_user);
+        self.w("</label>\n\t\t\t\t<input type=\"text\" name=\"user_login\" id=\"user_login\" class=\"input ltr\" value=\"");
         let value = esc_attr(ctx, user_login)?;
         self.wb(&value);
-        self.w("\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\t\t\t<p>\n\t\t\t\t<label for=\"user_email\">Email</label>\n\t\t\t\t<input type=\"email\" name=\"user_email\" id=\"user_email\" class=\"input\" value=\"");
+        self.w("\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\t\t\t<p>\n\t\t\t\t<label for=\"user_email\">");
+        self.w(&lbl_email);
+        self.w("</label>\n\t\t\t\t<input type=\"email\" name=\"user_email\" id=\"user_email\" class=\"input\" value=\"");
         let value = esc_attr(ctx, user_email)?;
         self.wb(&value);
         self.w(
             "\" size=\"25\" autocomplete=\"email\" required=\"required\" />\n\t\t\t</p>\n\t\t\t",
         );
         do_action(ctx, "register_form", &[]);
-        self.w("\t\t\t<p id=\"reg_passmail\">\n\t\t\t\tRegistration confirmation will be emailed to you.\t\t\t</p>\n\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"");
+        self.w("\t\t\t<p id=\"reg_passmail\">\n\t\t\t\t");
+        self.w(&lbl_passmail);
+        self.w("\t\t\t</p>\n\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"");
         let redirect = esc_attr(ctx, &redirect_to)?;
         self.wb(&redirect);
-        self.w("\" />\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"Register\" />\n\t\t\t</p>\n\t\t</form>\n\n\t\t<p id=\"nav\">\n\t\t\t<a class=\"wp-login-log-in\" href=\"");
+        self.w("\" />\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"");
+        self.wb(&lbl_register);
+        self.w("\" />\n\t\t\t</p>\n\t\t</form>\n\n\t\t<p id=\"nav\">\n\t\t\t<a class=\"wp-login-log-in\" href=\"");
         let login = wp_login_url(ctx)?;
         let login = esc_url(ctx, &login)?;
         self.wb(&login);
-        self.w("\">Log in</a>\n\t\t\t");
+        self.w("\">");
+        self.w(&lbl_login);
+        self.w("</a>\n\t\t\t");
         let separator = super::esc_html(ctx, &self.separator.clone())?;
         self.wb(&separator);
         let lost = wp_lostpassword_url(ctx)?;
@@ -417,7 +455,9 @@ impl Login {
         let link = [
             b"<a class=\"wp-login-lost-password\" href=\"".as_slice(),
             &lost,
-            b"\">Lost your password?</a>",
+            b"\">",
+            lbl_lost.as_bytes(),
+            b"</a>",
         ]
         .concat();
         let link = filter(ctx, "lost_password_html_link", &link, &[])?;

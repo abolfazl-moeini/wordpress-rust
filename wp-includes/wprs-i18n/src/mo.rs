@@ -134,6 +134,22 @@ impl MoCatalog {
         self.entries.is_empty()
     }
 
+    /// Merge translations from a fallback catalog into `self`, keeping any key
+    /// already present in `self`. Mirrors WordPress loading `{locale}.mo`
+    /// followed by `admin-{locale}.mo` into the `default` textdomain.
+    pub fn merge_fallback(&mut self, fallback: MoCatalog) {
+        for (k, v) in fallback.entries {
+            self.entries.entry(k).or_insert(v);
+        }
+        for (k, v) in fallback.headers {
+            self.headers.entry(k).or_insert(v);
+        }
+        if self.plural_expr.is_none() && fallback.plural_expr.is_some() {
+            self.nplurals = fallback.nplurals;
+            self.plural_expr = fallback.plural_expr;
+        }
+    }
+
     /// Translate a singular string with optional gettext context (`__` / `_x`).
     pub fn translate<'a>(&'a self, msgid: &'a str, context: Option<&str>) -> &'a str {
         let forms = match context {

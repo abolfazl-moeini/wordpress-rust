@@ -669,14 +669,21 @@ pub(crate) fn retrieve_password_error(ctx: &mut Ctx, user_login: &[u8]) -> Resul
 
 /// wp-login.php's Register link: the 'register' filter of
 /// <a class="wp-login-register" href="esc_url( wp_registration_url() )">.
+pub(crate) fn tr(ctx: &mut Ctx, text: &str) -> Result<String> {
+    wprs_feeds::i18n::translate(ctx, text).map_err(|e| e.to_string())
+}
+
 fn registration_link(ctx: &mut Ctx) -> Result<Vec<u8>> {
     let url = site_url(ctx, "wp-login.php?action=register", Some("login"))?;
     let url = filter(ctx, "register_url", &url, &[])?;
     let url = esc_url(ctx, &url)?;
+    let lbl_register = tr(ctx, "Register")?;
     let link = [
         b"<a class=\"wp-login-register\" href=\"".as_slice(),
         &url,
-        b"\">Register</a>",
+        b"\">",
+        lbl_register.as_bytes(),
+        b"</a>",
     ]
     .concat();
     filter(ctx, "register", &link, &[])
@@ -1151,15 +1158,25 @@ impl Login {
         if self.interim_login {
             errors.add(
                 "expired",
-                b"Your session has expired. Please log in to continue where you left off.".to_vec(),
+                tr(
+                    ctx,
+                    "Your session has expired. Please log in to continue where you left off.",
+                )?
+                .into_bytes(),
                 true,
             );
         } else if self.get("loggedout").is_some_and(|v| v.to_bool()) {
-            errors.add("loggedout", b"You are now logged out.".to_vec(), true);
+            errors.add(
+                "loggedout",
+                tr(ctx, "You are now logged out.")?.into_bytes(),
+                true,
+            );
         } else if self.get_string("registration").as_deref() == Some(b"disabled") {
+            let err_prefix = tr(ctx, "Error:")?;
+            let msg = tr(ctx, "User registration is currently not allowed.")?;
             errors.add(
                 "registerdisabled",
-                b"<strong>Error:</strong> User registration is currently not allowed.".to_vec(),
+                format!("<strong>{err_prefix}</strong> {msg}").into_bytes(),
                 false,
             );
         } else if redirect_to
@@ -1168,7 +1185,11 @@ impl Login {
         {
             errors.add(
                 "updated",
-                b"<strong>You have successfully updated WordPress!</strong> Please log back in to see what&#8217;s new.".to_vec(),
+                tr(
+                    ctx,
+                    "<strong>You have successfully updated WordPress!</strong> Please log back in to see what&#8217;s new.",
+                )?
+                .into_bytes(),
                 true,
             );
         } else if self.get_string("redirect_to").is_some_and(|r| {
@@ -1329,12 +1350,20 @@ impl Login {
         match self.get_string("error").as_deref() {
             Some(b"invalidkey") => errors.add(
                 "invalidkey",
-                b"<strong>Error:</strong> Your password reset link appears to be invalid. Please request a new link below.".to_vec(),
+                tr(
+                    ctx,
+                    "<strong>Error:</strong> Your password reset link appears to be invalid. Please request a new link below.",
+                )?
+                .into_bytes(),
                 false,
             ),
             Some(b"expiredkey") => errors.add(
                 "expiredkey",
-                b"<strong>Error:</strong> Your password reset link has expired. Please request a new link below.".to_vec(),
+                tr(
+                    ctx,
+                    "<strong>Error:</strong> Your password reset link has expired. Please request a new link below.",
+                )?
+                .into_bytes(),
                 false,
             ),
             _ => {}
@@ -1348,19 +1377,24 @@ impl Login {
         };
         let redirect_to = filter(ctx, "lostpassword_redirect", &requested, &[])?;
         do_action(ctx, "lost_password", &[]);
-        let notice = admin_notice(
-            b"Please enter your username or email address. You will receive an email message with instructions on how to reset your password.",
-            "info",
-            "",
-            &["message"],
-            true,
+        let notice_text = tr(
+            ctx,
+            "Please enter your username or email address. You will receive an email message with instructions on how to reset your password.",
         )?;
-        self.header(ctx, "Lost Password", &notice, &errors)?;
+        let notice = admin_notice(notice_text.as_bytes(), "info", "", &["message"], true)?;
+        let title_lost = tr(ctx, "Lost Password")?;
+        self.header(ctx, &title_lost, &notice, &errors)?;
         let action = site_url(ctx, "wp-login.php?action=lostpassword", Some("login_post"))?;
         let action = esc_url(ctx, &action)?;
+        let lbl_user = tr(ctx, "Username or Email Address")?;
+        let lbl_submit_raw = tr(ctx, "Get New Password")?;
+        let lbl_submit = esc_attr(ctx, lbl_submit_raw.as_bytes())?;
+        let lbl_login = tr(ctx, "Log in")?;
         self.w("\n\t\t<form name=\"lostpasswordform\" id=\"lostpasswordform\" action=\"");
         self.wb(&action);
-        self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">Username or Email Address</label>\n\t\t\t\t<input type=\"text\" name=\"user_login\" id=\"user_login\" class=\"input ltr\" value=\"");
+        self.w("\" method=\"post\">\n\t\t\t<p>\n\t\t\t\t<label for=\"user_login\">");
+        self.w(&lbl_user);
+        self.w("</label>\n\t\t\t\t<input type=\"text\" name=\"user_login\" id=\"user_login\" class=\"input ltr\" value=\"");
         let value = esc_attr(ctx, &user_login)?;
         self.wb(&value);
         self.w("\" size=\"20\" autocapitalize=\"off\" autocomplete=\"username\" required=\"required\" />\n\t\t\t</p>\n\t\t\t");
@@ -1368,11 +1402,15 @@ impl Login {
         let redirect = esc_attr(ctx, &redirect_to)?;
         self.w("\t\t\t<input type=\"hidden\" name=\"redirect_to\" value=\"");
         self.wb(&redirect);
-        self.w("\" />\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"Get New Password\" />\n\t\t\t</p>\n\t\t</form>\n\n\t\t<p id=\"nav\">\n\t\t\t<a class=\"wp-login-log-in\" href=\"");
+        self.w("\" />\n\t\t\t<p class=\"submit\">\n\t\t\t\t<input type=\"submit\" name=\"wp-submit\" id=\"wp-submit\" class=\"button button-primary button-large\" value=\"");
+        self.wb(&lbl_submit);
+        self.w("\" />\n\t\t\t</p>\n\t\t</form>\n\n\t\t<p id=\"nav\">\n\t\t\t<a class=\"wp-login-log-in\" href=\"");
         let login = wp_login_url(ctx)?;
         let login = esc_url(ctx, &login)?;
         self.wb(&login);
-        self.w("\">Log in</a>\n\t\t\t");
+        self.w("\">");
+        self.w(&lbl_login);
+        self.w("</a>\n\t\t\t");
         self.register_nav(ctx)?;
         self.w("\t\t</p>\n\t\t");
         self.footer(ctx, "user_login")
@@ -1398,7 +1436,11 @@ impl Login {
         if user_login.is_empty() || user_login == b"0" {
             errors.add(
                 "empty_username",
-                b"<strong>Error:</strong> Please enter a username or email address.".to_vec(),
+                tr(
+                    ctx,
+                    "<strong>Error:</strong> Please enter a username or email address.",
+                )?
+                .into_bytes(),
                 false,
             );
         } else if user_login
@@ -1429,7 +1471,11 @@ impl Login {
             if user_id.is_none() {
                 errors.add(
                     "invalid_email",
-                    b"<strong>Error:</strong> There is no account with that username or email address.".to_vec(),
+                    tr(
+                        ctx,
+                        "<strong>Error:</strong> There is no account with that username or email address.",
+                    )?
+                    .into_bytes(),
                     false,
                 );
             }
@@ -1486,8 +1532,11 @@ impl Login {
         let Some(user_id) = user_id else {
             errors.add(
                 "invalidcombo",
-                b"<strong>Error:</strong> There is no account with that username or email address."
-                    .to_vec(),
+                tr(
+                    ctx,
+                    "<strong>Error:</strong> There is no account with that username or email address.",
+                )?
+                .into_bytes(),
                 false,
             );
             return Ok(Some(errors));
@@ -1654,9 +1703,13 @@ impl Login {
         )
         .map_err(|e| e.to_string())?;
         if !sent.to_bool() {
+            let err_msg = tr(
+                ctx,
+                "<strong>Error:</strong> The email could not be sent. Your site may not be correctly configured to send emails. <a href=\"https://wordpress.org/documentation/article/reset-your-password/\">Get support for resetting your password</a>.",
+            )?;
             errors.add(
                 "retrieve_password_email_failure",
-                b"<strong>Error:</strong> The email could not be sent. Your site may not be correctly configured to send emails. <a href=\"https://wordpress.org/documentation/article/reset-your-password/\">Get support for resetting your password</a>.".to_vec(),
+                err_msg.into_bytes(),
                 false,
             );
             return Ok(Some(errors));
@@ -1669,33 +1722,35 @@ impl Login {
         let mut errors = WpError::default();
         let login = wp_login_url(ctx)?;
         let login = esc_url(ctx, &login)?;
+        let login_str = lossy(&login);
         match self.get_string("checkemail").as_deref() {
-            Some(b"confirm") => errors.add(
-                "confirm",
-                [
-                    b"Check your email for the confirmation link, then visit the <a href=\""
-                        .as_slice(),
-                    &login,
-                    b"\">login page</a>.",
-                ]
-                .concat(),
-                true,
-            ),
-            Some(b"registered") => errors.add(
-                "registered",
-                [
-                    b"Registration complete. Please check your email, then visit the <a href=\""
-                        .as_slice(),
-                    &login,
-                    b"\">login page</a>.",
-                ]
-                .concat(),
-                true,
-            ),
+            Some(b"confirm") => {
+                let tpl = tr(
+                    ctx,
+                    "Check your email for the confirmation link, then visit the <a href=\"%s\">login page</a>.",
+                )?;
+                errors.add(
+                    "confirm",
+                    tpl.replacen("%s", &login_str, 1).into_bytes(),
+                    true,
+                );
+            }
+            Some(b"registered") => {
+                let tpl = tr(
+                    ctx,
+                    "Registration complete. Please check your email, then visit the <a href=\"%s\">login page</a>.",
+                )?;
+                errors.add(
+                    "registered",
+                    tpl.replacen("%s", &login_str, 1).into_bytes(),
+                    true,
+                );
+            }
             Some(_) => {}
             None => return unsupported("non-string checkemail"),
         }
-        self.header(ctx, "Check your email", b"", &errors)?;
+        let title_check = tr(ctx, "Check your email")?;
+        self.header(ctx, &title_check, b"", &errors)?;
         self.footer(ctx, "")
     }
 }
@@ -2066,8 +2121,6 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             return unsupported("non-HTTP site URLs (force_ssl_admin)");
         }
     }
-    let wplang = option_bytes(ctx, "WPLANG")?;
-    let is_non_default_locale = !wplang.is_empty() && wplang != b"en_US";
     if option_bytes(ctx, "html_type")? != b"text/html" {
         return unsupported("non-HTML html_type");
     }
@@ -2086,9 +2139,6 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     }
     if get.get(&key("checkemail")).is_some() {
         action = "checkemail".into();
-    }
-    if is_non_default_locale && !(ctx.method == "GET" && action == "login") {
-        return unsupported("non-default site locales for non-GET login actions");
     }
     const DEFAULT_ACTIONS: &[&str] = &[
         "confirm_admin_email",
@@ -2640,15 +2690,18 @@ fn logout(ctx: &mut Ctx, get: &PhpArray, headers: Vec<(String, String)>) -> Resu
         None => Vec::new(),
     };
     let name = option_bytes(ctx, "blogname")?;
-    let title = [b"You are attempting to log out of ".as_slice(), &name].concat();
+    let name_str = lossy(&name);
+    let title = tr(ctx, "You are attempting to log out of %s")?
+        .replacen("%s", &name_str, 1)
+        .into_bytes();
     let logout_url = wp_logout_url(ctx, &redirect_to)?;
-    let message = [
-        title.as_slice(),
-        b"</p><p>Do you really want to <a href=\"",
-        &logout_url,
-        b"\">log out</a>?",
-    ]
-    .concat();
+    let logout_str = lossy(&logout_url);
+    let ask = tr(ctx, "Do you really want to <a href=\"%s\">log out</a>?")?.replacen(
+        "%s",
+        &logout_str,
+        1,
+    );
+    let message = [title.as_slice(), b"</p><p>", ask.as_bytes()].concat();
     let body = [
         b"<div class=\"wp-die-message\">".as_slice(),
         &message,

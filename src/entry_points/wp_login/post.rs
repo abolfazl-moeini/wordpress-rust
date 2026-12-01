@@ -113,13 +113,15 @@ pub fn authenticate(
     if username.is_empty() || username == b"0" {
         failures.push(Failure {
             code: "empty_username",
-            message: b"<strong>Error:</strong> The username field is empty.".to_vec(),
+            message: login::tr(ctx, "<strong>Error:</strong> The username field is empty.")?
+                .into_bytes(),
         });
     }
     if password.is_empty() || password == b"0" {
         failures.push(Failure {
             code: "empty_password",
-            message: b"<strong>Error:</strong> The password field is empty.".to_vec(),
+            message: login::tr(ctx, "<strong>Error:</strong> The password field is empty.")?
+                .into_bytes(),
         });
     }
     let email = wprs_formatting::email::is_email(ctx, &username).to_bool();
@@ -155,19 +157,49 @@ pub fn authenticate(
             )
             .to_bool();
             if !valid {
-                let name = login::esc_html(ctx, &username)?;
-                let lost = login::wp_lostpassword_url(ctx)?;
-                let noun = if email { "email address" } else { "username" };
-                failures.push(Failure{code:"incorrect_password",message:[format!("<strong>Error:</strong> The password you entered for the {noun} <strong>").as_bytes(),&name,b"</strong> is incorrect. <a href=\"",&lost,b"\">Lost your password?</a>"].concat()});
+                let name = String::from_utf8_lossy(&login::esc_html(ctx, &username)?).into_owned();
+                let lost = String::from_utf8_lossy(&login::wp_lostpassword_url(ctx)?).into_owned();
+                let tpl = if email {
+                    login::tr(
+                        ctx,
+                        "<strong>Error:</strong> The password you entered for the email address %s is incorrect.",
+                    )?
+                } else {
+                    login::tr(
+                        ctx,
+                        "<strong>Error:</strong> The password you entered for the username %s is incorrect.",
+                    )?
+                };
+                let strong_name = format!("<strong>{name}</strong>");
+                let lost_lbl = login::tr(ctx, "Lost your password?")?;
+                let msg = format!(
+                    "{} <a href=\"{lost}\">{lost_lbl}</a>",
+                    tpl.replacen("%s", &strong_name, 1)
+                );
+                failures.push(Failure {
+                    code: "incorrect_password",
+                    message: msg.into_bytes(),
+                });
             }
         } else if email {
             failures.push(Failure {
                 code: "invalid_email",
-                message: b"Unknown email address. Check again or try your username.".to_vec(),
+                message: login::tr(
+                    ctx,
+                    "Unknown email address. Check again or try your username.",
+                )?
+                .into_bytes(),
             });
         } else {
-            let name = login::esc_html(ctx, &username)?;
-            failures.push(Failure{code:"invalid_username",message:[b"<strong>Error:</strong> The username <strong>".as_slice(),&name,b"</strong> is not registered on this site. If you are unsure of your username, try your email address instead."].concat()});
+            let name = String::from_utf8_lossy(&login::esc_html(ctx, &username)?).into_owned();
+            let tpl = login::tr(
+                ctx,
+                "<strong>Error:</strong> The username <strong>%s</strong> is not registered on this site. If you are unsure of your username, try your email address instead.",
+            )?;
+            failures.push(Failure {
+                code: "invalid_username",
+                message: tpl.replacen("%s", &name, 1).into_bytes(),
+            });
         }
     }
     let missing_test = post.get(&k("testcookie")).is_some()
@@ -175,8 +207,22 @@ pub fn authenticate(
             .cookies
             .iter()
             .any(|(name, v)| name == b"wordpress_test_cookie" && !v.is_empty() && v != b"0");
+    let cookie_err_msg = |ctx: &mut Ctx| -> Result<Vec<u8>> {
+        let docs = login::tr(
+            ctx,
+            "https://developer.wordpress.org/advanced-administration/wordpress/cookies/#enable-cookies-in-your-browser",
+        )?;
+        let tpl = login::tr(
+            ctx,
+            "<strong>Error:</strong> Cookies are blocked or not supported by your browser. You must <a href=\"%s\">enable cookies</a> to use WordPress.",
+        )?;
+        Ok(tpl.replacen("%s", &docs, 1).into_bytes())
+    };
     if missing_test && !failures.is_empty() {
-        failures=vec![Failure{code:"test_cookie",message:b"<strong>Error:</strong> Cookies are blocked or not supported by your browser. You must <a href=\"https://developer.wordpress.org/advanced-administration/wordpress/cookies/#enable-cookies-in-your-browser\">enable cookies</a> to use WordPress.".to_vec()}];
+        failures = vec![Failure {
+            code: "test_cookie",
+            message: cookie_err_msg(ctx)?,
+        }];
     }
     if !failures.is_empty() {
         return Ok(Outcome::Failure(failures));
@@ -203,7 +249,7 @@ pub fn authenticate(
             remember,
             errors: vec![Failure {
                 code: "test_cookie",
-                message: b"<strong>Error:</strong> Cookies are blocked or not supported by your browser. You must <a href=\"https://developer.wordpress.org/advanced-administration/wordpress/cookies/#enable-cookies-in-your-browser\">enable cookies</a> to use WordPress.".to_vec(),
+                message: cookie_err_msg(ctx)?,
             }],
         });
     }
