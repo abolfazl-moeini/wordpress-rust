@@ -7,12 +7,12 @@
     ]
   },
   "hook:wp-admin/includes/class-walker-nav-menu-edit.php:wp_nav_menu_item_custom_fields": {
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "upgrade-api:ajax-and-misc"
     ],
-    "unverified": "The final_single_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-walker-nav-menu-edit.php:Walker_Nav_Menu_Edit::end_lvl": {
     "rust": "src/checklist_walkers.rs::walker_nav_menu_edit_end_lvl",

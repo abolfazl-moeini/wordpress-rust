@@ -35,204 +35,238 @@
       "suite:ParagonIE_Sodium_Core32_Int64::toReverseString",
       "suite:ParagonIE_Sodium_Core32_Int64::toString",
       "suite:ParagonIE_Sodium_Core32_Int64::xorInt64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::__construct": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::__construct)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::__toString": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::__toString)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::__toString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::addInt": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::addInt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::addInt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::addInt64": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::addInt64)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::addInt64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::compareInt": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::compareInt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::compareInt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::ctSelect": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::ctSelect)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::ctSelect"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::fromInt": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::fromInt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::fromInt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::fromInts": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::fromInts)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::fromInts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::fromReverseString": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::fromReverseString)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::fromReverseString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::fromString": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::fromString)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::fromString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::isGreaterThan": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::isGreaterThan)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::isGreaterThan"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::isLessThanInt": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::isLessThanInt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::isLessThanInt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::mask64": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mask64)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::mask64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::mulInt": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mulInt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::mulInt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::mulInt64": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mulInt64)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::mulInt64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::mulInt64Fast": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mulInt64Fast)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::mulInt64Fast"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::mulIntFast": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::mulIntFast)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::mulIntFast"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::multiplyLong": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::multiplyLong)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::multiplyLong"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::orInt64": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::orInt64)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::orInt64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::rotateLeft": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::rotateLeft)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::rotateLeft"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::rotateRight": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::rotateRight)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::rotateRight"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::setUnsignedInt": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::setUnsignedInt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::setUnsignedInt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::shiftLeft": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::shiftLeft)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::shiftLeft"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::shiftRight": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::shiftRight)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::shiftRight"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::subInt": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::subInt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::subInt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::subInt64": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::subInt64)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::subInt64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::toArray": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toArray)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::toArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::toInt": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toInt)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::toInt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::toInt32": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toInt32)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::toInt32"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::toInt64": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toInt64)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::toInt64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::toReverseString": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toReverseString)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::toReverseString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::toString": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::toString)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::toString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Core32/Int64.php:ParagonIE_Sodium_Core32_Int64::xorInt64": {
     "rust": "wprs_auth::sodium::core32::Int64 (ParagonIE_Sodium_Core32_Int64::xorInt64)",
     "cases": [
       "suite:ParagonIE_Sodium_Core32_Int64::xorInt64"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

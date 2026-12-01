@@ -3,6 +3,7 @@
     "rust": "wprs_auth::sodium::curve25519::GeP3 (namespaced alias)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_Curve25519_Ge_P3::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

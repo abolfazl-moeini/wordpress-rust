@@ -1,98 +1,98 @@
 {
   "class:wp-admin/includes/class-wp-community-events.php:WP_Community_Events": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::__construct": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::cache_events": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::coordinates_match": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::format_event_data_time": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::get_cached_events": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::get_events": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::get_events_transient_key": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::get_request_args": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::get_unsafe_client_ip": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::maybe_log_events_response": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-community-events.php:WP_Community_Events::trim_events": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:community-credits"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   }
 }

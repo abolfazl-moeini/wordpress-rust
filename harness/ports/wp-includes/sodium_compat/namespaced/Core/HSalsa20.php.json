@@ -3,6 +3,7 @@
     "rust": "wprs_auth::sodium::salsa20 (namespaced alias)",
     "cases": [
       "suite:ParagonIE_Sodium_Core_HSalsa20::hsalsa20"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -11,7 +11,8 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-blocks-recovery-rest-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-text-diff-renderer-table.php:WP_Text_Diff_Renderer_Table::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",

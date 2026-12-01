@@ -9,48 +9,56 @@
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::mailer",
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN",
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig": {
     "rust": "wprs_mail::dsn::apply_config",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::applyConfig"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::configure": {
     "rust": "wprs_mail::dsn::configure",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configure"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions": {
     "rust": "wprs_mail::dsn::configure_options",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configureOptions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP": {
     "rust": "wprs_mail::dsn::configure_smtp",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::configureSMTP"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::mailer": {
     "rust": "wprs_mail::dsn::mailer",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::mailer"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN": {
     "rust": "wprs_mail::dsn::parse_dsn",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::parseDSN"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/DSNConfigurator.php:PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl": {
     "rust": "wprs_mail::dsn::parse_url",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\DSNConfigurator::parseUrl"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

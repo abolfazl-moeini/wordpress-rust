@@ -27,6 +27,7 @@
     "rust": "src/admin/list_table_subclasses_api.rs::privacy_export_primary_column_aria_label",
     "cases": [
       "golden:WP_Post_Comments_List_Table::get_column_info:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

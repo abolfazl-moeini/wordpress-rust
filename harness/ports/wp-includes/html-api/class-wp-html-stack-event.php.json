@@ -3,12 +3,14 @@
     "rust": "wprs-html::processor::StackEvent",
     "cases": [
       "suite:WP_HTML_Processor::next_token"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/html-api/class-wp-html-stack-event.php:WP_HTML_Stack_Event::__construct": {
     "rust": "wprs-html::processor::StackEvent::__construct",
     "cases": [
       "suite:WP_HTML_Processor::next_token"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

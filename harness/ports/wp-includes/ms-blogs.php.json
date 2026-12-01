@@ -195,7 +195,7 @@
     "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
-  "hook:wp-includes/ms-blogs.php:dynamic: \"blog_option_{$option}\", $value, $id ); } /** * Adds a new option for a given blog ID. * * You do not need to serialize values. If the value needs to be serialized, then * it will be serialized before it is inserted into the database. Remember, * resources can not be serialized or added as an option. * * You can create options without values and then update the values later. * Existing options will not be updated and checks are performed to ensure that you * aren't adding a protected WordPress option. Care should be taken to not name * options the same as the ones which are protected. * * @since MU (3.0.0) * * @param int $id A blog ID. Can be null to refer to the current blog. * @param string $option Name of option to add. Expected to not be SQL-escaped. * @param mixed $value Option value, can be anything. Expected to not be SQL-escaped. * @return bool True if the option was added, false otherwise. */ function add_blog_option( $id, $option, $value ) { $id = (int) $id; if ( empty( $id": {
+  "hook:wp-includes/ms-blogs.php:dynamic: \"blog_option_{$option}\"": {
     "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs::MsStore::get_blog_option_filtered",
     "cases": [
       "suite:translate_with_gettext_context"

@@ -3,42 +3,49 @@
     "rust": "wprs_http_client::ai_client::requirements::AfterGenerateResultEvent",
     "cases": [
       "suite:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Events/AfterGenerateResultEvent.php:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::__clone": {
     "rust": "wprs_http_client::ai_client::requirements::AfterGenerateResultEvent",
     "cases": [
       "suite:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::__clone"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Events/AfterGenerateResultEvent.php:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::__construct": {
     "rust": "wprs_http_client::ai_client::requirements::AfterGenerateResultEvent",
     "cases": [
       "suite:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Events/AfterGenerateResultEvent.php:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getCapability": {
     "rust": "wprs_http_client::ai_client::requirements::AfterGenerateResultEvent",
     "cases": [
       "suite:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getCapability"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Events/AfterGenerateResultEvent.php:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getMessages": {
     "rust": "wprs_http_client::ai_client::requirements::AfterGenerateResultEvent",
     "cases": [
       "suite:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getMessages"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Events/AfterGenerateResultEvent.php:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getModel": {
     "rust": "wprs_http_client::ai_client::requirements::AfterGenerateResultEvent",
     "cases": [
       "suite:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getModel"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Events/AfterGenerateResultEvent.php:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getResult": {
     "rust": "wprs_http_client::ai_client::requirements::AfterGenerateResultEvent",
     "cases": [
       "suite:WordPress\\AiClient\\Events\\AfterGenerateResultEvent::getResult"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

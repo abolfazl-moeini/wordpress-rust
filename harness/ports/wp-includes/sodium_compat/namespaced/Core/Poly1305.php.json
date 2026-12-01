@@ -4,6 +4,7 @@
     "cases": [
       "suite:ParagonIE_Sodium_Core_Poly1305::onetimeauth",
       "suite:ParagonIE_Sodium_Core_Poly1305::onetimeauth_verify"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

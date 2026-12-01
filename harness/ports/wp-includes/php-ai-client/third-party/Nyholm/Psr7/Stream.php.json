@@ -3,174 +3,203 @@
     "rust": "wprs_http_client::psr7_extra::PsrStream",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__construct": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::__construct",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__destruct": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::__destruct",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::__destruct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::close": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::close",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::close"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::create": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::create",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::create"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::detach": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::detach",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::detach"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::eof": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::eof",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::eof"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getContents": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::getContents",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getContents"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getMetadata": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::getMetadata",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getMetadata"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getSize": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::getSize",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getSize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getUri": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::getUri",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::getUri"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isReadable": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::isReadable",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isReadable"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isSeekable": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::isSeekable",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isSeekable"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isWritable": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::isWritable",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::isWritable"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::openZvalStream",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::read": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::read",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::read"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::rewind": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::rewind",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::rewind"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::seek": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::seek",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::seek"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::tell": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::tell",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::tell"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::write": {
     "rust": "wprs_http_client::psr7_extra::PsrStream::write",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::write"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_eof": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_eof",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_open": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_open",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_read": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_read",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_seek": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_seek",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_set_option": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_set_option",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_stat": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_stat",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_tell": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_tell",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_truncate": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_truncate",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/third-party/Nyholm/Psr7/Stream.php:anonymous@232::stream_write": {
     "rust": "wprs_http_client::psr7_extra::ZvalStream::stream_write",
     "cases": [
       "suite:WordPress\\AiClientDependencies\\Nyholm\\Psr7\\Stream::openZvalStream"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

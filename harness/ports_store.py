@@ -62,7 +62,208 @@ HARNESS_ONLY_MODULES = {
     'wp_site_query',
 }
 RUST_PATH = re.compile(r'[\w./-]+\.rs\b')
-RUST_MODULE = re.compile(r'wprs[-_]rest::ability_categories\b')
+# These are separate from the older stem-based list above. Their module names
+# are checked only within the reviewed crate or the server admin module.
+HARNESS_ONLY_ADMIN_SCREENS = {
+    'admin_bar_block_templates_api',
+    'admin_deprecated_api',
+    'admin_screens_remaining_hooks_api',
+    'admin_template_post_hooks_api',
+    'ai_client_core_api',
+    'ai_client_providers_api',
+    'ajax_tax_media_hooks',
+    'blocks_cron_editor_hooks_api',
+    'blocks_rest_revision_hooks_api',
+    'blocks_view_https_speculative_api',
+    'comment_hooks_api',
+    'compat_cache_api',
+    'core_abilities_ai_editor_recovery_token_conn_http_list_api',
+    'core_adminbar_ability_recovery_deps_api',
+    'custom_background',
+    'customize_image',
+    'customize_manager_api',
+    'customize_nav_menus',
+    'customize_settings_api',
+    'customize_widgets_api',
+    'dashboard_hooks_api',
+    'dashboard_screen_api',
+    'editor_hooks_api',
+    'feed_connectors_api',
+    'feed_formatting_hooks_api',
+    'feeds_adminbar_export_hooks_api',
+    'file_ops',
+    'file_upload_upgrader',
+    'filesystem_direct',
+    'filesystem_remote',
+    'final_single_hooks_api',
+    'final_small_files_functions_api',
+    'general_template_hooks_api',
+    'getid3_modules_api',
+    'http_discovery_api',
+    'http_plugin_load_hooks_api',
+    'includes_deprecated_part1_api',
+    'includes_deprecated_part2_api',
+    'list_block_upgrader_hooks_api',
+    'list_table_subclasses_api',
+    'load_noop_api',
+    'media_hooks_widgets',
+    'media_ops',
+    'meta_boxes_tax_media',
+    'misc_three_two_hooks_api',
+    'misc_two_one_hooks_api',
+    'option_meta_hooks_api',
+    'pluggable_schema_misc_api',
+    'pomo_api',
+    'post_functions_hooks_api',
+    'post_metabox_plugin_template_api',
+    'psr_interfaces_api',
+    'rest_ajax_plugins_hooks_api',
+    'rest_posts_rss_pop3_json_api',
+    'rest_remaining_controllers_api',
+    'screen_post_api',
+    'script_pluggable_login_hooks_api',
+    'signup_ajax_rss_install_api',
+    'simplepie_core_api',
+    'speculative_widgets_blocks_hooks_api',
+    'taxonomy_media_helpers',
+    'terms_list_table',
+    'text_diff_api',
+    'theme_api',
+    'upgrader_core_api',
+    'upgrader_skins_api',
+    'upgrader_skins_extra_api',
+    'user_ability_template_hooks_api',
+    'user_fonts_dashboard_misc_api',
+    'widgets_wp_plugins_hooks_api',
+}
+HARNESS_ONLY_CRATE_MODULES = {
+    'wprs_admin': {
+        'class_ftp',
+        'class_ftp_transports',
+        'upgrade_legacy',
+        'wp_upgrader',
+    },
+    'wprs_auth': {
+        'sodium',
+    },
+    'wprs_blocks': {
+        'block_objects',
+    },
+    'wprs_hooks': {
+        'class_wp_object_cache_compat',
+        'core_runtime_compat',
+    },
+    'wprs_html': {
+        'doctype',
+        'processor',
+    },
+    'wprs_http_client': {
+        'ai_client',
+        'class_wp_http_compat',
+        'psr7_extra',
+        'psr7_message',
+        'psr7_uri',
+        'simplepie',
+    },
+    'wprs_mail': {
+        'dsn',
+        'mailer_mime',
+        'mailer_obj',
+        'mailer_send',
+        'oauth',
+        'phpmailer_lib',
+        'pop3',
+        'smtp_state',
+    },
+    'wprs_media': {
+        'getid3_av',
+        'getid3_containers',
+        'getid3_core',
+        'getid3_extra',
+        'getid3_flv',
+        'getid3_handler',
+        'getid3_lib',
+        'getid3_modules',
+        'pclzip',
+        'pclzip_archive',
+        'pclzip_ops',
+    },
+    'wprs_model': {
+        'core_widgets',
+    },
+    'wprs_php': {
+        'load_env',
+    },
+    'wprs_rest': {
+        'abilities_controllers',
+        'ability_categories',
+        'block_patterns_controller',
+        'icons_api',
+        'icons_controllers',
+        'meta_fields',
+        'posts_tax_media',
+        'taxonomy_controllers',
+    },
+}
+# Includes the historical paths still used in ledger entries.
+HARNESS_ONLY_SERVER_FILES = {
+    'src/block_supports_helpers.rs',
+    'src/category_template.rs',
+    'src/core_block_helpers.rs',
+    'src/media_widget_helpers.rs',
+    'src/media_widget_templates.rs',
+    'src/post_api_check.rs',
+    'src/tinymce_scripts.rs',
+    'wp-admin/wprs-admin/src/screens/includes/file/operations.rs',
+    'wp-admin/wprs-admin/src/screens/includes/wp_filesystem_direct.rs',
+    'wp-admin/wprs-admin/src/screens/includes/wp_terms_list_table.rs',
+    'wp-includes/wprs-blocks/src/server/block_supports_helpers.rs',
+    'wp-includes/wprs-blocks/src/server/core_block_helpers.rs',
+    'wp-includes/wprs-blocks/src/server/interactivity_api/router_assets.rs',
+    'wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api.rs',
+    'wp-includes/wprs-blocks/src/server/interactivity_api/wp_interactivity_api_directives_processor.rs',
+    'wp-includes/wprs-html/src/wp_html_doctype_info.rs',
+    'wp-includes/wprs-html/src/wp_html_processor/mod.rs',
+    'wp-includes/wprs-model/src/server/media_widget_helpers.rs',
+    'wp-includes/wprs-model/src/server/media_widget_templates.rs',
+    'wp-includes/wprs-scripts/src/server/tinymce_scripts.rs',
+    'wp-includes/wprs-theme/src/server/category_template.rs',
+}
+RUST_MODULE = re.compile(
+    r'\b(?P<crate>wprs[-_][\w-]+|(?:crate::)?admin|wp_admin::screens)::(?P<module>\w+)\b'
+)
+ADMIN_SCREEN_PATH = re.compile(r'(?:src/admin/|wp-admin/wprs-admin/src/screens/)(?:includes/)?(\w+)\.rs')
+CRATE_PATH = re.compile(r'(?:wp-includes|wp-admin)/(wprs-[\w-]+)/src/(\w+)(?:/|\.rs$)')
+
+
+def harness_only_module(crate, module):
+    if crate in ('admin', 'crate::admin', 'wp_admin::screens'):
+        return module in HARNESS_ONLY_ADMIN_SCREENS
+    return module in HARNESS_ONLY_CRATE_MODULES.get(crate.replace('-', '_'), ())
+
+
+def harness_only_path(path):
+    if (Path(path).stem in HARNESS_ONLY_MODULES
+            or path.startswith(('src/checks/', 'src/vectors/'))
+            or path == 'src/vectors.rs'
+            or path in HARNESS_ONLY_SERVER_FILES):
+        return True
+    if match := ADMIN_SCREEN_PATH.fullmatch(path):
+        return match[1] in HARNESS_ONLY_ADMIN_SCREENS
+    if match := CRATE_PATH.match(path):
+        return harness_only_module(*match.groups())
+    return False
+
+
+def harness_only_pointer(rust):
+    paths = RUST_PATH.findall(rust)
+    # Strip item suffixes from file pointers before looking for other modules.
+    module_text = re.sub(RUST_PATH.pattern + r'(?:::[\w:]+)?', '', rust)
+    modules = RUST_MODULE.findall(module_text)
+    return (bool(paths or modules)
+            and all(harness_only_path(path) for path in paths)
+            and all(harness_only_module(*module) for module in modules))
+
 
 # The handler suites fabricate or reimplement the PHP path. The multisite
 # suites do not compare enabled multisite. The mixed suites below have
@@ -74,6 +275,7 @@ NON_BEHAVIOR_CASES = {
     'taxonomy-api:ms-deprecated-network-hooks',
     'taxonomy-api:ms-functions',
     'taxonomy-api:ms-site-network-blogs-load-constants',
+    'taxonomy-api:rest-remaining-controllers',
 }
 EXISTENCE_ONLY_SOURCES = {
     'taxonomy-api:list-tables-diff-atom': {
@@ -92,6 +294,34 @@ EXISTENCE_ONLY_SOURCES = {
     'taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity': {
         'wp-admin/includes/class-wp-debug-data.php',
         'wp-admin/includes/class-wp-privacy-policy-content.php',
+    },
+}
+
+
+# Each taxonomy suite here has a single hooks probe. The PHP fixture drives
+# do_action/apply_filters with fixture arguments rather than running origin sites.
+DIRECT_HOOK_CASES = {
+    'taxonomy-api:admin-screens-remaining-hooks',
+    'taxonomy-api:admin-template-post-hooks',
+    'taxonomy-api:comment-remaining-hooks',
+    'taxonomy-api:core-final-remaining-classes-hooks',
+    'taxonomy-api:feed-formatting-remaining-hooks',
+    'taxonomy-api:general-template-remaining-hooks',
+    'taxonomy-api:option-meta-remaining-hooks',
+    'taxonomy-api:post-functions-remaining-hooks',
+    'taxonomy-api:script-pluggable-login-remaining-hooks',
+}
+# A PHP entry trace of the named corpus recorded no calls to these methods.
+UNEXERCISED_HTML_METHODS = {
+    'suite:WP_HTML_Processor::next_token': {
+        'WP_HTML_Processor::step_after_after_frameset',
+        'WP_HTML_Processor::step_after_frameset',
+        'WP_HTML_Processor::step_in_frameset',
+        'WP_HTML_Processor::step_in_table_text',
+    },
+    'suite:WP_HTML_Tag_Processor::next_token': {
+        'WP_HTML_Tag_Processor::change_parsing_namespace',
+        'WP_HTML_Tag_Processor::release_bookmark',
     },
 }
 
@@ -198,19 +428,14 @@ def verification_issue(key, port, case_ids, outside_report=()):
         missing = [case for case in cases if case not in case_ids and not case.startswith(outside_report)]
         if missing:
             return f'case IDs absent from the smoke report: {", ".join(missing)}'
-    kind, source, _ = key.split(':', 2)
+    kind, source, name = key.split(':', 2)
     if all(case in NON_BEHAVIOR_CASES or source in EXISTENCE_ONLY_SOURCES.get(case, ())
-           or (kind == 'hook' and case == 'taxonomy-api:core-final-remaining-classes-hooks')
+           or (kind == 'hook' and case in DIRECT_HOOK_CASES)
+           or (kind == 'method' and source.startswith('wp-includes/html-api/')
+               and name in UNEXERCISED_HTML_METHODS.get(case, ()))
            for case in cases):
         return 'cited cases do not compare behavior for this symbol'
-
-    rust = port['rust']
-    paths = RUST_PATH.findall(rust)
-    if paths and all(Path(path).stem in HARNESS_ONLY_MODULES
-                     or path.startswith(('src/checks/', 'src/vectors/'))
-                     for path in paths):
-        return 'cited Rust module is only used by the harness'
-    if not paths and RUST_MODULE.match(rust):
+    if harness_only_pointer(port['rust']):
         return 'cited Rust module is only used by the harness'
     return None
 

@@ -6,7 +6,7 @@
       "http:rest-taxonomy"
     ]
   },
-  "hook:wp-includes/class-wp-taxonomy.php:dynamic: \"register_{$taxonomy}_taxonomy_args\", $args, $this->name, (array) $object_type ); $defaults = array( 'labels' => array(": {
+  "hook:wp-includes/class-wp-taxonomy.php:dynamic: \"register_{$taxonomy}_taxonomy_args\"": {
     "rust": "wprs-model::taxonomy_api::TaxonomyObject::set_props",
     "cases": [
       "taxonomy-api:taxonomy-class"

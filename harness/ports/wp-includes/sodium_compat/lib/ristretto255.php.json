@@ -3,90 +3,105 @@
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_add)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_add"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_from_hash": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_from_hash)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_from_hash"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_is_valid_point": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_is_valid_point)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_is_valid_point"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_random": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_random)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_random"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_add": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_add)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_scalar_add"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_complement": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_complement)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_scalar_complement"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_invert": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_invert)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_scalar_invert"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_mul": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_mul)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_scalar_mul"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_negate": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_negate)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_scalar_negate"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_random": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_random)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_scalar_random"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_reduce": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_reduce)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_scalar_reduce"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_scalar_sub": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_scalar_sub)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_scalar_sub"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_core_ristretto255_sub": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_core_ristretto255_sub)",
     "cases": [
       "suite:sodium_crypto_core_ristretto255_sub"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_scalarmult_ristretto255": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_scalarmult_ristretto255)",
     "cases": [
       "suite:sodium_crypto_scalarmult_ristretto255"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/ristretto255.php:sodium_crypto_scalarmult_ristretto255_base": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_scalarmult_ristretto255_base)",
     "cases": [
       "suite:sodium_crypto_scalarmult_ristretto255_base"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -3,48 +3,56 @@
     "rust": "wprs_http_client::ai_client::tools::FunctionCall",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct": {
     "rust": "wprs_http_client::ai_client::tools::FunctionCall::__construct",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::fromArray": {
     "rust": "wprs_http_client::ai_client::tools::FunctionCall::fromArray",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getArgs": {
     "rust": "wprs_http_client::ai_client::tools::FunctionCall::getArgs",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getArgs"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getId": {
     "rust": "wprs_http_client::ai_client::tools::FunctionCall::getId",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getId"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getJsonSchema": {
     "rust": "wprs_http_client::ai_client::tools::FunctionCall::getJsonSchema",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getJsonSchema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getName": {
     "rust": "wprs_http_client::ai_client::tools::FunctionCall::getName",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::getName"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Tools/DTO/FunctionCall.php:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::toArray": {
     "rust": "wprs_http_client::ai_client::tools::FunctionCall::toArray",
     "cases": [
       "suite:WordPress\\AiClient\\Tools\\DTO\\FunctionCall::toArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

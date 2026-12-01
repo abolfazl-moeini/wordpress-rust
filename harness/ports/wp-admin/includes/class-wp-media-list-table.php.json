@@ -5,7 +5,7 @@
       "taxonomy-api:media-list-table"
     ]
   },
-  "hook:wp-admin/includes/class-wp-media-list-table.php:dynamic: \"views_{$this->screen->id}\", array(": {
+  "hook:wp-admin/includes/class-wp-media-list-table.php:dynamic: \"views_{$this->screen->id}\"": {
     "rust": "src/admin/media_list_table.rs",
     "cases": [
       "taxonomy-api:media-list-table"

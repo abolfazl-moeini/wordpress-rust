@@ -10,24 +10,28 @@
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/plugins.php:dynamic: \"activate_{$plugin}\", is_network_admin(": {
+  "hook:wp-admin/plugins.php:dynamic: \"activate_{$plugin}\"": {
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/plugins.php:dynamic: \"handle_bulk_actions-{$screen}\", $sendback, $action, $plugins ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores wp_safe_redirect( $sendback ); exit; } break; } } $wp_list_table->prepare_items(); wp_enqueue_script( 'plugin-install' ); add_thickbox(); add_screen_option( 'per_page', array( 'default' => 999 ) ); get_current_screen()->add_help_tab( array( 'id' => 'overview', 'title' => __( 'Overview' ), 'content' => '<p>' . __( 'Plugins extend and expand the functionality of WordPress. Once a plugin is installed, you may activate it or deactivate it here.' ) . '</p>' . '<p>' . __( 'The search for installed plugins will search for terms in their name, description, or author.' ) . ' <span id=\"live-search-desc\" class=\"hide-if-no-js\">' . __( 'The search results will be updated as you type.' ) . '</span></p>' . '<p>' . sprintf( /* translators: %s: WordPress Plugin Directory URL. */ __( 'If you would like to see more plugins to choose from, click on the &#8220;Add Plugin&#8221; button and you will be able to browse or search for additional plugins from the <a href=\"%s\">WordPress Plugin Directory</a>. Plugins in the WordPress Plugin Directory are designed and developed by third parties, and are compatible with the license WordPress uses. Oh, and they are free!' ), __( 'https://wordpress.org/plugins/' ) ) . '</p>', ) ); get_current_screen()->add_help_tab( array( 'id' => 'compatibility-problems', 'title' => __( 'Troubleshooting' ), 'content' => '<p>' . __( 'Most of the time, plugins play nicely with the core of WordPress and with other plugins. Sometimes, though, a plugin&#8217;s code will get in the way of another plugin, causing compatibility issues. If your site starts doing strange things, this may be the problem. Try deactivating all your plugins and re-activating them in various combinations until you isolate which one(s) caused the issue.' ) . '</p>' . '<p>' . sprintf( /* translators: %s: WP_PLUGIN_DIR constant value. */ __( 'If something goes wrong with a plugin and you cannot use WordPress, delete or rename that file in the %s directory and it will be automatically deactivated.' ), '<code>' . WP_PLUGIN_DIR . '</code>' ) . '</p>', ) ); $help_sidebar_autoupdates = ''; if ( current_user_can( 'update_plugins' ) && wp_is_auto_update_enabled_for_type( 'plugin' ) ) { get_current_screen()->add_help_tab( array( 'id' => 'plugins-themes-auto-updates', 'title' => __( 'Auto-updates' ), 'content' => '<p>' . __( 'Auto-updates can be enabled or disabled for each individual plugin. Plugins with auto-updates enabled will display the estimated date of the next auto-update. Auto-updates depends on the WP-Cron task scheduling system.' ) . '</p>' . '<p>' . __( 'Auto-updates are only available for plugins recognized by WordPress.org, or that include a compatible update system.' ) . '</p>' . '<p>' . __( 'Please note: Third-party themes and plugins, or custom code, may override WordPress scheduling.' ) . '</p>', ) ); $help_sidebar_autoupdates = '<p>' . __( '<a href=\"https://wordpress.org/documentation/article/plugins-themes-auto-updates/\">Documentation on Auto-updates</a>' ) . '</p>'; } if ( current_user_can( 'install_plugins' ) ) { get_current_screen()->add_help_tab( array( 'id' => 'plugins-dependencies', 'title' => __( 'Dependencies' ), 'content' => '<p>' . __( 'Plugin Dependencies aims to make the process of installing and activating add-ons (dependents) and the plugins they rely on (dependencies) consistent and easy.' ) . '</p>' . '<p>' . __( 'If a required plugin is deleted, a notice will be displayed on the Plugin administration screen informing the user that there is some missing dependencies to install and/or activate. Additionally, each plugin whose dependencies are not met will have an error notice on their plugin row.' ) . '</p>' . '<p>' . __( 'If a dependent plugin is missing some dependencies, its activation button will be disabled until the required dependencies are activated.' ) . '</p>', ) ); } get_current_screen()->set_help_sidebar( '<p><strong>' . __( 'For more information:' ) . '</strong></p>' . '<p>' . __( '<a href=\"https://wordpress.org/documentation/article/manage-plugins/\">Documentation on Managing Plugins</a>' ) . '</p>' . $help_sidebar_autoupdates . '<p>' . __( '<a href=\"https://wordpress.org/support/forums/\">Support forums</a>' ) . '</p>' ); get_current_screen()->set_screen_reader_content( array( 'heading_views' => __( 'Filter plugins list' ), 'heading_pagination' => __( 'Plugins list navigation' ), 'heading_list' => __( 'Plugins list' ), ) ); // Used in the HTML title tag. $title = __( 'Plugins' ); $parent_file = 'plugins.php'; require_once ABSPATH . 'wp-admin/admin-header.php'; $invalid = validate_active_plugins(); if ( ! empty( $invalid ) ) { foreach ( $invalid as $plugin_file => $error ) { $deactivated_message = sprintf( /* translators: 1: Plugin file, 2: Error message. */ __( 'The plugin %1$s has been deactivated due to an error: %2$s' ), '<code>' . esc_html( $plugin_file ) . '</code>', esc_html( $error->get_error_message(": {
+  "hook:wp-admin/plugins.php:dynamic: \"handle_bulk_actions-{$screen}\"": {
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/plugins.php:pre_current_active_plugins": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

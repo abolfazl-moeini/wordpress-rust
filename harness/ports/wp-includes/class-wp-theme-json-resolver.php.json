@@ -10,28 +10,32 @@
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-theme-json-resolver.php:wp_theme_json_data_default": {
     "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-theme-json-resolver.php:wp_theme_json_data_theme": {
     "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-theme-json-resolver.php:wp_theme_json_data_user": {
     "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-theme-json-resolver.php:WP_Theme_JSON_Resolver::clean_cached_data": {
     "rust": "wprs-theme::global_styles::clean_theme_json_cache",

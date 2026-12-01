@@ -3,126 +3,147 @@
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::registerProvider"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::bindModelDependencies": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::bindModelDependencies"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::createDefaultProviderRequestAuthentication": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderRequestAuthentication"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::findModelsMetadataForSupport": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::findModelsMetadataForSupport"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::findProviderModelsMetadataForSupport": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::findProviderModelsMetadataForSupport"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::getEnvVarName": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderRequestAuthentication"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderClassName": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderClassName"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderId": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderId"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderModel": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderModel"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderRequestAuthentication": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderRequestAuthentication"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::getRegisteredProviderIds": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::getRegisteredProviderIds"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::hasProvider": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::hasProvider"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::isProviderConfigured": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::isProviderConfigured"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::isRegisteredClassName": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::hasProvider"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::isRegisteredId": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::hasProvider"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::registerProvider": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::registerProvider"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::resolveProviderClassName": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::getProviderClassName"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::setHttpTransporter": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::setHttpTransporter"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::setHttpTransporterForProvider": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::setHttpTransporter"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::setProviderRequestAuthentication": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::setProviderRequestAuthentication"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/ProviderRegistry.php:WordPress\\AiClient\\Providers\\ProviderRegistry::setRequestAuthenticationForProvider": {
     "rust": "wprs_http_client::ai_client::provider_registry::ProviderRegistry",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\ProviderRegistry::setProviderRequestAuthentication"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

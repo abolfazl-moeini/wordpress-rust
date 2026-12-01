@@ -10,19 +10,22 @@
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-locale-switcher.php:restore_previous_locale": {
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-locale-switcher.php:switch_locale": {
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks"
+    "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-locale-switcher.php:WP_Locale_Switcher::__construct": {
     "cases": [

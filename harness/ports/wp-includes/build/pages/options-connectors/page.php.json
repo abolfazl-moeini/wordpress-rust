@@ -3,78 +3,91 @@
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_options_connectors_menu_items",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/build/pages/options-connectors/page.php:wp_get_options_connectors_routes": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_get_options_connectors_routes",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/build/pages/options-connectors/page.php:wp_options_connectors_intercept_render": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_options_connectors_intercept_render",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/build/pages/options-connectors/page.php:wp_options_connectors_preload_data": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_options_connectors_preload_data",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/build/pages/options-connectors/page.php:wp_options_connectors_render_page": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_options_connectors_render_page",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/build/pages/options-connectors/page.php:wp_register_options_connectors_menu_item": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_options_connectors_menu_item",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/build/pages/options-connectors/page.php:wp_register_options_connectors_route": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::wp_register_options_connectors_route",
     "cases": [
       "taxonomy-api:blocks-view-https-speculative"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/build/pages/options-connectors/page.php:admin_footer": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/build/pages/options-connectors/page.php:admin_head": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/build/pages/options-connectors/page.php:dynamic: \"admin_footer-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores // END see wp-admin/admin-footer.php ?> </body> </html> <?php exit; } /** * Intercept admin_init to render the page early. * This bypasses the default WordPress admin template. */ function wp_options_connectors_intercept_render() { // phpcs:ignore WordPress.Security.NonceVerification.Recommended if ( isset( $_GET['page']": {
+  "hook:wp-includes/build/pages/options-connectors/page.php:dynamic: \"admin_footer-{$hook_suffix}\"": {
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/build/pages/options-connectors/page.php:dynamic: \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); // END see wp-admin/admin-header.php ?> </head> <body class=\"options-connectors\"> <div id=\"options-connectors-app\" style=\"height: 100vh; box-sizing: border-box;\"></div> <?php // BEGIN see wp-admin/admin-footer.php /** This action is documented in wp-admin/admin-footer.php */ do_action( 'admin_footer', $hook_suffix ); // Print import map first so it's available for inline scripts wp_script_modules()->print_import_map(); print_footer_scripts(); wp_script_modules()->print_enqueued_script_modules(); wp_script_modules()->print_script_module_preloads(); wp_script_modules()->print_script_module_data(); /** This action is documented in wp-admin/admin-footer.php */ do_action( \"admin_footer-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores // END see wp-admin/admin-footer.php ?> </body> </html> <?php exit; } /** * Intercept admin_init to render the page early. * This bypasses the default WordPress admin template. */ function wp_options_connectors_intercept_render() { // phpcs:ignore WordPress.Security.NonceVerification.Recommended if ( isset( $_GET['page'] ) && 'options-connectors' === $_GET['page'] ) { // The page renders outside the menu page callback flow, so it must // enforce authentication and capability checks itself. Without this, // any admin entry point firing `admin_init` (such as admin-post.php, // which serves logged-out requests) would render the page for // unauthenticated visitors. if ( ! is_user_logged_in(": {
+  "hook:wp-includes/build/pages/options-connectors/page.php:dynamic: \"admin_head-{$hook_suffix}\"": {
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/build/pages/options-connectors/page.php:options-connectors_boot_dependencies": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/build/pages/options-connectors/page.php:options-connectors_init": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

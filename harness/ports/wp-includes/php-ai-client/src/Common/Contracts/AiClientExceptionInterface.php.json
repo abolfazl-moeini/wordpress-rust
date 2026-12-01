@@ -4,6 +4,7 @@
     "cases": [
       "suite:WordPress\\AiClient\\Common\\Contracts\\WithArrayTransformationInterface::toArray",
       "taxonomy-api:ai-client-core"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

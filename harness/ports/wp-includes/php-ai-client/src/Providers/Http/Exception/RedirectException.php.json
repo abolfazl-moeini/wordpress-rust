@@ -3,12 +3,14 @@
     "rust": "wprs_http_client::ai_client::http::redirect_exception_from_response",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\RedirectException::fromRedirectResponse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/Exception/RedirectException.php:WordPress\\AiClient\\Providers\\Http\\Exception\\RedirectException::fromRedirectResponse": {
     "rust": "wprs_http_client::ai_client::http::redirect_exception_from_response",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\Exception\\RedirectException::fromRedirectResponse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

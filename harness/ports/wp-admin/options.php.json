@@ -10,24 +10,28 @@
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/options.php:dynamic: \"option_page_capability_{$option_page}\", $capability ); if ( ! current_user_can( $capability": {
+  "hook:wp-admin/options.php:dynamic: \"option_page_capability_{$option_page}\"": {
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/options.php:enable_post_by_email_configuration": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/options.php:whitelist_options": {
     "cases": [
       "taxonomy-api:widgets-wp-plugins-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks"
+    "rust": "wp_admin::screens::widgets_wp_plugins_hooks_api::wp_widgets_wp_plugins_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -20,21 +20,24 @@
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-http-streams.php:https_ssl_verify": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-http-streams.php:use_streams_transport": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-http-streams.php:WP_Http_Streams::request": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",

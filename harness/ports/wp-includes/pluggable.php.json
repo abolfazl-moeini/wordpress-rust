@@ -4,14 +4,16 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:auth_redirect": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::auth_redirect",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:cache_users": {
     "rust": "wprs_query::cache::cache_users",
@@ -57,14 +59,16 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_authenticate": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_authenticate",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_check_password": {
     "rust": "wprs-auth::pluggable::check_password ($wp bcrypt and bcrypt; legacy formats intentionally unsupported)",
@@ -77,7 +81,8 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_create_nonce": {
     "rust": "wprs-auth::cookie::wp_create_nonce",
@@ -103,7 +108,8 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_hash": {
     "rust": "wprs-auth::cookie::wp_hash (md5)",
@@ -122,7 +128,8 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_mail": {
     "rust": "wprs-mail::wp_mail",
@@ -182,7 +189,8 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_rand": {
     "rust": "wp-includes/wprs-theme/src/page.rs::random_u32",
@@ -195,14 +203,16 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_safe_redirect": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_safe_redirect",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_salt": {
     "rust": "wprs-auth::cookie::wp_salt (configured constants; site-option salts unsupported)",
@@ -215,28 +225,32 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_set_auth_cookie": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_set_auth_cookie",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_set_current_user": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_set_current_user",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_set_password": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_set_password",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "theme:tags-core-classes-batch11"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/pluggable.php:wp_text_diff": {
     "rust": "src/admin/text_diff.rs::wp_text_diff",
@@ -272,7 +286,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:auth_cookie": {
     "rust": "wp-includes/wprs-auth/src/cookie.rs (dispatches auth_cookie)",
@@ -343,28 +358,32 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:check_admin_referer": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:check_ajax_referer": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:check_password": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:clear_auth_cookie": {
     "rust": "wp-includes/wprs-rest/src/auth_cookies.rs (dispatches clear_auth_cookie)",
@@ -439,7 +458,8 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:nonce_life": {
     "rust": "wp-includes/wprs-auth/src/cookie.rs (dispatches nonce_life)",
@@ -458,28 +478,32 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:password_needs_rehash": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:phpmailer_init": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:pre_get_avatar": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:pre_wp_mail": {
     "rust": "wprs-mail::wp_mail",
@@ -538,49 +562,56 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:set_current_user": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:set_logged_in_cookie": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_hash_password_algorithm": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_hash_password_options": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_login_failed": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_logout": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_mail": {
     "rust": "wprs-mail::wp_mail",
@@ -611,14 +642,16 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_mail_failed": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_mail_from": {
     "rust": "wprs-mail::wp_mail",
@@ -667,21 +700,24 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_redirect_status": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_safe_redirect_fallback": {
     "rust": "wp_admin::screens::script_pluggable_login_hooks_api::wp_pluggable_remaining_hooks",
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/pluggable.php:wp_send_new_user_notification_to_admin": {
     "rust": "src/login/register.rs (wp_new_user_notification)",
@@ -715,6 +751,7 @@
     "cases": [
       "taxonomy-api:script-pluggable-login-remaining-hooks",
       "theme:tags-pluggable-cq-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

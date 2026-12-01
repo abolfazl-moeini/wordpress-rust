@@ -3,24 +3,28 @@
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_stream_xchacha20)",
     "cases": [
       "suite:sodium_crypto_stream_xchacha20"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/stream-xchacha20.php:sodium_crypto_stream_xchacha20_keygen": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_stream_xchacha20_keygen)",
     "cases": [
       "suite:sodium_crypto_stream_xchacha20_keygen"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/stream-xchacha20.php:sodium_crypto_stream_xchacha20_xor": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_stream_xchacha20_xor)",
     "cases": [
       "suite:sodium_crypto_stream_xchacha20_xor"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/sodium_compat/lib/stream-xchacha20.php:sodium_crypto_stream_xchacha20_xor_ic": {
     "rust": "wprs_auth::sodium::polyfill (sodium_crypto_stream_xchacha20_xor_ic)",
     "cases": [
       "suite:sodium_crypto_stream_xchacha20_xor_ic"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

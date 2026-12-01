@@ -1,44 +1,44 @@
 {
   "class:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+    ]
   },
   "hook:wp-includes/class-wp-recovery-mode-link-service.php:recovery_mode_begin_url": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-blocks-recovery-rest-hooks"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service::__construct": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service::generate_url": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service::get_recovery_mode_begin_url": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-link-service.php:WP_Recovery_Mode_Link_Service::handle_begin_link": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeLinkService)"
+    ]
   }
 }

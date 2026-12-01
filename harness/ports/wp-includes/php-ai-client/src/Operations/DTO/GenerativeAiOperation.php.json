@@ -3,54 +3,63 @@
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__clone": {
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__clone"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__construct": {
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::fromArray": {
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getId": {
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getId"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getJsonSchema": {
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getJsonSchema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getResult": {
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getResult"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getState": {
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::getState"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Operations/DTO/GenerativeAiOperation.php:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::toArray": {
     "rust": "wprs_http_client::ai_client::results::GenerativeAiOperation",
     "cases": [
       "suite:WordPress\\AiClient\\Operations\\DTO\\GenerativeAiOperation::toArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -3,36 +3,42 @@
     "rust": "wprs_http_client::simplepie::value_classes::Object",
     "cases": [
       "suite:SimplePie\\Restriction::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::__construct": {
     "rust": "wprs_http_client::simplepie::value_classes::Object::__construct",
     "cases": [
       "suite:SimplePie\\Restriction::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::__toString": {
     "rust": "wprs_http_client::simplepie::value_classes::Object::__toString",
     "cases": [
       "suite:SimplePie\\Restriction::__toString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::get_relationship": {
     "rust": "wprs_http_client::simplepie::value_classes::Object::get_relationship",
     "cases": [
       "suite:SimplePie\\Restriction::get_relationship"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::get_type": {
     "rust": "wprs_http_client::simplepie::value_classes::Object::get_type",
     "cases": [
       "suite:SimplePie\\Restriction::get_type"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Restriction.php:SimplePie\\Restriction::get_value": {
     "rust": "wprs_http_client::simplepie::value_classes::Object::get_value",
     "cases": [
       "suite:SimplePie\\Restriction::get_value"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

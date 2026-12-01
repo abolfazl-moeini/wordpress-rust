@@ -3,114 +3,133 @@
     "rust": "wprs_http_client::ai_client::enums::EnumInstance",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__call": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::__call",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::__call"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__callStatic": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::__callStatic",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::__callStatic"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__construct": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::__construct",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__get": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::__get",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::__get"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__set": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::__set",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::__set"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::__toString": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::__toString",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::__toString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::camelCaseToConstant": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::camelCaseToConstant",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::camelCaseToConstant"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::cases": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::cases",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::cases"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::determineClassEnumerations": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::determineClassEnumerations",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::determineClassEnumerations"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::equals": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::equals",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::equals"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::from": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::from",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::from"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::getConstants": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::getConstants",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::getConstants"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::getInstance": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::getInstance",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::getInstance"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::getValues": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::getValues",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::getValues"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::is": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::is",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::is"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::isValidValue": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::isValidValue",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::isValidValue"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::jsonSerialize": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::jsonSerialize",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::jsonSerialize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Common/AbstractEnum.php:WordPress\\AiClient\\Common\\AbstractEnum::tryFrom": {
     "rust": "wprs_http_client::ai_client::enums::EnumInstance::tryFrom",
     "cases": [
       "suite:WordPress\\AiClient\\Common\\AbstractEnum::tryFrom"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

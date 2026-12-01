@@ -5,7 +5,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:_x": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::_x",
@@ -13,7 +13,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:add_action": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::add_action",
@@ -21,7 +21,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:add_filter": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::add_filter",
@@ -29,7 +29,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:admin_url": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::admin_url",
@@ -37,7 +37,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:apply_filters": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::apply_filters",
@@ -45,7 +45,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:did_action": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::did_action",
@@ -53,7 +53,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:do_action_ref_array": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::do_action_ref_array",
@@ -61,7 +61,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:esc_attr": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::esc_attr",
@@ -69,7 +69,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:get_bloginfo": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::get_bloginfo",
@@ -77,7 +77,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:get_file": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::get_file",
@@ -85,7 +85,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:get_option": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::get_option",
@@ -93,7 +93,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:has_filter": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::has_filter",
@@ -101,7 +101,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:home_url": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::home_url",
@@ -109,7 +109,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:includes_url": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::includes_url",
@@ -117,7 +117,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:is_admin": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::is_admin",
@@ -125,7 +125,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:is_lighttpd_before_150": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::is_lighttpd_before_150",
@@ -133,7 +133,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:site_url": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::site_url",
@@ -141,7 +141,7 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/noop.php:wp_guess_url": {
     "rust": "wp-admin/wprs-admin/src/screens/load_noop_api.rs::noop::wp_guess_url",
@@ -149,6 +149,6 @@
       "taxonomy-api:load-noop",
       "upgrade-api:noop-pointers-skins"
     ],
-    "unverified": "The cited load_noop_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

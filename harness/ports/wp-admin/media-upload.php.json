@@ -5,28 +5,32 @@
       "admin:core"
     ]
   },
-  "hook:wp-admin/media-upload.php:dynamic: \"media_upload_{$tab}\" ); }": {
+  "hook:wp-admin/media-upload.php:dynamic: \"media_upload_{$tab}\"": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/media-upload.php:dynamic: \"media_upload_{$type}\" ); } else { /** * Fires inside limited and specific upload-tab views in the legacy * (pre-3.5.0) media popup. * * The dynamic portion of the hook name, `$tab`, refers to the specific * media upload tab. Possible values include 'library' (Media Library), * or any custom tab registered via the {@see 'media_upload_tabs'} filter. * * @since 2.5.0 */ do_action( \"media_upload_{$tab}\" ); }": {
+  "hook:wp-admin/media-upload.php:dynamic: \"media_upload_{$type}\"": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/media-upload.php:media_upload_default_tab": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/media-upload.php:media_upload_default_type": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

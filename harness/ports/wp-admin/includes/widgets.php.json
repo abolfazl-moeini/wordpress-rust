@@ -5,7 +5,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/widgets.php:next_widget_id_number": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::next_widget_id_number",
@@ -13,7 +13,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/widgets.php:wp_list_widget_controls": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_list_widget_controls",
@@ -21,7 +21,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/widgets.php:wp_list_widget_controls_dynamic_sidebar": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_list_widget_controls_dynamic_sidebar",
@@ -29,7 +29,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/widgets.php:wp_list_widgets": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_list_widgets",
@@ -37,7 +37,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/widgets.php:wp_widget_control": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_widget_control",
@@ -45,7 +45,7 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/widgets.php:wp_widgets_access_body_class": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_widgets_access_body_class",
@@ -53,6 +53,6 @@
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

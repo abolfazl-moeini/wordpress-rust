@@ -3,42 +3,49 @@
     "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
     "cases": [
       "suite:SimplePie_Decode_HTML_Entities::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::__construct": {
     "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
     "cases": [
       "suite:SimplePie_Decode_HTML_Entities::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::consume": {
     "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
     "cases": [
       "suite:SimplePie_Decode_HTML_Entities::consume"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::consume_range": {
     "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
     "cases": [
       "suite:SimplePie_Decode_HTML_Entities::consume_range"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::entity": {
     "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
     "cases": [
       "suite:SimplePie_Decode_HTML_Entities::entity"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::parse": {
     "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
     "cases": [
       "suite:SimplePie_Decode_HTML_Entities::parse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/library/SimplePie/Decode/HTML/Entities.php:SimplePie_Decode_HTML_Entities::unconsume": {
     "rust": "wprs_http_client::simplepie::decode_entities::DecodeHtmlEntities",
     "cases": [
       "suite:SimplePie_Decode_HTML_Entities::unconsume"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

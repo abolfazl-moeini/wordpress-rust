@@ -1,234 +1,239 @@
 {
   "function:wp-includes/cron.php:_get_cron_array": {
+    "rust": "src/cron_api.rs::get_cron_array",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::get_cron_array"
+    ]
   },
   "function:wp-includes/cron.php:_set_cron_array": {
+    "rust": "src/cron_api.rs::set_cron_array",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::set_cron_array"
+    ]
   },
   "function:wp-includes/cron.php:_upgrade_cron_array": {
+    "rust": "src/cron_api.rs::upgrade_cron_array",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::upgrade_cron_array"
+    ]
   },
   "function:wp-includes/cron.php:_wp_cron": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_wp_cron",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_wp_cron"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/cron.php:spawn_cron": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::spawn_cron",
+    "status": "verified",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-cron-hooks"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::spawn_cron",
-    "status": "verified"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/cron.php:wp_clear_scheduled_hook": {
+    "rust": "src/cron_api.rs::wp_clear_scheduled_hook (array arguments)",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_clear_scheduled_hook (array arguments)"
+    ]
   },
   "function:wp-includes/cron.php:wp_cron": {
+    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_cron",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch17"
     ],
-    "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_cron"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/cron.php:wp_get_ready_cron_jobs": {
+    "rust": "src/cron_api.rs::wp_get_ready_cron_jobs",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_get_ready_cron_jobs"
+    ]
   },
   "function:wp-includes/cron.php:wp_get_schedule": {
+    "rust": "src/cron_api.rs::wp_get_schedule",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_get_schedule"
+    ]
   },
   "function:wp-includes/cron.php:wp_get_scheduled_event": {
+    "rust": "src/cron_api.rs::wp_get_scheduled_event",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_get_scheduled_event"
+    ]
   },
   "function:wp-includes/cron.php:wp_get_schedules": {
+    "rust": "src/cron_api.rs::wp_get_schedules",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_get_schedules"
+    ]
   },
   "function:wp-includes/cron.php:wp_next_scheduled": {
+    "rust": "src/cron_api.rs::wp_next_scheduled",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_next_scheduled"
+    ]
   },
   "function:wp-includes/cron.php:wp_reschedule_event": {
+    "rust": "src/cron_api.rs::wp_reschedule_event (failure paths compared; the success path reads time())",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_reschedule_event (failure paths compared; the success path reads time())"
+    ]
   },
   "function:wp-includes/cron.php:wp_schedule_event": {
+    "rust": "src/cron_api.rs::wp_schedule_event",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_schedule_event"
+    ]
   },
   "function:wp-includes/cron.php:wp_schedule_single_event": {
+    "rust": "src/cron_api.rs::wp_schedule_single_event",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_schedule_single_event"
+    ]
   },
   "function:wp-includes/cron.php:wp_unschedule_event": {
+    "rust": "src/cron_api.rs::wp_unschedule_event",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_unschedule_event"
+    ]
   },
   "function:wp-includes/cron.php:wp_unschedule_hook": {
+    "rust": "src/cron_api.rs::wp_unschedule_hook",
     "cases": [
       "theme-api:cron"
-    ],
-    "rust": "src/cron_api.rs::wp_unschedule_hook"
+    ]
   },
   "hook:wp-includes/cron.php:cron_request": {
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
+    "status": "verified",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-cron-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:cron_schedules": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:get_schedule": {
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
+    "status": "verified",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme-api:cron",
       "theme:tags-cron-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:https_local_ssl_verify": {
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
+    "status": "verified",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme:tags-cron-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:pre_clear_scheduled_hook": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:pre_get_ready_cron_jobs": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:pre_get_scheduled_event": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:pre_reschedule_event": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:pre_schedule_event": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:pre_unschedule_event": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:pre_unschedule_hook": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:schedule_event": {
-    "cases": [
-      "taxonomy-api:blocks-cron-editor-remaining-hooks",
-      "theme-api:cron",
-      "theme:tags-cron-hooks"
-    ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
     "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "cases": [
+      "taxonomy-api:blocks-cron-editor-remaining-hooks",
+      "theme:tags-cron-hooks",
+      "theme-api:cron"
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/cron.php:wp_next_scheduled": {
+    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
+    "status": "verified",
     "cases": [
       "taxonomy-api:blocks-cron-editor-remaining-hooks",
       "theme-api:cron",
       "theme:tags-cron-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified",
-    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

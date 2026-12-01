@@ -3,7 +3,8 @@
     "rust": "src/core_block_helpers.rs",
     "cases": [
       "suite:styles_for_block_core_search"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/block-supports/block-style-variations.php:wp_get_block_style_variation_name_from_class": {
     "rust": "wprs-theme::variations::names",

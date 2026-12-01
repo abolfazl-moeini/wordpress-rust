@@ -4,14 +4,16 @@
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:atom_site_icon": {
     "rust": "wp_admin::screens::feed_connectors_api::atom_site_icon",
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:bloginfo_rss": {
     "rust": "wprs-feeds::rss2",
@@ -24,7 +26,8 @@
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:comment_guid": {
     "rust": "wprs-theme::comment_feed::item",
@@ -49,14 +52,16 @@
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:feed_content_type": {
     "rust": "wp_admin::screens::feed_connectors_api::feed_content_type",
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:fetch_feed": {
     "rust": "wp-includes/wprs-theme/src/blocks.rs::rss_blocked_fetch",
@@ -88,7 +93,8 @@
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:get_feed_build_date": {
     "rust": "wprs-feeds::rss2 (posts feeds)",
@@ -137,14 +143,16 @@
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:rss2_site_icon": {
     "rust": "wp_admin::screens::feed_connectors_api::rss2_site_icon",
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:rss_enclosure": {
     "rust": "wprs-feeds::rss2 (absent enclosures only)",
@@ -157,21 +165,24 @@
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:the_category_rss": {
     "rust": "wp_admin::screens::feed_connectors_api::the_category_rss",
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:the_content_feed": {
     "rust": "wp_admin::screens::feed_connectors_api::the_content_feed",
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:the_excerpt_rss": {
     "rust": "wprs-feeds::content::the_excerpt_rss",
@@ -190,7 +201,8 @@
     "cases": [
       "taxonomy-api:feed-connectors",
       "theme:tags-core-classes-batch10"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/feed.php:wp_title_rss": {
     "rust": "wp-includes/wprs-feeds/src/formats.rs::wp_title_rss",
@@ -203,153 +215,175 @@
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:bloginfo_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:comment_author_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:comment_link": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:comment_text_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:comments_link_feed": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:default_feed": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:feed_content_type": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:get_bloginfo_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:get_feed_build_date": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:get_wp_title_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:rss_enclosure": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:self_link": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:the_category_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:the_content": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:the_content_feed": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:the_excerpt_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:the_permalink_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:the_title_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:wp_feed_cache_transient_lifetime": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:wp_feed_options": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/feed.php:wp_title_rss": {
     "rust": "wp_admin::screens::feed_formatting_hooks_api::wp_feed_remaining_hooks",
     "cases": [
       "taxonomy-api:feed-formatting-remaining-hooks",
       "theme:tags-feed-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -9,78 +9,91 @@
       "suite:PHPMailer\\PHPMailer\\POP3::disconnect",
       "suite:PHPMailer\\PHPMailer\\POP3::getResponse",
       "suite:PHPMailer\\PHPMailer\\POP3::sendString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::authorise": {
     "rust": "wprs_mail::pop3::Pop3 (authorise)",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::authorise"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::catchWarning": {
     "rust": "wprs_mail::pop3::Pop3::catch_warning",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::catchWarning"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::checkResponse": {
     "rust": "wprs_mail::pop3::Pop3::check_response",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::checkResponse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::connect": {
     "rust": "wprs_mail::pop3::Pop3 (connect)",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::connect"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::disconnect": {
     "rust": "wprs_mail::pop3::Pop3 (disconnect)",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::disconnect"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::getErrors": {
     "rust": "wprs_mail::pop3::Pop3::call",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::getErrors"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::getResponse": {
     "rust": "wprs_mail::pop3::Pop3 (getResponse)",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::getResponse"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::login": {
     "rust": "wprs_mail::pop3::Pop3 (login)",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::login"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::popBeforeSmtp": {
     "rust": "wprs_mail::pop3::Pop3 (popBeforeSmtp)",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::popBeforeSmtp"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::sendString": {
     "rust": "wprs_mail::pop3::Pop3 (sendString)",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::sendString"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::setError": {
     "rust": "wprs_mail::pop3::Pop3::set_error",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::setError"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/PHPMailer/POP3.php:PHPMailer\\PHPMailer\\POP3::stripControls": {
     "rust": "wprs_mail::pop3::strip_controls",
     "cases": [
       "suite:PHPMailer\\PHPMailer\\POP3::stripControls"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

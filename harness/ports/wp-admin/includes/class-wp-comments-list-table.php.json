@@ -7,84 +7,84 @@
     ]
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:admin_comment_types_dropdown": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:comment_edit_pre": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:comment_email": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:comment_row_actions": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:comment_status_links": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:comments_list_table_query_args": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:comments_per_page": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:manage_comments_custom_column": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:manage_comments_nav": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-comments-list-table.php:restrict_manage_comments": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_comments_list_table_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-comments-list-table.php:WP_Comments_List_Table::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",

@@ -15,7 +15,8 @@
     "rust": "wprs_model::core_widgets::core_widget",
     "cases": [
       "suite:WP_Widget_Links::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-links.php:WP_Widget_Links::form": {
     "rust": "src/admin/links/bookmark_api.rs::WpWidgetLinks::form",

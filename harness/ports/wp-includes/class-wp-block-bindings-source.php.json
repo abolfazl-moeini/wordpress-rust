@@ -10,7 +10,8 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-block-bindings-source.php:WP_Block_Bindings_Source::__construct": {
     "rust": "wprs_blocks::registries::BlockBindingsSource::__construct",

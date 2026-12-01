@@ -4,20 +4,23 @@
     "cases": [
       "taxonomy-api:customize-nav-menus-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-location-control.php:WP_Customize_Nav_Menu_Location_Control::render_content": {
     "rust": "wp_admin::screens::customize_nav_menus::WpCustomizeNavMenuLocationControl::render_content",
     "cases": [
       "taxonomy-api:customize-nav-menus-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/customize/class-wp-customize-nav-menu-location-control.php:WP_Customize_Nav_Menu_Location_Control::to_json": {
     "rust": "wp_admin::screens::customize_nav_menus::WpCustomizeNavMenuLocationControl::to_json",
     "cases": [
       "taxonomy-api:customize-nav-menus-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

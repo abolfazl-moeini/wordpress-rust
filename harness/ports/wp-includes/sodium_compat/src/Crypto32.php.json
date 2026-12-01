@@ -43,252 +43,294 @@
       "suite:ParagonIE_Sodium_Crypto32::sign_detached",
       "suite:ParagonIE_Sodium_Crypto32::sign_open",
       "suite:ParagonIE_Sodium_Crypto32::sign_verify_detached"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_decrypt": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_decrypt)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_decrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_encrypt": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_encrypt)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_encrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_ietf_decrypt": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_ietf_decrypt)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_ietf_decrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_ietf_encrypt": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_ietf_encrypt)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::aead_chacha20poly1305_ietf_encrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::aead_xchacha20poly1305_ietf_decrypt": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::aead_xchacha20poly1305_ietf_decrypt)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::aead_xchacha20poly1305_ietf_decrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::aead_xchacha20poly1305_ietf_encrypt": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::aead_xchacha20poly1305_ietf_encrypt)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::aead_xchacha20poly1305_ietf_encrypt"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::auth": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::auth)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::auth"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::auth_verify": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::auth_verify)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::auth_verify"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_beforenm": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_beforenm)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_beforenm"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_keypair": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_keypair)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_keypair_from_secretkey_and_publickey": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_keypair_from_secretkey_and_publickey)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_keypair_from_secretkey_and_publickey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_open": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_open)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_publickey": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_publickey)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_publickey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_publickey_from_secretkey": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_publickey_from_secretkey)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_publickey_from_secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_seal": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_seal)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_seal"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_seal_open": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_seal_open)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_seal_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_secretkey": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_secretkey)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_secretkey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::box_seed_keypair": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::box_seed_keypair)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::box_seed_keypair"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::generichash": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::generichash)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::generichash"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::generichash_final": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::generichash_final)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::generichash_final"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::generichash_init": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::generichash_init)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::generichash_init"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::generichash_init_salt_personal": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::generichash_init_salt_personal)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::generichash_init_salt_personal"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::generichash_update": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::generichash_update)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::generichash_update"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::keyExchange": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::keyExchange)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::keyExchange"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::scalarmult": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::scalarmult)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::scalarmult"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::scalarmult_base": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::scalarmult_base)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::scalarmult_base"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::scalarmult_throw_if_zero": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::scalarmult_throw_if_zero)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::scalarmult_throw_if_zero"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretbox": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretbox)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretbox"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretbox_open": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretbox_open)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretbox_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretbox_xchacha20poly1305": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretbox_xchacha20poly1305)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretbox_xchacha20poly1305"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretbox_xchacha20poly1305_open": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretbox_xchacha20poly1305_open)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretbox_xchacha20poly1305_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_init_pull": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_init_pull)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_init_pull"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_init_push": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_init_push)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_init_push"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_pull": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_pull)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_pull"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_push": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_push)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_push"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_rekey": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_rekey)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::secretstream_xchacha20poly1305_rekey"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::sign": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::sign)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::sign"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::sign_detached": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::sign_detached)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::sign_detached"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::sign_open": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::sign_open)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::sign_open"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/sodium_compat/src/Crypto32.php:ParagonIE_Sodium_Crypto32::sign_verify_detached": {
     "rust": "wprs_auth::sodium::crypto (ParagonIE_Sodium_Crypto32::sign_verify_detached)",
     "cases": [
       "suite:ParagonIE_Sodium_Crypto32::sign_verify_detached"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

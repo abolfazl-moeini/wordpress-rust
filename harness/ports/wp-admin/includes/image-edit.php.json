@@ -3,13 +3,15 @@
     "rust": "src/admin/media_ops.rs::image_resource_op",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/image-edit.php:_flip_image_resource": {
     "rust": "src/admin/media_ops.rs::image_resource_op",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/image-edit.php:_image_get_preview_ratio": {
     "cases": [
@@ -22,7 +24,8 @@
     "rust": "src/admin/media_ops.rs::image_resource_op",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/image-edit.php:image_edit_apply_changes": {
     "cases": [
@@ -72,48 +75,56 @@
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image-edit.php:image_edit_thumbnails_separately": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image-edit.php:image_editor_save_pre": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image-edit.php:image_save_pre": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image-edit.php:jpeg_quality": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image-edit.php:wp_image_editor_before_change": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image-edit.php:wp_save_image_editor_file": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/image-edit.php:wp_save_image_file": {
     "rust": "src/admin/media_hooks_widgets.rs",
     "cases": [
       "taxonomy-api:image-editor-widgets"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

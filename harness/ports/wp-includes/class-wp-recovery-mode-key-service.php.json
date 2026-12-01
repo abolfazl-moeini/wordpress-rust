@@ -1,65 +1,65 @@
 {
   "class:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   },
   "hook:wp-includes/class-wp-recovery-mode-key-service.php:generate_recovery_mode_key": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-blocks-recovery-rest-hooks"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::clean_expired_keys": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::generate_and_store_recovery_mode_key": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::generate_recovery_mode_token": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::get_keys": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::remove_key": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::update_keys": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   },
   "method:wp-includes/class-wp-recovery-mode-key-service.php:WP_Recovery_Mode_Key_Service::validate_recovery_mode_key": {
+    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)",
     "cases": [
       "taxonomy-api:theme-hooks-and-recovery-mode",
       "theme:tags-core-classes-batch2"
-    ],
-    "rust": "wp-includes/wprs-auth/src/recovery_mode.rs (WpRecoveryModeKeyService)"
+    ]
   }
 }

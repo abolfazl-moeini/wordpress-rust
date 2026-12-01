@@ -5,11 +5,12 @@
     ],
     "rust": "src/admin/privacy_requests.rs (serve, render, display)"
   },
-  "hook:wp-admin/includes/class-wp-privacy-requests-table.php:dynamic: \"manage_{$this->screen->id}_custom_column\", $column_name, $item ); } /** * Returns the markup for the Created timestamp column. Overridden by children. * * @since 5.7.0 * * @param WP_User_Request $item Item being shown. * @return string Human readable date. */ public function column_created_timestamp( $item ) { return $this->get_timestamp_as_date( $item->created_timestamp ); } /** * Actions column. Overridden by children. * * @since 4.9.6 * * @param WP_User_Request $item Item being shown. * @return string Email column markup. */ public function column_email( $item ) { return sprintf( '<a href=\"%1$s\">%2$s</a> %3$s', esc_url( 'mailto:' . $item->email": {
+  "hook:wp-admin/includes/class-wp-privacy-requests-table.php:dynamic: \"manage_{$this->screen->id}_custom_column\"": {
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
       "taxonomy-api:final-single-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_cb": {
     "cases": [
@@ -24,11 +25,11 @@
     "rust": "src/admin/privacy_requests.rs (row_html, timestamp_as_date)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_default": {
-    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_column_default",
     "cases": [
       "upgrade-api:ajax-and-misc"
     ],
-    "unverified": "PHP uses a fixed hook count and does not exercise this symbol. The named updater or privacy-row helper is exercised by fixtures only. No shipped admin route calls this implementation."
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_column_default",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::column_email": {
     "cases": [
@@ -55,11 +56,11 @@
     "rust": "src/admin/privacy_requests.rs (serve)"
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_admin_url": {
-    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_get_admin_url",
     "cases": [
       "upgrade-api:ajax-and-misc"
     ],
-    "unverified": "PHP uses a fixed hook count and does not exercise this symbol. The named updater or privacy-row helper is exercised by fixtures only. No shipped admin route calls this implementation."
+    "rust": "wp-admin/wprs-admin/src/ajax_misc_api.rs::privacy_requests_get_admin_url",
+    "unverified": "PHP uses a fixed hook count and does not exercise this symbol."
   },
   "method:wp-admin/includes/class-wp-privacy-requests-table.php:WP_Privacy_Requests_Table::get_bulk_actions": {
     "cases": [

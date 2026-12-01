@@ -3,72 +3,84 @@
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setTimeout"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::allowsRedirects": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::allowsRedirects"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::fromArray": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::fromArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getConnectTimeout": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getConnectTimeout"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getJsonSchema": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getJsonSchema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getMaxRedirects": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getMaxRedirects"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getTimeout": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::getTimeout"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setConnectTimeout": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setConnectTimeout"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setMaxRedirects": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setMaxRedirects"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setTimeout": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::setTimeout"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::toArray": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::toArray"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/php-ai-client/src/Providers/Http/DTO/RequestOptions.php:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::validateTimeout": {
     "rust": "wprs_http_client::ai_client::http::RequestOptions",
     "cases": [
       "suite:WordPress\\AiClient\\Providers\\Http\\DTO\\RequestOptions::validateTimeout"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

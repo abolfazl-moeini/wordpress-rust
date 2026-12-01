@@ -180,7 +180,6 @@
   "hook:wp-includes/plugin.php:dynamic: $hook_name": {
     "rust": "wprs_hooks::{apply_filters_deprecated,do_action_deprecated}",
     "cases": [
-      "suite:translate_with_gettext_context",
       "suite:apply_filters_deprecated",
       "suite:do_action_deprecated"
     ]

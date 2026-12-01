@@ -15,7 +15,8 @@
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch16"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/robots-template.php:wp_robots_no_robots": {
     "rust": "wprs-theme::page::robots (replytocom, unapproved comment preview)",
@@ -37,14 +38,16 @@
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch16"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/robots-template.php:wp_robots_noindex_search": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_robots_noindex_search",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "theme:tags-core-classes-batch16"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-includes/robots-template.php:wp_robots_sensitive_page": {
     "rust": "src/login.rs Login::robots",
@@ -66,6 +69,7 @@
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

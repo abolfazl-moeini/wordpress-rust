@@ -5,7 +5,7 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:customize_themes_print_templates": {
     "cases": [
@@ -18,13 +18,15 @@
     "rust": "src/admin/theme_api.rs (delete_theme)",
     "cases": [
       "taxonomy-api:admin-theme"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:get_page_templates": {
     "rust": "src/admin/theme_api.rs (get_page_templates)",
     "cases": [
       "taxonomy-api:admin-theme"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:get_theme_feature_list": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::get_theme_feature_list",
@@ -32,7 +34,7 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:get_theme_update_available": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::get_theme_update_available",
@@ -40,7 +42,7 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:is_theme_paused": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::is_theme_paused",
@@ -48,7 +50,7 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:paused_themes_notice": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::paused_themes_notice",
@@ -56,13 +58,14 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:resume_theme": {
     "rust": "src/admin/theme_api.rs (resume_theme)",
     "cases": [
       "taxonomy-api:admin-theme"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:theme_update_available": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::theme_update_available",
@@ -70,7 +73,7 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:themes_api": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api",
@@ -78,7 +81,7 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:wp_get_theme_error": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::wp_get_theme_error",
@@ -86,31 +89,35 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/theme.php:wp_prepare_themes_for_js": {
     "rust": "src/admin/theme_api.rs (wp_prepare_themes_for_js)",
     "cases": [
       "taxonomy-api:admin-theme"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/theme.php:delete_theme": {
     "rust": "src/admin/theme_api.rs (delete_theme)",
     "cases": [
       "taxonomy-api:admin-theme"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/theme.php:deleted_theme": {
     "rust": "src/admin/theme_api.rs (delete_theme)",
     "cases": [
       "taxonomy-api:admin-theme"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/theme.php:pre_prepare_themes_for_js": {
     "rust": "src/admin/theme_api.rs (wp_prepare_themes_for_js)",
     "cases": [
       "taxonomy-api:admin-theme"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/theme.php:themes_api": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api (apply_filters)",
@@ -118,7 +125,7 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/theme.php:themes_api_args": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api (apply_filters)",
@@ -126,7 +133,7 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/theme.php:themes_api_result": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api (apply_filters)",
@@ -134,12 +141,13 @@
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
     ],
-    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/theme.php:wp_prepare_themes_for_js": {
     "rust": "src/admin/theme_api.rs (wp_prepare_themes_for_js)",
     "cases": [
       "taxonomy-api:admin-theme"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

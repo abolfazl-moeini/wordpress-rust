@@ -53,6 +53,7 @@
       "suite:ParagonIE_Sodium_Core_Curve25519::sc25519_sqmul",
       "suite:ParagonIE_Sodium_Core_Curve25519::sc25519_invert",
       "suite:ParagonIE_Sodium_Core_Curve25519::clamp"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -7,18 +7,20 @@
     ],
     "unverified": "The named Rust implementation is only reached by harness code."
   },
-  "hook:wp-includes/class-wp-script-modules.php:dynamic: \"script_module_data_{$module_id}\", array(": {
+  "hook:wp-includes/class-wp-script-modules.php:dynamic: \"script_module_data_{$module_id}\"": {
+    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/class-wp-script-modules.php:script_module_loader_src": {
     "rust": "wp_admin::screens::misc_three_two_hooks_api::wp_misc_three_two_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-three-two-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-script-modules.php:WP_Script_Modules::add_hooks": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",

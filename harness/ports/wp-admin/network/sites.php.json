@@ -19,7 +19,7 @@
     "rust": "wp-admin/wprs-admin/src/screens/ms_deprecated_network_hooks_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
-  "hook:wp-admin/network/sites.php:dynamic: \"network_sites_updated_message_{$action}\", __( 'Settings saved.'": {
+  "hook:wp-admin/network/sites.php:dynamic: \"network_sites_updated_message_{$action}\"": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::{wp_handle_network_bulk_actions, wp_network_sites_updated_message}",
     "cases": [
       "suite:get_blog_option"

@@ -1,35 +1,35 @@
 {
   "function:wp-admin/includes/user.php:add_user": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::add_user",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::add_user",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:admin_created_user_email": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::admin_created_user_email",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::admin_created_user_email",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:default_password_nag": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::default_password_nag",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::default_password_nag",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:default_password_nag_edit_user": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::default_password_nag_edit_user",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::default_password_nag_edit_user",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:default_password_nag_handler": {
     "cases": [
@@ -39,121 +39,120 @@
     "unverified": "The cited case does not exist and the heartbeat fixture does not exercise the nag state change."
   },
   "function:wp-admin/includes/user.php:edit_user": {
-    "rust": "src/admin/user_edit.rs::edit_user",
     "cases": [
       "admin:users",
       "admin:user-writes"
-    ]
+    ],
+    "rust": "src/admin/user_edit.rs::edit_user"
   },
   "function:wp-admin/includes/user.php:get_editable_roles": {
-    "rust": "src/admin/users.rs::editable_roles",
     "cases": [
       "admin:users",
       "admin:user-writes"
-    ]
+    ],
+    "rust": "src/admin/users.rs::editable_roles"
   },
   "function:wp-admin/includes/user.php:get_user_to_edit": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_user_to_edit",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_user_to_edit",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:get_users_drafts": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_users_drafts",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::get_users_drafts",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:use_ssl_preference": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::use_ssl_preference",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::use_ssl_preference",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:wp_delete_user": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_delete_user",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_delete_user",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/user.php:wp_is_authorize_application_password_request_valid": {
-    "rust": "admin::authorize_application::validate_request",
     "cases": [
       "admin:core"
-    ]
+    ],
+    "rust": "admin::authorize_application::validate_request"
   },
   "function:wp-admin/includes/user.php:wp_is_authorize_application_redirect_url_valid": {
-    "rust": "admin::authorize_application::validate_redirect_url",
     "cases": [
       "admin:core"
-    ]
+    ],
+    "rust": "admin::authorize_application::validate_redirect_url"
   },
   "function:wp-admin/includes/user.php:wp_revoke_user": {
-    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_revoke_user",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_revoke_user",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:check_passwords": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:delete_user": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:deleted_user": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:edit_user_created_user": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:editable_roles": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:get_users_drafts": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:illegal_user_logins": {
-    "rust": "wp-includes/wprs-model/src/user.rs, wp-includes/wprs-rest/src/users_create.rs (dispatches illegal_user_logins)",
     "cases": [
       "admin:user-writes",
       "http:rest-comments",
@@ -161,38 +160,39 @@
       "http:rest-posts",
       "http:rest-users",
       "rest:user-create:preferences"
-    ]
+    ],
+    "rust": "wp-includes/wprs-model/src/user.rs, wp-includes/wprs-rest/src/users_create.rs (dispatches illegal_user_logins)"
   },
   "hook:wp-admin/includes/user.php:post_types_to_delete_with_user": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:user_profile_update_errors": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:wp_authorize_application_password_request_errors": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/user.php:wp_authorize_application_redirect_url_invalid_protocols": {
-    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
     "cases": [
       "taxonomy-api:user-ability-template-remaining-hooks",
       "upgrade-api:user-admin"
     ],
-    "unverified": "The user_ability_template_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_admin_user_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

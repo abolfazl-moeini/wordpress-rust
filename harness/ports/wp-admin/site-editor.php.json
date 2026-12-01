@@ -9,18 +9,21 @@
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::_wp_get_site_editor_redirection_url",
     "cases": [
       "taxonomy-api:final-small-files-functions"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/site-editor.php:enqueue_block_editor_assets": {
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/site-editor.php:site_editor_no_javascript_message": {
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

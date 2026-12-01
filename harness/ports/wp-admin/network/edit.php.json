@@ -5,7 +5,7 @@
     ],
     "rust": "wp-admin/wprs-admin/src/screens/multisite_entries.rs (wp-admin/network/edit.php single-site handler)"
   },
-  "hook:wp-admin/network/edit.php:dynamic: \"network_admin_edit_{$action}\" ); wp_redirect( network_admin_url(": {
+  "hook:wp-admin/network/edit.php:dynamic: \"network_admin_edit_{$action}\"": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::wp_network_admin_edit_action",
     "cases": [
       "suite:get_blog_option"

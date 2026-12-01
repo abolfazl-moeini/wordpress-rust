@@ -3,19 +3,22 @@
     "rust": "src/admin/dashboard_screen_api.rs::AdminScreenEnv::add_screen_option",
     "cases": [
       "golden:get_column_headers:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/screen.php:get_column_headers": {
     "rust": "src/admin/dashboard_screen_api.rs::AdminScreenEnv::get_column_headers",
     "cases": [
       "golden:get_column_headers:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/screen.php:get_current_screen": {
     "rust": "src/admin/dashboard_screen_api.rs::AdminScreenEnv::get_current_screen",
     "cases": [
       "golden:get_column_headers:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/screen.php:get_hidden_columns": {
     "rust": "src/admin/list_table.rs::hidden_columns",
@@ -36,50 +39,53 @@
     "rust": "src/admin/dashboard_screen_api.rs::AdminScreenEnv::meta_box_prefs",
     "cases": [
       "golden:get_column_headers:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/screen.php:set_current_screen": {
     "rust": "src/admin/dashboard_screen_api.rs::AdminScreenEnv::set_current_screen",
     "cases": [
       "golden:get_column_headers:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/screen.php:default_hidden_columns": {
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:screen-health-hooks"
     ],
-    "unverified": "The blocks_rest_revision_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/screen.php:default_hidden_meta_boxes": {
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:screen-health-hooks"
     ],
-    "unverified": "The blocks_rest_revision_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-admin/includes/screen.php:dynamic: \"manage_{$screen->id}_columns\", array(": {
+  "hook:wp-admin/includes/screen.php:dynamic: \"manage_{$screen->id}_columns\"": {
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/screen.php:hidden_columns": {
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:screen-health-hooks"
     ],
-    "unverified": "The blocks_rest_revision_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/screen.php:hidden_meta_boxes": {
-    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:screen-health-hooks"
     ],
-    "unverified": "The blocks_rest_revision_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

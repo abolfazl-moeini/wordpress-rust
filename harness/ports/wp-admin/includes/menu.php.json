@@ -1,106 +1,106 @@
 {
   "function:wp-admin/includes/menu.php:add_cssclass": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "function:wp-admin/includes/menu.php:add_menu_classes": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "function:wp-admin/includes/menu.php:sort_menu": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:_admin_menu": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:_network_admin_menu": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:_user_admin_menu": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:add_menu_classes": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:admin_menu": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:admin_page_access_denied": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:custom_menu_order": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:menu_order": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:network_admin_menu": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   },
   "hook:wp-admin/includes/menu.php:user_admin_menu": {
-    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "cases": [
       "taxonomy-api:admin-menu-api",
       "upgrade-api:menu-debug-data"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/menu.rs (wp_add_cssclass, wp_add_menu_classes, wp_sort_menu_cmp, wp_apply_custom_menu_order, wp_dispatch_admin_menu_hooks)",
     "unverified": "The cited wp_* helpers are exercised only by probes. The shipped admin menu uses a separate path, and the PHP probe dispatches menu hooks directly."
   }
 }

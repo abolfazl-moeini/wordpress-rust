@@ -4,7 +4,8 @@
     "cases": [
       "cli:core:multisite",
       "upgrade-api:upgrade-schema-extra"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_network": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_network",
@@ -12,7 +13,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_network_meta": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_network_meta",
@@ -20,7 +21,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_options": {
     "rust": "wprs-admin::install::populate_options (single-site English defaults, resolved URL/theme; broader locale/theme integration remains pending)",
@@ -40,7 +41,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:historical"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_roles_210": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_roles_210",
@@ -48,7 +49,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:historical"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_roles_230": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_roles_230",
@@ -56,7 +57,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:historical"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_roles_250": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_roles_250",
@@ -64,7 +65,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:historical"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_roles_260": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_roles_260",
@@ -72,7 +73,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:historical"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_roles_270": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_roles_270",
@@ -80,7 +81,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:historical"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_roles_280": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_roles_280",
@@ -88,7 +89,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:historical"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_roles_300": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_roles_300",
@@ -96,7 +97,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:historical"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:populate_site_meta": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::populate_site_meta",
@@ -104,7 +105,7 @@
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/schema.php:wp_get_db_schema": {
     "rust": "wprs-db::schema::single_site (single-site all scope only; other scopes deferred/unimplemented)",
@@ -113,51 +114,51 @@
     ]
   },
   "hook:wp-admin/includes/schema.php:after_populate_network": {
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/schema.php:after_upgrade_to_multisite": {
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/schema.php:before_populate_network": {
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/schema.php:populate_network_meta": {
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/schema.php:populate_options": {
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/schema.php:populate_site_meta": {
-    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:upgrade-schema-extra"
     ],
-    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_schema_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

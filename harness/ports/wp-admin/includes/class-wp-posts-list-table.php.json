@@ -29,19 +29,19 @@
       "golden:WP_Posts_List_Table::extra_tablenav:0000"
     ]
   },
-  "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_taxonomies_for_{$post_type}_columns\", $taxonomies, $post_type ); $taxonomies = array_filter( $taxonomies, 'taxonomy_exists' ); foreach ( $taxonomies as $taxonomy ) { if ( 'category' === $taxonomy": {
+  "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_taxonomies_for_{$post_type}_columns\"": {
     "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"
     ]
   },
-  "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_{$post->post_type}_posts_custom_column\", $column_name, $post->ID ); } /** * @global WP_Post $post Global post object. * * @param int|WP_Post $post * @param int $level */ public function single_row( $post, $level = 0 ) { $global_post = get_post(); $post = get_post( $post ); $this->current_level = $level; $GLOBALS['post'] = $post; setup_postdata( $post ); $classes = 'iedit author-' . ( get_current_user_id(": {
+  "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_{$post->post_type}_posts_custom_column\"": {
     "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::column_default",
     "cases": [
       "golden:WP_Posts_List_Table::column_title:0000"
     ]
   },
-  "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_{$post_type}_posts_columns\", $posts_columns ); } /** * @return array */ protected function get_sortable_columns() { $post_type = $this->screen->post_type; if ( 'page' === $post_type ) { if ( isset( $_GET['orderby'] )": {
+  "hook:wp-admin/includes/class-wp-posts-list-table.php:dynamic: \"manage_{$post_type}_posts_columns\"": {
     "rust": "src/admin/posts_list_table_api.rs::WpPostsListTable::get_columns",
     "cases": [
       "golden:WP_Posts_List_Table::__construct:0000"

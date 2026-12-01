@@ -3,78 +3,91 @@
     "rust": "src/admin/custom_background.rs::CustomBackground",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-custom-background.php:image_size_names_choose": {
     "rust": "src/admin/custom_background.rs::CustomBackground::wp_set_background_image",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-custom-background.php:wp_create_file_in_uploads": {
     "rust": "src/admin/custom_background.rs::CustomBackground::handle_upload",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::__construct": {
     "rust": "src/admin/custom_background.rs::CustomBackground::new",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::admin_load": {
     "rust": "src/admin/custom_background.rs::CustomBackground::admin_load",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::admin_page": {
     "rust": "src/admin/custom_background.rs::CustomBackground::admin_page",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::ajax_background_add": {
     "rust": "src/admin/custom_background.rs::CustomBackground::ajax_background_add",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::attachment_fields_to_edit": {
     "rust": "src/admin/custom_background.rs::CustomBackground::attachment_fields_to_edit",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::filter_upload_tabs": {
     "rust": "src/admin/custom_background.rs::CustomBackground::filter_upload_tabs",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::handle_upload": {
     "rust": "src/admin/custom_background.rs::CustomBackground::handle_upload",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::init": {
     "rust": "src/admin/custom_background.rs::CustomBackground::init",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::take_action": {
     "rust": "src/admin/custom_background.rs::CustomBackground::take_action",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-custom-background.php:Custom_Background::wp_set_background_image": {
     "rust": "src/admin/custom_background.rs::CustomBackground::wp_set_background_image",
     "cases": [
       "taxonomy-api:custom-background"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

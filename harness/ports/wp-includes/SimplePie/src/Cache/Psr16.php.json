@@ -3,30 +3,35 @@
     "rust": "wprs_http_client::simplepie::cache::Psr16Cache",
     "cases": [
       "suite:SimplePie\\Cache\\Psr16::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/Psr16.php:SimplePie\\Cache\\Psr16::__construct": {
     "rust": "wprs_http_client::simplepie::cache::Psr16Cache",
     "cases": [
       "suite:SimplePie\\Cache\\Psr16::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/Psr16.php:SimplePie\\Cache\\Psr16::delete_data": {
     "rust": "wprs_http_client::simplepie::cache::Psr16Cache",
     "cases": [
       "suite:SimplePie\\Cache\\Psr16::delete_data"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/Psr16.php:SimplePie\\Cache\\Psr16::get_data": {
     "rust": "wprs_http_client::simplepie::cache::Psr16Cache",
     "cases": [
       "suite:SimplePie\\Cache\\Psr16::get_data"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/SimplePie/src/Cache/Psr16.php:SimplePie\\Cache\\Psr16::set_data": {
     "rust": "wprs_http_client::simplepie::cache::Psr16Cache",
     "cases": [
       "suite:SimplePie\\Cache\\Psr16::set_data"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

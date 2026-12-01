@@ -1,50 +1,51 @@
 {
   "class:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin": {
+    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],
-    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin"
-  },
-  "hook:wp-admin/includes/class-language-pack-upgrader-skin.php:update_translations_complete_actions": {
-    "cases": [
-      "upgrade-api:noop-pointers-skins"
-    ],
-    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::language_pack_skin_complete_actions (apply_filters)"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-language-pack-upgrader-skin.php:update_translations_complete_actions": {
     "cases": [
       "taxonomy-api:final-single-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::__construct": {
+    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::construct",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],
-    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::construct"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::after": {
+    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::after",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],
-    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::after"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::before": {
+    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::before",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],
-    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::before"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::bulk_footer": {
+    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::bulk_footer",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],
-    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::bulk_footer"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-language-pack-upgrader-skin.php:Language_Pack_Upgrader_Skin::error": {
+    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::error",
     "cases": [
       "golden:Language_Pack_Upgrader_Skin::__construct:0000"
     ],
-    "rust": "src/admin/upgrader_skins_api.rs::LanguagePackUpgraderSkin::error"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -43,6 +43,7 @@
       "suite:ParagonIE_Sodium_Crypto::sign",
       "suite:ParagonIE_Sodium_Crypto::sign_open",
       "suite:ParagonIE_Sodium_Crypto::sign_verify_detached"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

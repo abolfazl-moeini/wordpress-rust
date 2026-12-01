@@ -12,33 +12,38 @@
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-custom-html.php:widget_text": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-includes/widgets/class-wp-widget-custom-html.php:widget_title": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "theme:tags-widget-wp-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-custom-html.php:WP_Widget_Custom_HTML::__construct": {
     "rust": "wprs_model::core_widgets::core_widget",
     "cases": [
       "suite:WP_Widget_Custom_HTML::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-custom-html.php:WP_Widget_Custom_HTML::_filter_gallery_shortcode_attrs": {
     "rust": "src/media_widget_helpers.rs::filter_gallery_shortcode_attrs",
     "cases": [
       "suite:WP_Widget_Media::__construct"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-custom-html.php:WP_Widget_Custom_HTML::_register_one": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
@@ -75,7 +80,8 @@
     "rust": "src/media_widget_templates.rs::custom_html_control_template",
     "cases": [
       "suite:WP_Widget_Media::render_control_template_scripts"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/widgets/class-wp-widget-custom-html.php:WP_Widget_Custom_HTML::update": {
     "rust": "wprs_rest::widget_update::update",

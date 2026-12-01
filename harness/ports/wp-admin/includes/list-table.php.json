@@ -3,7 +3,8 @@
     "rust": "src/admin/dashboard_screen_api.rs::get_list_table",
     "cases": [
       "golden:_get_list_table:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/list-table.php:print_column_headers": {
     "rust": "src/admin/edit.rs::column_headers",
@@ -15,14 +16,15 @@
     "rust": "src/admin/dashboard_screen_api.rs::AdminScreenEnv::register_column_headers",
     "cases": [
       "golden:get_column_headers:0000"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/list-table.php:wp_list_table_class_name": {
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "upgrade-api:ajax-and-misc"
     ],
-    "unverified": "The final_single_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

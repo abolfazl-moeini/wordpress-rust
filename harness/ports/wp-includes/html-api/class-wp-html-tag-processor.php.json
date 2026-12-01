@@ -51,7 +51,8 @@
     "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
-    ]
+    ],
+    "unverified": "The pinned PHP method was never entered when replaying suite:WP_HTML_Tag_Processor::next_token."
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::class_list": {
     "rust": "wprs-html::tag_processor::TagProcessor",
@@ -237,7 +238,8 @@
     "rust": "wprs-html::tag_processor::TagProcessor",
     "cases": [
       "suite:WP_HTML_Tag_Processor::next_token"
-    ]
+    ],
+    "unverified": "The pinned PHP method was never entered when replaying suite:WP_HTML_Tag_Processor::next_token."
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::remove_attribute": {
     "rust": "wprs-html::tag_processor::TagProcessor",

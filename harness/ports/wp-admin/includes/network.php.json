@@ -5,7 +5,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ms-admin"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/network.php:allow_subdomain_install": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::allow_subdomain_install",
@@ -13,7 +13,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ms-admin"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/network.php:get_clean_basedomain": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::get_clean_basedomain",
@@ -21,7 +21,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ms-admin"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/network.php:network_domain_check": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::network_domain_check",
@@ -29,7 +29,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ms-admin"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/network.php:network_step1": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::network_step1",
@@ -37,7 +37,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ms-admin"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/network.php:network_step2": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::network_step2",
@@ -45,14 +45,14 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ms-admin"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/network.php:allow_subdirectory_install": {
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "upgrade-api:ms-admin"
     ],
-    "unverified": "The final_single_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

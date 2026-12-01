@@ -5,7 +5,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:community-credits"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/credits.php:_wp_credits_build_object_link": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::_wp_credits_build_object_link",
@@ -13,7 +13,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:community-credits"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/credits.php:wp_credits": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_credits",
@@ -21,7 +21,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:community-credits"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/credits.php:wp_credits_section_list": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_credits_section_list",
@@ -29,7 +29,7 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:community-credits"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/credits.php:wp_credits_section_title": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_credits_section_title",
@@ -37,6 +37,6 @@
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:community-credits"
     ],
-    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

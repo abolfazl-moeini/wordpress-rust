@@ -5,25 +5,28 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-theme-upgrader.php:upgrader_overwrote_package": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::install)",
     "cases": [
       "taxonomy-api:theme-upgrader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-theme-upgrader.php:upgrader_process_complete": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::bulk_upgrade)",
     "cases": [
       "taxonomy-api:theme-upgrader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::bulk_upgrade": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::bulk_upgrade)",
     "cases": [
       "taxonomy-api:theme-upgrader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::check_package": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::check_package",
@@ -31,13 +34,14 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::check_parent_theme_filter": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::check_parent_theme_filter)",
     "cases": [
       "taxonomy-api:theme-upgrader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::current_after": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::current_after",
@@ -45,7 +49,7 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::current_before": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::current_before",
@@ -53,13 +57,14 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::delete_old_theme": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::delete_old_theme)",
     "cases": [
       "taxonomy-api:theme-upgrader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::hide_activate_preview_actions": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::hide_activate_preview_actions",
@@ -67,13 +72,14 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::install": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::install)",
     "cases": [
       "taxonomy-api:theme-upgrader"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::install_strings": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::install_strings",
@@ -81,7 +87,7 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::theme_info": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::theme_info",
@@ -89,7 +95,7 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::upgrade": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::upgrade",
@@ -97,7 +103,7 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::upgrade_strings": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::upgrade_strings",
@@ -105,6 +111,6 @@
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
     ],
-    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

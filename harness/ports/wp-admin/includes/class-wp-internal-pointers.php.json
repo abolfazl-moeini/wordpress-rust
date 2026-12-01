@@ -1,118 +1,118 @@
 {
   "class:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers": {
-    "rust": "wprs-admin::upgrade (1 ported method(s))",
     "cases": [
       "installer:fresh-site"
-    ]
+    ],
+    "rust": "wprs-admin::upgrade (1 ported method(s))"
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::dismiss_pointers_for_new_users": {
-    "rust": "wprs-admin::upgrade::register_admin_defaults",
     "cases": [
       "installer:fresh-site"
-    ]
+    ],
+    "rust": "wprs-admin::upgrade::register_admin_defaults"
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::enqueue_scripts": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp330_media_uploader": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp330_saving_widgets": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp330_toolbar": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp340_choose_image_from_library": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp340_customize_current_theme_link": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp350_media": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp360_locks": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp360_revisions": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp390_widgets": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp410_dfw": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::pointer_wp496_privacy": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-internal-pointers.php:WP_Internal_Pointers::print_js": {
-    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "cases": [
       "taxonomy-api:core-pointers-events-importer-cache-http-nav-phpass-hook",
       "upgrade-api:noop-pointers-skins"
     ],
+    "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   }
 }

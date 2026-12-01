@@ -6,10 +6,11 @@
       "admin:core-writes"
     ]
   },
-  "hook:wp-admin/link-manager.php:dynamic: \"handle_bulk_actions-{$screen}\", $redirect_to, $doaction, $bulklinks ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores } wp_redirect( $redirect_to ); exit; } elseif ( ! empty( $_GET['_wp_http_referer'] ) ) { wp_redirect( remove_query_arg( array( '_wp_http_referer'": {
+  "hook:wp-admin/link-manager.php:dynamic: \"handle_bulk_actions-{$screen}\"": {
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
       "taxonomy-api:final-single-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

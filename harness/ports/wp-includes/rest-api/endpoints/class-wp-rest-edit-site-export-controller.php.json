@@ -3,30 +3,35 @@
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-edit-site-export-controller.php:WP_REST_Edit_Site_Export_Controller::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-edit-site-export-controller.php:WP_REST_Edit_Site_Export_Controller::export": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-edit-site-export-controller.php:WP_REST_Edit_Site_Export_Controller::permissions_check": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-edit-site-export-controller.php:WP_REST_Edit_Site_Export_Controller::register_routes": {
     "rust": "wp-admin/wprs-admin/src/screens/rest_remaining_controllers_api.rs",
     "cases": [
       "taxonomy-api:rest-remaining-controllers"
-    ]
+    ],
+    "unverified": "The PHP probe checks controller class existence and compares no controller behavior. The cited Rust implementation also has no production caller."
   }
 }

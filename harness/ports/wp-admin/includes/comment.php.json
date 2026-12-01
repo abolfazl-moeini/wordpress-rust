@@ -5,7 +5,7 @@
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited final_small_files_functions_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/comment.php:comment_footer_die": {
     "rust": "admin::comment::confirm::footer_die and admin::comment::form::edit (missing, denied and trashed comments)",
@@ -26,7 +26,7 @@
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited final_small_files_functions_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/comment.php:floated_admin_avatar": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::floated_admin_avatar",
@@ -34,7 +34,7 @@
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The cited final_small_files_functions_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/comment.php:get_comment_to_edit": {
     "rust": "admin::comment::form::edit (comment fields escaped with esc_textarea for the form)",
@@ -50,11 +50,11 @@
     ]
   },
   "hook:wp-admin/includes/comment.php:comment_edit_pre": {
-    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "upgrade-api:admin-extras"
     ],
-    "unverified": "The final_single_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
+    "rust": "wp_admin::screens::final_single_hooks_api::wp_final_single_remaining_hooks",
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

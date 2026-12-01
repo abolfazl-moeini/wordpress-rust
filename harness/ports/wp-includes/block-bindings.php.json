@@ -34,12 +34,14 @@
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
-  "hook:wp-includes/block-bindings.php:dynamic: \"block_bindings_supported_attributes_{$block_type}\", $supported_block_attributes ); return $supported_block_attributes; }": {
+  "hook:wp-includes/block-bindings.php:dynamic: \"block_bindings_supported_attributes_{$block_type}\"": {
+    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks"
     ],
-    "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks"
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }

@@ -14,7 +14,8 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "theme:tags-core-misc-hooks"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/class-wp-theme-json.php:WP_Theme_JSON::__construct": {
     "rust": "wprs-theme::theme_json::normalize_for_origin",

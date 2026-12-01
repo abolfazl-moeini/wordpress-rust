@@ -12,13 +12,15 @@
     "rust": "wp-includes/wprs-rest/src/block_patterns_controller.rs",
     "cases": [
       "suite:WP_REST_Block_Pattern_Categories_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_item_schema": {
     "rust": "wp-includes/wprs-rest/src/block_patterns_controller.rs",
     "cases": [
       "suite:WP_REST_Block_Pattern_Categories_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-block-pattern-categories-controller.php:WP_REST_Block_Pattern_Categories_Controller::get_items": {
     "rust": "wprs-rest::registries::pattern_categories",
@@ -45,6 +47,7 @@
     "rust": "wp-includes/wprs-rest/src/block_patterns_controller.rs",
     "cases": [
       "suite:WP_REST_Block_Pattern_Categories_Controller::get_item_schema"
-    ]
+    ],
+    "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }
 }
