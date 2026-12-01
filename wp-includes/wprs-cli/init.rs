@@ -73,8 +73,8 @@ pub(super) fn core_block_css_files(ctx: &mut Ctx, root: &Path) -> Result<(), Hal
 /// wp_schedule_delete_old_privacy_export_files,
 /// wp_schedule_personal_data_cleanup_requests and wp_schedule_update_checks,
 /// then WP_Site_Health::maybe_create_scheduled_event. Each schedules its
-/// event only when wp_next_scheduled() finds none (WP-CLI never installs).
-pub(super) fn core_cron_events(ctx: &mut Ctx) -> Result<(), Halt> {
+/// event only when wp_next_scheduled() finds none.
+pub(super) fn core_cron_events(ctx: &mut Ctx, installing: bool) -> Result<(), Halt> {
     use crate::admin::cron;
     let events: [(&str, &str, i64); 7] = [
         ("recovery_mode_clean_expired_keys", "daily", 0),
@@ -86,10 +86,26 @@ pub(super) fn core_cron_events(ctx: &mut Ctx) -> Result<(), Halt> {
         ("wp_site_health_scheduled_check", "weekly", 86400),
     ];
     for (hook, recurrence, delay) in events {
+        if installing && hook == "recovery_mode_clean_expired_keys" {
+            continue;
+        }
         let scheduled = cron::next_scheduled(ctx, hook).map_err(unsupported)?;
         if scheduled.is_none() {
             cron::schedule_event_at(ctx, delay, recurrence, hook).map_err(unsupported)?;
         }
+    }
+    Ok(())
+}
+
+/// WP_Upgrader::init() schedules weekly cleanup before attempting an upgrade.
+pub(super) fn schedule_temp_backup_cleanup(ctx: &mut Ctx) -> Result<(), Halt> {
+    use crate::admin::cron;
+    let hook = "wp_delete_temp_updater_backups";
+    if cron::next_scheduled(ctx, hook)
+        .map_err(super::theme::admin_error)?
+        .is_none()
+    {
+        cron::schedule_event(ctx, "weekly", hook).map_err(super::theme::admin_error)?;
     }
     Ok(())
 }

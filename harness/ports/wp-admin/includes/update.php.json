@@ -14,8 +14,10 @@
   "function:wp-admin/includes/update.php:find_core_auto_update": {
     "rust": "wp-admin/wprs-admin/src/update.rs::find_core_auto_update",
     "cases": [
+      "upgrade-api:update-misc",
       "suite:find_core_auto_update"
-    ]
+    ],
+    "unverified": "The named updater or privacy-row helper is exercised by fixtures only. No shipped admin route calls this implementation."
   },
   "function:wp-admin/includes/update.php:find_core_update": {
     "rust": "wp-admin/wprs-admin/src/update.rs::find_core_update",
@@ -26,9 +28,10 @@
   "function:wp-admin/includes/update.php:get_core_checksums": {
     "rust": "wp-admin/wprs-admin/src/update.rs::get_core_checksums",
     "cases": [
+      "upgrade-api:ajax-and-misc",
       "suite:get_core_checksums"
     ],
-    "unverified": "wprs_admin::update::get_core_checksums is linked with the harness commands and absent from the app-only build."
+    "unverified": "The named updater or privacy-row helper is exercised by fixtures only. No shipped admin route calls this implementation. wprs_admin::update::get_core_checksums is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:get_core_updates": {
     "rust": "src/admin/update_core.rs::require_no_offers",
@@ -101,9 +104,10 @@
   "function:wp-admin/includes/update.php:wp_plugin_update_row": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_plugin_update_row_html",
     "cases": [
+      "upgrade-api:ajax-and-misc",
       "suite:wp_plugin_update_row"
     ],
-    "unverified": "wprs_admin::update::wp_plugin_update_row_html is linked with the harness commands and absent from the app-only build."
+    "unverified": "The named updater or privacy-row helper is exercised by fixtures only. No shipped admin route calls this implementation. wprs_admin::update::wp_plugin_update_row_html is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:wp_plugin_update_rows": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_plugin_update_rows",
@@ -135,9 +139,10 @@
   "function:wp-admin/includes/update.php:wp_theme_update_row": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_theme_update_row_html",
     "cases": [
+      "upgrade-api:ajax-and-misc",
       "suite:wp_theme_update_row"
     ],
-    "unverified": "wprs_admin::update::wp_theme_update_row_html is linked with the harness commands and absent from the app-only build."
+    "unverified": "The named updater or privacy-row helper is exercised by fixtures only. No shipped admin route calls this implementation. wprs_admin::update::wp_theme_update_row_html is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:wp_theme_update_rows": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_theme_update_rows",

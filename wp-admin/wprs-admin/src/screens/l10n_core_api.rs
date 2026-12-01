@@ -60,15 +60,12 @@ impl L10nState {
             .and_then(|m| m.get(text))
             .cloned()
             .unwrap_or_else(|| text.to_string());
-        let filtered = apply_filters(
-            ctx,
-            "gettext",
-            Value::String(base.into_bytes()),
-            &[
-                Value::String(text.as_bytes().to_vec()),
-                Value::String(domain.as_bytes().to_vec()),
-            ],
-        );
+        let args = [
+            Value::String(text.as_bytes().to_vec()),
+            Value::String(domain.as_bytes().to_vec()),
+        ];
+        let filtered = apply_filters(ctx, "gettext", Value::String(base.into_bytes()), &args);
+        let filtered = apply_filters(ctx, &format!("gettext_{domain}"), filtered, &args);
         String::from_utf8_lossy(&filtered.to_string_bytes()).into_owned()
     }
 
@@ -93,15 +90,22 @@ impl L10nState {
             .and_then(|m| m.get(&key))
             .cloned()
             .unwrap_or_else(|| text.to_string());
+        let args = [
+            Value::String(text.as_bytes().to_vec()),
+            Value::String(context.as_bytes().to_vec()),
+            Value::String(domain.as_bytes().to_vec()),
+        ];
         let filtered = apply_filters(
             ctx,
             "gettext_with_context",
             Value::String(base.into_bytes()),
-            &[
-                Value::String(text.as_bytes().to_vec()),
-                Value::String(context.as_bytes().to_vec()),
-                Value::String(domain.as_bytes().to_vec()),
-            ],
+            &args,
+        );
+        let filtered = apply_filters(
+            ctx,
+            &format!("gettext_with_context_{domain}"),
+            filtered,
+            &args,
         );
         String::from_utf8_lossy(&filtered.to_string_bytes()).into_owned()
     }
@@ -179,17 +183,19 @@ impl L10nState {
         domain: &str,
     ) -> String {
         let chosen = if number == 1 { single } else { plural };
+        let args = [
+            Value::String(single.as_bytes().to_vec()),
+            Value::String(plural.as_bytes().to_vec()),
+            Value::Int(number),
+            Value::String(domain.as_bytes().to_vec()),
+        ];
         let filtered = apply_filters(
             ctx,
             "ngettext",
             Value::String(chosen.as_bytes().to_vec()),
-            &[
-                Value::String(single.as_bytes().to_vec()),
-                Value::String(plural.as_bytes().to_vec()),
-                Value::Int(number),
-                Value::String(domain.as_bytes().to_vec()),
-            ],
+            &args,
         );
+        let filtered = apply_filters(ctx, &format!("ngettext_{domain}"), filtered, &args);
         String::from_utf8_lossy(&filtered.to_string_bytes()).into_owned()
     }
 
@@ -203,17 +209,24 @@ impl L10nState {
         domain: &str,
     ) -> String {
         let chosen = if number == 1 { single } else { plural };
+        let args = [
+            Value::String(single.as_bytes().to_vec()),
+            Value::String(plural.as_bytes().to_vec()),
+            Value::Int(number),
+            Value::String(context.as_bytes().to_vec()),
+            Value::String(domain.as_bytes().to_vec()),
+        ];
         let filtered = apply_filters(
             ctx,
             "ngettext_with_context",
             Value::String(chosen.as_bytes().to_vec()),
-            &[
-                Value::String(single.as_bytes().to_vec()),
-                Value::String(plural.as_bytes().to_vec()),
-                Value::Int(number),
-                Value::String(context.as_bytes().to_vec()),
-                Value::String(domain.as_bytes().to_vec()),
-            ],
+            &args,
+        );
+        let filtered = apply_filters(
+            ctx,
+            &format!("ngettext_with_context_{domain}"),
+            filtered,
+            &args,
         );
         String::from_utf8_lossy(&filtered.to_string_bytes()).into_owned()
     }

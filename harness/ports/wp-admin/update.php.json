@@ -9,7 +9,8 @@
   "hook:wp-admin/update.php:dynamic: \"update-custom_{$action}\"": {
     "rust": "wp-admin/wprs-admin/src/screens/update.rs::serve",
     "cases": [
-      "taxonomy-api:custom-update-action"
+      "taxonomy-api:custom-update-action",
+      "suite:translate_with_gettext_context"
     ],
     "unverified": "PHP copies the update.php fallback instead of running it."
   }

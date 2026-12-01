@@ -5,7 +5,7 @@
 use super::comment::{comment_item, query_error};
 use super::format::{Formatter, out, truthy};
 use super::{Arg, Assoc, Cli, Halt, unsupported};
-use wprs_php::Value;
+use wprs_php::{Key, PhpArray, Value};
 use wprs_query::QueryContext;
 
 /// Comment_Command::$obj_fields.
@@ -46,6 +46,12 @@ const QUERY_VARS: &[&str] = &[
     "comment__in",
     "comment__not_in",
     "karma",
+    "meta_compare",
+    "meta_compare_key",
+    "meta_key",
+    "meta_type",
+    "meta_type_key",
+    "meta_value",
     "number",
     "offset",
     "order",
@@ -187,6 +193,32 @@ pub(super) fn list(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(),
     let prefix = cli.ctx.table_prefix();
     let comments = format!("{prefix}comments");
     let posts = format!("{prefix}posts");
+    let mut meta_qv = PhpArray::new();
+    for name in [
+        "meta_key",
+        "meta_value",
+        "meta_compare",
+        "meta_type",
+        "meta_compare_key",
+        "meta_type_key",
+    ] {
+        if let Some(v) = get(name) {
+            let s = v.scalar(name)?;
+            meta_qv.insert(
+                Key::from_bytes(name.as_bytes().to_vec()),
+                Value::String(s.as_bytes().to_vec()),
+            );
+        }
+    }
+    let meta_key = get("meta_key")
+        .map(|v| v.scalar("meta_key"))
+        .transpose()?
+        .unwrap_or("");
+    let mut meta_query =
+        wprs_query::meta_query::MetaQuery::parse_query_vars(&meta_qv).map_err(query_error)?;
+    let meta_sql = meta_query
+        .get_sql(&mut cli.ctx, "comment", &comments, "comment_ID")
+        .map_err(query_error)?;
     let mut where_: Vec<String> = Vec::new();
 
     // comment_approved clauses.
@@ -237,10 +269,19 @@ pub(super) fn list(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(),
                 found_id = true;
             }
             if value == "comment__in" {
-                return Err(unsupported("wp comment list --orderby=comment__in"));
+                let list = get("comment__in")
+                    .map(|v| id_list(&v.to_list()))
+                    .unwrap_or_default();
+                clauses.push(format!("FIELD( {comments}.comment_ID, {list} )"));
+                continue;
             }
-            if matches!(value, "meta_value" | "meta_value_num") {
-                return Err(unsupported("wp comment list --orderby=meta_value"));
+            if !meta_key.is_empty() && (value == meta_key || value == "meta_value") {
+                clauses.push(format!("{prefix}commentmeta.meta_value {order}"));
+                continue;
+            }
+            if !meta_key.is_empty() && value == "meta_value_num" {
+                clauses.push(format!("{prefix}commentmeta.meta_value+0 {order}"));
+                continue;
             }
             if ORDERBY_KEYS.contains(&value) {
                 clauses.push(format!("{comments}.{value} {order}"));
@@ -439,11 +480,26 @@ pub(super) fn list(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(),
         }
     }
 
-    let join = if join_posts {
+    let mut join = if join_posts {
         format!("JOIN {posts} ON {posts}.ID = {comments}.comment_post_ID")
     } else {
         String::new()
     };
+    let mut groupby = String::new();
+    if !meta_sql.join.is_empty() || !meta_sql.where_.is_empty() {
+        join.push_str(&meta_sql.join);
+        let stripped = meta_sql.where_.trim_start();
+        let stripped = stripped
+            .strip_prefix("AND")
+            .map(str::trim_start)
+            .unwrap_or(stripped);
+        if !stripped.is_empty() {
+            where_.push(stripped.to_string());
+        }
+        if !count {
+            groupby = format!("GROUP BY {comments}.comment_ID");
+        }
+    }
     let where_ = if where_.is_empty() {
         String::new()
     } else {
@@ -459,7 +515,8 @@ pub(super) fn list(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(),
     } else {
         format!("{comments}.comment_ID")
     };
-    let sql = format!("SELECT  {fields} FROM {comments} {join} {where_}  {orderby} {limits}");
+    let sql =
+        format!("SELECT  {fields} FROM {comments} {join} {where_} {groupby} {orderby} {limits}");
     let column = cli
         .ctx
         .query_column(&sql)

@@ -51,14 +51,16 @@
   },
   "hook:wp-admin/includes/screen.php:default_hidden_columns": {
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/screen.php:default_hidden_meta_boxes": {
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -72,14 +74,16 @@
   },
   "hook:wp-admin/includes/screen.php:hidden_columns": {
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/screen.php:hidden_meta_boxes": {
     "cases": [
-      "taxonomy-api:blocks-rest-revision-remaining-hooks"
+      "taxonomy-api:blocks-rest-revision-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

@@ -45,7 +45,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: Some("connect"),
         synopsis: "[--database=<database>] [--default-character-set=<character-set>] [--dbuser=<value>] [--dbpass=<value>] [--<field>=<value>] [--defaults]",
         params: &[],
-        run: None,
+        run: Some(db_cli),
     },
     Command {
         path: "db columns",
@@ -291,7 +291,8 @@ pub(super) fn try_run_after_wp_config_load(
 ) -> Option<Result<(), Halt>> {
     if !matches!(
         path,
-        "db create"
+        "db cli"
+            | "db create"
             | "db drop"
             | "db reset"
             | "db export"
@@ -309,6 +310,7 @@ pub(super) fn try_run_after_wp_config_load(
     };
     let quiet = globals.quiet;
     let res = match path {
+        "db cli" => cli_cfg(&db_config, assoc),
         "db create" => create_cfg(&db_config, quiet, assoc),
         "db drop" => drop_cfg(&db_config, quiet, assoc),
         "db reset" => reset_cfg(&db_config, quiet, assoc),
@@ -392,6 +394,26 @@ fn repair_cfg(db_config: &wprs_db::DatabaseConfig, quiet: bool, assoc: &Assoc) -
     assoc.set("repair", Arg::Bool(true));
     run_mysqlcheck_cfg(db_config, no_defaults, &assoc)?;
     log_success(quiet, "Database repaired.");
+    Ok(())
+}
+
+/// DB_Command::cli (alias `db connect`).
+fn db_cli(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    cli_cfg(&cli.db_config, assoc)
+}
+
+fn cli_cfg(db_config: &wprs_db::DatabaseConfig, assoc: &Assoc) -> Result<(), Halt> {
+    let mut assoc = assoc.clone();
+    let no_defaults = take_no_defaults_flag(&mut assoc);
+    if assoc.get("database").is_none() {
+        assoc.set("database", Arg::Str(db_config.name.clone()));
+    }
+    let mut base_args = Vec::new();
+    if no_defaults {
+        base_args.push("--no-defaults".to_string());
+    }
+    base_args.push("--no-auto-rehash".to_string());
+    run_mysql_command_cfg(db_config, "mysql", &base_args, &assoc, true)?;
     Ok(())
 }
 

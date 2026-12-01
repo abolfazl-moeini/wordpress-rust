@@ -28,6 +28,79 @@ import media_upload_check  # noqa: E402
 # A 21x15 PNG in this checkout, read in place by both programs.
 # A scratch directory for wp export's files, shared by both programs.
 EXPORT_DIR = tempfile.mkdtemp(prefix='wprs-cli-export-')
+# Scratch directories for wp config commands (isolated per side via PER_SIDE_RUN).
+CONFIG_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-config-'))
+CONFIG_EMPTY_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-config-empty-'))
+CONFIG_FILE = str(CONFIG_DIR / 'wp-config.php')
+
+# Scratch directories for wp cli cache/alias and wp i18n commands.
+CLI_CACHE_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-cache-'))
+CLI_HOME_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-home-'))
+(CLI_HOME_DIR / '.wp-cli').mkdir(parents=True, exist_ok=True)
+(CLI_HOME_DIR / '.wp-cli' / 'config.yml').write_text('')
+CLI_NO_CFG_HOME = Path(tempfile.mkdtemp(prefix='wprs-cli-nocfg-'))
+
+# Scratch directories for wp package, wp scaffold, and wp post edit.
+PACKAGE_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-pkg-'))
+(PACKAGE_DIR / 'vendor' / 'demo' / 'pkg').mkdir(parents=True, exist_ok=True)
+PACKAGE_NOT_A_DIR = PACKAGE_DIR / 'not-a-dir'
+PACKAGE_NOT_A_DIR.write_text('x')
+EMPTY_WP_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-empty-wp-'))
+SCAFFOLD_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-scaffold-'))
+POST_EDIT_SCRIPT = Path(tempfile.mkdtemp(prefix='wprs-cli-editor-')) / 'edit.sh'
+POST_EDIT_SCRIPT.write_text('#!/bin/sh\nprintf " edited" >> "$1"\n')
+POST_EDIT_SCRIPT.chmod(0o755)
+
+I18N_SRC_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-src-'))
+I18N_OUT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-out-'))
+I18N_PLUG_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-i18n-plug-'))
+(I18N_SRC_DIR / 'demo-fr_FR.po').write_text(
+    'msgid ""\n'
+    'msgstr ""\n'
+    '"Project-Id-Version: Demo 1.0\\n"\n'
+    '"Language: fr_FR\\n"\n'
+    '"MIME-Version: 1.0\\n"\n'
+    '"Content-Type: text/plain; charset=UTF-8\\n"\n'
+    '"Content-Transfer-Encoding: 8bit\\n"\n'
+    '"Plural-Forms: nplurals=2; plural=(n > 1);\\n"\n'
+    '\n'
+    '#: plugin.php:5\n'
+    'msgid "Hello"\n'
+    'msgstr "Bonjour"\n'
+    '\n'
+    '#: build/app.js:12\n'
+    'msgid "Save"\n'
+    'msgstr "Enregistrer"\n'
+    '\n'
+    '#: plugin.php:10\n'
+    'msgctxt "verb"\n'
+    'msgid "Post"\n'
+    'msgstr "Publier"\n'
+    '\n'
+    '#: plugin.php:15\n'
+    'msgid "One item"\n'
+    'msgid_plural "%d items"\n'
+    'msgstr[0] "Un element"\n'
+    'msgstr[1] "%d elements"\n'
+)
+(I18N_PLUG_DIR / 'my-plugin.php').write_text(
+    '<?php\n'
+    '/**\n'
+    ' * Plugin Name: My Test Plugin\n'
+    ' * Text Domain: my-plugin\n'
+    ' */\n'
+    "echo __( 'Hello World', 'my-plugin' );\n"
+    "echo _x( 'Open', 'button', 'my-plugin' );\n"
+    "echo _n( 'One apple', '%d apples', $n, 'my-plugin' );\n"
+)
+(I18N_OUT_DIR / 'my-plugin-es_ES.po').write_text(
+    'msgid ""\n'
+    'msgstr ""\n'
+    '"Language: es_ES\\n"\n'
+    '\n'
+    'msgid "Hello World"\n'
+    'msgstr "Hola Mundo"\n'
+)
 
 SMALL_IMAGE = str(Path(__file__).resolve().parent.parent / 'wp-admin/images/align-center.png')
 
@@ -47,6 +120,8 @@ IMPORT_DIR = Path(tempfile.mkdtemp(prefix='wprs-cli-import-'))
     'harness_csv_f,csv-f@example.test,"author,bogus",x,,,\n'
     ',csv-g@example.test,,x,,,\n'
     'harness_csv_b,csv-b2@example.test,0,y,http://b.test,,\n')
+POST_BODY_FILE = IMPORT_DIR / 'post-body.html'
+POST_BODY_FILE.write_text('<p>Content loaded from file.</p>\n')
 
 # Media files for wp media import and wp media fix-orientation.
 _TINY_JPEG = base64.b64decode(
@@ -2078,32 +2153,537 @@ CASES = [
         ['language', 'theme', 'is-installed', 'twentytwentyfive', 'fr_FR'],
         ['language', 'theme', 'is-installed', 'twentytwentyfive', 'en_US', 'fr_FR'],
     ]),
+    ('config:commands', [
+        ['config'],
+        ['config', 'bogus'],
+        ['config', 'pat'],
+        ['config', 'path', f'--path={CONFIG_EMPTY_DIR}'],
+        ['config', 'create', '--dbname=testdb', '--dbuser=testuser', '--dbpass=secret',
+         '--dbhost=127.0.0.1', '--dbprefix=xx_', '--skip-check', '--skip-salts',
+         '--force', f'--config-file={CONFIG_FILE}'],
+        ['config', 'path', f'--path={CONFIG_DIR}'],
+        ['config', 'create', '--dbname=testdb', '--dbuser=testuser',
+         '--skip-check', '--skip-salts', f'--config-file={CONFIG_FILE}'],
+        {'argv': ['config', 'create', '--dbname=testdb', '--dbuser=testuser', '--dbpass=secret',
+                  '--skip-check', '--skip-salts', '--force', '--extra-php',
+                  f'--config-file={CONFIG_FILE}'],
+         'stdin': "define( 'EXTRA_ONE', 123 );\n"},
+        ['config', 'get', 'DB_NAME', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'table_prefix', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'EXTRA_ONE', '--format=json', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'WP_DEBUG', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'WP_DEBUG', '--format=json', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'DB_NAME', '--format=dotenv', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'DB_NAME', '--format=yaml', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'MISSING', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'table_prefix', '--type=constant', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'DB_NAME', '--type=variable', f'--config-file={CONFIG_FILE}'],
+        ['config', 'get', 'DB_NAME', '--type=bogus', f'--config-file={CONFIG_FILE}'],
+        ['config', 'has', 'DB_NAME', f'--config-file={CONFIG_FILE}'],
+        ['config', 'has', 'MISSING', f'--config-file={CONFIG_FILE}'],
+        ['config', 'has', 'table_prefix', '--type=variable', f'--config-file={CONFIG_FILE}'],
+        ['config', 'has', 'table_prefix', '--type=constant', f'--config-file={CONFIG_FILE}'],
+        ['config', 'is-true', 'WP_DEBUG', f'--config-file={CONFIG_FILE}'],
+        ['config', 'is-true', 'DB_NAME', f'--config-file={CONFIG_FILE}'],
+        ['config', 'is-true', 'MISSING', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'WP_DEBUG', 'true', '--raw', f'--config-file={CONFIG_FILE}'],
+        ['config', 'is-true', 'WP_DEBUG', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'FOO', 'bar', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'MY_INT', '42', '--raw', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'custom_var', 'val', '--type=variable', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'MISSING_NO_ADD', 'x', '--no-add', f'--config-file={CONFIG_FILE}'],
+        ['config', 'set', 'ANCH_TEST', 'val1', "--anchor=define( 'DB_NAME', 'testdb' );",
+         '--placement=after', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', '--format=json', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', 'DB_', '--format=csv', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', 'DB_NAME', '--strict', '--format=csv', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', 'DB_NAME', 'WP_DEBUG', '--fields=name,value', '--format=dotenv',
+         f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', '--format=yaml', '--fields=name,type', f'--config-file={CONFIG_FILE}'],
+        ['config', 'list', '--format=bogus', f'--config-file={CONFIG_FILE}'],
+        ['config', 'delete', 'FOO', f'--config-file={CONFIG_FILE}'],
+        ['config', 'delete', 'custom_var', '--type=variable', f'--config-file={CONFIG_FILE}'],
+        ['config', 'delete', 'MISSING', f'--config-file={CONFIG_FILE}'],
+        ['config', 'delete', 'table_prefix', '--type=constant', f'--config-file={CONFIG_FILE}'],
+        ['config', 'shuffle-salts', f'--config-file={CONFIG_FILE}'],
+        ['config', 'shuffle-salts', 'AUTH_KEY', f'--config-file={CONFIG_FILE}'],
+        ['config', 'shuffle-salts', 'UNKNOWN_KEY', f'--config-file={CONFIG_FILE}'],
+        ['config', 'shuffle-salts', 'UNKNOWN_KEY', '--force', f'--config-file={CONFIG_FILE}'],
+        {'argv': ['config', 'edit', f'--config-file={CONFIG_FILE}'], 'env': {'EDITOR': 'true'}},
+    ]),
+    # PHP 8.3 prints deprecation notices from code inside the pinned WP-CLI 2.11.0
+    # phar in these commands. Only this case needs them off (docs/DEVIATIONS.md).
+    ('cli:cache-alias', [dict(s, no_php_deprecated=True) for s in [
+        {'argv': ['cli', 'cache', 'clear'], 'env': {'WP_CLI_CACHE_DIR': '/dev/null'}},
+        {'argv': ['cli', 'cache', 'prune'], 'env': {'WP_CLI_CACHE_DIR': '/dev/null'}},
+        {'argv': ['cli', 'cache', 'clear'], 'env': {'WP_CLI_CACHE_DIR': str(CLI_CACHE_DIR)}},
+        {'argv': ['cli', 'cache', 'prune'], 'env': {'WP_CLI_CACHE_DIR': str(CLI_CACHE_DIR)}},
+        {'argv': ['cli', 'cache', 'clear', '--quiet'], 'env': {'WP_CLI_CACHE_DIR': str(CLI_CACHE_DIR)}},
+        {'argv': ['cli', 'cache', 'prune', '--quiet'], 'env': {'WP_CLI_CACHE_DIR': str(CLI_CACHE_DIR)}},
+        {'argv': ['cli', 'alias', 'add', 'dev'], 'env': {'HOME': str(CLI_NO_CFG_HOME)}},
+        {'argv': ['cli', 'alias', 'add', 'dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', '@dev', '--set-path=/tmp/wp', '--set-user=admin'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', '@dev', '--set-path=/tmp/wp2'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', 'prod', '--set-ssh=user@host', '--set-url=https://example.com'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', '@both', '--grouping=dev,prod'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'add', '@badgrp', '--grouping=dev', '--set-user=x'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'list'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'list', '--format=json'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'get', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'is-group', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'is-group', '@both'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@dev', '--set-user=editor'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@dev', '--grouping=prod'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@both', '--set-user=x'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'update', '@missing', '--set-user=x'],
+         'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'get', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'delete', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'delete', '@dev'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'delete', '@prod'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'delete', '@both'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+        {'argv': ['cli', 'alias', 'list'], 'env': {'HOME': str(CLI_HOME_DIR)}},
+    ]]),
+    ('theme:delete', [
+        ['theme', 'delete'],
+        ['theme', 'delete', 'nonexistent'],
+        ['theme', 'uninstall', 'nonexistent'],
+        ['theme', 'delete', 'twentytwentyfive'],
+        ['theme', 'delete', 'twentytwentyfive', 'nonexistent'],
+        ['theme', 'delete', 'nonexistent', '--quiet'],
+    ]),
+    ('i18n:commands', [
+        ['i18n'],
+        ['i18n', 'bogus'],
+        ['i18n', 'make-mo'],
+        ['i18n', 'make-mo', str(I18N_OUT_DIR / 'missing.po')],
+        ['i18n', 'make-mo', str(I18N_SRC_DIR), str(I18N_OUT_DIR / 'single.mo')],
+        ['i18n', 'make-mo', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR)],
+        ['i18n', 'make-mo', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR / 'custom.mo')],
+        ['i18n', 'make-php'],
+        ['i18n', 'make-php', str(I18N_OUT_DIR / 'missing.po')],
+        ['i18n', 'make-php', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR)],
+        ['i18n', 'make-json'],
+        ['i18n', 'make-json', str(I18N_OUT_DIR / 'missing.po')],
+        ['i18n', 'make-json', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR), '--no-purge'],
+        ['i18n', 'make-json', str(I18N_SRC_DIR / 'demo-fr_FR.po'), str(I18N_OUT_DIR), '--no-purge', '--pretty-print'],
+        ['i18n', 'make-pot'],
+        ['i18n', 'make-pot', str(I18N_OUT_DIR / 'missing-dir')],
+        ['i18n', 'make-pot', str(I18N_PLUG_DIR), str(I18N_OUT_DIR / 'my-plugin.pot'), '--skip-js', '--skip-audit'],
+        ['i18n', 'make-pot', str(I18N_PLUG_DIR), str(I18N_OUT_DIR / 'my-plugin-noloc.pot'), '--skip-js', '--skip-audit', '--no-location', '--quiet'],
+        ['i18n', 'update-po'],
+        ['i18n', 'update-po', str(I18N_OUT_DIR / 'missing.pot')],
+        ['i18n', 'update-po', str(I18N_OUT_DIR / 'my-plugin.pot'), str(I18N_OUT_DIR / 'missing.po')],
+        ['i18n', 'update-po', str(I18N_OUT_DIR / 'my-plugin.pot'), str(I18N_OUT_DIR / 'my-plugin-es_ES.po')],
+    ]),
+    ('multisite:commands', [
+        ['network'],
+        ['network', 'bogus'],
+        ['network', 'meta'],
+        ['network', 'meta', 'add', '1', 'k', 'v'],
+        ['network', 'meta', 'delete', '1', 'k'],
+        ['network', 'meta', 'get', '1', 'k'],
+        ['network', 'meta', 'list', '1'],
+        ['network', 'meta', 'patch', 'insert', '1', 'k', 'a', 'v'],
+        ['network', 'meta', 'pluck', '1', 'k', 'a'],
+        ['network', 'meta', 'update', '1', 'k', 'v'],
+        ['super-admin'],
+        ['super-admin', 'bogus'],
+        ['super-admin', 'list'],
+        ['super-admin', 'list', '--format=xml'],
+        ['super-admin', 'add', '1'],
+        ['super-admin', 'remove', '1'],
+        ['site', 'create', '--slug=demo'],
+        ['site', 'delete', '1'],
+        ['site', 'generate'],
+        ['site', 'list'],
+        ['site', 'meta'],
+        ['site', 'meta', 'add', '1', 'k', 'v'],
+        ['site', 'meta', 'delete', '1', 'k'],
+        ['site', 'meta', 'get', '1', 'k'],
+        ['site', 'meta', 'list', '1'],
+        ['site', 'meta', 'patch', 'insert', '1', 'k', 'a', 'v'],
+        ['site', 'meta', 'pluck', '1', 'k', 'a'],
+        ['site', 'meta', 'update', '1', 'k', 'v'],
+        ['site', 'option'],
+        ['site', 'option', 'add', 'k', 'v'],
+        ['site', 'option', 'delete', 'k'],
+        ['site', 'option', 'get', 'k'],
+        ['site', 'option', 'list'],
+        ['site', 'option', 'patch', 'insert', 'k', 'a', 'v'],
+        ['site', 'option', 'pluck', 'k', 'a'],
+        ['site', 'option', 'update', 'k', 'v'],
+        ['user', 'spam', '1'],
+        ['user', 'unspam', '1'],
+        ['user', 'signup'],
+        ['user', 'signup', 'activate', 'abc'],
+        ['user', 'signup', 'delete', 'abc'],
+        ['user', 'signup', 'get', 'abc'],
+        ['user', 'signup', 'list'],
+    ]),
+    ('package:commands', [{**s} for s in [
+        {'argv': ['package'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'bogus'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'path'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'path', 'missing/pkg'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'path', 'demo/pkg'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--format=json'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--format=csv'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--format=yaml'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--format=ids'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'list', '--fields=name,version'], 'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+    ]]),
+    ('scaffold:commands', [{'argv': a} for a in [
+        ['scaffold'],
+        ['scaffold', 'bogus'],
+        ['scaffold', 'post-type', 'movie', '--label=Movie'],
+        ['scaffold', 'cpt', 'book', '--raw', '--dashicon=dashicons-book', '--textdomain=books-td'],
+        ['scaffold', 'post-type', 'this_slug_is_way_too_long_21'],
+        ['scaffold', 'taxonomy', 'genre', '--post_types=book,movie'],
+        ['scaffold', 'tax', 'topic', '--raw', '--label=Topic'],
+        ['scaffold', 'block', 'BadSlug', '--theme=twentytwentyfive'],
+        ['scaffold', 'block', 'ok-slug'],
+        ['scaffold', 'block', 'ok-slug', '--theme=missing-theme'],
+        ['scaffold', 'child-theme', '.', '--parent_theme=twentytwentyfive'],
+        ['scaffold', 'child-theme', 'wprs-child-demo', '--parent_theme=twentytwentyfive',
+         '--theme_name=WPRS Child', '--author=Alice', '--force', '--quiet'],
+        ['scaffold', 'block', 'demo-block', '--theme=wprs-child-demo',
+         '--title=Demo Block', '--dashicon=smiley', '--category=common', '--force'],
+        ['scaffold', 'theme-tests', 'nonexistent-theme'],
+        ['scaffold', 'theme-tests', 'twentytwentyfive',
+         f'--dir={SCAFFOLD_DIR}/wprs-demo-theme', '--force'],
+        ['scaffold', 'post-type', 'book', '--label=Book', '--theme=wprs-child-demo', '--force', '--quiet'],
+        ['scaffold', 'plugin', '.'],
+        ['scaffold', 'plugin', 'demo-plug', '--dir=/nonexistent-wprs-scaffold-dir'],
+        ['scaffold', 'plugin', 'wprs-demo-plug', f'--dir={SCAFFOLD_DIR}', '--ci=github', '--force'],
+        ['scaffold', 'plugin-tests', 'wprs-demo-plug',
+         f'--dir={SCAFFOLD_DIR}/wprs-demo-plug', '--ci=gitlab', '--force'],
+        ['scaffold', 'plugin-tests'],
+    ]]),
+    ('post:edit', [
+        ['post', 'edit'],
+        ['post', 'edit', '99999'],
+        {'argv': ['post', 'edit', '1'], 'env': {'EDITOR': 'true'}},
+        {'argv': ['post', 'edit', '1'], 'env': {'EDITOR': str(POST_EDIT_SCRIPT)}, 'clock': True},
+        ['post', 'get', '1', '--field=post_content'],
+    ]),
+    ('theme:path', [{'argv': a, 'clock': True} for a in [
+        ['theme', 'path'],
+        ['theme', 'path', 'twentytwentyfive'],
+        ['theme', 'path', 'twentytwentyfive', '--dir'],
+        ['theme', 'path', 'twentytwentyfiv'],
+        ['theme', 'path', 'nonexistent'],
+        ['plugin', 'path'],
+        ['plugin', 'path', 'nonexistent'],
+        ['plugin', 'path', 'nonexistent', '--dir'],
+    ]]),
+    ('help:commands', [{'argv': a} for a in [
+        ['help'],
+        ['help', 'option'],
+        ['help', 'option', 'get'],
+        ['help', 'scaffold', 'cpt'],
+        ['help', 'nonexistent'],
+        ['help', 'option', 'bogus'],
+        ['cli', 'cmd-dump'],
+    ]]),
+    ('cron:test', [
+        ['cron', 'test'],
+    ]),
+    ('language:manage', [{'argv': a, 'clock': True} for a in [
+        ['language', 'core', 'update'],
+        ['language', 'core', 'update', '--dry-run'],
+        ['language', 'plugin', 'update'],
+        ['language', 'plugin', 'update', '--all'],
+        ['language', 'plugin', 'update', 'akismet'],
+        ['language', 'theme', 'update'],
+        ['language', 'theme', 'update', '--all'],
+        ['language', 'theme', 'update', 'twentytwentyfive'],
+        ['language', 'core', 'uninstall', 'en_US'],
+        ['language', 'core', 'uninstall', 'fr_FR'],
+        ['language', 'plugin', 'uninstall'],
+        ['language', 'plugin', 'uninstall', '--all', 'fr_FR'],
+        ['language', 'plugin', 'uninstall', 'akismet', 'fr_FR'],
+        ['language', 'plugin', 'uninstall', 'akismet', 'fr_FR', '--format=json'],
+        ['language', 'theme', 'uninstall'],
+        ['language', 'theme', 'uninstall', '--all', 'fr_FR'],
+        ['language', 'theme', 'uninstall', 'twentytwentyfive', 'fr_FR'],
+    ]]),
+    ('site:status-guards', [
+        ['site', 'activate'],
+        ['site', 'activate', '1'],
+        ['site', 'activate', 'abc'],
+        ['site', 'archive'],
+        ['site', 'archive', '1'],
+        ['site', 'deactivate', '1'],
+        ['site', 'mature', '1'],
+        ['site', 'private', '1'],
+        ['site', 'public', '1'],
+        ['site', 'spam', '1'],
+        ['site', 'unarchive', '1'],
+        ['site', 'unmature', '1'],
+        ['site', 'unspam', '1'],
+    ]),
+    ('offline:commands', [
+        {'argv': ['plugin', 'status', 'nonexistent-plug'], 'clock': True},
+        {'argv': ['plugin', 'update'], 'clock': True},
+        {'argv': ['plugin', 'update', '--all'], 'clock': True},
+        {'argv': ['plugin', 'update', '--all', '--dry-run'], 'clock': True},
+        {'argv': ['plugin', 'update', '--all', '--format=json'], 'clock': True},
+        {'argv': ['plugin', 'update', '--all', '--format=summary'], 'clock': True},
+        {'argv': ['plugin', 'update', 'a', 'b'], 'clock': True},
+        {'argv': ['plugin', 'verify-checksums']},
+        {'argv': ['plugin', 'verify-checksums', '--all']},
+        {'argv': ['plugin', 'verify-checksums', 'a', 'b']},
+        {'argv': ['plugin', 'verify-checksums', '--format=bogus']},
+        {'argv': ['theme', 'update'], 'clock': True},
+        {'argv': ['theme', 'update', '--all'], 'clock': True},
+        {'argv': ['theme', 'update', '--all', '--dry-run'], 'clock': True},
+        {'argv': ['theme', 'update', '--all', '--format=json'], 'clock': True},
+        {'argv': ['theme', 'update', 'twentytwentyfive'], 'clock': True},
+        {'argv': ['theme', 'update', 'twentytwentyfive', '--dry-run'], 'clock': True},
+        {'argv': ['theme', 'update', 'a', 'b'], 'clock': True},
+        {'argv': ['core', 'install']},
+        {'argv': ['core', 'install', '--url=http://example.test', '--title=T',
+                  '--admin_user=a', '--admin_email=a@b.test', '--skip-email']},
+        {'argv': ['import']},
+        {'argv': ['import', '/nonexistent.xml']},
+        {'argv': ['import', '/nonexistent.xml', '--authors=create']},
+        {'argv': ['eval-file', '/nonexistent-wprs-file.php']},
+        {'argv': ['eval-file', '/nonexistent-wprs-file.php', '--skip-wordpress']},
+        {'argv': ['language', 'plugin', 'list'], 'clock': True},
+        {'argv': ['language', 'plugin', 'list', 'a', 'b'], 'clock': True},
+        {'argv': ['language', 'plugin', 'list', 'a', 'b', '--format=json'], 'clock': True},
+        {'argv': ['language', 'theme', 'list'], 'clock': True},
+        {'argv': ['language', 'theme', 'list', 'a', 'b'], 'clock': True},
+        {'argv': ['language', 'theme', 'list', 'a', 'b', '--format=csv'], 'clock': True},
+    ]),
+    ('db:cli', [
+        {'argv': ['db', 'cli'], 'stdin': 'SELECT 1;\n'},
+        {'argv': ['db', 'cli', '--skip-column-names'], 'stdin': 'SELECT 42;\n'},
+        {'argv': ['db', 'connect', '--skip-column-names'], 'stdin': 'SELECT 7;\n'},
+    ]),
+    ('offline:cli-batch2', [
+        {'argv': ['core', 'check-update'], 'clock': True},
+        {'argv': ['core', 'check-update', '--format=json'], 'clock': True},
+        {'argv': ['core', 'check-update', '--minor'], 'clock': True},
+        {'argv': ['core', 'check-update', '--major'], 'clock': True},
+        {'argv': ['core', 'check-update', '--force-check'], 'clock': True},
+        {'argv': ['core', 'download']},
+        {'argv': ['core', 'download', '--force', '--skip-content', '--no-extract']},
+        {'argv': ['core', 'download', '--force', 'https://example.invalid/wp.zip', '--version=6.0']},
+        {'argv': ['core', 'download', '--force', 'https://example.invalid/wp.zip', '--locale=fr_FR']},
+        {'argv': ['core', 'update'], 'clock': True},
+        {'argv': ['core', 'update', '--minor'], 'clock': True},
+        {'argv': ['core', 'update', '--version=7.1.4'], 'clock': True},
+        {'argv': ['core', 'update', '--version=6.0.0'], 'clock': True},
+        {'argv': ['core', 'update', '/nonexistent-wp-core.zip'], 'clock': True},
+        {'argv': ['language', 'core', 'list'], 'clock': True},
+        {'argv': ['language', 'core', 'list', '--format=bogus'], 'clock': True},
+        {'argv': ['language', 'core', 'install', 'en_US'], 'clock': True},
+        {'argv': ['language', 'core', 'install', 'en_US', '--activate'], 'clock': True},
+        {'argv': ['language', 'core', 'install', 'en_US', 'fr_FR', '--activate'], 'clock': True},
+        {'argv': ['language', 'core', 'install', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'plugin', 'install', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'plugin', 'install', '--all', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'plugin', 'install', 'akismet', 'en_US'], 'clock': True},
+        {'argv': ['language', 'plugin', 'install', 'akismet', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', 'fr_FR'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', '--all', 'en_US'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', '--all', 'en_US', '--format=json'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', '--all', 'en_US', '--format=summary'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', 'twentytwentyfive', 'en_US'], 'clock': True},
+        {'argv': ['language', 'theme', 'install', 'twentytwentyfive', 'fr_FR'], 'clock': True},
+        {'argv': ['plugin', 'install', ''], 'clock': True},
+        {'argv': ['plugin', 'install', 'akismet-nonexistent'], 'clock': True},
+        {'argv': ['plugin', 'search', 'akismet'], 'clock': True},
+        {'argv': ['plugin', 'search', 'akismet', '--format=bogus'], 'clock': True},
+        {'argv': ['theme', 'install', ''], 'clock': True},
+        {'argv': ['theme', 'install', 'twentytwentyfive'], 'clock': True},
+        {'argv': ['theme', 'install', 'nonexistent-theme'], 'clock': True},
+        {'argv': ['theme', 'search', 'twentytwentyfive'], 'clock': True},
+        {'argv': ['theme', 'search', 'twentytwentyfive', '--format=bogus'], 'clock': True},
+        {'argv': ['scaffold', 'underscores', '123bad'], 'clock': True},
+        {'argv': ['scaffold', '_s', '123bad'], 'clock': True},
+        {'argv': ['scaffold', 'underscores', 'my-theme', '--theme_name=../../escape'], 'clock': True},
+        {'argv': ['scaffold', 'underscores', 'my-offline-theme'], 'clock': True},
+    ]),
+    ('core:multisite', [
+        {'argv': ['core', 'multisite-convert', '--skip-config'], 'clock': True},
+        {'argv': ['core', 'multisite-convert', '--skip-config'], 'clock': True},
+        {'argv': ['core', 'multisite-install'], 'clock': True},
+        {'argv': ['core', 'multisite-install', '--title=Demo', '--admin_email=a@example.test', '--skip-config'], 'clock': True},
+        {'argv': ['db', 'query', 'SELECT id, domain, path FROM wp_site;']},
+        {'argv': ['db', 'query', 'SELECT blog_id, site_id, domain, path, public, archived, mature, spam, deleted, lang_id FROM wp_blogs;']},
+        {'argv': ['db', 'query', 'DROP TABLE IF EXISTS wp_blogs, wp_blogmeta, wp_site, wp_sitemeta, wp_signups, wp_registration_log;']},
+        {'argv': ['core', 'multisite-install', '--title=Demo', '--admin_email=a@example.test', '--skip-config'], 'clock': True},
+        {'argv': ['db', 'query', 'SELECT id, domain, path FROM wp_site;']},
+        {'argv': ['db', 'query', 'DROP TABLE IF EXISTS wp_blogs, wp_blogmeta, wp_site, wp_sitemeta, wp_signups, wp_registration_log;']},
+        # is-installed boots with WP_INSTALLING, so recovery mode leaves
+        # its cleanup event unscheduled. A normal boot restores the event at
+        # the same fixed-clock second before the snapshot.
+        {'argv': ['core', 'is-installed'], 'clock': True},
+        {'argv': ['option', 'get', 'db_version'], 'clock': True},
+    ]),
+    ('offline:cli-batch3', [
+        {'argv': ['eval', '']},
+        {'argv': ['eval', '   ']},
+        {'argv': ['eval', '--skip-wordpress', '']},
+        {'argv': ['shell', '--basic'], 'stdin': ''},
+        {'argv': ['cli', 'info', '--format=bogus']},
+        {'argv': ['cli', 'check-update', '--format=bogus']},
+        {'argv': ['package', 'browse', '--format=bogus']},
+        {'argv': ['package', 'install', 'not-a-valid-package'],
+         'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+        {'argv': ['package', 'install', '/nonexistent-dir-pkg'],
+         'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_DIR)}},
+    ]),
+    ('offline:cli-batch4', [
+        {'argv': ['server', '--bogus']},
+        {'argv': ['server', 'extra-arg']},
+        {'argv': ['cli', 'update', '--bogus']},
+        {'argv': ['cli', 'update', 'extra-arg']},
+        {'argv': ['core', 'verify-checksums', '--bogus']},
+        {'argv': ['core', 'verify-checksums', 'extra-arg']},
+        {'argv': ['core', 'verify-checksums', f'--path={EMPTY_WP_DIR}']},
+        {'argv': ['package', 'update'],
+         'env': {'WP_CLI_PACKAGES_DIR': str(PACKAGE_NOT_A_DIR)}},
+    ]),
+    ('search-replace:regex', [
+        # Invalid regex errors (default delimiter, flags, custom delimiter).
+        ['search-replace', '(unclosed', 'x', '--regex', '--dry-run'],
+        ['search-replace', '(unclosed', 'x', '--regex', '--regex-flags=i', '--dry-run'],
+        ['search-replace', '(unclosed', 'x', '--regex', '--regex-delimiter=/', '--regex-flags=i', '--dry-run'],
+        # Seed a scalar option and a structured (JSON/serialized) option, then exercise --regex.
+        ['option', 'add', 'wprs_sr_rx_str', 'foo123 BAR456 foo789'],
+        ['option', 'add', 'wprs_sr_rx_arr', '{"a":"alpha-1 alpha-2","b":["beta-3","BETA-4"]}', '--format=json'],
+        ['search-replace', 'foo([0-9]+)', 'baz_\\1', 'wp_options', '--regex', '--dry-run', '--report-changed-only'],
+        ['search-replace', 'foo([0-9]+)', 'baz_\\1', 'wp_options', '--regex', '--regex-limit=1', '--report-changed-only'],
+        ['option', 'get', 'wprs_sr_rx_str'],
+        ['search-replace', 'bar([0-9]+)', 'qux_$1', 'wp_options', '--regex', '--regex-flags=i', '--report-changed-only'],
+        ['option', 'get', 'wprs_sr_rx_str'],
+        ['search-replace', '(alpha|beta)-([0-9]+)', '$1#$2', 'wp_options', '--regex', '--regex-delimiter=#', '--regex-flags=i', '--report-changed-only'],
+        ['option', 'get', 'wprs_sr_rx_arr', '--format=json'],
+        # Identical search/replace is allowed under --regex (does not skip).
+        ['search-replace', 'z+', 'z+', 'wp_options', '--regex', '--dry-run', '--report-changed-only'],
+    ]),
+    ('search-replace:log', [
+        ['option', 'add', 'wprs_sr_log_a', 'prefix foo middle foo suffix and then far away enough to split context foo end'],
+        ['option', 'add', 'wprs_sr_log_arr', '{"x":"line1\\nfoo line2","y":"bar foo"}', '--format=json'],
+        ['search-replace', 'foo', 'BAR', 'wp_options', '--log', '--dry-run', '--before_context=6', '--after_context=6'],
+        ['search-replace', 'foo', 'BAR', 'wp_options', '--log=-', '--dry-run', '--before_context=12', '--after_context=12'],
+        {'argv': ['search-replace', 'foo', 'BAR', 'wp_options', '--log', '--dry-run', '--before_context=5', '--after_context=5'],
+         'env': {'WP_CLI_SEARCH_REPLACE_LOG_PREFIXES': 'OLD:,NEW:'}},
+        ['search-replace', '(foo)', '[$1]', 'wp_options', '--regex', '--log', '--dry-run', '--before_context=8', '--after_context=8'],
+        ['search-replace', 'Harness', 'WPRS_LOG', 'wp_posts', '--include-columns=post_title', '--log', '--dry-run', '--before_context=10', '--after_context=10'],
+        ['search-replace', 'foo', 'BAR', 'wp_options', '--log=/nonexistent-wprs-log-dir/out.log', '--dry-run'],
+    ]),
+    ('search-replace:export', [
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export'],
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export', '--export_insert_size=3'],
+        ['search-replace', '(Harness)', '[$1]', 'wp_terms', '--regex', '--export', '--export_insert_size=4'],
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', f'--export={EXPORT_DIR}/sr-terms.sql', '--report-changed-only'],
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export', '--dry-run'],
+        ['search-replace', 'Harness', 'WPRS_EXP', 'wp_terms', '--export=/nonexistent-wprs-exp-dir/out.sql'],
+    ]),
+    ('post:file-and-globals', [
+        {'argv': ['post', 'create', str(POST_BODY_FILE), '--post_title=From File', '--post_status=draft'], 'clock': True},
+        {'argv': ['post', 'create', '-', '--post_title=From Stdin', '--post_status=draft'],
+         'stdin': '<p>Body from stdin.</p>\n', 'clock': True},
+        ['post', 'create', '/nonexistent-wprs-post-body.html', '--post_title=Missing'],
+        {'argv': ['post', 'update', '1', str(POST_BODY_FILE)], 'clock': True},
+        ['post', 'get', '1', '--field=post_content'],
+        {'argv': ['post', 'update', '1', '-'], 'stdin': '<p>Updated via stdin.</p>', 'clock': True},
+        ['post', 'get', '1', '--field=post_content'],
+        ['option', 'get', 'blogname', '--skip-plugins', '--skip-themes', '--skip-packages'],
+        {'argv': ['post', 'create', '--post_title=By Admin', '--post_status=draft', '--user=1'], 'clock': True},
+        ['option', 'get', 'blogname', '--user=nonexistent_wprs_user'],
+    ]),
+    ('entity:flags-extended', [
+        # wp post update --post_type
+        {'argv': ['post', 'update', '1', '--post_type=page'], 'clock': True},
+        ['post', 'get', '1', '--field=post_type'],
+        {'argv': ['post', 'update', '1', '--post_type=post'], 'clock': True},
+        ['post', 'get', '1', '--field=post_type'],
+        # wp comment list --orderby=comment__in and meta_key/meta_value/orderby=meta_value(_num)
+        ['comment', 'list', '--comment__in=4,1,2', '--orderby=comment__in', '--format=ids'],
+        ['comment', 'list', '--comment__in=2,4,1', '--orderby=comment__in', '--format=ids'],
+        ['comment', 'meta', 'update', '1', 'wprs_rank', '10'],
+        ['comment', 'meta', 'update', '2', 'wprs_rank', '2'],
+        ['comment', 'meta', 'update', '4', 'wprs_rank', '30'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--orderby=meta_value', '--order=ASC', '--format=ids'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--orderby=meta_value_num', '--order=ASC', '--format=ids'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--orderby=meta_value_num', '--order=DESC', '--format=ids'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--meta_value=10', '--format=ids'],
+        ['comment', 'list', '--meta_key=wprs_rank', '--meta_value=5', '--meta_compare=>', '--meta_type=NUMERIC', '--format=count'],
+        # wp term list category --hide_empty=1 (hierarchical parent with non-empty child)
+        ['term', 'create', 'category', 'Empty Parent Cat', '--slug=empty-parent-cat'],
+        ['term', 'create', 'category', 'Truly Empty Cat', '--slug=truly-empty-cat'],
+        ['term', 'create', 'category', 'Used Child Cat', '--slug=used-child-cat', '--parent=1'],
+        ['term', 'list', 'category', '--hide_empty=1', '--format=ids'],
+        ['term', 'list', 'category', '--hide_empty=1', '--hierarchical=0', '--format=ids'],
+        ['term', 'list', 'category', '--hide_empty=1', '--number=2', '--offset=1', '--format=ids'],
+        # wp role create --clone (without value)
+        ['role', 'create', 'clone_no_val', 'Clone No Val', '--clone'],
+    ]),
+    ('plugin:status-all', [
+        {'argv': ['plugin', 'status'], 'clock': True},
+    ]),
+    ('site:empty-uploads', [
+        ['option', 'update', 'wprs_float_opt', '{"a":1.5,"b":0.0,"c":1e-5}', '--format=json'],
+        ['option', 'get', 'wprs_float_opt'],
+        {'argv': ['media', 'import', str(IMPORT_DIR / 'sample.png')], 'clock': True},
+        ['site', 'empty', '--uploads', '--yes'],
+    ]),
 ]
 
 # Cases whose reference re-creates theme pattern file caches after a theme
 # switch: docs/DEVIATIONS.md, "Theme pattern file caches are not stored".
 # Those rows are mirrored to the target after each invocation, as
 # admin_core_check does, so later rows get the same option IDs.
-MIRROR_PATTERN_CACHES = {'theme:activate'}
+MIRROR_PATTERN_CACHES = {'theme:activate', 'language:manage', 'offline:commands', 'offline:cli-batch2'}
 
 # Cases run with the reference site's stock PHP plugins moved aside
 # (admin_core_check.no_php_plugins).
-PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list'}
+PHP_PLUGINS_ASIDE = {'plugin:manage', 'plugin:auto-updates', 'plugin:list', 'plugin:status-all',
+                     'theme:path', 'language:manage', 'offline:commands', 'offline:cli-batch2'}
+
+# Cases where target runs with `--path=<reference site>` so read-only path
+# output (`wp theme path`, `wp plugin path`) compares equal.
+SAME_PATH_CASES = {'theme:path', 'plugin:status-all', 'offline:cli-batch2', 'core:multisite'}
 
 # Cases that empty the fixture: both sites are restored from the suite's
 # checkpoint after their comparison, so later cases see the fixture.
-RESTORE_AFTER = {'site:empty', 'search-replace', 'media:regenerate', 'media:import',
+RESTORE_AFTER = {'site:empty', 'site:empty-uploads', 'search-replace', 'search-replace:regex',
+                 'search-replace:log', 'post:file-and-globals', 'entity:flags-extended',
+                 'media:regenerate', 'media:import',
                  'media:fix-orientation', 'term:generate', 'comment:generate',
-                 'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search'}
+                 'post:generate', 'embed:fetch', 'embed:cache', 'term:migrate', 'db:search',
+                 'post:edit', 'language:manage', 'offline:commands', 'offline:cli-batch2',
+                 'core:multisite'}
 
 # Cases that write uploaded files into wp-content/uploads: newly created files
 # are removed on both sides after the case so repeated runs stay deterministic.
-CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation'}
+CLEAN_UPLOADS_AFTER = {'media:import', 'media:fix-orientation', 'site:empty-uploads'}
+
+# Cases that create temporary scaffolded theme dirs inside wp-content/themes.
+CLEAN_SCAFFOLD_AFTER = {'scaffold:commands'}
 
 # Cases whose steps share a local SQL dump file between export and import:
 # reference stores PHP-serialized options while target stores JSON (ADR 0004),
 # so each side runs its full sequence against its own dump before comparing.
-PER_SIDE_RUN = {'db:export-import'}
+PER_SIDE_RUN = {'db:export-import', 'config:commands', 'cli:cache-alias', 'i18n:commands',
+                'package:commands', 'scaffold:commands'}
 
 
 @contextlib.contextmanager
@@ -2124,6 +2704,36 @@ def clean_uploads(roots):
                     d.rmdir()
                 except OSError:
                     pass
+
+
+@contextlib.contextmanager
+def clean_scaffold(paths):
+    for p in paths:
+        shutil.rmtree(p, ignore_errors=True)
+    try:
+        yield
+    finally:
+        for p in paths:
+            shutil.rmtree(p, ignore_errors=True)
+
+
+@contextlib.contextmanager
+def restore_network_user_columns(native):
+    # install_network() adds spam and deleted to wp_users. Keep them in both
+    # schemas through the comparison, then undo the additions before transfer.
+    def columns():
+        rows = native.wp('db', 'query', 'SHOW COLUMNS FROM wp_users;', '--skip-column-names')
+        return {row.split('\t', 1)[0] for row in rows.splitlines()}
+
+    before = columns()
+    try:
+        yield
+    finally:
+        added = sorted((columns() - before) & {'spam', 'deleted'})
+        if added:
+            drops = ', '.join(f'DROP COLUMN `{name}`' for name in added)
+            # wp_users has the pinned schema's zero-date default.
+            native.wp('db', 'query', f"SET SESSION sql_mode = ''; ALTER TABLE wp_users {drops};")
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -2151,7 +2761,11 @@ def cases(native, root, local, binary, config, selected, fetch):
         dated = isinstance(step, dict) and step.get('clock')
         if dated and command[0] == native.PHP:
             command = [fixed_clock.php(native.PHP)] + command[1:]
+        if isinstance(step, dict) and step.get('no_php_deprecated') and command[0] == native.PHP:
+            command = [command[0], '-d', 'error_reporting=24575'] + command[1:]
         env = {**os.environ, **fixed_clock.env()} if dated else None
+        if isinstance(step, dict) and step.get('env'):
+            env = {**(env or os.environ), **step['env']}
         result = subprocess.run([str(x) for x in command + argv], input=stdin, text=True,
                                 capture_output=True, timeout=120, cwd=root, env=env)
         return {'stdout': result.stdout, 'stderr': result.stderr, 'exit': result.returncode}
@@ -2173,10 +2787,48 @@ def cases(native, root, local, binary, config, selected, fetch):
                 clean_uploads([native.SITE / 'wp-content/uploads', root / 'wp-content/uploads'])
                 if name in CLEAN_UPLOADS_AFTER else contextlib.nullcontext()
             )
-            with aside, uploads_guard:
+            scaffold_guard = (
+                clean_scaffold([
+                    native.SITE / 'wp-content/themes/wprs-child-demo',
+                    root / 'wp-content/themes/wprs-child-demo',
+                    SCAFFOLD_DIR / 'wprs-demo-plug',
+                    SCAFFOLD_DIR / 'wprs-demo-theme',
+                ])
+                if name in CLEAN_SCAFFOLD_AFTER else contextlib.nullcontext()
+            )
+            lang_dirs_guard = (
+                clean_scaffold([
+                    native.SITE / 'wp-content/languages/themes',
+                    root / 'wp-content/languages/themes',
+                    native.SITE / 'wp-content/languages/plugins',
+                    root / 'wp-content/languages/plugins',
+                ])
+                if name == 'language:manage' else contextlib.nullcontext()
+            )
+            case_target = (
+                [binary, 'wp', f'--config={config}', f'--path={native.SITE}']
+                if name in SAME_PATH_CASES else target
+            )
+            with aside, uploads_guard, scaffold_guard, lang_dirs_guard, contextlib.ExitStack() as schema:
+                if name == 'core:multisite':
+                    schema.enter_context(restore_network_user_columns(native))
+                if name == 'language:manage':
+                    for d in (
+                        native.SITE / 'wp-content/languages/themes',
+                        root / 'wp-content/languages/themes',
+                        native.SITE / 'wp-content/languages/plugins',
+                        root / 'wp-content/languages/plugins',
+                    ):
+                        d.mkdir(parents=True, exist_ok=True)
                 if name in PER_SIDE_RUN:
+                    if name in CLEAN_SCAFFOLD_AFTER:
+                        (SCAFFOLD_DIR / 'wprs-demo-theme').mkdir(parents=True, exist_ok=True)
                     ref_outs = [invoke(reference, step) for step in steps]
-                    tgt_outs = [invoke(target, step) for step in steps]
+                    if name in CLEAN_SCAFFOLD_AFTER:
+                        shutil.rmtree(SCAFFOLD_DIR / 'wprs-demo-plug', ignore_errors=True)
+                        shutil.rmtree(SCAFFOLD_DIR / 'wprs-demo-theme', ignore_errors=True)
+                        (SCAFFOLD_DIR / 'wprs-demo-theme').mkdir(parents=True, exist_ok=True)
+                    tgt_outs = [invoke(case_target, step) for step in steps]
                     for step, want, got in zip(steps, ref_outs, tgt_outs):
                         if want != got:
                             differences.append({'invocation': step, 'reference': want, 'wprs': got})
@@ -2185,7 +2837,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         if isinstance(step, dict) and step.get('clock'):
                             # Both programs stamp the same second (harness/fixed_clock.py).
                             fixed_clock.step()
-                        want, got = invoke(reference, step), invoke(target, step)
+                        want, got = invoke(reference, step), invoke(case_target, step)
                         if want != got:
                             differences.append({'invocation': step, 'reference': want, 'wprs': got})
                         if name in MIRROR_PATTERN_CACHES:
@@ -2195,6 +2847,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                 if not database['passed']:
                     differences.append({'database': database})
                     snapshot('transfer')
+                schema.close()
                 if name in RESTORE_AFTER:
                     # The restore consumes the checkpoint: save it again.
                     native.wp('eval-file', checkpoint_php, 'restore', str(pristine))

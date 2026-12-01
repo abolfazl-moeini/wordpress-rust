@@ -22,14 +22,16 @@
   "function:wp-admin/includes/plugin.php:activate_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::activate_plugin",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/plugin.php:activate_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::activate_plugins",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -136,21 +138,24 @@
   "function:wp-admin/includes/plugin.php:deactivate_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::deactivate_plugins",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/plugin.php:deactivated_plugins_notice": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::deactivated_plugins_notice",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/plugin.php:delete_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::delete_plugins",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -171,14 +176,16 @@
   "function:wp-admin/includes/plugin.php:get_dropins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_dropins",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/plugin.php:get_mu_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_mu_plugins",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -191,7 +198,8 @@
   "function:wp-admin/includes/plugin.php:get_plugin_files": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_plugin_files",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -212,7 +220,8 @@
   "function:wp-admin/includes/plugin.php:get_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_plugins",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -253,7 +262,8 @@
   "function:wp-admin/includes/plugin.php:is_uninstallable_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::is_uninstallable_plugin",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -274,14 +284,16 @@
   "function:wp-admin/includes/plugin.php:paused_plugins_notice": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::paused_plugins_notice",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/plugin.php:plugin_sandbox_scrape": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::plugin_sandbox_scrape",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:ajax-and-misc"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -309,7 +321,8 @@
   "function:wp-admin/includes/plugin.php:resume_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::resume_plugin",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -323,7 +336,8 @@
   "function:wp-admin/includes/plugin.php:uninstall_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::uninstall_plugin",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -337,7 +351,8 @@
   "function:wp-admin/includes/plugin.php:validate_active_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::validate_active_plugins",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -351,21 +366,24 @@
   "function:wp-admin/includes/plugin.php:validate_plugin_requirements": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::validate_plugin_requirements",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/plugin.php:wp_add_privacy_policy_content": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_add_privacy_policy_content",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/plugin.php:wp_clean_plugins_cache": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::wp_clean_plugins_cache",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:plugin-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -378,42 +396,48 @@
   },
   "hook:wp-admin/includes/plugin.php:activate_plugin": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/plugin.php:activated_plugin": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/plugin.php:deactivate_plugin": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/plugin.php:deactivated_plugin": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/plugin.php:delete_plugin": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/plugin.php:deleted_plugin": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -441,21 +465,24 @@
   },
   "hook:wp-admin/includes/plugin.php:plugin_files_exclusions": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/plugin.php:pre_uninstall_plugin": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/plugin.php:validate_plugin_requirements": {
     "cases": [
-      "taxonomy-api:http-plugin-load-remaining-hooks"
+      "taxonomy-api:http-plugin-load-remaining-hooks",
+      "upgrade-api:plugin-admin"
     ],
     "rust": "wp_admin::screens::http_plugin_load_hooks_api::wp_admin_plugin_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

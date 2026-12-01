@@ -10,35 +10,40 @@
   },
   "hook:wp-admin/includes/class-wp-screen.php:comments_per_page": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:contextual_help": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:contextual_help_list": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:current_screen": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:default_contextual_help": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
@@ -52,56 +57,64 @@
   },
   "hook:wp-admin/includes/class-wp-screen.php:edit_categories_per_page": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:edit_posts_per_page": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:replace_editor": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:screen_layout_columns": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:screen_options_show_screen": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:screen_options_show_submit": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:screen_settings": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/class-wp-screen.php:view_mode_post_types": {
     "cases": [
-      "taxonomy-api:admin-screens-remaining-hooks"
+      "taxonomy-api:admin-screens-remaining-hooks",
+      "upgrade-api:screen-health-hooks"
     ],
     "rust": "wp_admin::screens::admin_screens_remaining_hooks_api::wp_screen_remaining_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."

@@ -9,6 +9,8 @@ mod accordion;
 pub mod adjacent_posts;
 #[path = "admin_bar/core.rs"]
 pub mod admin_bar;
+#[path = "admin_bar/api.rs"]
+pub mod admin_bar_api;
 pub mod admin_bar_menus;
 #[path = "blocks/archives.rs"]
 pub mod archives;

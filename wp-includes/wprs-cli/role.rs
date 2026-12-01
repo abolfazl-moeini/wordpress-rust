@@ -187,7 +187,9 @@ fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
     }
     let clone = match assoc.get("clone") {
         Some(Arg::Str(s)) if !empty(s) => Some(s.clone()),
-        Some(Arg::Bool(true)) => return Err(unsupported("--clone without a value")),
+        // PHP: `--clone` sets $assoc_args['clone'] = true; get_role( true )
+        // looks up '1' and fails with "'1' role not found.".
+        Some(Arg::Bool(true)) => Some("1".into()),
         _ => None,
     };
     let mut capabilities = Vec::new();

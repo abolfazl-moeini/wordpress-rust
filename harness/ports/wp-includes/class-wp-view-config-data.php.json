@@ -10,8 +10,10 @@
   "hook:wp-includes/class-wp-view-config-data.php:dynamic: wp_get_entity_view_config_hook_name( $kind, $name )": {
     "rust": "wprs_hooks::class_wp_view_config_data::WpViewConfigData::apply_filters",
     "cases": [
+      "suite:translate_with_gettext_context",
       "suite:WP_View_Config_Data::apply_filters"
-    ]
+    ],
+    "unverified": "The pinned class-method vector compares filter effects, but the named Rust class is called only through harness adapters."
   },
   "method:wp-includes/class-wp-view-config-data.php:WP_View_Config_Data::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",

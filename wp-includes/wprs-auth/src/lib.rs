@@ -6,6 +6,7 @@ pub mod class_phpass;
 pub mod class_wp_application_passwords;
 #[path = "pluggable/cookie.rs"]
 pub mod cookie;
+pub mod error_protection;
 pub mod fast_hash;
 #[path = "pluggable/auth.rs"]
 pub mod pluggable;

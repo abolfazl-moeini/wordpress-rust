@@ -97,20 +97,6 @@ fn upgrading_timestamp(contents: &[u8]) -> Option<i64> {
     None
 }
 
-/// MaintenanceModeCommand::__construct: WP_Upgrader::init, whose
-/// schedule_temp_backup_cleanup runs when the command is invoked.
-fn upgrader_init(cli: &mut Cli) -> Result<(), Halt> {
-    let hook = "wp_delete_temp_updater_backups";
-    if crate::admin::cron::next_scheduled(&mut cli.ctx, hook)
-        .map_err(super::theme::admin_error)?
-        .is_none()
-    {
-        crate::admin::cron::schedule_event(&mut cli.ctx, "weekly", hook)
-            .map_err(super::theme::admin_error)?;
-    }
-    Ok(())
-}
-
 /// MaintenanceModeCommand::get_maintenance_mode_status.
 fn is_maintenance(cli: &mut Cli) -> Result<bool, Halt> {
     let file = maintenance_file(cli);
@@ -131,7 +117,7 @@ fn is_maintenance(cli: &mut Cli) -> Result<bool, Halt> {
 }
 
 fn activate(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
-    upgrader_init(cli)?;
+    super::init::schedule_temp_backup_cleanup(&mut cli.ctx)?;
     let force = assoc.get("force").is_some_and(|a| truthy(&arg_string(a)));
     if is_maintenance(cli)? && !force {
         return Err(cli.error("Maintenance mode already activated."));
@@ -147,7 +133,7 @@ fn activate(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> 
 }
 
 fn deactivate(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
-    upgrader_init(cli)?;
+    super::init::schedule_temp_backup_cleanup(&mut cli.ctx)?;
     if !is_maintenance(cli)? {
         return Err(cli.error("Maintenance mode already deactivated."));
     }
@@ -162,7 +148,7 @@ fn deactivate(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Hal
 }
 
 fn status(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
-    upgrader_init(cli)?;
+    super::init::schedule_temp_backup_cleanup(&mut cli.ctx)?;
     let status = if is_maintenance(cli)? {
         "active"
     } else {
@@ -173,7 +159,7 @@ fn status(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
 }
 
 fn is_active(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> {
-    upgrader_init(cli)?;
+    super::init::schedule_temp_backup_cleanup(&mut cli.ctx)?;
     if is_maintenance(cli)? {
         Ok(())
     } else {

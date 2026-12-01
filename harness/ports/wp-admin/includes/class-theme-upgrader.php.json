@@ -1,8 +1,9 @@
 {
   "class:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -28,9 +29,10 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::check_package": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader::check_package)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::check_package",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -42,16 +44,18 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::current_after": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader::current_after)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::current_after",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::current_before": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader::current_before)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::current_before",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -63,9 +67,10 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::hide_activate_preview_actions": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader::hide_activate_preview_actions)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::hide_activate_preview_actions",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -77,30 +82,34 @@
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::install_strings": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader::install_strings)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::install_strings",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::theme_info": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader::theme_info)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::theme_info",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::upgrade": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader::upgrade)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::upgrade",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::upgrade_strings": {
-    "rust": "src/admin/theme_api.rs (ThemeUpgrader::upgrade_strings)",
+    "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::upgrade_strings",
     "cases": [
-      "taxonomy-api:theme-upgrader"
+      "taxonomy-api:theme-upgrader",
+      "upgrade-api:upgrader-subclasses"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   }

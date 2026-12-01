@@ -14,7 +14,8 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_activate_plugin": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_activate_plugin",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -119,7 +120,8 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_plugin": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_delete_plugin",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -139,7 +141,8 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_theme": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_delete_theme",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -170,7 +173,8 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_edit_theme_plugin_file": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_edit_theme_plugin_file",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -189,7 +193,8 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_generate_password": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_generate_password",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -310,14 +315,16 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_install_plugin": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_install_plugin",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_install_theme": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_install_theme",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -361,7 +368,8 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_nopriv_generate_password": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_nopriv_generate_password",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -459,14 +467,16 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_search_install_plugins": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_search_install_plugins",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_search_plugins": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_search_plugins",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -527,14 +537,16 @@
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_update_plugin": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_update_plugin",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_update_theme": {
     "cases": [
-      "taxonomy-api:signup-ajax-rss-install"
+      "taxonomy-api:signup-ajax-rss-install",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_update_theme",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -615,7 +627,8 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:all_plugins": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -629,14 +642,16 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:autocomplete_users_for_site_admins": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:delete_widget": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -657,49 +672,56 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_nopriv_received": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_nopriv_send": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_nopriv_tick": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_received": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_send": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_tick": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/ajax-actions.php:load-widgets.php": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -713,7 +735,8 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:nav_menu_meta_box_object": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -734,7 +757,8 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:sidebar_admin_setup": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -748,7 +772,8 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:widgets.php": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -776,7 +801,8 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_check_post_lock_window": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -790,7 +816,8 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_edit_nav_menu_walker": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
@@ -821,7 +848,8 @@
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_refresh_nonces": {
     "cases": [
-      "taxonomy-api:rest-ajax-plugins-remaining-hooks"
+      "taxonomy-api:rest-ajax-plugins-remaining-hooks",
+      "upgrade-api:ajax-and-misc"
     ],
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."

@@ -26,7 +26,7 @@ pub(super) static COMMANDS: &[Command] = &[
         alias: None,
         synopsis: "<id>",
         params: &[],
-        run: None,
+        run: Some(edit),
     },
     Command {
         path: "post exists",
@@ -126,6 +126,92 @@ fn exists(cli: &mut Cli, args: &[String], _: &Assoc) -> Result<(), Halt> {
         Ok(())
     } else {
         Err(Halt(1))
+    }
+}
+
+/// Post_Command::edit: launches `$EDITOR` on a temp file holding `post_content`.
+fn edit(cli: &mut Cli, args: &[String], _: &Assoc) -> Result<(), Halt> {
+    let row = fetch_check(cli, &args[0])?;
+    let id = row_int(&row, "ID");
+    let original = row_text(&row, "post_content").to_vec();
+    let edited = launch_editor_for_input(&original, &format!("WP-CLI post {id}"), "tmp")?;
+    match edited {
+        None => {
+            cli.warning("No change made to post content.");
+            Ok(())
+        }
+        Some(new_content) => {
+            let mut upd = Assoc::default();
+            upd.set(
+                "post_content",
+                Arg::Str(String::from_utf8_lossy(&new_content).into_owned()),
+            );
+            update(cli, args, &upd)
+        }
+    }
+}
+
+/// `WP_CLI\Utils\launch_editor_for_input`.
+fn launch_editor_for_input(input: &[u8], title: &str, ext: &str) -> Result<Option<Vec<u8>>, Halt> {
+    let tmpdir = std::env::temp_dir();
+    let base = title.rsplit('/').next().unwrap_or(title);
+    let stem = match base.rfind('.') {
+        Some(pos) => &base[..pos],
+        None => base,
+    };
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let pid = std::process::id();
+    let mut tmpfile = None;
+    for attempt in 0u32..32 {
+        let tag = format!(
+            "{:06x}",
+            (nanos as u64 ^ ((pid as u64) << 16) ^ (attempt as u64)) & 0xffffff
+        );
+        let candidate = tmpdir.join(format!("{stem}-{tag}.{ext}"));
+        match std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(mut f) => {
+                use std::io::Write;
+                if f.write_all(input).is_err() {
+                    let _ = std::fs::remove_file(&candidate);
+                    return Err(super::error("Error creating temporary file."));
+                }
+                tmpfile = Some(candidate);
+                break;
+            }
+            Err(_) => continue,
+        }
+    }
+    let Some(tmpfile) = tmpfile else {
+        return Err(super::error("Error creating temporary file."));
+    };
+    let editor = std::env::var("EDITOR")
+        .ok()
+        .filter(|e| !e.is_empty())
+        .unwrap_or_else(|| "vi".to_string());
+    let escaped = format!("'{}'", tmpfile.to_string_lossy().replace('\'', "'\\''"));
+    let cmd = format!("{editor} {escaped}");
+    let status = std::process::Command::new("sh")
+        .arg("-c")
+        .arg(&cmd)
+        .status()
+        .map_err(|_| super::error("Error launching editor."))?;
+    if !status.success() {
+        let _ = std::fs::remove_file(&tmpfile);
+        return Err(Halt(status.code().unwrap_or(1)));
+    }
+    let output = std::fs::read(&tmpfile).unwrap_or_default();
+    let _ = std::fs::remove_file(&tmpfile);
+    if output == input {
+        Ok(None)
+    } else {
+        Ok(Some(output))
     }
 }
 
@@ -366,17 +452,36 @@ fn rest_error(e: wprs_rest::RestError) -> Halt {
     }
 }
 
+/// `Post_Command::read_from_file_or_stdin( $arg )`.
+fn read_from_file_or_stdin(cli: &mut Cli, arg: &str) -> Result<String, Halt> {
+    if arg == "-" {
+        let mut buf = Vec::new();
+        std::io::Read::read_to_end(&mut std::io::stdin(), &mut buf)
+            .map_err(|_| cli.error("Unable to read content from 'php://stdin'."))?;
+        return Ok(String::from_utf8_lossy(&buf).into_owned());
+    }
+    let path = std::path::Path::new(arg);
+    if !path.is_file() {
+        return Err(cli.error(&format!("Unable to read content from '{arg}'.")));
+    }
+    let bytes = std::fs::read(path)
+        .map_err(|_| cli.error(&format!("Unable to read content from '{arg}'.")))?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
+}
+
 /// Post_Command::create: CommandWithDBObject::_create over
 /// wp_insert_post( $assoc_args, true ).
 fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
-    if args
+    let mut assoc_owned = assoc.clone();
+    if let Some(file) = args
         .first()
-        .is_some_and(|file| !file.is_empty() && file != "0")
+        .filter(|file| !file.is_empty() && file.as_str() != "0")
     {
-        return Err(unsupported("wp post create <file>"));
+        let content = read_from_file_or_stdin(cli, file)?;
+        assoc_owned.set("post_content", Arg::Str(content));
     }
-    let fields = write_fields(assoc)?;
-    let post_type = match assoc.get("post_type") {
+    let fields = write_fields(&assoc_owned)?;
+    let post_type = match assoc_owned.get("post_type") {
         Some(value) => arg_string(value),
         None => "post".into(),
     };
@@ -386,7 +491,7 @@ fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
         Ok(id) => id,
         Err(message) => return Err(cli.error(message)),
     };
-    if assoc
+    if assoc_owned
         .get("porcelain")
         .is_some_and(|v| truthy(&arg_string(v)))
     {
@@ -400,28 +505,40 @@ fn create(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
 /// Post_Command::update: CommandWithDBObject::_update over
 /// wp_update_post( $params, true ); the exit status is the last post's.
 fn update(cli: &mut Cli, args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    let mut assoc_owned = assoc.clone();
     let mut ids = Vec::new();
+    let mut read_file = false;
     for arg in args {
-        if Value::String(arg.as_bytes().to_vec())
-            .numeric_value()
-            .is_none()
+        if !read_file
+            && Value::String(arg.as_bytes().to_vec())
+                .numeric_value()
+                .is_none()
         {
-            return Err(unsupported("wp post update <file>"));
+            let content = read_from_file_or_stdin(cli, arg)?;
+            assoc_owned.set("post_content", Arg::Str(content));
+            read_file = true;
+            continue;
         }
         ids.push(arg);
     }
-    if assoc.iter().next().is_none() {
+    if assoc_owned.iter().next().is_none() {
         return Err(cli.error("Need some fields to update."));
     }
-    if assoc.get("post_type").is_some() {
-        return Err(unsupported("wp post update --post_type"));
-    }
-    let fields = write_fields(assoc)?;
+    let post_type = assoc_owned
+        .get("post_type")
+        .map(arg_string)
+        .unwrap_or_default();
+    let fields = write_fields(&assoc_owned)?;
     let mut status = 0;
     for arg in ids {
         let id = Value::String(arg.as_bytes().to_vec()).to_int();
-        let saved = wprs_rest::wp_save_post_fields(&mut cli.ctx, b"", Some(id), fields.clone())
-            .map_err(rest_error)?;
+        let saved = wprs_rest::wp_save_post_fields(
+            &mut cli.ctx,
+            post_type.as_bytes(),
+            Some(id),
+            fields.clone(),
+        )
+        .map_err(rest_error)?;
         status = match saved {
             Ok(_) => {
                 cli.success(&format!("Updated post {arg}."));

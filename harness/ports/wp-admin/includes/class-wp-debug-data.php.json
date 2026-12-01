@@ -14,21 +14,24 @@
   },
   "hook:wp-admin/includes/class-wp-debug-data.php:plugin_auto_update_debug_string": {
     "cases": [
-      "taxonomy-api:misc-two-one-remaining-hooks"
+      "taxonomy-api:misc-two-one-remaining-hooks",
+      "upgrade-api:menu-debug-data"
     ],
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "hook:wp-admin/includes/class-wp-debug-data.php:theme_auto_update_debug_string": {
     "cases": [
-      "taxonomy-api:misc-two-one-remaining-hooks"
+      "taxonomy-api:misc-two-one-remaining-hooks",
+      "upgrade-api:menu-debug-data"
     ],
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::check_for_updates": {
     "cases": [
-      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
+      "upgrade-api:menu-debug-data"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
@@ -91,7 +94,8 @@
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_dropins": {
     "cases": [
-      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
+      "upgrade-api:menu-debug-data"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
@@ -110,7 +114,8 @@
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_mu_plugins": {
     "cases": [
-      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
+      "upgrade-api:menu-debug-data"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
@@ -129,21 +134,24 @@
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_active": {
     "cases": [
-      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
+      "upgrade-api:menu-debug-data"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_inactive": {
     "cases": [
-      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
+      "upgrade-api:menu-debug-data"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::get_wp_plugins_raw_data": {
     "cases": [
-      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity"
+      "taxonomy-api:core-speculation-cache-http-fatal-debug-privacy-regex-interactivity",
+      "upgrade-api:menu-debug-data"
     ],
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",
     "unverified": "The cited PHP probe checks existence or other symbols."

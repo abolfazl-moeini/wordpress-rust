@@ -63,7 +63,7 @@ fn hard(assoc: &Assoc) -> bool {
 }
 
 /// Rewrite_Command::flush without the leading `--hard` warning.
-fn flush_rules(cli: &mut Cli) -> Result<(), Halt> {
+pub(super) fn flush_rules(cli: &mut Cli) -> Result<(), Halt> {
     // flush_rewrite_rules() after wp_loaded: refresh_rewrite_rules() stores
     // the regenerated rules ('' under plain permalinks).
     for hook in ["rewrite_rules_array", "generate_rewrite_rules"] {

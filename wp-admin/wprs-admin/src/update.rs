@@ -578,25 +578,213 @@ pub fn wp_is_auto_update_forced_for_item<C: UpgradeDbContext>(
     apply_filters(ctx, &format!("auto_update_{kind}"), update, &[item])
 }
 
+/// `wp-includes/update.php::wp_clean_update_cache()`.
+pub fn wp_clean_update_cache<C: UpgradeDbContext>(ctx: &mut C) -> Result<(), ModelError> {
+    let _ = site_transients::delete(ctx, "update_plugins")?;
+    let _ = site_transients::delete(ctx, "update_themes")?;
+    let _ = site_transients::delete(ctx, "update_core")?;
+    Ok(())
+}
+
+/// `wp-includes/update.php::wp_get_update_data()`.
+pub fn wp_get_update_data<C: UpgradeDbContext>(ctx: &mut C) -> Result<Value, ModelError> {
+    let mut plugins_count: i64 = 0;
+    let mut themes_count: i64 = 0;
+    let mut wordpress_count: i64 = 0;
+    let mut translations_count: i64 = 0;
+
+    let can_plugins = ctx.upgrade_current_user_can("update_plugins");
+    if can_plugins {
+        let up = site_transients::get(ctx, "update_plugins")?;
+        if let Some(Value::Array(resp)) = obj_prop(&up, "response") {
+            plugins_count = resp.iter().count() as i64;
+        }
+    }
+
+    let can_themes = ctx.upgrade_current_user_can("update_themes");
+    if can_themes {
+        let ut = site_transients::get(ctx, "update_themes")?;
+        if let Some(Value::Array(resp)) = obj_prop(&ut, "response") {
+            themes_count = resp.iter().count() as i64;
+        }
+    }
+
+    let can_core = ctx.upgrade_current_user_can("update_core");
+    if can_core {
+        let mut opts = PhpArray::new();
+        opts.insert(key("dismissed"), Value::Bool(false));
+        if let Value::Array(core_updates) = get_core_updates(ctx, &opts)?
+            && let Some(first) = core_updates.get(&Key::Int(0))
+        {
+            let resp = prop_str(first, "response");
+            if resp != "development" && resp != "latest" {
+                wordpress_count = 1;
+            }
+        }
+    }
+
+    if (can_core || can_plugins || can_themes)
+        && !crate::wp_upgrader::wp_get_translation_updates(ctx)?.is_empty()
+    {
+        translations_count = 1;
+    }
+
+    let total = plugins_count + themes_count + wordpress_count + translations_count;
+    let mut counts = PhpArray::new();
+    counts.insert(key("plugins"), Value::Int(plugins_count));
+    counts.insert(key("themes"), Value::Int(themes_count));
+    counts.insert(key("wordpress"), Value::Int(wordpress_count));
+    counts.insert(key("translations"), Value::Int(translations_count));
+    counts.insert(key("total"), Value::Int(total));
+
+    let mut titles = PhpArray::new();
+    let mut title_parts: Vec<String> = Vec::new();
+    if wordpress_count > 0 {
+        let s = format!("{wordpress_count} WordPress Update");
+        titles.insert(key("wordpress"), Value::String(s.as_bytes().to_vec()));
+        title_parts.push(s);
+    }
+    if plugins_count > 0 {
+        let s = if plugins_count == 1 {
+            "1 Plugin Update".to_owned()
+        } else {
+            format!("{plugins_count} Plugin Updates")
+        };
+        titles.insert(key("plugins"), Value::String(s.as_bytes().to_vec()));
+        title_parts.push(s);
+    }
+    if themes_count > 0 {
+        let s = if themes_count == 1 {
+            "1 Theme Update".to_owned()
+        } else {
+            format!("{themes_count} Theme Updates")
+        };
+        titles.insert(key("themes"), Value::String(s.as_bytes().to_vec()));
+        title_parts.push(s);
+    }
+    if translations_count > 0 {
+        let s = "Translation Updates".to_owned();
+        titles.insert(key("translations"), Value::String(s.as_bytes().to_vec()));
+        title_parts.push(s);
+    }
+
+    let update_title = title_parts.join(", ");
+    let mut update_data = PhpArray::new();
+    update_data.insert(key("counts"), Value::Array(counts));
+    update_data.insert(key("title"), Value::String(update_title.into_bytes()));
+
+    Ok(apply_filters(
+        ctx,
+        "wp_get_update_data",
+        Value::Array(update_data),
+        &[Value::Array(titles)],
+    ))
+}
+
+/// `wp-includes/update.php::wp_schedule_update_checks()`.
+pub fn wp_schedule_update_checks<C: UpgradeDbContext>(ctx: &mut C) -> Result<(), ModelError> {
+    if ctx.option_flags().installing {
+        return Ok(());
+    }
+    let mut crons = match wprs_options::get(ctx, "cron", None)? {
+        Value::Array(a) => a,
+        _ => {
+            let mut a = PhpArray::new();
+            a.insert(key("version"), Value::Int(2));
+            a
+        }
+    };
+    let empty_sig = key("40cd750bba9870f18aada2478b24840a");
+    let now = ctx.unix_time().unwrap_or(0);
+    let mut changed = false;
+    for hook_name in ["wp_version_check", "wp_update_plugins", "wp_update_themes"] {
+        let hk = key(hook_name);
+        let exists = crons.iter().any(|(_, v)| {
+            if let Value::Array(hooks) = v
+                && let Some(Value::Array(sigs)) = hooks.get(&hk)
+            {
+                sigs.get(&empty_sig).is_some()
+            } else {
+                false
+            }
+        });
+        if !exists {
+            let mut entry = PhpArray::new();
+            entry.insert(key("schedule"), Value::String(b"twicedaily".to_vec()));
+            entry.insert(key("args"), Value::Array(PhpArray::new()));
+            entry.insert(key("interval"), Value::Int(43_200));
+            let mut at_time = match crons.get(&Key::Int(now)) {
+                Some(Value::Array(a)) => a.clone(),
+                _ => PhpArray::new(),
+            };
+            let mut at_hook = match at_time.get(&hk) {
+                Some(Value::Array(a)) => a.clone(),
+                _ => PhpArray::new(),
+            };
+            at_hook.insert(empty_sig.clone(), Value::Array(entry));
+            at_time.insert(hk, Value::Array(at_hook));
+            crons.insert(Key::Int(now), Value::Array(at_time));
+            changed = true;
+        }
+    }
+    if changed {
+        crons.insert(key("version"), Value::Int(2));
+        wprs_options::update(ctx, "cron", Value::Array(crons), &Value::Bool(true))?;
+    }
+    Ok(())
+}
+
+/// `wp-includes/update.php::_maybe_update_themes()` (fresh-cache short-circuit).
+pub fn maybe_update_themes<C: UpgradeDbContext>(ctx: &mut C) -> Result<bool, ModelError> {
+    let current = site_transients::get(ctx, "update_themes")?;
+    if let Some(last_checked) = obj_prop(&current, "last_checked") {
+        let now = ctx.unix_time().unwrap_or(0);
+        if 12 * 3600 > (now - last_checked.to_int()) {
+            return Ok(false);
+        }
+    }
+    Err(ModelError::Unsupported(
+        "remote wp_update_themes is disabled offline",
+    ))
+}
+
+/// `wp-admin/includes/update.php::find_core_auto_update()`.
+pub fn find_core_auto_update<C: UpgradeDbContext + wprs_mail::MailContext>(
+    ctx: &mut C,
+    abspath: &str,
+) -> Result<Value, ModelError> {
+    let updates = site_transients::get(ctx, "update_core")?;
+    let updater = crate::wp_automatic_updater::WpAutomaticUpdater::new(abspath);
+    find_core_auto_update_from(&updates, |update| {
+        updater.should_update(ctx, "core", update, abspath)
+    })
+}
+
+/// `wp-includes/update.php::wp_maybe_auto_update()`.
+pub fn wp_maybe_auto_update<C: UpgradeDbContext + wprs_mail::MailContext>(
+    ctx: &mut C,
+    abspath: &str,
+) -> Result<bool, ModelError> {
+    let mut updater = crate::wp_automatic_updater::WpAutomaticUpdater::new(abspath);
+    updater.run(ctx)
+}
+
 /// Pure helper for `find_core_auto_update()` over an already-loaded `update_core`
 /// transient and a `should_update` predicate.
 pub fn find_core_auto_update_from(
     from_api: &Value,
-    mut should_update: impl FnMut(&Value) -> bool,
-) -> Value {
+    mut should_update: impl FnMut(&Value) -> Result<bool, ModelError>,
+) -> Result<Value, ModelError> {
     let Some(Value::Array(updates)) = obj_prop(from_api, "updates") else {
-        return Value::Bool(false);
+        return Ok(Value::Bool(false));
     };
-    if updates.is_empty() {
-        return Value::Bool(false);
-    }
 
     let mut auto_update: Option<Value> = None;
     for (_, update) in updates.iter() {
         if prop_str(update, "response") != "autoupdate" {
             continue;
         }
-        if !should_update(update) {
+        if !should_update(update)? {
             continue;
         }
         let take = match &auto_update {
@@ -620,14 +808,7 @@ pub fn find_core_auto_update_from(
         }
     }
 
-    auto_update.unwrap_or(Value::Bool(false))
-}
-
-/// `wp-admin/includes/update.php::find_core_auto_update()`.
-pub fn find_core_auto_update<C: UpgradeDbContext>(ctx: &mut C) -> Result<Value, ModelError> {
-    let updates = site_transients::get(ctx, "update_core")?;
-    let enabled = !automatic_updater_is_disabled(ctx);
-    Ok(find_core_auto_update_from(&updates, |_| enabled))
+    Ok(auto_update.unwrap_or(Value::Bool(false)))
 }
 
 fn urlencode_component(s: &str) -> String {
@@ -729,24 +910,37 @@ pub fn wp_plugin_update_row_html(
     update_plugins: &Value,
     args: &PluginUpdateRowArgs<'_>,
 ) -> Option<String> {
+    plugin_update_row_html(update_plugins, args, esc_url_simple)
+}
+
+pub(crate) fn plugin_update_row_html(
+    update_plugins: &Value,
+    args: &PluginUpdateRowArgs<'_>,
+    mut escape_url: impl FnMut(&str) -> String,
+) -> Option<String> {
     let response_map = match obj_prop(update_plugins, "response") {
         Some(Value::Array(arr)) => arr,
         _ => return None,
     };
     let response = response_map.get(&key(args.file))?;
-    let has_slug = obj_prop(response, "slug").is_some_and(|v| !matches!(v, Value::Null));
-    let plugin_slug = if has_slug {
-        prop_str(response, "slug")
-    } else {
-        prop_str(response, "id")
+    let properties = obj_props(response).or(match response {
+        Value::Array(properties) => Some(properties),
+        _ => None,
+    })?;
+    let present = |name: &str| {
+        properties
+            .get(&key(name))
+            .filter(|v| !matches!(v, Value::Null))
     };
+    let has_slug = present("slug").is_some();
+    let plugin_slug = arr_or_prop_str(response, if has_slug { "slug" } else { "id" });
     let details_base = if has_slug {
         format!(
             "{}plugin-install.php?tab=plugin-information&plugin={plugin_slug}&section=changelog",
             args.admin_base_url
         )
-    } else if obj_prop(response, "url").is_some_and(|v| !matches!(v, Value::Null)) {
-        prop_str(response, "url")
+    } else if present("url").is_some() {
+        arr_or_prop_str(response, "url")
     } else {
         args.plugin_uri.to_string()
     };
@@ -761,8 +955,8 @@ pub fn wp_plugin_update_row_html(
     } else {
         "notice-error"
     };
-    let new_version = prop_str(response, "new_version");
-    let package = prop_str(response, "package");
+    let new_version = arr_or_prop_str(response, "new_version");
+    let package = arr_or_prop_str(response, "package");
     let package_empty = package.is_empty() || package == "0";
 
     let mut html = format!(
@@ -780,7 +974,7 @@ pub fn wp_plugin_update_row_html(
             args.plugin_name
         ))
     );
-    let details_href = esc_url_simple(&details_url);
+    let details_href = escape_url(&details_url);
     let ver_attr = esc_attr_simple(&new_version);
 
     if !args.can_update_plugins {
@@ -806,7 +1000,7 @@ pub fn wp_plugin_update_row_html(
         html.push_str(&format!(
             "There is a new version of {} available, but it does not work with your version of PHP. <a href=\"{details_href}\" {details_link_attrs}>View version {ver_attr} details</a> or <a href=\"{}\">learn more about updating PHP</a>.",
             args.plugin_name,
-            esc_url_simple(args.update_php_url)
+            escape_url(args.update_php_url)
         ));
     }
 
@@ -833,7 +1027,8 @@ pub struct ThemeUpdateRowArgs<'a> {
 
 fn arr_or_prop_str(val: &Value, name: &str) -> String {
     match val {
-        Value::Array(arr) => arr
+        Value::Array(arr) => obj_props(val)
+            .unwrap_or(arr)
             .get(&key(name))
             .map(|v| String::from_utf8_lossy(&v.to_string_bytes()).into_owned())
             .unwrap_or_default(),
@@ -847,6 +1042,14 @@ fn arr_or_prop_str(val: &Value, name: &str) -> String {
 pub fn wp_theme_update_row_html(
     update_themes: &Value,
     args: &ThemeUpdateRowArgs<'_>,
+) -> Option<String> {
+    theme_update_row_html(update_themes, args, esc_url_simple)
+}
+
+pub(crate) fn theme_update_row_html(
+    update_themes: &Value,
+    args: &ThemeUpdateRowArgs<'_>,
+    mut escape_url: impl FnMut(&str) -> String,
 ) -> Option<String> {
     let response_map = match obj_prop(update_themes, "response") {
         Some(Value::Array(arr)) => arr,
@@ -878,9 +1081,9 @@ pub fn wp_theme_update_row_html(
             args.theme_name
         ))
     );
-    let details_href = esc_url_simple(&details_url);
+    let details_href = escape_url(&details_url);
     let update_core_url = format!("{}update-core.php", args.admin_base_url);
-    let php_url = esc_url_simple(args.update_php_url);
+    let php_url = escape_url(args.update_php_url);
 
     if args.compatible_wp && args.compatible_php {
         if !args.can_update_themes {

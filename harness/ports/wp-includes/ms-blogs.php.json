@@ -195,6 +195,13 @@
     "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs",
     "unverified": "Multisite is deferred and the cited cases do not exercise enabled multisite."
   },
+  "hook:wp-includes/ms-blogs.php:dynamic: \"blog_option_{$option}\"": {
+    "rust": "wp-admin/wprs-admin/src/screens/ms_site_network_blogs_load_constants_api.rs::MsStore::get_blog_option_filtered",
+    "cases": [
+      "suite:translate_with_gettext_context"
+    ],
+    "unverified": "The translation composite has no differential observation of this hook through its corresponding production caller."
+  },
   "hook:wp-includes/ms-blogs.php:switch_blog": {
     "cases": [
       "taxonomy-api:ms-site-network-blogs-load-constants"

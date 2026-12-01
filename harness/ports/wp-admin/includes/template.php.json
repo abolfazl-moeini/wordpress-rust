@@ -15,7 +15,8 @@
   "function:wp-admin/includes/template.php:_get_plugin_from_callback": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::_get_plugin_from_callback",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -99,7 +100,8 @@
   "function:wp-admin/includes/template.php:compression_test": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::compression_test",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -113,7 +115,8 @@
   "function:wp-admin/includes/template.php:do_accordion_sections": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::do_accordion_sections",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -148,14 +151,16 @@
   "function:wp-admin/includes/template.php:find_posts_div": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::find_posts_div",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:get_inline_data": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_inline_data",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -204,14 +209,16 @@
   "function:wp-admin/includes/template.php:list_meta": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::list_meta",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
   "function:wp-admin/includes/template.php:meta_form": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::meta_form",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -224,7 +231,8 @@
   "function:wp-admin/includes/template.php:parent_dropdown": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::parent_dropdown",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -256,7 +264,8 @@
   "function:wp-admin/includes/template.php:touch_time": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::touch_time",
     "cases": [
-      "taxonomy-api:post-metabox-plugin-template"
+      "taxonomy-api:post-metabox-plugin-template",
+      "upgrade-api:template-admin"
     ],
     "unverified": "The cited Rust module is only reached through development checks or vector replay."
   },
@@ -323,7 +332,8 @@
   },
   "hook:wp-admin/includes/template.php:add_inline_data": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
@@ -337,49 +347,56 @@
   },
   "hook:wp-admin/includes/template.php:admin_enqueue_scripts": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_footer": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_head": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_footer_scripts": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_scripts": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_styles": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:admin_xml_ns": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
@@ -393,7 +410,8 @@
   },
   "hook:wp-admin/includes/template.php:display_post_states": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
@@ -428,7 +446,8 @@
   },
   "hook:wp-admin/includes/template.php:editable_slug": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
@@ -442,21 +461,24 @@
   },
   "hook:wp-admin/includes/template.php:post_states_html": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:postmeta_form_keys": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
   },
   "hook:wp-admin/includes/template.php:postmeta_form_limit": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
@@ -470,7 +492,8 @@
   },
   "hook:wp-admin/includes/template.php:wp_comment_reply": {
     "cases": [
-      "taxonomy-api:admin-template-post-hooks"
+      "taxonomy-api:admin-template-post-hooks",
+      "upgrade-api:template-admin"
     ],
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "unverified": "The cited PHP fixture dispatches hooks itself and does not compare the WordPress call site. The cited Rust implementation also has no production caller."
