@@ -315,7 +315,8 @@ PROGRAMS = [
     ('new-user-notify-both', 'administrator', 'POST', '/wp-admin/user-new.php',
      new_user('wprs_newbie', 'newbie@example.test', [('send_user_notification', '1')])),
     ('new-user-admin-only', 'administrator', 'POST', '/wp-admin/user-new.php',
-     new_user('wprs_newbie2', 'newbie2@example.test')),
+     new_user('wprs_newbie2', 'newbie2@example.test'),
+     {'password_form': '/wp-admin/user-new.php'}),
     ('new-user-bad-nonce', 'administrator', 'POST', '/wp-admin/user-new.php',
      [('action', 'createuser'), ('_wpnonce_create-user', '0123456789'), ('user_login', 'x'), ('email', 'x@example.test')]),
     ('new-user-editor', 'editor', 'POST', '/wp-admin/user-new.php',
@@ -642,6 +643,8 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
             # (role, path) GETs sent to both servers once the program's own
             # request is answered; their differences are reported too) and
             # 'before_compare' (a step run before the state comparison).
+            # 'password_form' compares a GET before submission, validating
+            # the single generated password suggestion as on profile forms.
             def program_options(program):
                 extra = program[5:]
                 return extra[0] if extra and isinstance(extra[0], dict) else {'setup': extra[0] if extra else None}
@@ -683,9 +686,19 @@ def run(native, root, local, binary, config, selected, fetch, *, name, screen_su
                         requester = validated_fetch(fetch, problems) if case in FORM_PROGRAMS else fetch
                         if case in COOKIE_PROGRAMS:
                             requester = masked_cookies(requester)
-                        errors, stable = send(requester, base, resolve(path, nonces), headers, method, body,
-                                              dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None,
-                                              same_second=options.get('same_second', True))
+                        errors = []
+                        if password_form := options.get('password_form'):
+                            form_fetch = validated_fetch(fetch, problems)
+                            errors, stable = send(form_fetch, base, password_form,
+                                                  {'Cookie': users[role]['cookie']}, distinct=False)
+                            errors = [{**error, 'request': password_form} for error in errors]
+                            if not stable:
+                                continue
+                        more, stable = send(
+                            requester, base, resolve(path, nonces), headers, method, body,
+                            dump=local / f'{prefix}-write-{case}' if os.environ.get('WPRS_DUMP') else None,
+                            same_second=options.get('same_second', True))
+                        errors.extend(more)
                         for index, (next_role, next_path) in enumerate(options.get('after', [])):
                             if not stable:
                                 break

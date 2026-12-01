@@ -301,10 +301,7 @@ pub(crate) fn build(
         ),
         ("titlePlaceholder".into(), text(b"Add title")),
         ("bodyPlaceholder".into(), text(b"Type / to choose a block")),
-        (
-            "autosaveInterval".into(),
-            Value::Int(ctx.autosave_interval()),
-        ),
+        ("autosaveInterval".into(), ctx.autosave_interval()),
         ("richEditingEnabled".into(), Value::Bool(rich_editing)),
         ("postLock".into(), lock_details),
         (

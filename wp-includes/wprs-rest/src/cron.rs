@@ -384,9 +384,8 @@ fn future_post_id(args: &Value) -> Result<Option<i64>, RestError> {
     }
 }
 
-/// Pre-flight checks for `do_pings` -> `do_all_pings()`: outgoing pings and
-/// enclosures are refused when pending `_pingme`/`_encloseme`/`_trackbackme`
-/// postmeta or non-empty `ping_sites` exist.
+/// Check for pending pingback, trackback and enclosure cases whose
+/// network and metadata behavior still require a port.
 fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
     require_unfiltered(
         ctx,
@@ -425,18 +424,22 @@ fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
             return unsupported("do_enclose with non-UTF-8 enclosure meta");
         }
     }
-    match wprs_options::get(ctx, "ping_sites", None)? {
-        Value::Null | Value::Bool(false) => {}
-        Value::String(bytes) => {
-            if bytes
-                .split(|&b| b == b'\n')
-                .any(|line| !line.trim_ascii().is_empty())
-            {
-                return unsupported("generic_ping with configured ping_sites");
-            }
-        }
-        _ => return unsupported("generic_ping with non-string ping_sites"),
+    if !matches!(
+        wprs_options::get(ctx, "ping_sites", None)?,
+        Value::Null | Value::Bool(false) | Value::String(_)
+    ) {
+        return unsupported("generic_ping with non-string ping_sites");
     }
+    require_unfiltered(
+        ctx,
+        &[
+            "delete_post_metadata",
+            "delete_post_meta",
+            "deleted_post_meta",
+            "get_enclosed",
+            "enclosure_links",
+        ],
+    )?;
     Ok(())
 }
 
@@ -444,16 +447,6 @@ fn check_do_pings<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
 /// `_pingme` / `_encloseme` loses the flag (check_do_pings has already
 /// refused content that would send a ping or fetch an enclosure).
 fn do_all_pingbacks_and_enclosures<C: RestContext>(ctx: &mut C) -> Result<(), RestError> {
-    for hook in [
-        "delete_post_metadata",
-        "delete_post_meta",
-        "deleted_post_meta",
-    ] {
-        crate::require_unhooked(ctx, hook)?;
-    }
-    for hook in ["get_enclosed", "enclosure_links"] {
-        crate::require_unhooked(ctx, hook)?;
-    }
     let prefix = ctx.table_prefix();
     let enclose: Vec<Vec<u8>> = ctx.query_column(&format!(
         "SELECT DISTINCT pm.post_id FROM {prefix}postmeta AS pm INNER JOIN {prefix}posts AS p ON p.ID = pm.post_id WHERE pm.meta_key = '_encloseme' AND p.post_status = 'publish' ORDER BY pm.post_id"
@@ -528,21 +521,19 @@ fn php_trim(bytes: &[u8]) -> &[u8] {
     &bytes[start..end]
 }
 
-/// Checks one due event before running it, returning `Err` if its callback
-/// cannot be run yet. Structural validation of the cron array itself stays
-/// fatal, while an unsupported callback only prevents that single event from
-/// running so unrelated scheduled events (e.g. `publish_future_post`) are not
-/// blocked behind `do_pings` with default `ping_sites`.
-fn check_event<C: RestContext>(ctx: &mut C, name: &str, args: &Value) -> Result<(), RestError> {
+/// Check one due event before rescheduling or unscheduling it. A callback
+/// outside the port stays in the queue while other jobs continue.
+fn check_ready_event<C: RestContext>(
+    ctx: &mut C,
+    name: &str,
+    args: &Value,
+) -> Result<(), RestError> {
     crate::require_unhooked(ctx, name)?;
     if !PORTED_HOOKS.contains(&name)
         && !REMOVED_HOOKS.contains(&name)
         && crate::cron_core_hooks::CORE_HOOKED.contains(&name)
     {
         return unsupported(format!("the {name} cron event"));
-    }
-    if !matches!(args, Value::Array(_)) {
-        return unsupported("cron events without an argument array");
     }
     value_args_key(args)?;
     match name {
@@ -593,46 +584,6 @@ fn check_event<C: RestContext>(ctx: &mut C, name: &str, args: &Value) -> Result<
         _ => {}
     }
     Ok(())
-}
-
-/// Validates cron array structure and determines whether at least one due
-/// event is runnable. If every due event is unsupported, returns the first
-/// unsupported error before touching the `doing_cron` lock.
-fn preflight_ready<C: RestContext>(
-    ctx: &mut C,
-    ready: &[(i64, PhpArray)],
-) -> Result<Option<RestError>, RestError> {
-    let mut runnable = false;
-    let mut first_err: Option<RestError> = None;
-    for (_, hooks) in ready {
-        for (hook, events) in hooks.iter() {
-            let Key::String(name) = hook else {
-                return unsupported("cron hooks with integer names");
-            };
-            let name = String::from_utf8_lossy(name).into_owned();
-            let Value::Array(events) = events else {
-                return unsupported("malformed cron hook entries");
-            };
-            for (_, event) in events.iter() {
-                let Value::Array(event) = event else {
-                    return unsupported("malformed cron events");
-                };
-                let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
-                match check_event(ctx, &name, &args) {
-                    Ok(()) => runnable = true,
-                    Err(e) => {
-                        if first_err.is_none() {
-                            first_err = Some(e);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    if !runnable && let Some(err) = first_err {
-        return Err(err);
-    }
-    Ok(first_err)
 }
 
 fn post_type_of(post: &wprs_query::Row) -> Result<&'static crate::posts::PostType, RestError> {
@@ -919,14 +870,35 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
 ) -> Result<(), RestError> {
     // wp_get_ready_cron_jobs().
     require_unfiltered(ctx, &["pre_get_ready_cron_jobs"])?;
-    let ready: Vec<(i64, PhpArray)> = get_cron_array(ctx)?
-        .into_iter()
-        .take_while(|(at, _)| (*at as f64) <= microtime)
-        .collect();
+    let mut ready = Vec::new();
+    for (timestamp, hooks) in get_cron_array(ctx)? {
+        if (timestamp as f64) > microtime {
+            break;
+        }
+        for (hook, events) in hooks.iter() {
+            let Key::String(hook) = hook else {
+                return unsupported("cron hooks with integer names");
+            };
+            let hook = std::str::from_utf8(hook)
+                .map_err(|_| RestError::Unsupported("non-UTF-8 cron hooks".into()))?;
+            let Value::Array(events) = events else {
+                return unsupported("malformed cron hook entries");
+            };
+            for (_, event) in events.iter() {
+                let Value::Array(event) = event else {
+                    return unsupported("malformed cron events");
+                };
+                let Some(args @ Value::Array(_)) = event.get(&key("args")) else {
+                    return unsupported("cron events without an argument array");
+                };
+                let schedule = event.get(&key("schedule")).cloned().unwrap_or(Value::Null);
+                ready.push((timestamp, hook.to_owned(), schedule, args.clone()));
+            }
+        }
+    }
     if ready.is_empty() {
         return Ok(());
     }
-    let mut first_skipped = preflight_ready(ctx, &ready)?;
     let gmt_time = microtime;
     let mut transient = wprs_options::transients::get(ctx, "doing_cron")?;
     let doing: Value = match doing_wp_cron {
@@ -959,42 +931,34 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
     };
     let doing_bytes = doing_bytes.clone();
     let now = wprs_auth::cookie::AuthContext::now(ctx);
-    for (timestamp, hooks) in ready {
-        if (timestamp as f64) > gmt_time {
-            break;
-        }
-        for (hook, events) in hooks.iter() {
-            let Key::String(hook) = hook else { continue };
-            let hook = String::from_utf8_lossy(hook).into_owned();
-            let Value::Array(events) = events else {
+    for (timestamp, hook, schedule, args) in ready {
+        match check_ready_event(ctx, &hook, &args) {
+            Ok(()) => {}
+            Err(RestError::Unsupported(reason)) => {
+                tracing::warn!(
+                    hook,
+                    timestamp,
+                    reason,
+                    "Unsupported cron event left queued"
+                );
                 continue;
-            };
-            for (_, event) in events.iter() {
-                let Value::Array(event) = event else { continue };
-                let schedule = event.get(&key("schedule")).cloned().unwrap_or(Value::Null);
-                let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
-                if let Err(err) = check_event(ctx, &hook, &args) {
-                    if first_skipped.is_none() {
-                        first_skipped = Some(err);
-                    }
-                    continue;
-                }
-                if schedule.to_bool() {
-                    // An error is only logged (cron_reschedule_event_error).
-                    reschedule_event(ctx, timestamp, &schedule, &hook, &args, now)?;
-                }
-                unschedule_event(ctx, timestamp, &hook, &args)?;
-                run_event(ctx, &hook, &args, now)?;
-                if cron_lock(ctx)?.as_deref() != Some(doing_bytes.as_slice()) {
-                    return first_skipped.map_or(Ok(()), Err);
-                }
             }
+            Err(error) => return Err(error),
+        }
+        if schedule.to_bool() {
+            // An error is only logged (cron_reschedule_event_error).
+            reschedule_event(ctx, timestamp, &schedule, &hook, &args, now)?;
+        }
+        unschedule_event(ctx, timestamp, &hook, &args)?;
+        run_event(ctx, &hook, &args, now)?;
+        if cron_lock(ctx)?.as_deref() != Some(doing_bytes.as_slice()) {
+            return Ok(());
         }
     }
     if cron_lock(ctx)?.as_deref() == Some(doing_bytes.as_slice()) {
         wprs_options::transients::delete(ctx, "doing_cron")?;
     }
-    first_skipped.map_or(Ok(()), Err)
+    Ok(())
 }
 
 /// do_action_ref_array( $hook, $args ) with the core callbacks ported.
@@ -1036,7 +1000,10 @@ fn run_event<C: RestContext + wprs_options::transients::TransientCleanupContext>
                 &Value::Array(PhpArray::new()),
             )?;
         }
-        "do_pings" => do_all_pingbacks_and_enclosures(ctx)?,
+        "do_pings" => {
+            do_all_pingbacks_and_enclosures(ctx)?;
+            ctx.generic_ping().map_err(RestError::Unsupported)?;
+        }
         "importer_scheduled_cleanup" | "upgrader_scheduled_cleanup" => {
             if let Some(id) = scheduled_attachment_id(ctx, args)? {
                 crate::media_writes::wp_delete_attachment(ctx, id)?;

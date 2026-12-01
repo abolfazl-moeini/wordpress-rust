@@ -1,6 +1,6 @@
 {
   "admin-entry:wp-admin/user-new.php:wp-admin/user-new.php": {
-    "rust": "src/admin/user_edit.rs::user_new",
+    "rust": "wp-admin/wprs-admin/src/screens/user_edit.rs::user_new",
     "cases": [
       "admin:users",
       "admin:user-writes"

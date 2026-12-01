@@ -65,8 +65,6 @@ pub(crate) struct Request {
     /// post.php's `(int) $_GET['post']`.
     pub post_id: i64,
     pub action: Vec<u8>,
-    /// post.php's `$_REQUEST['_wpnonce']` (the delete action).
-    pub nonce: Vec<u8>,
     /// post.php's `$_GET['message']` (edit-form-advanced.php's notice).
     pub message: Option<Vec<u8>>,
 }
@@ -82,7 +80,6 @@ impl Request {
             excerpt: None,
             post_id: 0,
             action: Vec::new(),
-            nonce: Vec::new(),
             message: None,
         };
         for (key, value) in get.iter() {
@@ -100,7 +97,7 @@ impl Request {
                 ("post-new.php", "excerpt") => request.excerpt = Some(value.clone()),
                 ("post.php", "post") => request.post_id = text(value).to_int(),
                 ("post.php", "action") => request.action = value.clone(),
-                ("post.php", "_wpnonce") => request.nonce = value.clone(),
+                ("post.php", "_wpnonce" | "_wp_http_referer") => {}
                 ("post.php", "message") => request.message = Some(value.clone()),
                 // edit-form-advanced.php reads $_GET['revision'] only for the
                 // post and page `message` 5 notice (the attachment notices
@@ -116,12 +113,7 @@ impl Request {
                 b"edit" | b"delete" | b"trash" | b"untrash"
             )
         {
-            return unsupported("post.php actions other than edit, delete, trash, and untrash");
-        }
-        if !request.nonce.is_empty()
-            && !matches!(request.action.as_slice(), b"delete" | b"trash" | b"untrash")
-        {
-            return unsupported("post.php edit with a nonce argument");
+            return unsupported("post.php action");
         }
         Ok(request)
     }
@@ -171,8 +163,6 @@ pub(crate) enum Denied {
     Die(String, Option<String>, u16),
     /// wp_redirect( $location ).
     Redirect(String),
-    /// check_admin_referer()'s wp_nonce_ays().
-    Ays,
 }
 
 /// post-new.php up to edit-form-blocks.php.
@@ -354,189 +344,109 @@ pub(crate) fn toolbar_edit_node(
     )))
 }
 
-/// Computes `$sendback` as `wp-admin/post.php` does before dispatching actions.
-fn sendback_url(ctx: &mut Ctx, post_type: &[u8]) -> Result<Vec<u8>> {
-    let referer = super::edit_form_blocks::wp_get_referer(ctx)?;
-    match referer {
-        Some(r) if !r.contains("post.php") && !r.contains("post-new.php") => login::add_query_arg(
-            ctx,
-            &[
-                ("trashed", Value::Bool(false)),
-                ("untrashed", Value::Bool(false)),
-                ("deleted", Value::Bool(false)),
-                ("ids", Value::Bool(false)),
-            ],
-            r.as_bytes(),
-        ),
-        _ if post_type == b"attachment" => login::admin_url(ctx, "upload.php", "admin"),
-        _ => {
-            let base = login::admin_url(ctx, "edit.php", "admin")?;
-            if post_type.is_empty() {
-                Ok(base)
-            } else {
-                login::add_query_arg(ctx, &[("post_type", text(post_type))], &base)
-            }
-        }
-    }
-}
-
-/// post.php's `trash` action: check_admin_referer( 'trash-post_' . $post_id ),
-/// wp_die() outcomes, wp_check_post_lock(), wp_trash_post(), and redirect.
-pub(crate) fn trash(
+/// post.php's trash, untrash and attachment delete actions.
+pub(crate) fn post_action(
     ctx: &mut Ctx,
-    admin: &mut Admin,
+    admin: &Admin,
     request: &Request,
-) -> Result<std::result::Result<String, Denied>> {
+    query: &str,
+) -> Result<wprs_feeds::Response> {
+    use super::screens::die;
+    use wprs_rest::{wp_trash_post, wp_untrash_post};
+
     let id = request.post_id;
-    require_unhooked(ctx, "check_admin_referer")?;
-    if !super::media_ajax::verify_nonce(ctx, &request.nonce, &format!("trash-post_{id}"))? {
-        return Ok(Err(Denied::Ays));
+    let action = lossy(&request.action);
+    let form = super::options::Request::parse(ctx, query)?;
+    if let Some(response) = super::terms::check_admin_referer(
+        ctx,
+        admin,
+        &form,
+        &format!("{action}-post_{id}"),
+        "_wpnonce",
+    )? {
+        return Ok(response);
     }
+
+    let (missing, forbidden, failure, result_arg) = match request.action.as_slice() {
+        b"trash" => (
+            "The item you are trying to move to the Trash no longer exists.",
+            "Sorry, you are not allowed to move this item to the Trash.",
+            "Error in moving the item to Trash.",
+            "trashed",
+        ),
+        b"untrash" => (
+            "The item you are trying to restore from the Trash no longer exists.",
+            "Sorry, you are not allowed to restore this item from the Trash.",
+            "Error in restoring the item from Trash.",
+            "untrashed",
+        ),
+        _ => (
+            "This item has already been deleted.",
+            "Sorry, you are not allowed to delete this item.",
+            "Error in deleting the attachment.",
+            "deleted",
+        ),
+    };
     let Some(post) = load_post(ctx, id)? else {
-        return Ok(Err(Denied::Die(
-            "The item you are trying to move to the Trash no longer exists.".into(),
-            None,
-            410,
-        )));
+        return die(ctx, admin, missing, None, 410);
     };
     let post_type = field(&post, "post_type");
-    if edit_type(&post_type).is_none() {
-        return Ok(Err(Denied::Die("Invalid post type.".into(), None, 400)));
+    if wprs_model::registry::post_type(&post_type).is_none() {
+        return die(ctx, admin, "Invalid post type.", None, 400);
     }
     if !wprs_auth::capabilities::current_user_can(ctx, b"delete_post", &[Value::Int(id)])
         .map_err(|e| e.to_string())?
     {
-        return Ok(Err(Denied::Die(
-            "Sorry, you are not allowed to move this item to the Trash.".into(),
-            None,
-            403,
-        )));
+        return die(ctx, admin, forbidden, None, 403);
     }
-    if let Some(holder) = super::edit::check_post_lock(ctx, id, admin.user_id)? {
-        let name = ctx
+    if action == "trash"
+        && let Some(user) = super::edit::check_post_lock(ctx, id, admin.user_id)?
+    {
+        let rows = ctx
             .query_column(&format!(
-                "SELECT display_name FROM {}users WHERE ID = {holder}",
+                "SELECT display_name FROM {}users WHERE ID = {user}",
                 ctx.table_prefix()
             ))
-            .map_err(|e| e.to_string())?
-            .into_iter()
-            .next()
-            .unwrap_or_default();
-        return Ok(Err(Denied::Die(
-            format!(
-                "You cannot move this item to the Trash. {} is currently editing.",
-                lossy(&name)
-            ),
-            None,
-            409,
-        )));
+            .map_err(|e| e.to_string())?;
+        let display_name = rows.first().map_or_else(String::new, |name| lossy(name));
+        let message =
+            format!("You cannot move this item to the Trash. {display_name} is currently editing.");
+        return die(ctx, admin, &message, None, 409);
     }
-    let ok = wprs_rest::wp_trash_post(ctx, id).map_err(|e| e.to_string())?;
-    if !ok {
-        return Ok(Err(Denied::Die(
-            "Error in moving the item to Trash.".into(),
-            None,
-            500,
-        )));
-    }
-    let sendback = sendback_url(ctx, &post_type)?;
-    let location = login::add_query_arg(
-        ctx,
-        &[("trashed", Value::Int(1)), ("ids", Value::Int(id))],
-        &sendback,
-    )?;
-    Ok(Ok(lossy(&location)))
-}
 
-/// post.php's `untrash` action: check_admin_referer( 'untrash-post_' . $post_id ),
-/// wp_die() outcomes, wp_untrash_post(), and redirect.
-pub(crate) fn untrash(
-    ctx: &mut Ctx,
-    admin: &mut Admin,
-    request: &Request,
-) -> Result<std::result::Result<String, Denied>> {
-    let _ = admin;
-    let id = request.post_id;
-    require_unhooked(ctx, "check_admin_referer")?;
-    if !super::media_ajax::verify_nonce(ctx, &request.nonce, &format!("untrash-post_{id}"))? {
-        return Ok(Err(Denied::Ays));
-    }
-    let Some(post) = load_post(ctx, id)? else {
-        return Ok(Err(Denied::Die(
-            "The item you are trying to restore from the Trash no longer exists.".into(),
-            None,
-            410,
-        )));
-    };
-    let post_type = field(&post, "post_type");
-    if edit_type(&post_type).is_none() {
-        return Ok(Err(Denied::Die("Invalid post type.".into(), None, 400)));
-    }
-    if !wprs_auth::capabilities::current_user_can(ctx, b"delete_post", &[Value::Int(id)])
-        .map_err(|e| e.to_string())?
-    {
-        return Ok(Err(Denied::Die(
-            "Sorry, you are not allowed to restore this item from the Trash.".into(),
-            None,
-            403,
-        )));
-    }
-    let ok = wprs_rest::wp_untrash_post(ctx, id).map_err(|e| e.to_string())?;
-    if !ok {
-        return Ok(Err(Denied::Die(
-            "Error in restoring the item from Trash.".into(),
-            None,
-            500,
-        )));
-    }
-    let sendback = sendback_url(ctx, &post_type)?;
-    let location = login::add_query_arg(
-        ctx,
-        &[("untrashed", Value::Int(1)), ("ids", Value::Int(id))],
-        &sendback,
-    )?;
-    Ok(Ok(lossy(&location)))
-}
-
-/// post.php's `delete` action for attachments: check_admin_referer(), the
-/// wp_die() outcomes, wp_delete_attachment( $id, ! MEDIA_TRASH ) and the
-/// redirect to the referer (or upload.php) with `deleted=1`.
-pub(crate) fn delete(
-    ctx: &mut Ctx,
-    admin: &mut Admin,
-    request: &Request,
-) -> Result<std::result::Result<String, Denied>> {
-    let id = request.post_id;
-    require_unhooked(ctx, "check_admin_referer")?;
-    if !super::media_ajax::verify_nonce(ctx, &request.nonce, &format!("delete-post_{id}"))? {
-        if ctx.http_referer.is_some() {
-            return unsupported("post.php nonce failures with a referer");
+    let sendback = match super::terms::wp_get_referer(ctx, &form)? {
+        Some(referrer)
+            if !lossy(&referrer).contains("post.php")
+                && !lossy(&referrer).contains("post-new.php") =>
+        {
+            super::terms::remove_args(ctx, &["trashed", "untrashed", "deleted", "ids"], &referrer)?
         }
-        return Ok(Err(Denied::Ays));
-    }
-    let Some(post) = load_post(ctx, id)? else {
-        return Ok(Err(Denied::Die(
-            "This item has already been deleted.".into(),
-            None,
-            410,
-        )));
+        _ if post_type == b"attachment" => login::admin_url(ctx, "upload.php", "admin")?,
+        _ => {
+            let base = login::admin_url(ctx, "edit.php", "admin")?;
+            login::add_query_arg(
+                ctx,
+                &[("post_type", Value::String(post_type.clone()))],
+                &base,
+            )?
+        }
     };
-    let post_type = field(&post, "post_type");
-    if post_type != b"attachment" {
-        return unsupported("post.php delete for other post types");
+    let changed = match request.action.as_slice() {
+        b"trash" => wp_trash_post(ctx, id).map_err(|e| e.to_string())?,
+        b"untrash" => wp_untrash_post(ctx, id).map_err(|e| e.to_string())?,
+        b"delete" if post_type == b"attachment" => {
+            wprs_rest::media_writes::wp_delete_attachment(ctx, id).map_err(|e| e.to_string())?
+        }
+        _ => return unsupported("post.php delete for other post types"),
+    };
+    if !changed {
+        return die(ctx, admin, failure, None, 500);
     }
-    if !wprs_auth::capabilities::current_user_can(ctx, b"delete_post", &[Value::Int(id)])
-        .map_err(|e| e.to_string())?
-    {
-        return Ok(Err(Denied::Die(
-            "Sorry, you are not allowed to delete this item.".into(),
-            None,
-            403,
-        )));
+    let mut args = vec![(result_arg, Value::Int(1))];
+    if action != "delete" {
+        args.push(("ids", Value::Int(id)));
     }
-    let sendback = sendback_url(ctx, &post_type)?;
-    let _ = admin;
-    wprs_rest::media_writes::wp_delete_attachment(ctx, id).map_err(|e| e.to_string())?;
-    let location = login::add_query_arg(ctx, &[("deleted", Value::Int(1))], &sendback)?;
-    Ok(Ok(lossy(&location)))
+    let location = login::add_query_arg(ctx, &args, &sendback)?;
+    let headers = super::page::response_headers(ctx, admin)?;
+    login::redirect(ctx, headers, location, 302)
 }

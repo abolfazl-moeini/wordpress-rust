@@ -259,22 +259,6 @@ impl From<wprs_php::pcre::PcreError> for RestError {
     }
 }
 
-/// Metadata for a compiled-in Rust plugin exposed to `/wp/v2/plugins`.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CompiledPlugin {
-    pub slug: String,
-    pub file: String,
-    pub name: String,
-    pub version: String,
-    pub description: String,
-    pub author: String,
-    pub author_uri: String,
-    pub plugin_uri: String,
-    pub text_domain: String,
-    pub requires_wp: String,
-    pub requires_php: String,
-}
-
 pub trait RestContext:
     FeedContext
     + wprs_theme::ThemeContext
@@ -344,21 +328,17 @@ pub trait RestContext:
         let _ = run;
         Err("the wp_site_health_scheduled_check cron event".into())
     }
+    /// generic_ping(), the outbound update-service callback on do_all_pings.
+    fn generic_ping(&mut self) -> Result<(), String> {
+        Err("the generic_ping cron callback".into())
+    }
     /// l10n.php::get_available_languages() (WP_LANG_DIR `.mo` files).
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         Err("get_available_languages".into())
     }
-    /// Compiled-in Rust plugins registered on this server (SPEC §9.5).
-    fn compiled_plugins(&self) -> Vec<CompiledPlugin> {
-        Vec::new()
-    }
-    /// Run a compiled-in plugin's activation hook (returns `Ok(true)` if handled).
-    fn activate_compiled_plugin(&mut self, _file: &str) -> Result<bool, String> {
-        Ok(false)
-    }
-    /// Run a compiled-in plugin's deactivation hook (returns `Ok(true)` if handled).
-    fn deactivate_compiled_plugin(&mut self, _file: &str) -> Result<bool, String> {
-        Ok(false)
+    /// Whether this server has compiled-in Rust plugins.
+    fn has_compiled_plugins(&self) -> bool {
+        false
     }
     /// The comment write of WP_REST_Comments_Controller::create_item:
     /// wp_allow_comment( $comment, true ), then

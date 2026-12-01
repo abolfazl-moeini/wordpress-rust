@@ -316,12 +316,26 @@ redirect. Deleting plugins, plugin updates, the activation error scrape and
 resuming paused plugins answer 501. An `active_plugins` list naming a plugin
 answers 501: that plugin's code cannot run.
 
+Rust extension discovery supplies metadata to `wprs doctor`. General
+extension linking and registration are unsupported. `wprs build` rejects
+extension manifests it cannot link. The doctor checks whether the active
+theme is runnable. Plugin management in wp-admin and the
+REST API refuses compiled-in Rust plugins until it can render their
+metadata and execute their lifecycle operations correctly.
+
 Harness: `harness/admin_core_check.py` moves the reference's stock PHP
 plugins (Akismet, Hello Dolly) out of its site for that suite and restores
 them afterwards; the harness's own oracle mu-plugin hides must-use plugins
 from list screens (`show_advanced_plugins`) and from the Site Health Info tab
 (`debug_information`), since it is test configuration and wprs has no
 must-use plugins.
+
+## The admin script compression probe
+
+When WordPress selects gzip or raw deflate for `wp-compression-test&test=2`,
+it sends the probe compressed with PHP's zlib settings. wprs answers 501
+for those encodings until it can produce the same bytes. Requests for which
+WordPress selects no encoding have the matching `-1` response.
 
 ## WXR exports refuse shared term IDs
 
@@ -380,3 +394,18 @@ same check. The branch had set it on seven more cases, which pass without it.
 
 `wp package uninstall missing/pkg` is not compared: the reference looks the name
 up in the online wp-cli.org package index, so its output depends on the network.
+
+## Unsupported cron callbacks stay queued
+
+The cron runner checks each due event's callback before changing its schedule.
+A callback outside the port keeps its original timestamp and arguments, and
+the runner logs the reason. Other due events proceed. This includes pending
+pingbacks and enclosures for posts with links, pending trackbacks, and core
+cron callbacks without a Rust implementation. The runner retries the queued
+event on the next pass. WordPress runs its corresponding callbacks and removes
+or reschedules the events.
+
+Configured update-service pings use the existing safe XML-RPC client.
+The `publish-future-with-default-pings` program in `cron:wp-cron` compares the
+response, published post, ping flags and remaining queue with PHP using the
+default ping list and the harness's offline HTTP configuration.

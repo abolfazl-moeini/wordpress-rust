@@ -436,19 +436,14 @@ enum ChangeOp {
     },
 }
 
-fn json_f64(v: &Json) -> Option<f64> {
+fn crop_number(v: &Json) -> Option<f64> {
     v.as_f64()
-        .or_else(|| v.as_i64().map(|n| n as f64))
-        .or_else(|| v.as_str().and_then(|s| s.trim().parse::<f64>().ok()))
+        .or_else(|| v.as_str().and_then(|s| s.trim().parse().ok()))
+        .filter(|n| n.is_finite())
 }
 
 fn json_i64(v: &Json) -> Option<i64> {
-    v.as_i64()
-        .or_else(|| v.as_f64().map(|n| n as i64))
-        .or_else(|| {
-            v.as_str()
-                .and_then(|s| s.trim().parse::<f64>().ok().map(|n| n as i64))
-        })
+    v.as_i64().or_else(|| v.as_f64().map(|n| n as i64))
 }
 
 /// image_edit_apply_changes( $image, $changes ).
@@ -463,11 +458,21 @@ fn image_edit_apply_changes(editor: &mut Editor, changes: &[Json]) -> Result<()>
         } else if let Some(f) = obj.get("f").and_then(json_i64) {
             ops.push(ChangeOp::Flip(f));
         } else if let Some(c) = obj.get("c").and_then(Json::as_object) {
-            let x = c.get("x").and_then(json_f64).unwrap_or(0.0);
-            let y = c.get("y").and_then(json_f64).unwrap_or(0.0);
-            let w = c.get("w").and_then(json_f64).unwrap_or(0.0);
-            let h = c.get("h").and_then(json_f64).unwrap_or(0.0);
-            let r = c.get("r").and_then(json_f64);
+            let coordinate = |value: Option<&Json>| -> Result<f64> {
+                match value.and_then(crop_number) {
+                    Some(number) => Ok(number),
+                    None => unsupported("invalid image crop coordinates"),
+                }
+            };
+            let x = coordinate(c.get("x"))?;
+            let y = coordinate(c.get("y"))?;
+            let w = coordinate(c.get("w"))?;
+            let h = coordinate(c.get("h"))?;
+            let r = c
+                .get("r")
+                .filter(|v| !v.is_null())
+                .map(|v| coordinate(Some(v)))
+                .transpose()?;
             ops.push(ChangeOp::Crop { x, y, w, h, r });
         }
     }
@@ -497,16 +502,24 @@ fn image_edit_apply_changes(editor: &mut Editor, changes: &[Json]) -> Result<()>
             ChangeOp::Crop { x, y, w, h, r } => {
                 let scale =
                     r.unwrap_or_else(|| 1.0 / preview_ratio(editor.width(), editor.height()));
-                let sx = ((x * scale) as i64).max(0);
-                let sy = ((y * scale) as i64).max(0);
-                let mut sw = (w * scale) as i64;
-                let mut sh = (h * scale) as i64;
-                if sx < editor.width() && sy < editor.height() {
-                    sw = sw.min(editor.width() - sx);
-                    sh = sh.min(editor.height() - sy);
+                let sx = (x * scale) as i64;
+                let sy = (y * scale) as i64;
+                let sw = (w * scale) as i64;
+                let sh = (h * scale) as i64;
+                // GD can pad an out-of-bounds crop. Clamping silently
+                // changes the saved dimensions, so refuse it before saving.
+                if sx < 0
+                    || sy < 0
+                    || sw <= 0
+                    || sh <= 0
+                    || sx.saturating_add(sw) > editor.width()
+                    || sy.saturating_add(sh) > editor.height()
+                {
+                    return unsupported("image crop outside the source bounds");
                 }
-                // PHP ignores the return value of $image->crop() here.
-                let _ = editor.crop(sx, sy, sw, sh, None, None, false);
+                editor
+                    .crop(sx, sy, sw, sh, None, None, false)
+                    .map_err(|e| e.to_string())?;
             }
         }
     }
@@ -733,7 +746,10 @@ fn load_editor(ctx: &mut Ctx, post_id: i64) -> Result<Option<(PathBuf, Editor)>>
     else {
         return Ok(None);
     };
-    let path = PathBuf::from(&path_str);
+    open_editor(PathBuf::from(path_str))
+}
+
+fn open_editor(path: PathBuf) -> Result<Option<(PathBuf, Editor)>> {
     let Ok(data) = std::fs::read(&path) else {
         return Ok(None);
     };
@@ -757,7 +773,18 @@ fn stream_preview_image(
         return Ok(None);
     };
     let post_mime = lossy(&field(&post, "post_mime_type"));
-    let Some((_, mut editor)) = load_editor(ctx, post_id)? else {
+    // Preview only files stored relative to the upload directory.
+    let Some(Value::String(file)) = meta(ctx, post_id, "_wp_attached_file")? else {
+        return Ok(None);
+    };
+    let file = String::from_utf8(file).map_err(|e| e.to_string())?;
+    let Some(dir) = ctx.uploads_basedir() else {
+        return Ok(None);
+    };
+    if file.is_empty() || file.starts_with('/') || file.contains("..") {
+        return Ok(None);
+    }
+    let Some((_, mut editor)) = open_editor(dir.join(file))? else {
         return Ok(None);
     };
     if let Some(raw_history) = history

@@ -151,6 +151,13 @@ pub(crate) fn serve_admin(ctx: &mut Ctx, query: &str) -> Result<Response> {
         if fetch_attachments {
             return unsupported("remote attachment fetching is not supported in wprs");
         }
+        let rewrite_urls = matches!(
+            step2_post.get(&Key::from_bytes(b"rewrite_urls".to_vec())),
+            Some(Value::String(s)) if s == b"1"
+        );
+        if rewrite_urls {
+            return unsupported("WXR URL rewriting (rewrite_urls=1)");
+        }
     }
 
     let menu_html = super::menu::output(ctx, &mut admin)?;
@@ -576,17 +583,12 @@ fn handle_step2(ctx: &mut Ctx, admin: &Admin, post: &PhpArray) -> Result<(String
     };
 
     let authors = build_author_mode(post);
-    let rewrite_urls = matches!(
-        post.get(&Key::from_bytes(b"rewrite_urls".to_vec())),
-        Some(Value::String(s)) if s == b"1"
-    );
     let options = ImportOptions {
         current_user_id: admin.user_id,
         authors,
         allow_create_users: true,
         fetch_attachments: false,
         import_attachment_metadata: false,
-        rewrite_urls,
         debug: false,
     };
 

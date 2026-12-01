@@ -2,19 +2,56 @@
 All mutation is restricted to the named disposable fixture databases; the
 existing private checkpoint and full snapshot restore run in finally.
 """
+from html import unescape
 import json
 import os
 import re
 import secrets
 import subprocess
 import time
-from urllib.parse import unquote, urlencode
+from urllib.parse import unquote, urlencode, urlsplit
 
+from admin_terms_check import send
+import fixed_clock
 import instance
 from compare import differences, normalized
 
 
 LOGOUT_PROGRAMS = {'editor-session', 'subscriber-remember', 'administrator-session'}
+
+
+def privacy_settings_logout(fetch, base, cookie):
+    """Save the published Sample Page and follow the browser's logout redirect."""
+    settings = '/wp-admin/options-privacy.php'
+    headers = {'Cookie': cookie}
+    page = fetch(instance.reference_base(), settings, headers)['body']
+    nonce = re.search(r'value="set-privacy-page" />\s*<.*?name="_wpnonce" value="([a-f0-9]+)"', page, re.S)
+    logout = re.search(r"""href=['"][^'"]*(/wp-login\.php\?action=logout&_wpnonce=[a-f0-9]+)['"]""", unescape(page))
+    errors, stable = send(
+        fetch, base, settings, {**headers, 'Content-Type': 'application/x-www-form-urlencoded'}, 'POST',
+        urlencode({'action': 'set-privacy-page', 'page_for_privacy_policy': '2',
+                   '_wpnonce': nonce.group(1), '_wp_http_referer': settings, 'submit': 'Use This Page'}).encode())
+    problems = ['privacy-save-' + error['field'] for error in errors]
+    if not stable:
+        problems.append('privacy save crossed a second boundary')
+    origin_pairs = [('reference', instance.reference_base()), ('wprs', base)]
+    responses = {side: fetch(origin, logout.group(1), headers)
+                 for side, origin in origin_pairs}
+    problems.extend('privacy-logout-' + error['field']
+                    for error in differences(*(normalized(responses[side]) for side, _ in origin_pairs)))
+    pages = {}
+    for side, origin in origin_pairs:
+        if responses[side]['status'] != 302:
+            problems.append('privacy logout did not redirect')
+            return problems
+        location = next(value for key, value in responses[side]['headers'] if key.lower() == 'location')
+        url = urlsplit(location)
+        pages[side] = fetch(origin, url.path + '?' + url.query)
+    if 'class="privacy-policy-link"' not in pages['reference']['body']:
+        problems.append('the saved policy link did not appear in PHP')
+    problems.extend('privacy-login-form-' + error['field']
+                    for error in differences(*(normalized(pages[side]) for side, _ in origin_pairs)))
+    return problems
 
 
 def cases(native, root, local, binary, config, selected, fetch):
@@ -27,6 +64,7 @@ def cases(native, root, local, binary, config, selected, fetch):
     payload = local / 'login-contract-private.json'
     state = local / 'login-state-check.json'
     php = root / 'harness/php/login-post-check.php'
+    admin_payload = local / 'login-privacy-admin-private.json'
     base = f'http://127.0.0.1:{port}'
     def write(data):
         payload.write_text(json.dumps(data))
@@ -61,7 +99,7 @@ def cases(native, root, local, binary, config, selected, fetch):
             ('missing-test-cookie', {'log': users['editor']['login'], 'pwd': 'wrong', 'testcookie': '1'}, False),
         ]
         programs = [(name, 'editor', body, success, False) for name, body, success in invalid]
-        for role in users:
+        for role in ('administrator', 'editor', 'subscriber'):
             for remember in [False, True]:
                 body = {'log': users[role]['login'], 'pwd': password, 'testcookie': '1'}
                 if remember:
@@ -78,11 +116,13 @@ def cases(native, root, local, binary, config, selected, fetch):
             # credentials alone (wp_authenticate_cookie needs both empty).
             ('logged-in-again', 'editor', {'log': users['editor']['login'], 'pwd': password, 'testcookie': '1'}, True, False),
             ('logged-in-wrong-password', 'editor', {'log': users['editor']['login'], 'pwd': 'wrong', 'testcookie': '1'}, False, False),
+            ('privacy-policy', 'privacy_admin', {'log': users['privacy_admin']['login'], 'pwd': password, 'testcookie': '1'}, True, False),
         ])
         snapshot('transfer')
         with (local / 'login-post-server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--config', str(config), '--root', str(root),
-                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log)
+                                       '--listen', f'127.0.0.1:{port}'], cwd=root, stdout=log, stderr=log,
+                                      env={**os.environ, **fixed_clock.env()})
             for _ in range(100):
                 if server.poll() is not None:
                     raise RuntimeError('Login target exited; inspect login-post-server.log')
@@ -100,7 +140,17 @@ def cases(native, root, local, binary, config, selected, fetch):
                 data['case'] = {'id': users[role]['id'], 'remember': bool(body.get('rememberme')), 'confirm_email': confirmation}
                 write(data)
                 oracle('before')
+                if name == 'privacy-policy':
+                    native.wp('eval-file', str(root / 'harness/php/admin-screens-check.php'), 'setup', str(admin_payload))
                 snapshot('transfer')
+                errors = []
+                if name == 'privacy-policy':
+                    cookie = json.loads(admin_payload.read_text())['users']['administrator']['cookie']
+                    try:
+                        errors.extend(privacy_settings_logout(fetch, base, cookie))
+                    finally:
+                        fixed_clock.release()
+                    snapshot('compare')
                 data = json.loads(payload.read_text())
                 data['start'] = int(time.time())
                 headers = {'Content-Type': 'application/x-www-form-urlencoded'}
@@ -113,7 +163,6 @@ def cases(native, root, local, binary, config, selected, fetch):
                 data['end'] = int(time.time())
                 data['responses'] = responses
                 write(data)
-                errors = []
                 reference, actual = responses['reference'], responses['wprs']
                 if success:
                     expected_status = 200 if name == 'valid-no-test-cookie' else 302
@@ -203,5 +252,6 @@ def cases(native, root, local, binary, config, selected, fetch):
             snapshot('transfer')
         finally:
             payload.unlink(missing_ok=True)
+            admin_payload.unlink(missing_ok=True)
     return [{'id': suite, 'kind': 'login', 'passed': all(row['passed'] for row in results),
              'programs': len(results), 'differences': [row for row in results if not row['passed']]}]

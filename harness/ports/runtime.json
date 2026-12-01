@@ -274,7 +274,7 @@
       "admin:core-writes",
       "media:image-edit"
     ],
-    "rust": "src/admin/image_edit.rs::ajax_imgedit_preview"
+    "rust": "wp-admin/wprs-admin/src/screens/includes/image_edit.rs::ajax_imgedit_preview"
   },
   "ajax-callback:runtime:wp_ajax_inline_save": {
     "cases": [

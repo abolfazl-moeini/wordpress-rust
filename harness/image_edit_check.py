@@ -366,6 +366,15 @@ def programs(data):
                        'do': 'save', 'target': 'all', 'context': 'edit-attachment',
                        'history': json.dumps([{'c': {'x': 0, 'y': 0, 'w': 300, 'h': 200, 'r': 1}}])}),
         ]),
+        ('image-editor-crop-form-coordinates', [
+            raw('wide.png', png_800, 'image/png'),
+            get_att,
+            ajax_get({'action': 'imgedit-preview', '_ajax_nonce': '{edit_nonce}', 'postid': '{last}',
+                      'history': json.dumps([{'c': {'x': 25, 'y': 10, 'w': '300', 'h': '200', 'r': 1}}])}),
+            ajax_post({'action': 'image-editor', '_ajax_nonce': '{edit_nonce}', 'postid': '{last}',
+                       'do': 'save', 'target': 'all', 'context': 'edit-attachment',
+                       'history': json.dumps([{'c': {'x': 25, 'y': 10, 'w': '300', 'h': '200', 'r': 1}}])}),
+        ]),
         ('image-editor-scale', [
             raw('wide.jpg', jpg_800, 'image/jpeg'),
             get_att,

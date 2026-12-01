@@ -33,10 +33,9 @@
     "unverified": "wprs_rest::post_formats::_post_format_wp_get_object_terms is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/post-formats.php:get_post_format": {
-    "rust": "wprs-rest::posts::post_format",
+    "rust": "wprs-theme::classic::post::get_post_format_for",
     "cases": [
-      "http:rest-post",
-      "http:rest-posts"
+      "editor:administrator:flow-aside-post-list"
     ]
   },
   "function:wp-includes/post-formats.php:get_post_format_link": {
