@@ -36,17 +36,26 @@ if ($mode === 'mirror-site-health') {
     $stmt->execute();
     $tgt_row = $stmt->get_result()->fetch_assoc();
     if (!$ref_row || !$tgt_row) {
-        throw new RuntimeException("Both servers must have written $name");
-    }
-    $ref_counts = json_decode($ref_row['option_value'], true, 512, JSON_THROW_ON_ERROR);
-    $tgt_counts = json_decode(wprs_decode_stored($tgt_row['option_value']), true, 512, JSON_THROW_ON_ERROR);
-    foreach (['good', 'recommended', 'critical'] as $k) {
-        if (!isset($ref_counts[$k]) || !is_int($ref_counts[$k]) || !isset($tgt_counts[$k]) || !is_int($tgt_counts[$k])) {
-            throw new RuntimeException("Invalid site health counts in $name");
+        $data['site_health_error'] = [
+            'field' => $name, 'reference_written' => (bool) $ref_row, 'target_written' => (bool) $tgt_row,
+        ];
+    } else {
+        $ref_counts = json_decode($ref_row['option_value'], true);
+        $tgt_counts = json_decode(wprs_decode_stored($tgt_row['option_value']), true);
+        $valid_counts = static function ($counts) {
+            foreach (['good', 'recommended', 'critical'] as $k) {
+                if (!isset($counts[$k]) || !is_int($counts[$k])) { return false; }
+            }
+            return true;
+        };
+        if (!$valid_counts($ref_counts) || !$valid_counts($tgt_counts)
+            || array_sum($ref_counts) !== array_sum($tgt_counts)) {
+            $data['site_health_error'] = ['field' => $name, 'reference' => $ref_counts, 'target' => $tgt_counts];
         }
     }
-    if (array_sum($ref_counts) !== array_sum($tgt_counts)) {
-        throw new RuntimeException('Site health test count mismatch: ref=' . array_sum($ref_counts) . ' target=' . array_sum($tgt_counts));
+    if (isset($data['site_health_error'])) {
+        $write();
+        return;
     }
     $value = wprs_encode_stored(maybe_unserialize($ref_row['option_value']));
     $update = $target->prepare('UPDATE wp_options SET option_value = ? WHERE option_name = ?');
@@ -235,6 +244,8 @@ switch ($program) {
         $recurring($now - 60, 'daily', DAY_IN_SECONDS, 'wp_privacy_personal_data_cleanup_requests');
         break;
     case 'site-health-scheduled-check':
+        // A result left by an earlier suite cannot prove this event ran.
+        delete_transient('health-check-site-status-result');
         $recurring($now - 60, 'weekly', WEEK_IN_SECONDS, 'wp_site_health_scheduled_check');
         break;
     case 'update-comment-type-batch':

@@ -9,6 +9,9 @@ mod admin;
 mod ai_obj_vectors;
 #[path = "server/assets.rs"]
 mod assets;
+mod auto_extensions {
+    include!(concat!(env!("OUT_DIR"), "/auto_extensions.rs"));
+}
 #[path = "vectors/author_template_vectors.rs"]
 mod author_template_vectors;
 #[path = "vectors/autoload_vectors.rs"]
@@ -559,6 +562,25 @@ enum Command {
         #[arg(long)]
         debug: bool,
     },
+    /// Scaffold a new Rust plugin or theme under `wp-content/` (SPEC §9.5).
+    New {
+        #[command(subcommand)]
+        kind: NewCommand,
+    },
+    /// Check database connectivity, schema version, file permissions, themes and extensions (SPEC §9.7).
+    Doctor {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// Installation directory containing wp-includes, wp-admin and wp-content.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+    },
+    /// Rebuild `wprs` with any plugins or themes in `wp-content/` and report per-plugin diagnostics (SPEC §9.5).
+    Build {
+        /// Build with `--release` optimizations (default: true).
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        release: bool,
+    },
     #[cfg(feature = "harness-commands")]
     /// Generate the development parity ledger from the harness's JSON inventory.
     Parity {
@@ -570,6 +592,26 @@ enum Command {
         report: Vec<PathBuf>,
         #[arg(long, default_value = "docs/PARITY.md")]
         output: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum NewCommand {
+    /// Scaffold a Rust plugin in `wp-content/plugins/<name>/`.
+    Plugin {
+        /// Plugin slug (lowercase letters, digits, hyphens).
+        name: String,
+        /// Installation directory containing `wp-content/`.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+    },
+    /// Scaffold a Rust theme in `wp-content/themes/<name>/`.
+    Theme {
+        /// Theme slug (lowercase letters, digits, hyphens).
+        name: String,
+        /// Installation directory containing `wp-content/`.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
     },
 }
 
@@ -586,6 +628,7 @@ struct Ctx {
     connection: wprs_db::Connection,
     database: Arc<wprs_db::Database>,
     hooks: wprs_hooks::Hooks<Self>,
+    plugins: Arc<wprs_sdk::PluginRegistry<Self>>,
     cache: wprs_cache::ObjectCache,
     rewrite_cache: wprs_query::rewrite::RewriteCache,
     deferred: Option<wprs_model::ModelError>,
@@ -600,6 +643,7 @@ struct Ctx {
     user_agent: Option<Vec<u8>>,
     /// `$_SERVER['HTTP_REFERER']`.
     http_referer: Option<Vec<u8>>,
+    http_accept_encoding: Option<Vec<u8>>,
     http_origin: Option<Vec<u8>>,
     method_override: Option<Vec<u8>>,
     /// `$_COOKIE`: names with values URL-decoded as PHP does.
@@ -661,6 +705,7 @@ impl Ctx {
             connection,
             database,
             hooks: wprs_hooks::Hooks::default(),
+            plugins: Arc::new(wprs_sdk::PluginRegistry::new()),
             cache: wprs_cache::ObjectCache::default(),
             rewrite_cache: Default::default(),
             deferred: None,
@@ -674,6 +719,7 @@ impl Ctx {
             request_ip: None,
             user_agent: None,
             http_referer: None,
+            http_accept_encoding: None,
             http_origin: None,
             method_override: None,
             cookies: Vec::new(),
@@ -703,6 +749,7 @@ impl Ctx {
         Ctx {
             entities: Arc::clone(&state.entities),
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
+            plugins: Arc::clone(&state.plugins),
             cache: wprs_cache::ObjectCache::new(false, 1),
             secrets: Arc::clone(&state.secrets),
             unported_login_constant: state.unported_login_constant,
@@ -714,6 +761,15 @@ impl Ctx {
             ..Ctx::new(method, Arc::clone(&state.database), connection)
         }
     }
+
+    /// WordPress `AUTOSAVE_INTERVAL` constant (default 60 seconds).
+    pub(crate) fn autosave_interval(&self) -> i64 {
+        self.wp_constants
+            .get("AUTOSAVE_INTERVAL")
+            .map(config::Constant::to_int)
+            .filter(|&n| n > 0)
+            .unwrap_or(60)
+    }
 }
 
 struct Boot {
@@ -721,6 +777,7 @@ struct Boot {
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
+    plugins: Arc<wprs_sdk::PluginRegistry<Ctx>>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
@@ -785,13 +842,8 @@ fn log_request_sql(path: &str, query: &str, status: u16, queries: &[String]) {
 }
 
 /// Constants whose REST post-write effects (trash lifetime, revision limits,
-/// media trash, autosaves) are not ported; their defaults are.
-const WRITE_CONSTANTS: &[&str] = &[
-    "EMPTY_TRASH_DAYS",
-    "WP_POST_REVISIONS",
-    "MEDIA_TRASH",
-    "AUTOSAVE_INTERVAL",
-];
+/// media trash) are not ported; their defaults are.
+const WRITE_CONSTANTS: &[&str] = &["EMPTY_TRASH_DAYS", "WP_POST_REVISIONS", "MEDIA_TRASH"];
 
 /// Constants whose wp-login.php effects (cookie paths/names, SSL, relocation,
 /// script concatenation and compression, locale) are not ported.
@@ -845,6 +897,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
     let http_referer = request
         .headers()
         .get("referer")
+        .map(|v| v.as_bytes().to_vec());
+    let http_accept_encoding = request
+        .headers()
+        .get("accept-encoding")
         .map(|v| v.as_bytes().to_vec());
     let request_host = request
         .headers()
@@ -978,6 +1034,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             request_ip,
             user_agent,
             http_referer,
+            http_accept_encoding,
             http_origin,
             method_override,
             cookies,
@@ -997,6 +1054,13 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             None => ctx.theme.chrome_frame = true,
         }
         let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
+        if !installing && !state.plugins.is_empty() {
+            let active = active_plugin_files(&mut ctx);
+            for err in state.plugins.load_active(&active, &mut ctx) {
+                tracing::error!(%err, path, "Compiled plugin failed during load");
+            }
+            wprs_sdk::hooks::do_action(&mut ctx, wprs_sdk::hooks::PLUGINS_LOADED, &[]);
+        }
         if !installing && let Err(error) = admin::theme_switch::wp_widgets_init(&mut ctx) {
             tracing::warn!(%error, path, "WordPress behavior is not implemented");
             let _ = sender.send(not_implemented("wp_widgets_init"));
@@ -1078,6 +1142,19 @@ async fn front_entry(
         Some(boot) => entry_point(State(boot), request).await.into_response(),
         None => setup_config::entry(front, request).await,
     }
+}
+
+/// Extract active plugin files from the `active_plugins` option.
+fn active_plugin_files(ctx: &mut Ctx) -> Vec<String> {
+    let Ok(wprs_php::Value::Array(arr)) = wprs_options::get(ctx, "active_plugins", None) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|(_, value)| match value {
+            wprs_php::Value::String(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The compiled classic themes (ADR 0014).
@@ -1177,6 +1254,7 @@ fn boot(
             .is_some_and(config::Constant::to_bool),
         database: Arc::new(database),
         hooks: Arc::new(hooks),
+        plugins: Arc::new(wprs_sdk::PluginRegistry::new()),
         entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
         workers: rayon::ThreadPoolBuilder::new()
             .num_threads(usize::from(workers))
@@ -1403,6 +1481,16 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             fetch_attachments,
             debug,
         )?,
+        Command::New { kind } => match kind {
+            NewCommand::Plugin { name, root } => {
+                tooling::new_extension(tooling::ExtensionKind::Plugin, &name, &root)?
+            }
+            NewCommand::Theme { name, root } => {
+                tooling::new_extension(tooling::ExtensionKind::Theme, &name, &root)?
+            }
+        },
+        Command::Doctor { config, root } => tooling::doctor(&config, &root)?,
+        Command::Build { release } => tooling::build_site(release)?,
         #[cfg(feature = "harness-commands")]
         Command::Parity {
             inventory,
@@ -1829,6 +1917,51 @@ impl wprs_rest::RestContext for Ctx {
     }
     fn available_languages(&mut self) -> Result<Vec<Vec<u8>>, String> {
         login::get_available_languages(self)
+    }
+    fn compiled_plugins(&self) -> Vec<wprs_rest::CompiledPlugin> {
+        self.plugins
+            .list()
+            .into_iter()
+            .map(|meta| wprs_rest::CompiledPlugin {
+                slug: meta.slug,
+                file: meta.file,
+                name: meta.name,
+                version: meta.version,
+                description: meta.description,
+                author: meta.author,
+                author_uri: meta.author_uri,
+                plugin_uri: meta.plugin_uri,
+                text_domain: meta.text_domain,
+                requires_wp: meta.requires_wp,
+                requires_php: meta.requires_php,
+            })
+            .collect()
+    }
+    fn activate_compiled_plugin(&mut self, file: &str) -> Result<bool, String> {
+        let registry = Arc::clone(&self.plugins);
+        if registry.get(file).is_none() {
+            return Ok(false);
+        }
+        registry.activate(file, self).map_err(|e| e.to_string())?;
+        wprs_sdk::hooks::do_action(
+            self,
+            wprs_sdk::hooks::ACTIVATED_PLUGIN,
+            &[wprs_php::Value::String(file.as_bytes().to_vec())],
+        );
+        Ok(true)
+    }
+    fn deactivate_compiled_plugin(&mut self, file: &str) -> Result<bool, String> {
+        let registry = Arc::clone(&self.plugins);
+        if registry.get(file).is_none() {
+            return Ok(false);
+        }
+        registry.deactivate(file, self).map_err(|e| e.to_string())?;
+        wprs_sdk::hooks::do_action(
+            self,
+            wprs_sdk::hooks::DEACTIVATED_PLUGIN,
+            &[wprs_php::Value::String(file.as_bytes().to_vec())],
+        );
+        Ok(true)
     }
     fn insert_rest_comment(
         &mut self,

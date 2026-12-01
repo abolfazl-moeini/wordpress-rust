@@ -156,7 +156,7 @@ def cases(native, root, local, binary, config, selected, fetch):
                         if method == 'SCHEDULER':
                             errors, stable = run_scheduler(local, binary, config, root, fetch)
                         else:
-                            errors, stable = run_request(method, query, form, fetch, base)
+                            errors, stable, statuses = run_request(method, query, form, fetch, base)
                         if stable:
                             steps = []
                             if name == 'site-health-scheduled-check':
@@ -166,6 +166,12 @@ def cases(native, root, local, binary, config, selected, fetch):
                                 [checkpoint_php, 'restore', program_checkpoint],
                             ])
                             chain(*steps)
+                            if name == 'site-health-scheduled-check':
+                                health_error = json.loads(payload.read_text()).get('site_health_error')
+                                if health_error is not None:
+                                    health_error['http_status'] = statuses
+                                    print(f'{SUITE}/{name}: {json.dumps(health_error)}', flush=True)
+                                    errors.append(health_error)
                             after = checked('compare')
                             if not after['passed']:
                                 errors.append({'field': 'database-state', 'differences': after['differences']})
@@ -228,7 +234,7 @@ def run_scheduler(local, binary, config, root, fetch):
 
 
 def run_request(method, query, form, fetch, base):
-    """Send the request to both servers at once; returns (errors, stable).
+    """Send the request to both servers at once.
     Stable means program setup and both requests fell in one second."""
     origins = {'reference': instance.reference_base(), 'wprs': base}
     path = '/wp-cron.php' + ('?' + query if query else '')
@@ -249,11 +255,12 @@ def run_request(method, query, form, fetch, base):
     for thread in threads:
         thread.join()
     if not fixed_clock.active() and int(time.time()) != started:
-        return [], False
+        return [], False, {}
     for side in origins:
         if side not in responses:
             raise RuntimeError('Cron request failed')
-    return [d for d in differences(normalized(responses['reference']), normalized(responses['wprs']))], True
+    statuses = {side: responses[side]['status'] for side in origins}
+    return list(differences(normalized(responses['reference']), normalized(responses['wprs']))), True, statuses
 
 
 if __name__ == '__main__':

@@ -2812,3 +2812,524 @@ fn block_probe_output(ctx: &mut Ctx, path: &str, html: &[u8]) -> serde_json::Val
     }
     row
 }
+
+/// Extension kind scaffolded by `wprs new <plugin|theme> <name>` (SPEC §9.5).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExtensionKind {
+    Plugin,
+    Theme,
+}
+
+fn validate_extension_slug(name: &str) -> Result<String> {
+    let slug = name.trim();
+    if slug.is_empty() || slug.len() > 64 {
+        return Err("extension slug must be 1..=64 characters".into());
+    }
+    if slug.starts_with('-')
+        || slug.ends_with('-')
+        || slug.contains("--")
+        || !slug
+            .bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    {
+        return Err(format!(
+            "invalid extension slug {slug:?}: use lowercase ASCII letters, digits, and single hyphens"
+        )
+        .into());
+    }
+    Ok(slug.to_owned())
+}
+
+fn title_case_slug(slug: &str) -> String {
+    slug.split('-')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+fn pascal_case_slug(slug: &str) -> String {
+    let raw: String = slug
+        .split('-')
+        .filter(|part| !part.is_empty())
+        .map(|part| {
+            let mut chars = part.chars();
+            match chars.next() {
+                Some(first) => first.to_ascii_uppercase().to_string() + chars.as_str(),
+                None => String::new(),
+            }
+        })
+        .collect();
+    if raw.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+        format!("Ext{raw}")
+    } else {
+        raw
+    }
+}
+
+/// Scaffold a new Rust plugin or theme under `wp-content/{plugins,themes}/<slug>/`.
+pub fn scaffold_extension(
+    kind: ExtensionKind,
+    name: &str,
+    root: &Path,
+) -> Result<serde_json::Value> {
+    let slug = validate_extension_slug(name)?;
+    let (subdir, kind_str, crate_prefix) = match kind {
+        ExtensionKind::Plugin => ("wp-content/plugins", "plugin", "wprs-plugin"),
+        ExtensionKind::Theme => ("wp-content/themes", "theme", "wprs-theme"),
+    };
+    let dir = root.join(subdir).join(&slug);
+    if dir.exists() {
+        return Err(format!("destination already exists: {}", dir.display()).into());
+    }
+    let src_dir = dir.join("src");
+    std::fs::create_dir_all(&src_dir)?;
+
+    let title = title_case_slug(&slug);
+    let struct_name = pascal_case_slug(&slug);
+    let sdk_version = wprs_sdk::SDK_VERSION;
+    let crate_name = format!("{crate_prefix}-{slug}");
+
+    let mut created_files = Vec::new();
+    match kind {
+        ExtensionKind::Plugin => {
+            let cargo_toml = format!(
+                r#"[package]
+name = "{crate_name}"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+description = "{title} plugin for wprs"
+
+[package.metadata.wprs]
+name = "{title}"
+version = "0.1.0"
+description = "{title} plugin for wprs."
+author = ""
+text_domain = "{slug}"
+sdk_version = "{sdk_version}"
+
+[dependencies]
+wprs-sdk = {{ path = "../../../wp-includes/wprs-sdk" }}
+"#
+            );
+            let lib_rs = format!(
+                r#"#![forbid(unsafe_code)]
+//! {title} — WordPress Rust plugin scaffolded by `wprs new plugin {slug}`.
+
+use wprs_sdk::prelude::*;
+
+pub struct {struct_name};
+
+impl<C> Plugin<C> for {struct_name}
+where
+    C: wprs_sdk::core_hooks::HookContext + 'static,
+{{
+    fn meta(&self) -> PluginMeta {{
+        PluginMeta::new("{slug}", "{title}", "0.1.0")
+            .with_description("{title} plugin for wprs.")
+            .with_text_domain("{slug}")
+    }}
+
+    fn load(&self, cx: &mut C) {{
+        add_filter(cx, hooks::THE_CONTENT, 10, |_cx, content: String| content);
+    }}
+}}
+"#
+            );
+            std::fs::write(dir.join("Cargo.toml"), cargo_toml)?;
+            std::fs::write(src_dir.join("lib.rs"), lib_rs)?;
+            created_files.push(format!("{subdir}/{slug}/Cargo.toml"));
+            created_files.push(format!("{subdir}/{slug}/src/lib.rs"));
+        }
+        ExtensionKind::Theme => {
+            let cargo_toml = format!(
+                r#"[package]
+name = "{crate_name}"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-or-later"
+description = "{title} theme for wprs"
+
+[package.metadata.wprs]
+name = "{title}"
+version = "0.1.0"
+text_domain = "{slug}"
+sdk_version = "{sdk_version}"
+
+[dependencies]
+wprs-sdk = {{ path = "../../../wp-includes/wprs-sdk" }}
+"#
+            );
+            let style_css = format!(
+                r#"/*
+Theme Name: {title}
+Version: 0.1.0
+Description: {title} theme for wprs.
+Text Domain: {slug}
+*/
+"#
+            );
+            let lib_rs = format!(
+                r#"#![forbid(unsafe_code)]
+//! {title} — WordPress Rust theme scaffolded by `wprs new theme {slug}`.
+
+pub const SLUG: &str = "{slug}";
+pub const NAME: &str = "{title}";
+pub const VERSION: &str = "0.1.0";
+"#
+            );
+            std::fs::write(dir.join("Cargo.toml"), cargo_toml)?;
+            std::fs::write(dir.join("style.css"), style_css)?;
+            std::fs::write(src_dir.join("lib.rs"), lib_rs)?;
+            created_files.push(format!("{subdir}/{slug}/Cargo.toml"));
+            created_files.push(format!("{subdir}/{slug}/style.css"));
+            created_files.push(format!("{subdir}/{slug}/src/lib.rs"));
+        }
+    }
+
+    Ok(json!({
+        "kind": kind_str,
+        "slug": slug,
+        "name": title,
+        "crate_name": crate_name,
+        "sdk_version": sdk_version,
+        "path": dir.display().to_string(),
+        "files": created_files,
+    }))
+}
+
+/// CLI entry point for `wprs new plugin|theme <name>`.
+pub fn new_extension(kind: ExtensionKind, name: &str, root: &Path) -> Result<()> {
+    let report = scaffold_extension(kind, name, root)?;
+    println!("{report}");
+    Ok(())
+}
+
+fn dir_writable(path: &Path) -> bool {
+    if !path.is_dir() {
+        return false;
+    }
+    let probe = path.join(format!(".wprs-doctor-probe-{}", std::process::id()));
+    match std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&probe)
+    {
+        Ok(_) => {
+            let _ = std::fs::remove_file(&probe);
+            true
+        }
+        Err(_) => false,
+    }
+}
+
+/// CLI entry point for `wprs doctor` (SPEC §9.7): checks config, database
+/// connectivity, schema/db_version, writable directories, active theme, and
+/// compiled/discovered extensions.
+pub fn doctor(config_path: &Path, root: &Path) -> Result<()> {
+    let mut healthy = true;
+    let mut checks = serde_json::Map::new();
+
+    // 1. Config check
+    let cfg = match config::Config::read(config_path) {
+        Ok(cfg) => {
+            checks.insert(
+                "config".into(),
+                json!({"ok": true, "path": config_path.display().to_string()}),
+            );
+            Some(cfg)
+        }
+        Err(error) => {
+            healthy = false;
+            checks.insert(
+                "config".into(),
+                json!({"ok": false, "path": config_path.display().to_string(), "error": error.to_string()}),
+            );
+            None
+        }
+    };
+
+    // 2. Database & schema check
+    let mut active_stylesheet: Option<String> = None;
+    let mut active_template: Option<String> = None;
+    if let Some(cfg) = &cfg {
+        match wprs_db::Database::connect(&cfg.database) {
+            Ok(database) => {
+                let db_arc = Arc::new(database);
+                let pool_ok = db_arc.probe_pool();
+                match db_arc.connection() {
+                    Ok(conn) => {
+                        let mut ctx = Ctx::new("DOCTOR", Arc::clone(&db_arc), conn);
+                        let opt = |ctx: &mut Ctx, name: &str| -> Option<String> {
+                            match wprs_options::get(ctx, name, None) {
+                                Ok(wprs_php::Value::String(bytes)) => {
+                                    Some(String::from_utf8_lossy(&bytes).into_owned())
+                                }
+                                Ok(wprs_php::Value::Int(n)) => Some(n.to_string()),
+                                _ => None,
+                            }
+                        };
+                        let db_version = opt(&mut ctx, "db_version");
+                        let siteurl = opt(&mut ctx, "siteurl");
+                        let home = opt(&mut ctx, "home");
+                        active_stylesheet = opt(&mut ctx, "stylesheet");
+                        active_template = opt(&mut ctx, "template");
+                        let installed = db_version.is_some();
+                        if !installed || pool_ok.is_err() {
+                            healthy = false;
+                        }
+                        checks.insert(
+                            "database".into(),
+                            json!({
+                                "ok": installed && pool_ok.is_ok(),
+                                "installed": installed,
+                                "db_version": db_version,
+                                "siteurl": siteurl,
+                                "home": home,
+                                "stylesheet": active_stylesheet,
+                                "template": active_template,
+                            }),
+                        );
+                    }
+                    Err(error) => {
+                        healthy = false;
+                        checks.insert(
+                            "database".into(),
+                            json!({"ok": false, "error": error.to_string()}),
+                        );
+                    }
+                }
+            }
+            Err(error) => {
+                healthy = false;
+                checks.insert(
+                    "database".into(),
+                    json!({"ok": false, "error": error.to_string()}),
+                );
+            }
+        }
+    }
+
+    // 3. Filesystem & permissions check
+    let wp_includes = root.join("wp-includes");
+    let wp_admin = root.join("wp-admin");
+    let wp_content = root.join("wp-content");
+    let uploads = wp_content.join("uploads");
+    let languages = wp_content.join("languages");
+    let uploads_ok = !uploads.exists() || dir_writable(&uploads);
+    let fs_ok = wp_includes.is_dir() && wp_admin.is_dir() && wp_content.is_dir() && uploads_ok;
+    if !fs_ok {
+        healthy = false;
+    }
+    checks.insert(
+        "filesystem".into(),
+        json!({
+            "ok": fs_ok,
+            "root": root.display().to_string(),
+            "wp_includes": wp_includes.is_dir(),
+            "wp_admin": wp_admin.is_dir(),
+            "wp_content": wp_content.is_dir(),
+            "uploads_exists": uploads.is_dir(),
+            "uploads_writable": uploads_ok,
+            "languages_exists": languages.is_dir(),
+        }),
+    );
+
+    // 4. Active theme check
+    let bundled_themes = [
+        "twentytwentyfive",
+        "twentytwentyfour",
+        "twentytwentythree",
+        "twentytwentyone",
+    ];
+    if let Some(sheet) = &active_stylesheet {
+        let theme_dir = wp_content.join("themes").join(sheet);
+        let known = bundled_themes.contains(&sheet.as_str())
+            || theme_dir.is_dir()
+            || crate::auto_extensions::DISCOVERED_THEMES
+                .iter()
+                .any(|t| t.slug == sheet);
+        if !known {
+            healthy = false;
+        }
+        checks.insert(
+            "active_theme".into(),
+            json!({
+                "ok": known,
+                "stylesheet": sheet,
+                "template": active_template,
+                "directory_exists": theme_dir.is_dir(),
+            }),
+        );
+    }
+
+    // 5. Discovered extensions report
+    let plugins: Vec<_> = crate::auto_extensions::DISCOVERED_PLUGINS
+        .iter()
+        .map(|ext| {
+            json!({
+                "slug": ext.slug,
+                "crate": ext.crate_name,
+                "name": ext.name,
+                "version": ext.version,
+                "sdk_version": ext.sdk_version,
+            })
+        })
+        .collect();
+    let themes: Vec<_> = crate::auto_extensions::DISCOVERED_THEMES
+        .iter()
+        .map(|ext| {
+            json!({
+                "slug": ext.slug,
+                "crate": ext.crate_name,
+                "name": ext.name,
+                "version": ext.version,
+                "sdk_version": ext.sdk_version,
+            })
+        })
+        .collect();
+
+    let report = json!({
+        "healthy": healthy,
+        "sdk_version": wprs_sdk::SDK_VERSION,
+        "checks": checks,
+        "discovered_plugins": plugins,
+        "discovered_themes": themes,
+    });
+    println!("{report}");
+    if !healthy {
+        return Err("wprs doctor found one or more unhealthy checks".into());
+    }
+    Ok(())
+}
+
+/// Attribute a rustc/cargo diagnostic snippet to a plugin or theme under `wp-content/`.
+fn attribute_build_failure(stderr: &str) -> Option<(String, String)> {
+    for line in stderr.lines() {
+        for (kind, prefix) in [
+            ("plugin", "wp-content/plugins/"),
+            ("theme", "wp-content/themes/"),
+        ] {
+            if let Some(idx) = line.find(prefix) {
+                let rest = &line[idx + prefix.len()..];
+                if let Some(slug) = rest.split(['/', '\\', ':', ' ', '"', '\'']).next()
+                    && !slug.is_empty()
+                {
+                    return Some((kind.to_owned(), slug.to_owned()));
+                }
+            }
+        }
+    }
+    None
+}
+
+/// CLI entry point for `wprs build [--release=true|false]` (SPEC §9.5).
+/// Wraps `cargo build` and attributes compilation errors to the offending plugin
+/// or theme without touching any running server process.
+pub fn build_site(release: bool) -> Result<()> {
+    let mut cmd = std::process::Command::new("cargo");
+    cmd.arg("build");
+    if release {
+        cmd.arg("--release");
+    }
+    let output = cmd.output()?;
+    if output.status.success() {
+        let profile = if release { "release" } else { "debug" };
+        println!(
+            "{}",
+            json!({
+                "ok": true,
+                "profile": profile,
+                "binary": format!("target/{profile}/wprs"),
+                "plugins": crate::auto_extensions::DISCOVERED_PLUGINS.len(),
+                "themes": crate::auto_extensions::DISCOVERED_THEMES.len(),
+            })
+        );
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    eprint!("{stderr}");
+    if let Some((kind, slug)) = attribute_build_failure(&stderr) {
+        return Err(
+            format!("build failed in {kind} {slug:?}; running server was not touched").into(),
+        );
+    }
+    Err("cargo build failed; running server was not touched".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_failure_attribution_identifies_plugin_and_theme() {
+        let plugin_err = "error[E0425]: cannot find value `x`\n --> wp-content/plugins/reading-time/src/lib.rs:12:5\n";
+        assert_eq!(
+            attribute_build_failure(plugin_err),
+            Some(("plugin".into(), "reading-time".into()))
+        );
+        let theme_err = "error: syntax error in wp-content/themes/acme-starter/src/lib.rs:4:1";
+        assert_eq!(
+            attribute_build_failure(theme_err),
+            Some(("theme".into(), "acme-starter".into()))
+        );
+        assert_eq!(
+            attribute_build_failure("error: failed in src/main.rs"),
+            None
+        );
+    }
+
+    #[test]
+    fn scaffold_plugin_and_theme_and_reject_invalid_slugs() {
+        let base = std::env::temp_dir().join(format!(
+            "wprs-scaffold-test-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        std::fs::create_dir_all(&base).unwrap();
+
+        // Invalid slugs are rejected.
+        for bad in ["", "../escape", "Bad_Slug", "-lead", "trail-", "a--b"] {
+            assert!(
+                scaffold_extension(ExtensionKind::Plugin, bad, &base).is_err(),
+                "expected {bad:?} to be rejected"
+            );
+        }
+
+        // Valid plugin scaffold creates Cargo.toml and src/lib.rs.
+        let plugin = scaffold_extension(ExtensionKind::Plugin, "reading-time", &base).unwrap();
+        assert_eq!(plugin["slug"], "reading-time");
+        assert_eq!(plugin["crate_name"], "wprs-plugin-reading-time");
+        let manifest =
+            std::fs::read_to_string(base.join("wp-content/plugins/reading-time/Cargo.toml"))
+                .unwrap();
+        assert!(manifest.contains("[package.metadata.wprs]"));
+        assert!(manifest.contains("text_domain = \"reading-time\""));
+        let lib = std::fs::read_to_string(base.join("wp-content/plugins/reading-time/src/lib.rs"))
+            .unwrap();
+        assert!(lib.contains("pub struct ReadingTime;"));
+        assert!(lib.contains("impl<C> Plugin<C> for ReadingTime"));
+        // Refuses overwriting existing plugin folder.
+        assert!(scaffold_extension(ExtensionKind::Plugin, "reading-time", &base).is_err());
+
+        // Valid theme scaffold creates Cargo.toml, style.css, and src/lib.rs.
+        let theme = scaffold_extension(ExtensionKind::Theme, "acme-starter", &base).unwrap();
+        assert_eq!(theme["slug"], "acme-starter");
+        let style =
+            std::fs::read_to_string(base.join("wp-content/themes/acme-starter/style.css")).unwrap();
+        assert!(style.contains("Theme Name: Acme Starter"));
+        assert!(style.contains("Text Domain: acme-starter"));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}

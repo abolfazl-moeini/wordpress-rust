@@ -48,6 +48,14 @@ impl Constant {
             Self::String(value) => !value.is_empty() && value != "0",
         }
     }
+
+    pub(crate) fn to_int(&self) -> i64 {
+        match self {
+            Self::Bool(value) => i64::from(*value),
+            Self::Integer(value) => *value,
+            Self::String(value) => wprs_php::Value::String(value.as_bytes().to_vec()).to_int(),
+        }
+    }
 }
 
 #[derive(Debug)]

@@ -383,6 +383,83 @@ fn save_recently_activated(ctx: &mut Ctx, value: PhpArray) -> Result<()> {
     Ok(())
 }
 
+fn active_plugins_vec(ctx: &mut Ctx) -> Result<Vec<String>> {
+    match page::option(ctx, "active_plugins")? {
+        Value::Array(a) => {
+            let mut out = Vec::new();
+            for (_, v) in a.iter() {
+                if let Value::String(bytes) = v {
+                    out.push(lossy(bytes));
+                }
+            }
+            Ok(out)
+        }
+        Value::Bool(false) => Ok(Vec::new()),
+        _ => unsupported("a non-array active_plugins option"),
+    }
+}
+
+fn save_active_plugins(ctx: &mut Ctx, mut files: Vec<String>) -> Result<()> {
+    files.sort();
+    files.dedup();
+    let mut arr = PhpArray::new();
+    for (idx, file) in files.into_iter().enumerate() {
+        arr.insert(Key::Int(idx as i64), Value::String(file.into_bytes()));
+    }
+    wprs_options::update(ctx, "active_plugins", Value::Array(arr), &Value::Null)
+        .map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// Activate a compiled-in plugin if `plugin` matches one registered on `ctx.plugins`.
+/// Returns `Ok(true)` if activated (or already active), `Ok(false)` if not a compiled plugin.
+fn try_activate_compiled(ctx: &mut Ctx, plugin: &[u8]) -> Result<bool> {
+    let key = lossy(php_trim(plugin));
+    let registry = std::sync::Arc::clone(&ctx.plugins);
+    let Some(meta) = registry.meta(&key) else {
+        return Ok(false);
+    };
+    let file = meta.file.clone();
+    let mut active = active_plugins_vec(ctx)?;
+    if !active.iter().any(|f| f == &file) {
+        active.push(file.clone());
+        save_active_plugins(ctx, active)?;
+        let mut recent = recently_activated(ctx)?;
+        recent.remove(&Key::from_bytes(file.as_bytes().to_vec()));
+        save_recently_activated(ctx, recent)?;
+        registry.activate(&file, ctx).map_err(|e| e.to_string())?;
+        wprs_sdk::hooks::do_action(
+            ctx,
+            wprs_sdk::hooks::ACTIVATED_PLUGIN,
+            &[Value::String(file.into_bytes())],
+        );
+    }
+    Ok(true)
+}
+
+/// Deactivate a compiled-in plugin if active. Returns `Ok(true)` if it was active.
+fn try_deactivate_compiled(ctx: &mut Ctx, plugin: &[u8]) -> Result<bool> {
+    let key = lossy(php_trim(plugin));
+    let registry = std::sync::Arc::clone(&ctx.plugins);
+    let Some(meta) = registry.meta(&key) else {
+        return Ok(false);
+    };
+    let file = meta.file.clone();
+    let mut active = active_plugins_vec(ctx)?;
+    if !active.iter().any(|f| f == &file) {
+        return Ok(false);
+    }
+    active.retain(|f| f != &file);
+    save_active_plugins(ctx, active)?;
+    registry.deactivate(&file, ctx).map_err(|e| e.to_string())?;
+    wprs_sdk::hooks::do_action(
+        ctx,
+        wprs_sdk::hooks::DEACTIVATED_PLUGIN,
+        &[Value::String(file.into_bytes())],
+    );
+    Ok(true)
+}
+
 /// The `$_POST['checked']` (or $_REQUEST) plugin list, unslashed.
 fn checked(request: &Request, from_request: bool) -> Result<Vec<Vec<u8>>> {
     let value = request
@@ -435,6 +512,14 @@ fn action_request(
             if let Some(ays) = check_referer(ctx, admin, request, &nonce_action)? {
                 return Ok(Some(ays));
             }
+            if !ctx.plugins.is_empty() && try_activate_compiled(ctx, plugin)? {
+                return redirect(
+                    ctx,
+                    admin,
+                    &format!("plugins.php?activate=true&{}", state.query()),
+                )
+                .map(Some);
+            }
             // activate_plugin(): validate_plugin() fails before any load.
             let message = invalid_plugin(plugin)?;
             die(ctx, admin, message)
@@ -455,9 +540,10 @@ fn action_request(
             if plugins.is_empty() {
                 return redirect(ctx, admin, &back).map(Some);
             }
-            // activate_plugins(): each fails validate_plugin(); the errors
-            // are not shown.
             for plugin in &plugins {
+                if !ctx.plugins.is_empty() && try_activate_compiled(ctx, plugin)? {
+                    continue;
+                }
                 invalid_plugin(plugin)?;
             }
             let mut recent = recently_activated(ctx)?;
@@ -483,6 +569,9 @@ fn action_request(
             let nonce_action = [b"deactivate-plugin_".as_slice(), plugin].concat();
             if let Some(ays) = check_referer(ctx, admin, request, &nonce_action)? {
                 return Ok(Some(ays));
+            }
+            if !ctx.plugins.is_empty() {
+                let _ = try_deactivate_compiled(ctx, plugin)?;
             }
             // deactivate_plugins(): nothing is active, so plugin_basename()
             // of the name changes nothing; recently_activated keeps the name
@@ -514,8 +603,27 @@ fn action_request(
             if let Some(ays) = check_referer(ctx, admin, request, b"bulk-plugins")? {
                 return Ok(Some(ays));
             }
-            // Only active plugins are deactivated: none.
-            checked(request, false)?;
+            let plugins = checked(request, false)?;
+            let mut deactivated_any = false;
+            if !ctx.plugins.is_empty() {
+                let now = wprs_auth::cookie::AuthContext::now(ctx);
+                let mut recent = recently_activated(ctx)?;
+                for plugin in &plugins {
+                    if try_deactivate_compiled(ctx, plugin)? {
+                        recent.insert(Key::from_bytes(plugin.clone()), Value::Int(now));
+                        deactivated_any = true;
+                    }
+                }
+                if deactivated_any {
+                    save_recently_activated(ctx, recent)?;
+                    return redirect(
+                        ctx,
+                        admin,
+                        &format!("plugins.php?deactivate-multi=true&{}", state.query()),
+                    )
+                    .map(Some);
+                }
+            }
             redirect(ctx, admin, &back).map(Some)
         }
         b"delete-selected" => {
@@ -650,8 +758,16 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         );
     }
     match page::option(ctx, "active_plugins")? {
-        Value::Array(a) if a.is_empty() => {}
-        Value::Array(_) => return unsupported("active plugins (no plugin code can run)"),
+        Value::Array(a) => {
+            for (_, v) in a.iter() {
+                let Value::String(bytes) = v else {
+                    return unsupported("active plugins (no plugin code can run)");
+                };
+                if ctx.plugins.get(&lossy(bytes)).is_none() {
+                    return unsupported("active plugins (no plugin code can run)");
+                }
+            }
+        }
         _ => return unsupported("a non-array active_plugins option"),
     }
     // WP_Plugins_List_Table::__construct().
@@ -748,18 +864,46 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
     if s_raw.as_ref().is_some_and(|s| !s.is_empty()) {
         status = "search".into();
     }
-    // Every list is empty: an unknown or empty status falls back to all.
-    if !matches!(status.as_str(), "all" | "search") {
+    let has_compiled = !ctx.plugins.is_empty();
+    let valid_status = if has_compiled {
+        matches!(status.as_str(), "all" | "active" | "inactive" | "search")
+    } else {
+        matches!(status.as_str(), "all" | "search")
+    };
+    if !valid_status {
         status = "all".into();
     }
     super::themes::update_settings(ctx, &mut admin)?;
-    super::themes::item_counts(
-        ctx,
-        &mut admin,
-        Some(
-            "{\"all\":[],\"search\":[],\"active\":[],\"inactive\":[],\"recently_activated\":[],\"upgrade\":[],\"mustuse\":[],\"dropins\":[],\"paused\":[]}",
-        ),
-    )?;
+    let counts_json = if has_compiled {
+        let all_meta = ctx.plugins.list();
+        let active = active_plugins_vec(ctx)?;
+        let all_files: Vec<String> = all_meta.iter().map(|m| m.file.clone()).collect();
+        let active_files: Vec<String> = all_meta
+            .iter()
+            .filter(|m| active.iter().any(|a| a == &m.file))
+            .map(|m| m.file.clone())
+            .collect();
+        let inactive_files: Vec<String> = all_meta
+            .iter()
+            .filter(|m| !active.iter().any(|a| a == &m.file))
+            .map(|m| m.file.clone())
+            .collect();
+        serde_json::json!({
+            "all": all_files,
+            "search": [],
+            "active": active_files,
+            "inactive": inactive_files,
+            "recently_activated": [],
+            "upgrade": [],
+            "mustuse": [],
+            "dropins": [],
+            "paused": [],
+        })
+        .to_string()
+    } else {
+        "{\"all\":[],\"search\":[],\"active\":[],\"inactive\":[],\"recently_activated\":[],\"upgrade\":[],\"mustuse\":[],\"dropins\":[],\"paused\":[]}".to_string()
+    };
+    super::themes::item_counts(ctx, &mut admin, Some(&counts_json))?;
     admin.enqueue_script("plugin-install")?;
     admin.enqueue_script("thickbox")?;
     admin.enqueue_style("thickbox")?;
@@ -951,28 +1095,106 @@ fn display(
     let foot = list_table::column_headers(ctx, &COLUMNS, hidden, "name", &sort, 2)?;
     let colspan = list_table::column_count(&COLUMNS, hidden);
     let s = request.request_value_slashed("s");
-    let no_items = match s {
-        Some(Value::String(s)) if !s.is_empty() && s != b"0" => {
-            let shown = esc_html(ctx, &wprs_php::functions::urldecode(&unslash(&s)))?;
-            let mut text = format!("No plugins found for: <strong>{shown}</strong>.");
-            if admin.can(ctx, "install_plugins")? {
-                let encoded = lossy(&wprs_formatting::query_arg::urlencode(shown.as_bytes()));
-                let url = crate::login::admin_url(
-                    ctx,
-                    &format!("plugin-install.php?tab=search&s={encoded}"),
-                    "admin",
-                )?;
-                let url = esc_url(ctx, &url)?;
-                text.push_str(&format!(
-                    " <a href=\"{url}\">Search for plugins in the WordPress Plugin Directory.</a>"
-                ));
+    let rows_html = if !ctx.plugins.is_empty() {
+        let all_meta = ctx.plugins.list();
+        let active = active_plugins_vec(ctx)?;
+        let search_needle = match s.as_ref() {
+            Some(Value::String(raw)) if !raw.is_empty() && raw != b"0" => {
+                Some(lossy(&unslash(raw)).to_ascii_lowercase())
             }
-            text
+            _ => None,
+        };
+        let mut tbody = String::new();
+        for meta in &all_meta {
+            let is_active = active.iter().any(|f| f == &meta.file);
+            if status == "active" && !is_active {
+                continue;
+            }
+            if status == "inactive" && is_active {
+                continue;
+            }
+            if let Some(needle) = &search_needle {
+                let hay = format!(
+                    "{} {} {} {}",
+                    meta.name, meta.description, meta.author, meta.slug
+                )
+                .to_ascii_lowercase();
+                if !hay.contains(needle) {
+                    continue;
+                }
+            }
+            let row_class = if is_active { "active" } else { "inactive" };
+            let slug_attr = esc_attr(ctx, meta.slug.as_bytes())?;
+            let file_attr = esc_attr(ctx, meta.file.as_bytes())?;
+            let name_html = esc_html(ctx, meta.name.as_bytes())?;
+            let desc_html = esc_html(ctx, meta.description.as_bytes())?;
+            let encoded_file = lossy(&wprs_formatting::query_arg::urlencode(meta.file.as_bytes()));
+            let (action_name, action_label, nonce_prefix) = if is_active {
+                ("deactivate", "Deactivate", "deactivate-plugin_")
+            } else {
+                ("activate", "Activate", "activate-plugin_")
+            };
+            let action_nonce = page::nonce(ctx, &format!("{nonce_prefix}{}", meta.file))?;
+            let action_url = crate::login::admin_url(
+                ctx,
+                &format!(
+                    "plugins.php?action={action_name}&plugin={encoded_file}&_wpnonce={action_nonce}"
+                ),
+                "admin",
+            )?;
+            let action_url = esc_url(ctx, &action_url)?;
+            let mut meta_parts = Vec::new();
+            if !meta.version.is_empty() {
+                let ver = esc_html(ctx, meta.version.as_bytes())?;
+                meta_parts.push(format!("Version {ver}"));
+            }
+            if !meta.author.is_empty() {
+                let author = esc_html(ctx, meta.author.as_bytes())?;
+                meta_parts.push(format!("By {author}"));
+            }
+            let meta_line = meta_parts.join(" | ");
+            tbody.push_str(&format!(
+                "<tr class=\"{row_class}\" data-slug=\"{slug_attr}\" data-plugin=\"{file_attr}\">\
+                 <th scope=\"row\" class=\"check-column\"><input type=\"checkbox\" name=\"checked[]\" value=\"{file_attr}\" /></th>\
+                 <td class=\"plugin-title column-primary\"><strong>{name_html}</strong>\
+                 <div class=\"row-actions visible\"><span class=\"{action_name}\"><a href=\"{action_url}\">{action_label}</a></span></div></td>\
+                 <td class=\"column-description desc\"><div class=\"plugin-description\"><p>{desc_html}</p></div>\
+                 <div class=\"{row_class} second plugin-version-author-uri\">{meta_line}</div></td></tr>"
+            ));
         }
-        _ => "No plugins are currently available.".to_string(),
+        tbody
+    } else {
+        String::new()
+    };
+    let body_content = if !rows_html.is_empty() {
+        rows_html
+    } else {
+        let no_items = match s {
+            Some(Value::String(s)) if !s.is_empty() && s != b"0" => {
+                let shown = esc_html(ctx, &wprs_php::functions::urldecode(&unslash(&s)))?;
+                let mut text = format!("No plugins found for: <strong>{shown}</strong>.");
+                if admin.can(ctx, "install_plugins")? {
+                    let encoded = lossy(&wprs_formatting::query_arg::urlencode(shown.as_bytes()));
+                    let url = crate::login::admin_url(
+                        ctx,
+                        &format!("plugin-install.php?tab=search&s={encoded}"),
+                        "admin",
+                    )?;
+                    let url = esc_url(ctx, &url)?;
+                    text.push_str(&format!(
+                        " <a href=\"{url}\">Search for plugins in the WordPress Plugin Directory.</a>"
+                    ));
+                }
+                text
+            }
+            _ => "No plugins are currently available.".to_string(),
+        };
+        format!(
+            "<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"{colspan}\">{no_items}</td></tr>"
+        )
     };
     out.push_str(&format!(
-        "<h2 class='screen-reader-text'>Plugins list</h2><table class=\"wp-list-table widefat plugins\">\n\t\t\t<thead>\n\t<tr>\n\t\t{head}\t</tr>\n\t</thead>\n\n\t<tbody id=\"the-list\"\n\t\t\t\t>\n\t\t<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"{colspan}\">{no_items}</td></tr>\t</tbody>\n\n\t<tfoot>\n\t<tr>\n\t\t{foot}\t</tr>\n\t</tfoot>\n\n</table>\n"
+        "<h2 class='screen-reader-text'>Plugins list</h2><table class=\"wp-list-table widefat plugins\">\n\t\t\t<thead>\n\t<tr>\n\t\t{head}\t</tr>\n\t</thead>\n\n\t<tbody id=\"the-list\"\n\t\t\t\t>\n\t\t{body_content}\t</tbody>\n\n\t<tfoot>\n\t<tr>\n\t\t{foot}\t</tr>\n\t</tfoot>\n\n</table>\n"
     ));
     Ok(out)
 }
