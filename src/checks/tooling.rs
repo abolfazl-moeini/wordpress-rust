@@ -90,7 +90,7 @@ pub fn install(
         json!({"tables_created": tables, "url": installed.url, "user_id": installed.user_id,
         "user_created": installed.user_created, "generated_password": installed.generated_password,
         "ready_to_serve": true,
-        "next": "Front-end page rendering is not implemented yet; serve still answers 501"})
+        "next": "Run `wprs serve --config <config> --root <site> --listen <addr>` to start the server"})
     );
     Ok(())
 }
@@ -2789,6 +2789,7 @@ pub fn import_wxr(
         allow_create_users: true,
         fetch_attachments,
         import_attachment_metadata,
+        rewrite_urls: false,
         debug,
     };
     let report = import_wxr_file(&mut ctx, file, &options)?;

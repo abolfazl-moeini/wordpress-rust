@@ -535,9 +535,6 @@ fn check_ready_event<C: RestContext>(
     {
         return unsupported(format!("the {name} cron event"));
     }
-    if !matches!(args, Value::Array(_)) {
-        return unsupported("cron events without an argument array");
-    }
     value_args_key(args)?;
     match name {
         "publish_future_post" => {
@@ -873,10 +870,32 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
 ) -> Result<(), RestError> {
     // wp_get_ready_cron_jobs().
     require_unfiltered(ctx, &["pre_get_ready_cron_jobs"])?;
-    let ready: Vec<(i64, PhpArray)> = get_cron_array(ctx)?
-        .into_iter()
-        .take_while(|(at, _)| (*at as f64) <= microtime)
-        .collect();
+    let mut ready = Vec::new();
+    for (timestamp, hooks) in get_cron_array(ctx)? {
+        if (timestamp as f64) > microtime {
+            break;
+        }
+        for (hook, events) in hooks.iter() {
+            let Key::String(hook) = hook else {
+                return unsupported("cron hooks with integer names");
+            };
+            let hook = std::str::from_utf8(hook)
+                .map_err(|_| RestError::Unsupported("non-UTF-8 cron hooks".into()))?;
+            let Value::Array(events) = events else {
+                return unsupported("malformed cron hook entries");
+            };
+            for (_, event) in events.iter() {
+                let Value::Array(event) = event else {
+                    return unsupported("malformed cron events");
+                };
+                let Some(args @ Value::Array(_)) = event.get(&key("args")) else {
+                    return unsupported("cron events without an argument array");
+                };
+                let schedule = event.get(&key("schedule")).cloned().unwrap_or(Value::Null);
+                ready.push((timestamp, hook.to_owned(), schedule, args.clone()));
+            }
+        }
+    }
     if ready.is_empty() {
         return Ok(());
     }
@@ -912,50 +931,28 @@ pub fn wp_cron<C: RestContext + wprs_options::transients::TransientCleanupContex
     };
     let doing_bytes = doing_bytes.clone();
     let now = wprs_auth::cookie::AuthContext::now(ctx);
-    for (timestamp, hooks) in ready {
-        if (timestamp as f64) > gmt_time {
-            break;
-        }
-        for (hook, events) in hooks.iter() {
-            let Key::String(hook) = hook else {
-                tracing::warn!(timestamp, "Cron event with a non-string hook left queued");
+    for (timestamp, hook, schedule, args) in ready {
+        match check_ready_event(ctx, &hook, &args) {
+            Ok(()) => {}
+            Err(RestError::Unsupported(reason)) => {
+                tracing::warn!(
+                    hook,
+                    timestamp,
+                    reason,
+                    "Unsupported cron event left queued"
+                );
                 continue;
-            };
-            let hook = String::from_utf8_lossy(hook).into_owned();
-            let Value::Array(events) = events else {
-                tracing::warn!(hook, timestamp, "Malformed cron hook entries left queued");
-                continue;
-            };
-            for (_, event) in events.iter() {
-                let Value::Array(event) = event else {
-                    tracing::warn!(hook, timestamp, "Malformed cron event left queued");
-                    continue;
-                };
-                let schedule = event.get(&key("schedule")).cloned().unwrap_or(Value::Null);
-                let args = event.get(&key("args")).cloned().unwrap_or(Value::Null);
-                match check_ready_event(ctx, &hook, &args) {
-                    Ok(()) => {}
-                    Err(RestError::Unsupported(reason)) => {
-                        tracing::warn!(
-                            hook,
-                            timestamp,
-                            reason,
-                            "Unsupported cron event left queued"
-                        );
-                        continue;
-                    }
-                    Err(error) => return Err(error),
-                }
-                if schedule.to_bool() {
-                    // An error is only logged (cron_reschedule_event_error).
-                    reschedule_event(ctx, timestamp, &schedule, &hook, &args, now)?;
-                }
-                unschedule_event(ctx, timestamp, &hook, &args)?;
-                run_event(ctx, &hook, &args, now)?;
-                if cron_lock(ctx)?.as_deref() != Some(doing_bytes.as_slice()) {
-                    return Ok(());
-                }
             }
+            Err(error) => return Err(error),
+        }
+        if schedule.to_bool() {
+            // An error is only logged (cron_reschedule_event_error).
+            reschedule_event(ctx, timestamp, &schedule, &hook, &args, now)?;
+        }
+        unschedule_event(ctx, timestamp, &hook, &args)?;
+        run_event(ctx, &hook, &args, now)?;
+        if cron_lock(ctx)?.as_deref() != Some(doing_bytes.as_slice()) {
+            return Ok(());
         }
     }
     if cron_lock(ctx)?.as_deref() == Some(doing_bytes.as_slice()) {

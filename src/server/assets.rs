@@ -62,6 +62,8 @@ fn public(path: &str) -> bool {
         "/wp-includes/images/",
         "/wp-includes/fonts/",
         "/wp-includes/blocks/",
+        "/wp-includes/build/pages/",
+        "/wp-includes/build/routes/",
         "/wp-admin/js/",
         "/wp-admin/css/",
         "/wp-admin/images/",
@@ -69,6 +71,7 @@ fn public(path: &str) -> bool {
         "/wp-content/themes/twentytwentyfive/assets/",
         "/wp-content/themes/twentytwentythree/assets/",
         "/wp-content/themes/twentytwentyfour/assets/",
+        "/wp-content/themes/twentytwentyone/assets/",
     ]
     .iter()
     .any(|prefix| path.starts_with(prefix))
@@ -80,6 +83,9 @@ fn public(path: &str) -> bool {
                 | "/wp-content/themes/twentytwentythree/screenshot.png"
                 | "/wp-content/themes/twentytwentyfour/style.css"
                 | "/wp-content/themes/twentytwentyfour/screenshot.png"
+                | "/wp-content/themes/twentytwentyone/style.css"
+                | "/wp-content/themes/twentytwentyone/style-rtl.css"
+                | "/wp-content/themes/twentytwentyone/screenshot.png"
         )
 }
 

@@ -389,9 +389,11 @@ pub fn wp_trash_post<C: RestContext>(ctx: &mut C, id: i64) -> Result<bool, RestE
     };
     if !matches!(
         status.as_slice(),
-        b"draft" | b"pending" | b"auto-draft" | b"publish" | b"private"
+        b"draft" | b"pending" | b"auto-draft" | b"publish" | b"private" | b"future"
     ) {
-        return unsupported("wp_trash_post outside draft/pending/auto-draft/publish/private");
+        return unsupported(
+            "wp_trash_post outside draft/pending/auto-draft/publish/private/future",
+        );
     }
     delete_checks_with(ctx, ty, id, &status, true)?;
     trash(ctx, ty, id, &mut post, status)
