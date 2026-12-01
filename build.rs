@@ -119,7 +119,7 @@ fn parse_toml_sections(text: &str) -> BTreeMap<String, BTreeMap<String, String>>
 
 fn parse_style_css_headers(text: &str) -> BTreeMap<String, String> {
     let mut headers = BTreeMap::new();
-    let head = &text[..text.len().min(8192)];
+    let head = &text[..text.floor_char_boundary(8192)];
     for line in head.lines() {
         let trimmed = line
             .trim()
@@ -167,7 +167,7 @@ fn sdk_compatible(required: &str, current: &str) -> bool {
     if req_maj == 0 {
         cur_maj == 0 && cur_min == req_min && cur_pat >= req_pat
     } else {
-        cur_maj == req_maj && (cur_min, cur_pat) >= (req_min, cur_pat)
+        cur_maj == req_maj && (cur_min, cur_pat) >= (req_min, req_pat)
     }
 }
 

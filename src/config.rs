@@ -115,11 +115,11 @@ impl Constant {
         }
     }
 
-    pub(crate) fn to_int(&self) -> i64 {
+    pub(crate) fn to_php_value(&self) -> wprs_php::Value {
         match self {
-            Self::Bool(value) => i64::from(*value),
-            Self::Integer(value) => *value,
-            Self::String(value) => wprs_php::Value::String(value.as_bytes().to_vec()).to_int(),
+            Self::Bool(value) => wprs_php::Value::Bool(*value),
+            Self::Integer(value) => wprs_php::Value::Int(*value),
+            Self::String(value) => wprs_php::Value::String(value.as_bytes().to_vec()),
         }
     }
 }

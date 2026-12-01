@@ -2,7 +2,7 @@
 //! every add_action/add_filter name in wp-includes/default-filters.php, plus
 //! the cron hooks registered elsewhere (update.php, class-wp-recovery-mode.php,
 //! class-wp-site-health.php). A due cron event on one of these that the port
-//! does not run natively is refused before wp-cron.php writes anything.
+//! does not run natively stays queued while other due events run.
 pub(crate) const CORE_HOOKED: &[&str] = &[
     "_wp_put_post_revision",
     "activate_header",

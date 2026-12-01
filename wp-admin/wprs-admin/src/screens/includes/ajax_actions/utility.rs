@@ -522,11 +522,6 @@ fn wp_compression_test(ctx: &mut Ctx, request: &Request) -> Result<Response> {
     match test.as_slice() {
         b"1" => js_headers(ctx, 200, COMPRESSION_TEST_STR.as_bytes().to_vec(), false),
         b"2" => {
-            use flate2::{
-                Compression,
-                write::{DeflateEncoder, GzEncoder},
-            };
-            use std::io::Write as _;
             let Some(accept) = ctx.http_accept_encoding.as_deref() else {
                 return js_headers(ctx, 200, b"-1".to_vec(), true);
             };
@@ -535,23 +530,10 @@ fn wp_compression_test(ctx: &mut Ctx, request: &Request) -> Result<Response> {
                 .wp_constants
                 .get("ENFORCE_GZIP")
                 .is_some_and(crate::config::Constant::to_bool);
-            let (encoding, encoded) = if accept_lower.contains("deflate") && !force_gzip {
-                let mut enc = DeflateEncoder::new(Vec::new(), Compression::fast());
-                enc.write_all(COMPRESSION_TEST_STR.as_bytes())
-                    .map_err(|e| e.to_string())?;
-                ("deflate", enc.finish().map_err(|e| e.to_string())?)
-            } else if accept_lower.contains("gzip") {
-                let mut enc = GzEncoder::new(Vec::new(), Compression::fast());
-                enc.write_all(COMPRESSION_TEST_STR.as_bytes())
-                    .map_err(|e| e.to_string())?;
-                ("gzip", enc.finish().map_err(|e| e.to_string())?)
-            } else {
-                return js_headers(ctx, 200, b"-1".to_vec(), true);
-            };
-            let mut resp = js_headers(ctx, 200, encoded, false)?;
-            resp.headers
-                .push(("Content-Encoding".into(), encoding.into()));
-            Ok(resp)
+            if accept_lower.contains("gzip") || (!force_gzip && accept_lower.contains("deflate")) {
+                return unsupported("wp-compression-test test=2 compressed output");
+            }
+            js_headers(ctx, 200, b"-1".to_vec(), true)
         }
         b"no" | b"yes" => {
             // wp_die() / _ajax_wp_die_handler() does not overwrite Content-Type,

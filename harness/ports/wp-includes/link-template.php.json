@@ -385,7 +385,8 @@
   "function:wp-includes/link-template.php:get_privacy_policy_url": {
     "rust": "wprs-theme::classic::general::privacy_policy_url",
     "cases": [
-      "link-template:misc"
+      "link-template:misc",
+      "login:password-sign-on"
     ]
   },
   "function:wp-includes/link-template.php:get_search_comments_feed_link": {
@@ -469,7 +470,8 @@
   "function:wp-includes/link-template.php:get_the_privacy_policy_link": {
     "rust": "wprs-theme::classic::general::get_the_privacy_policy_link",
     "cases": [
-      "link-template:misc"
+      "link-template:misc",
+      "login:password-sign-on"
     ]
   },
   "function:wp-includes/link-template.php:get_theme_file_path": {
@@ -690,7 +692,8 @@
   "function:wp-includes/link-template.php:the_privacy_policy_link": {
     "rust": "wprs-theme::classic::general::the_privacy_policy_link",
     "cases": [
-      "link-template:misc"
+      "link-template:misc",
+      "login:password-sign-on"
     ]
   },
   "function:wp-includes/link-template.php:the_shortlink": {

@@ -1117,12 +1117,16 @@ impl Login {
 
     /// the_privacy_policy_link( '<div class="privacy-policy-page-link">', '</div>' ).
     fn privacy_policy_link(&mut self, ctx: &mut Ctx) -> Result<()> {
-        let link = wprs_theme::classic::general::get_the_privacy_policy_link(
+        use wprs_theme::classic::{general, ob_get_clean, ob_start};
+
+        ob_start(ctx);
+        let result = general::the_privacy_policy_link(
             ctx,
             "<div class=\"privacy-policy-page-link\">",
             "</div>",
-        )
-        .map_err(|e| e.to_string())?;
+        );
+        let link = ob_get_clean(ctx).expect("login privacy policy output buffer");
+        result.map_err(|e| e.to_string())?;
         self.wb(&link);
         Ok(())
     }
@@ -1986,7 +1990,6 @@ const UNHOOKED: &[&str] = &[
     "wp_authenticate",
     "secure_signon_cookie",
     "wp_login_failed",
-    "the_privacy_policy_link",
     "locale",
     "determine_locale",
     "language_attributes",

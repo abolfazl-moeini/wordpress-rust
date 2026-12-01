@@ -87,36 +87,6 @@ fn public(path: &str) -> bool {
                 | "/wp-content/themes/twentytwentyone/style-rtl.css"
                 | "/wp-content/themes/twentytwentyone/screenshot.png"
         )
-        || discovered_extension_asset(path)
-}
-
-/// Allow public static assets under discovered plugins (`/wp-content/plugins/<slug>/`)
-/// and themes (`/wp-content/themes/<slug>/`), excluding Rust source/build folders.
-/// File extension filtering in `mime()` still blocks `.rs`, `.toml`, `.lock`, `.php`, etc.
-fn discovered_extension_asset(path: &str) -> bool {
-    if let Some(rest) = path.strip_prefix("/wp-content/plugins/")
-        && let Some((slug, rel)) = rest.split_once('/')
-    {
-        return !rel.is_empty()
-            && !rel.starts_with("src/")
-            && !rel.starts_with("target/")
-            && crate::auto_extensions::DISCOVERED_PLUGINS
-                .iter()
-                .any(|ext| ext.slug == slug);
-    }
-    if let Some(rest) = path.strip_prefix("/wp-content/themes/")
-        && let Some((slug, rel)) = rest.split_once('/')
-    {
-        return (rel.starts_with("assets/")
-            || matches!(
-                rel,
-                "style.css" | "style-rtl.css" | "screenshot.png" | "block.json"
-            ))
-            && crate::auto_extensions::DISCOVERED_THEMES
-                .iter()
-                .any(|ext| ext.slug == slug);
-    }
-    false
 }
 
 fn empty(status: StatusCode) -> Response {

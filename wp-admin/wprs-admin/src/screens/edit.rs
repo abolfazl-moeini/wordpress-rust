@@ -1686,31 +1686,18 @@ fn row(
         format!("type-{post_type}"),
         format!("status-{status}"),
     ]);
+    let post_format = wprs_theme::classic::post::get_post_format_for(ctx, post)
+        .map_err(|e| e.to_string())?
+        .unwrap_or_default();
     // post_type_supports( 'post-formats' ): posts only.
-    let post_format = if table.post_type == "post" {
-        let formats = terms(ctx, id, "post_format")?;
-        if let Some(first) = formats.first() {
-            let slug = lossy(&field(first, "slug"));
-            let fmt = slug.strip_prefix("post-format-").unwrap_or(&slug);
-            let sanitized: String = fmt
-                .bytes()
-                .filter(|b| b.is_ascii_alphanumeric() || *b == b'_' || *b == b'-')
-                .map(char::from)
-                .collect();
-            if sanitized.is_empty() {
-                classes.push("format-standard".into());
-                String::new()
-            } else {
-                classes.push(format!("format-{sanitized}"));
-                fmt.to_string()
-            }
+    if table.post_type == "post" {
+        let slug = if post_format.is_empty() || post_format == b"0" {
+            "standard".to_owned()
         } else {
-            classes.push("format-standard".into());
-            String::new()
-        }
-    } else {
-        String::new()
-    };
+            super::page::sanitize_html_class(ctx, &post_format, "")?
+        };
+        classes.push(format!("format-{slug}"));
+    }
     let password = field(post, "post_password");
     let password_required = wprs_feeds::content::post_password_required(ctx, post);
     if password_required {
@@ -1737,10 +1724,14 @@ fn row(
         classes.push("status-sticky".into());
     }
     classes.push("hentry".into());
-    let (categories, tags) = if table.post_type == "post" {
-        (terms(ctx, id, "category")?, terms(ctx, id, "post_tag")?)
+    let (categories, tags, formats) = if table.post_type == "post" {
+        (
+            terms(ctx, id, "category")?,
+            terms(ctx, id, "post_tag")?,
+            terms(ctx, id, "post_format")?,
+        )
     } else {
-        (Vec::new(), Vec::new())
+        (Vec::new(), Vec::new(), Vec::new())
     };
     // wp_block's taxonomy (not public: no post class).
     let pattern_categories = if table.post_type == "wp_block" {
@@ -1748,15 +1739,29 @@ fn row(
     } else {
         Vec::new()
     };
-    for (prefix, list) in [("category", &categories), ("tag", &tags)] {
+    for (prefix, list) in [
+        ("category", &categories),
+        ("tag", &tags),
+        ("post_format", &formats),
+    ] {
         for term in list.iter() {
             let slug = field(term, "slug");
-            let class = super::page::sanitize_html_class(
-                ctx,
-                &slug,
-                &int(&field(term, "term_id")).to_string(),
-            )?;
-            classes.push(format!("{prefix}-{class}"));
+            if slug.is_empty() || slug == b"0" {
+                continue;
+            }
+            let id = int(&field(term, "term_id")).to_string();
+            let mut class = super::page::sanitize_html_class(ctx, &slug, &id)?;
+            if text(class.as_bytes()).numeric_value().is_some()
+                || class.trim_matches('-').is_empty()
+            {
+                class = id.clone();
+            }
+            let class = format!("{prefix}-{class}");
+            classes.push(if prefix == "tag" {
+                class
+            } else {
+                super::page::sanitize_html_class(ctx, class.as_bytes(), &format!("{prefix}-{id}"))?
+            });
         }
     }
     // apply_filters( 'post_class', $classes, $css_class, $post_id ), then
@@ -1979,8 +1984,7 @@ fn row(
                 let joined = esc_attr(ctx, &names.join(b",".as_slice()))?.replace(',', ", ");
                 format!("<div class=\"page_template\">{page_template}</div><div class=\"tags_input\" id=\"wp_pattern_category_{id}\">{}</div><div class=\"sticky\">{}</div>", esc_html(ctx, joined.as_bytes())?, if is_sticky { "sticky" } else { "" })
             } else {
-                let post_format_html = esc_html(ctx, post_format.as_bytes())?;
-                format!("<div class=\"page_template\">{page_template}</div><div class=\"post_category\" id=\"category_{id}\">{}</div><div class=\"tags_input\" id=\"post_tag_{id}\">{tag_list}</div><div class=\"sticky\">{}</div><div class=\"post_format\">{post_format_html}</div>", cat_ids.join(","), if is_sticky { "sticky" } else { "" })
+                format!("<div class=\"page_template\">{page_template}</div><div class=\"post_category\" id=\"category_{id}\">{}</div><div class=\"tags_input\" id=\"post_tag_{id}\">{tag_list}</div><div class=\"sticky\">{}</div><div class=\"post_format\">{}</div>", cat_ids.join(","), if is_sticky { "sticky" } else { "" }, esc_html(ctx, &post_format)?)
             },
         ));
     }

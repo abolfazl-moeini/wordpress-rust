@@ -84,10 +84,6 @@ pub struct ImportOptions {
     /// `_wp_attachment_metadata` locally without remote file downloads.
     /// Defaults to `false`, matching PHP `WP_Import` with `fetch_attachments = false`.
     pub import_attachment_metadata: bool,
-    /// Equivalent to `$WP_Import->options['rewrite_urls']`: rewrite URLs in
-    /// post content, excerpts, and attachment URLs from the WXR `base_url` to
-    /// the local `siteurl`.
-    pub rewrite_urls: bool,
     /// Equivalent to `IMPORT_DEBUG`: include detailed error messages in notices.
     pub debug: bool,
 }
@@ -100,7 +96,6 @@ impl Default for ImportOptions {
             allow_create_users: true,
             fetch_attachments: false,
             import_attachment_metadata: false,
-            rewrite_urls: false,
             debug: false,
         }
     }
@@ -192,9 +187,6 @@ pub fn import_document(
 struct ImporterState<'a> {
     options: &'a ImportOptions,
     version: String,
-    /// Normalized `(from_base, to_base)` pair when `options.rewrite_urls` is
-    /// active and both URLs are valid HTTP(S) bases that differ.
-    url_rewrite: Option<(String, String)>,
     authors: OrderMap<WxrAuthor>,
     author_mapping: BTreeMap<String, u64>,
     processed_authors: BTreeMap<i64, u64>,
@@ -274,7 +266,6 @@ impl<'a> ImporterState<'a> {
         Self {
             options,
             version: doc.version.clone(),
-            url_rewrite: None,
             authors: OrderMap::new(),
             author_mapping: BTreeMap::new(),
             processed_authors: BTreeMap::new(),
@@ -315,19 +306,6 @@ impl<'a> ImporterState<'a> {
     }
 
     fn run(&mut self, ctx: &mut Ctx, doc: WxrDocument) -> Result<()> {
-        if self.options.rewrite_urls {
-            let from = doc.base_url.trim().trim_end_matches('/');
-            let to = match wprs_options::get(ctx, "siteurl", None) {
-                Ok(Value::String(s)) => String::from_utf8_lossy(&s)
-                    .trim()
-                    .trim_end_matches('/')
-                    .to_string(),
-                _ => String::new(),
-            };
-            if is_http_base_url(from) && is_http_base_url(&to) && from != to {
-                self.url_rewrite = Some((from.to_string(), to));
-            }
-        }
         self.get_authors_from_import(ctx, &doc)?;
         self.get_author_mapping(ctx)?;
         self.process_categories(ctx, doc.categories)?;
@@ -923,9 +901,6 @@ impl<'a> ImporterState<'a> {
         if !remote_url.is_empty() {
             att.guid = remote_url.to_string();
         }
-        if let Some((from, to)) = &self.url_rewrite {
-            att.guid = rewrite_base_urls_in_text(&att.guid, from, to);
-        }
         let att_type = registry::post_type(b"attachment").expect("attachment post type");
         self.insert_post(ctx, &att, att_type, author_id, post_parent, mime)
     }
@@ -944,17 +919,8 @@ impl<'a> ImporterState<'a> {
         // Core save filters (unfiltered_html is active during admin/CLI import):
         // title_save_pre -> trim; content_save_pre/excerpt_save_pre -> convert_invalid_entities.
         let post_title = php_trim(&convert_invalid_entities(post.post_title.as_bytes())).to_vec();
-        let raw_content;
-        let raw_excerpt;
-        let (content_bytes, excerpt_bytes) = if let Some((from, to)) = &self.url_rewrite {
-            raw_content = rewrite_base_urls_in_text(&post.post_content, from, to);
-            raw_excerpt = rewrite_base_urls_in_text(&post.post_excerpt, from, to);
-            (raw_content.as_bytes(), raw_excerpt.as_bytes())
-        } else {
-            (post.post_content.as_bytes(), post.post_excerpt.as_bytes())
-        };
-        let post_content = convert_invalid_entities(content_bytes);
-        let post_excerpt = convert_invalid_entities(excerpt_bytes);
+        let post_content = convert_invalid_entities(post.post_content.as_bytes());
+        let post_excerpt = convert_invalid_entities(post.post_excerpt.as_bytes());
 
         // wp_insert_post_empty_content check.
         let supports_title_and_editor = matches!(
@@ -2788,73 +2754,6 @@ fn sql_quote(bytes: &[u8]) -> String {
     out
 }
 
-fn is_http_base_url(url: &str) -> bool {
-    let rest = if let Some(r) = url.strip_prefix("http://") {
-        r
-    } else if let Some(r) = url.strip_prefix("https://") {
-        r
-    } else {
-        return false;
-    };
-    !rest.is_empty() && !rest.starts_with('/') && !rest.contains(char::is_whitespace)
-}
-
-fn is_url_rewrite_boundary(next: Option<u8>) -> bool {
-    matches!(
-        next,
-        None | Some(
-            b'/' | b'\\'
-                | b'?'
-                | b'#'
-                | b'"'
-                | b'\''
-                | b'<'
-                | b'>'
-                | b')'
-                | b' '
-                | b'\t'
-                | b'\r'
-                | b'\n'
-                | b','
-                | b';'
-                | b']'
-                | b'}'
-        )
-    )
-}
-
-fn replace_base_with_boundary(input: &str, needle: &str, replacement: &str) -> String {
-    if needle.is_empty() || needle == replacement || !input.contains(needle) {
-        return input.to_string();
-    }
-    let bytes = input.as_bytes();
-    let mut out = String::with_capacity(input.len());
-    let mut pos = 0;
-    while let Some(rel) = input[pos..].find(needle) {
-        let start = pos + rel;
-        let end = start + needle.len();
-        out.push_str(&input[pos..start]);
-        if is_url_rewrite_boundary(bytes.get(end).copied()) {
-            out.push_str(replacement);
-        } else {
-            out.push_str(needle);
-        }
-        pos = end;
-    }
-    out.push_str(&input[pos..]);
-    out
-}
-
-/// Rewrites URLs rooted at `from` (plain and JSON-escaped `\/` in block
-/// markup) to `to`, checking host/path boundaries so lookalike hosts are
-/// untouched.
-fn rewrite_base_urls_in_text(text: &str, from: &str, to: &str) -> String {
-    let pass1 = replace_base_with_boundary(text, from, to);
-    let from_escaped = from.replace('/', "\\/");
-    let to_escaped = to.replace('/', "\\/");
-    replace_base_with_boundary(&pass1, &from_escaped, &to_escaped)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2887,16 +2786,5 @@ mod tests {
             sanitize_html_class(b"menu-item%20foo!bar_1"),
             b"menu-itemfoobar_1"
         );
-    }
-
-    #[test]
-    fn rewrite_base_urls_handles_html_json_and_host_boundaries() {
-        let src = r#"<!-- wp:image {"url":"http:\/\/old.example\/wp-content\/uploads\/a.jpg"} -->
-<p><a href="http://old.example/hello/">Hi</a> <a href="http://old.example.evil.com/x">No</a> <a href="http://old.example?p=2">Q</a></p>"#;
-        let got = rewrite_base_urls_in_text(src, "http://old.example", "http://127.0.0.1:19182");
-        assert!(got.contains(r#"http:\/\/127.0.0.1:19182\/wp-content\/uploads\/a.jpg"#));
-        assert!(got.contains(r#"href="http://127.0.0.1:19182/hello/""#));
-        assert!(got.contains(r#"href="http://old.example.evil.com/x""#));
-        assert!(got.contains(r#"href="http://127.0.0.1:19182?p=2""#));
     }
 }

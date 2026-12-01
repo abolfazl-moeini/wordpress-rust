@@ -2789,7 +2789,6 @@ pub fn import_wxr(
         allow_create_users: true,
         fetch_attachments,
         import_attachment_metadata,
-        rewrite_urls: false,
         debug,
     };
     let report = import_wxr_file(&mut ctx, file, &options)?;
@@ -3144,19 +3143,17 @@ pub fn doctor(config_path: &Path, root: &Path) -> Result<()> {
     );
 
     // 4. Active theme check
-    let bundled_themes = [
-        "twentytwentyfive",
-        "twentytwentyfour",
-        "twentytwentythree",
-        "twentytwentyone",
-    ];
     if let Some(sheet) = &active_stylesheet {
         let theme_dir = wp_content.join("themes").join(sheet);
-        let known = bundled_themes.contains(&sheet.as_str())
-            || theme_dir.is_dir()
-            || crate::auto_extensions::DISCOVERED_THEMES
+        let classic = |name: &str| {
+            crate::CLASSIC_THEMES
                 .iter()
-                .any(|t| t.slug == sheet);
+                .any(|theme| theme.stylesheet() == name)
+        };
+        let known = active_template.as_deref().is_some_and(|template| {
+            (sheet == template && wprs_theme::bundled::by_stylesheet(sheet).is_some())
+                || (classic(sheet) && classic(template))
+        });
         if !known {
             healthy = false;
         }
@@ -3235,6 +3232,34 @@ fn attribute_build_failure(stderr: &str) -> Option<(String, String)> {
 /// Wraps `cargo build` and attributes compilation errors to the offending plugin
 /// or theme without touching any running server process.
 pub fn build_site(release: bool) -> Result<()> {
+    let root = std::env::current_dir()?;
+    for (kind, subdir) in [("plugin", "plugins"), ("theme", "themes")] {
+        let dir = root.join("wp-content").join(subdir);
+        let entries = match std::fs::read_dir(dir) {
+            Ok(entries) => entries,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(error.into()),
+        };
+        for entry in entries {
+            let entry = entry?;
+            if !entry.path().join("Cargo.toml").try_exists()? {
+                continue;
+            }
+            let slug = entry.file_name();
+            if kind == "theme"
+                && crate::CLASSIC_THEMES
+                    .iter()
+                    .any(|theme| slug == std::ffi::OsStr::new(theme.stylesheet()))
+            {
+                continue;
+            }
+            return Err(format!(
+                "wprs build cannot link the discovered Rust {kind} {:?}",
+                slug
+            )
+            .into());
+        }
+    }
     let mut cmd = std::process::Command::new("cargo");
     cmd.arg("build");
     if release {
@@ -3249,8 +3274,8 @@ pub fn build_site(release: bool) -> Result<()> {
                 "ok": true,
                 "profile": profile,
                 "binary": format!("target/{profile}/wprs"),
-                "plugins": crate::auto_extensions::DISCOVERED_PLUGINS.len(),
-                "themes": crate::auto_extensions::DISCOVERED_THEMES.len(),
+                "plugins": 0,
+                "themes": crate::CLASSIC_THEMES.len(),
             })
         );
         return Ok(());

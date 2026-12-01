@@ -322,6 +322,9 @@ REVISION_PROGRAMS = [
     ('revision-bad-to', 'administrator', 'GET', REVISION + '?to=abc&from=1', None),
     ('revision-restore', 'administrator', 'GET',
      REVISION + '?revision=9003&action=restore&_wpnonce={nonce:restore9003}', None, revisions),
+    ('revision-restore-then-editor', 'administrator', 'GET',
+     REVISION + '?revision=9003&action=restore&_wpnonce={nonce:restore9003}', None,
+     {'setup': revisions, 'after': [('administrator', '/wp-admin/post.php?post=9001&action=edit&message=5&revision=9003')]}),
     ('revision-restore-autosave', 'administrator', 'GET',
      REVISION + '?revision=9004&action=restore&_wpnonce={nonce:restore9004}', None, revisions),
     ('revision-restore-bad-nonce', 'administrator', 'GET',
@@ -693,6 +696,8 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('savewporg1', 'save_wporg_username_1'),
                ('removeinactivewidgets', 'remove-inactive-widgets'),
                ('trashpost90101', 'trash-post_90101'),
+               ('trashpost1', 'trash-post_1'), ('untrashpost1', 'untrash-post_1'),
+               ('trashpost2', 'trash-post_2'), ('untrashpost2', 'untrash-post_2'),
                ('untrashpost90102', 'untrash-post_90102'),
                ('deletepage90103', 'delete-page_90103'),
                ('deletepage90104', 'delete-page_90104'),
@@ -717,14 +722,14 @@ MADE_NONCES = [('switchmissing', 'switch-theme_nothemehere'), ('deletemissing', 
                ('adduser', 'add-user')]
 
 
-def made_nonces(native, root, users, nonces):
+def made_nonces(native, root, users, nonces, *, role='administrator', actions=MADE_NONCES):
     from urllib.parse import unquote
-    cookie = dict(part.split('=', 1) for part in users['administrator']['cookie'].split('; '))
+    cookie = dict(part.split('=', 1) for part in users[role]['cookie'].split('; '))
     logged_in = unquote(next(v for k, v in cookie.items() if k.startswith('wordpress_logged_in_')))
     out = native.wp('eval-file', str(root / 'harness/php/admin-core-check.php'), 'nonces',
-                    str(users['administrator']['id']), logged_in, *[a for _, a in MADE_NONCES], check_missing=True)
+                    str(users[role]['id']), logged_in, *[a for _, a in actions], check_missing=True)
     made = json.loads(out.splitlines()[-1])
-    for key, action in MADE_NONCES:
+    for key, action in actions:
         nonces[key] = made[action]
 
 
@@ -857,6 +862,29 @@ def link_form_layout_fixture(native, users):
 
 
 PROGRAMS = [
+    ('row-trash-post', 'administrator', 'GET',
+     '/wp-admin/post.php?post=1&action=trash&_wpnonce={nonce:trashpost1}', None,
+     {'headers': {'Referer': '/wp-admin/edit.php?deleted=1&ids=5'}}),
+    ('row-trash-page', 'administrator', 'GET',
+     '/wp-admin/post.php?post=2&action=trash&_wpnonce={nonce:trashpost2}', None,
+     {'headers': {'Referer': '/wp-admin/edit.php?post_type=page'}}),
+    ('row-restore-post', 'administrator', 'GET',
+     '/wp-admin/post.php?post=1&action=untrash&_wpnonce={nonce:untrashpost1}', None,
+     {'setup': lambda native, users: native.wp('eval', 'wp_trash_post(1);'),
+      'headers': {'Referer': '/wp-admin/edit.php?post_status=trash'}}),
+    ('row-restore-page', 'administrator', 'GET',
+     '/wp-admin/post.php?post=2&action=untrash&_wpnonce={nonce:untrashpost2}', None,
+     {'setup': lambda native, users: native.wp('eval', 'wp_trash_post(2);'),
+      'headers': {'Referer': '/wp-admin/edit.php?post_type=page&post_status=trash'}}),
+    ('row-trash-bad-nonce', 'administrator', 'GET',
+     '/wp-admin/post.php?post=1&action=trash&_wpnonce=0123456789', None,
+     {'headers': {'Referer': '/wp-admin/edit.php'}}),
+    ('row-trash-denied', 'author', 'GET',
+     '/wp-admin/post.php?post=1&action=trash&_wpnonce={nonce:author_trashpost1}', None),
+    ('row-trash-locked', 'administrator', 'GET',
+     '/wp-admin/post.php?post=1&action=trash&_wpnonce={nonce:trashpost1}', None,
+     {'setup': lambda native, users: native.wp(
+         'post', 'meta', 'update', '1', '_edit_lock', f"2000000000:{user_id(users, 'editor')}")}),
     ('closed-postboxes', 'administrator', 'POST', AJAX,
      ajax('closed-postboxes', 'administrator', [('closed', 'dashboard_activity,,0,dashboard_right_now'),
                                                 ('hidden', 'dashboard_primary,submitdiv,manage-menu'),
@@ -940,6 +968,11 @@ PROGRAMS = [
     ('themes-twentytwentyfour-active', 'administrator', 'GET', '/wp-admin/themes.php', None, switched),
     ('dashboard-twentytwentyfour-active', 'author', 'GET', '/wp-admin/', None, switched),
     # plugins.php actions on a site without plugins.
+    ('plugin-rest-empty', 'administrator', 'GET', '/?rest_route=/wp/v2/plugins', None,
+     {'headers': {'X-WP-Nonce': '{nonce:restnonce}'}}),
+    ('plugin-rest-empty-filtered', 'administrator', 'GET',
+     '/?rest_route=/wp/v2/plugins&context=edit&status=active&search=example', None,
+     {'headers': {'X-WP-Nonce': '{nonce:restnonce}'}}),
     ('plugin-activate-missing', 'administrator', 'GET',
      '/wp-admin/plugins.php?action=activate&plugin=nope.php&_wpnonce={nonce:activatenope}', None),
     ('plugin-activate-no-header', 'administrator', 'GET',
@@ -1143,6 +1176,8 @@ PROGRAMS = [
     ('ajax-destroy-sessions-missing', 'administrator', 'POST', AJAX,
      [('action', 'destroy-sessions'), ('user_id', '999999'), ('nonce', '{nonce:updateuser1}')]),
     ('ajax-compression-test-1', 'administrator', 'GET', AJAX + '?action=wp-compression-test&test=1', None),
+    ('ajax-compression-test-2-unavailable', 'administrator', 'GET', AJAX + '?action=wp-compression-test&test=2', None,
+     {'headers': {'Accept-Encoding': 'identity'}}),
     ('ajax-compression-test-no-param', 'administrator', 'GET', AJAX + '?action=wp-compression-test', None),
     ('ajax-compression-test-yes', 'administrator', 'GET',
      AJAX + '?action=wp-compression-test&test=yes&_wpnonce={nonce:compressscripts}', None),
@@ -2212,6 +2247,7 @@ def cases(native, root, local, binary, config, selected, fetch):
         seed_updates(native, root)
         core_nonces(fetch, users, nonces)
         made_nonces(native, root, users, nonces)
+        made_nonces(native, root, users, nonces, role='author', actions=[('author_trashpost1', 'trash-post_1')])
 
     if selected is not None and selected not in (SCREEN_SUITE, WRITE_SUITE):
         return []

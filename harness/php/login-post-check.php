@@ -9,8 +9,8 @@ $data = json_decode(file_get_contents($file), true, 512, JSON_THROW_ON_ERROR);
 $write = static function () use (&$data, $file) { file_put_contents($file, json_encode($data, JSON_THROW_ON_ERROR)); chmod($file, 0600); };
 if ($mode === 'setup') {
     $data['users'] = [];
-    foreach (['administrator', 'editor', 'subscriber'] as $role) {
-        $user = get_user_by('login', 'wprs_' . $role);
+    foreach (['administrator', 'editor', 'subscriber', 'privacy_admin'] as $role) {
+        $user = $role === 'privacy_admin' ? get_user_by('id', 1) : get_user_by('login', 'wprs_' . $role);
         if (!$user) { throw new RuntimeException('Missing role fixture'); }
         $id = $user->ID;
         $wpdb->update($wpdb->users, ['user_pass' => wp_hash_password($data['password']), 'user_activation_key' => 'login-contract-pending'], ['ID' => $id]);
