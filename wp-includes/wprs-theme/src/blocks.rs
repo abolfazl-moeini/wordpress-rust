@@ -302,7 +302,7 @@ pub(crate) fn wrapper_attributes<C: ThemeContext>(
         }
     }
     let classes = classes.join(&b' ');
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(classes.len() + 32);
     // WP_Block_Supports::apply_block_supports joins each support's style with
     // a space; get_block_wrapper_attributes trims it and runs safecss.
     let style = [
@@ -319,25 +319,36 @@ pub(crate) fn wrapper_attributes<C: ThemeContext>(
     .join(&b' ');
     if !style.is_empty() || !extra_style.is_empty() {
         // array_filter( array( rtrim( trim( $new ), ';' ), rtrim( trim( $extra ), ';' ) ) ).
-        let mut styles = Vec::new();
+        let mut trimmed = Vec::with_capacity(style.len() + extra_style.len() + 1);
         for part in [style.as_slice(), extra_style] {
-            let mut trimmed = wprs_formatting::protocols::trim(part).to_vec();
-            while trimmed.last() == Some(&b';') {
-                trimmed.pop();
+            let mut slice = wprs_formatting::protocols::trim(part);
+            while let Some(rest) = slice.strip_suffix(b";") {
+                slice = rest;
             }
-            if Value::String(trimmed.clone()).to_bool() {
-                styles.push(trimmed);
+            if !slice.is_empty() && slice != b"0" {
+                if !trimmed.is_empty() {
+                    trimmed.push(b';');
+                }
+                trimmed.extend_from_slice(slice);
             }
         }
-        let trimmed = styles.join(&b';');
         let css = crate::style_engine::safecss(ctx, &trimmed)?;
-        out.extend([b"style=\"".as_slice(), &escaped(ctx, &css)?, b"\" "].concat());
+        let escaped_css = escaped(ctx, &css)?;
+        out.extend_from_slice(b"style=\"");
+        out.extend_from_slice(&escaped_css);
+        out.extend_from_slice(b"\" ");
     }
-    out.extend([b"class=\"".as_slice(), &escaped(ctx, &classes)?, b"\""].concat());
+    let escaped_classes = escaped(ctx, &classes)?;
+    out.extend_from_slice(b"class=\"");
+    out.extend_from_slice(&escaped_classes);
+    out.push(b'"');
     if registry::block_has_support(block_type, &["anchor"], false)
         && let Some(anchor) = string(block, "anchor")
     {
-        out.extend([b" id=\"".as_slice(), &escaped(ctx, &anchor)?, b"\""].concat());
+        let escaped_anchor = escaped(ctx, &anchor)?;
+        out.extend_from_slice(b" id=\"");
+        out.extend_from_slice(&escaped_anchor);
+        out.push(b'"');
     }
     let stored_aria = if registry::block_has_support(block_type, &["ariaLabel"], false)
         && !registry::should_skip_serialization(block_type, "ariaLabel", None)
@@ -476,17 +487,9 @@ pub fn render<C: ThemeContext>(
             if ctx.hooks().has(action, None, None).to_bool() {
                 return unsupported(format!("template-part {action} action"));
             }
-            let theme_area;
             let area = if part.source == "theme" {
-                let data: serde_json::Value =
-                    serde_json::from_str(crate::bundled::active(ctx)?.theme_json)
-                        .expect("pinned theme.json");
-                theme_area = data["templateParts"]
-                    .as_array()
-                    .and_then(|parts| parts.iter().find(|part| part["name"] == slug))
-                    .and_then(|part| part["area"].as_str())
-                    .map(str::to_owned);
-                theme_area.as_deref().unwrap_or("uncategorized")
+                crate::theme_json::bundled_template_part_area(crate::bundled::active(ctx)?, &slug)
+                    .unwrap_or("uncategorized")
             } else {
                 // WP_TEMPLATE_PART_AREA_UNCATEGORIZED without an area term.
                 part.area.as_deref().unwrap_or("uncategorized")

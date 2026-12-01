@@ -155,8 +155,8 @@ fn install(cli: &mut Cli, _args: &[String], _assoc: &Assoc) -> Result<(), Halt> 
 
 /// Core_Command::is_installed. The site booted, so is_blog_installed() is
 /// true; wprs is single-site, so `--network` halts 1.
-fn is_installed(_cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
-    if flag(assoc, "network") {
+fn is_installed(cli: &mut Cli, _args: &[String], assoc: &Assoc) -> Result<(), Halt> {
+    if flag(assoc, "network") && !cli.ctx.is_multisite {
         return Err(Halt(1));
     }
     Ok(())

@@ -63,12 +63,15 @@ pub(crate) fn tools_redirect(ctx: &mut Ctx, query: &str) -> Result<Option<Respon
 pub(crate) const SCREENS: &[Screen] = &[
     Screen::get("press-this.php", |ctx, _, query| press_this(ctx, query)),
     Screen::get("plugin-editor.php", |ctx, _, _| plugin_editor(ctx)),
-    Screen::get("my-sites.php", |ctx, _, _| my_sites(ctx)),
-    Screen::get("network.php", |ctx, _, _| network(ctx)),
+    Screen::get_post("my-sites.php", |ctx, _, query| my_sites(ctx, query)),
+    Screen::get_post("network.php", |ctx, _, query| network(ctx, query)),
 ];
 
-/// my-sites.php on single-site: admin.php bootstrap, then wp_die().
-fn my_sites(ctx: &mut Ctx) -> Result<Response> {
+/// my-sites.php: full My Sites screen on multisite; wp_die() on single-site.
+fn my_sites(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    if ctx.is_multisite {
+        return super::network_admin::serve_my_sites(ctx, query);
+    }
     let admin = match super::screens::bootstrap(ctx, "my-sites.php", "")? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),
@@ -76,9 +79,16 @@ fn my_sites(ctx: &mut Ctx) -> Result<Response> {
     super::screens::die(ctx, &admin, "Multisite support is not enabled.", None, 500)
 }
 
-/// network.php on single-site: admin.php bootstrap, setup_network check,
-/// then the WP_ALLOW_MULTISITE wp_die().
-fn network(ctx: &mut Ctx) -> Result<Response> {
+/// network.php: Network Setup when multisite or WP_ALLOW_MULTISITE is enabled;
+/// otherwise single-site admin.php bootstrap + WP_ALLOW_MULTISITE wp_die().
+fn network(ctx: &mut Ctx, query: &str) -> Result<Response> {
+    let allow_ms = ctx
+        .wp_constants
+        .get("WP_ALLOW_MULTISITE")
+        .is_some_and(crate::config::Constant::to_bool);
+    if ctx.is_multisite || allow_ms {
+        return super::network_admin::serve_network_setup_entry(ctx, query);
+    }
     let mut admin = match super::screens::bootstrap(ctx, "network.php", "")? {
         Ok(admin) => admin,
         Err(denied) => return Ok(denied),

@@ -40,7 +40,9 @@ fn text(v: &[u8]) -> Value {
     Value::String(v.to_vec())
 }
 fn get<'a>(array: &'a PhpArray, name: &str) -> Option<&'a Value> {
-    array.get(&key(name)).filter(|v| !matches!(v, Value::Null))
+    array
+        .get_bytes(name.as_bytes())
+        .filter(|v| !matches!(v, Value::Null))
 }
 fn is_str(value: Option<&Value>, s: &[u8]) -> bool {
     matches!(value, Some(Value::String(v)) if v == s)

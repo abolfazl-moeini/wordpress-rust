@@ -2,7 +2,7 @@
 //! per process. Plugin and theme block registration is not ported yet.
 use crate::core_blocks::{CORE_BLOCK_JSON, DYNAMIC, WITHOUT_METADATA};
 use std::sync::OnceLock;
-use wprs_php::{Key, PhpArray, Value};
+use wprs_php::{PhpArray, Value};
 
 const LEGACY_POST_COMMENTS_SUPPORTS: &str = r#"{"html":false,"align":["wide","full"],"typography":{"fontSize":true,"lineHeight":true,"__experimentalFontStyle":true,"__experimentalFontWeight":true,"__experimentalLetterSpacing":true,"__experimentalTextTransform":true,"__experimentalDefaultControls":{"fontSize":true}},"color":{"gradients":true,"link":true,"__experimentalDefaultControls":{"background":true,"text":true}},"inserter":false}"#;
 
@@ -117,7 +117,15 @@ fn registry() -> &'static Vec<BlockType> {
 
 /// WP_Block_Type_Registry::get_registered.
 pub fn get_registered(name: &[u8]) -> Option<&'static BlockType> {
-    registry().iter().find(|t| t.name.as_bytes() == name)
+    static INDEX: OnceLock<std::collections::HashMap<&'static [u8], &'static BlockType>> =
+        OnceLock::new();
+    let index = INDEX.get_or_init(|| {
+        registry()
+            .iter()
+            .map(|block_type| (block_type.name.as_bytes(), block_type))
+            .collect()
+    });
+    index.get(name).copied()
 }
 pub fn all() -> &'static [BlockType] {
     registry()
@@ -126,7 +134,7 @@ pub fn all() -> &'static [BlockType] {
 /// functions.php::_wp_array_get.
 pub fn array_get<'a>(array: &'a PhpArray, path: &[&str]) -> Option<&'a Value> {
     let (first, rest) = path.split_first()?;
-    let value = array.get(&Key::from_bytes(first.as_bytes().to_vec()))?;
+    let value = array.get_bytes(first.as_bytes())?;
     if rest.is_empty() {
         return Some(value);
     }

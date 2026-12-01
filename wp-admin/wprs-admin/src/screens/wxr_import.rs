@@ -688,3 +688,87 @@ fn build_author_mode(post: &PhpArray) -> AuthorMode {
     }
     AuthorMode::Map { entries }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn build_author_mode_maps_existing_and_new_users() {
+        let mut post = PhpArray::new();
+        let mut imported = PhpArray::new();
+        imported.insert(Key::Int(0), Value::String(b"alice".to_vec()));
+        imported.insert(Key::Int(1), Value::String(b"bob".to_vec()));
+        post.insert(
+            Key::from_bytes(b"imported_authors".to_vec()),
+            Value::Array(imported),
+        );
+        let mut user_map = PhpArray::new();
+        user_map.insert(Key::Int(0), Value::String(b"1".to_vec()));
+        user_map.insert(Key::Int(1), Value::String(b"0".to_vec()));
+        post.insert(
+            Key::from_bytes(b"user_map".to_vec()),
+            Value::Array(user_map),
+        );
+        let mut user_new = PhpArray::new();
+        user_new.insert(Key::Int(0), Value::String(Vec::new()));
+        user_new.insert(Key::Int(1), Value::String(b"bob_imported".to_vec()));
+        post.insert(
+            Key::from_bytes(b"user_new".to_vec()),
+            Value::Array(user_new),
+        );
+
+        let mode = build_author_mode(&post);
+        match mode {
+            AuthorMode::Map { entries } => {
+                assert_eq!(entries.len(), 2);
+                assert_eq!(entries[0].old_login, "alice");
+                assert_eq!(entries[0].map_user_id, 1);
+                assert_eq!(entries[0].new_user_login, "");
+                assert_eq!(entries[1].old_login, "bob");
+                assert_eq!(entries[1].map_user_id, 0);
+                assert_eq!(entries[1].new_user_login, "bob_imported");
+            }
+            other => panic!("expected AuthorMode::Map, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn header_param_extracts_quoted_and_unquoted_values() {
+        let hdr = b"form-data; name=\"import\"; filename=\"export.xml\"";
+        assert_eq!(
+            header_param(hdr, "name").as_deref(),
+            Some(b"import".as_slice())
+        );
+        assert_eq!(
+            header_param(hdr, "filename").as_deref(),
+            Some(b"export.xml".as_slice())
+        );
+        let ct = b"multipart/form-data; boundary=----WprsBoundary123";
+        assert_eq!(
+            header_param(ct, "boundary").as_deref(),
+            Some(b"----WprsBoundary123".as_slice())
+        );
+    }
+
+    #[test]
+    fn request_field_step1_prefers_multipart_over_get() {
+        let mut get = PhpArray::new();
+        get.insert(
+            Key::from_bytes(b"_wpnonce".to_vec()),
+            Value::String(b"from_get".to_vec()),
+        );
+        let mp = ImportMultipart {
+            fields: vec![(b"_wpnonce".to_vec(), b"from_mp".to_vec())],
+            import_file: None,
+        };
+        assert_eq!(
+            request_field_step1(&get, Some(&mp), "_wpnonce").as_deref(),
+            Some(b"from_mp".as_slice())
+        );
+        assert_eq!(
+            request_field_step1(&get, None, "_wpnonce").as_deref(),
+            Some(b"from_get".as_slice())
+        );
+    }
+}

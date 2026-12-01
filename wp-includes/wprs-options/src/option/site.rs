@@ -1,47 +1,116 @@
-//! Single-site site-option APIs, following option.php's network wrappers.
-//! Network storage remains deferred; reject it before filters or side effects.
+//! Site-option and network-option APIs (`wp-includes/option.php`).
+//! Single-site calls delegate to `options`; multisite calls read and write
+//! `{base_prefix}sitemeta` with `site-options` object caching.
 use super::{OptionError, OptionsContext, OptionsWriteContext, lookup, protect_special, string};
 use wprs_hooks::{apply_filters, do_action};
 use wprs_php::{Key, PhpArray, Value};
 
-pub(super) fn single_site<C: OptionsContext>(ctx: &C) -> Result<(), OptionError> {
-    if ctx.option_flags().multisite {
-        Err(OptionError::Unsupported(
-            "multisite site options are deferred",
-        ))
-    } else {
-        Ok(())
+/// Decode a stored network option value: SPEC §5.3 JSON first, with PHP
+/// `maybe_unserialize` fallback for rows seeded by `populate_network_meta()`.
+fn decode_network_stored(bytes: &[u8]) -> Value {
+    let decoded = wprs_php::decode_stored(bytes);
+    if let Value::String(ref raw) = decoded
+        && wprs_php::is_serialized(raw, true)
+    {
+        return wprs_php::maybe_unserialize_php(raw);
     }
+    decoded
 }
 
-/// wp_prime_site_option_caches -> single-site network-cache primer. Installation
+fn cache_key(network_id: i64, name: &str) -> Value {
+    string(format!("{network_id}:{name}").as_bytes())
+}
+
+/// wp_prime_site_option_caches -> network-cache primer. Installation
 /// skips priming, unlike calling the ordinary option primer directly.
 pub fn prime<C: OptionsContext>(ctx: &mut C, names: &[&str]) -> Result<(), OptionError> {
     prime_network(ctx, &Value::Null, names)
 }
 
-/// wp-includes/option.php::wp_prime_network_option_caches (single-site).
+/// wp-includes/option.php::wp_prime_network_option_caches.
 pub fn prime_network<C: OptionsContext>(
     ctx: &mut C,
-    _network_id: &Value,
+    network_id: &Value,
     names: &[&str],
 ) -> Result<(), OptionError> {
     if ctx.option_flags().installing {
         return Ok(());
     }
-    single_site(ctx)?;
-    super::prime(ctx, names)
+    if !ctx.option_flags().multisite {
+        return super::prime(ctx, names);
+    }
+    let Some(network_id) = resolve_network_id_for(ctx, network_id) else {
+        return Ok(());
+    };
+    let mut notoptions = match negative(ctx, network_id) {
+        Value::Array(arr) => arr,
+        _ => PhpArray::new(),
+    };
+    let mut missing = Vec::new();
+    for &name in names {
+        let name = name.trim_matches([' ', '\t', '\n', '\r', '\x0b', '\0']);
+        if name.is_empty() || name == "0" {
+            continue;
+        }
+        if notoptions.get_bytes(name.as_bytes()).is_some() {
+            continue;
+        }
+        let found = ctx
+            .cache()
+            .get(&cache_key(network_id, name), b"site-options", false)
+            .expect("internal cache key")
+            .found;
+        if !found {
+            missing.push(name.as_bytes().to_vec());
+        }
+    }
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let rows = ctx.network_option_rows_named(network_id, &missing)?;
+    let mut seen = std::collections::HashSet::new();
+    for (k, v) in rows {
+        seen.insert(k.clone());
+        let name = String::from_utf8_lossy(&k);
+        let val = decode_network_stored(&v);
+        ctx.cache()
+            .set(&cache_key(network_id, &name), val, b"site-options", 0)
+            .expect("internal cache key");
+    }
+    let mut updated_not = false;
+    for name in missing {
+        if !seen.contains(&name) {
+            notoptions.insert(Key::from_bytes(name), Value::Bool(true));
+            updated_not = true;
+        }
+    }
+    if updated_not {
+        cache_negative(ctx, network_id, Value::Array(notoptions));
+    }
+    Ok(())
 }
 
-/// wp-includes/option.php::wp_load_core_site_options (single-site is a no-op).
+/// wp-includes/option.php::wp_load_core_site_options.
 pub fn load_core_site_options<C: OptionsContext>(
     ctx: &mut C,
-    _network_id: &Value,
+    network_id: &Value,
 ) -> Result<(), OptionError> {
     if !ctx.option_flags().multisite || ctx.option_flags().installing {
         return Ok(());
     }
-    single_site(ctx)
+    let core_options = [
+        "site_name",
+        "siteurl",
+        "active_sitewide_plugins",
+        "_site_transient_timeout_theme_roots",
+        "_site_transient_theme_roots",
+        "site_admins",
+        "can_compress_scripts",
+        "global_terms_enabled",
+        "ms_files_rewriting",
+        "WPLANG",
+    ];
+    prime_network(ctx, network_id, &core_options)
 }
 
 fn is_php_numeric_str(bytes: &[u8]) -> bool {
@@ -97,6 +166,14 @@ fn php_int_cast_str(bytes: &[u8]) -> i64 {
 /// Validates and resolves `$network_id` as in `get_network_option` / `add_network_option` /
 /// `update_network_option` / `delete_network_option`. Returns `None` when PHP returns `false`.
 pub fn resolve_network_id(network_id: &Value) -> Option<i64> {
+    resolve_network_id_with_default(network_id, 1)
+}
+
+fn resolve_network_id_for<C: OptionsContext>(ctx: &C, network_id: &Value) -> Option<i64> {
+    resolve_network_id_with_default(network_id, ctx.network_id().max(1))
+}
+
+fn resolve_network_id_with_default(network_id: &Value, default_id: i64) -> Option<i64> {
     let n = match network_id {
         Value::Null | Value::Bool(false) => 0,
         Value::Bool(true) => return None,
@@ -120,7 +197,7 @@ pub fn resolve_network_id(network_id: &Value) -> Option<i64> {
         }
         Value::Object { .. } => return None,
     };
-    Some(if n == 0 { 1 } else { n })
+    Some(if n == 0 { default_id } else { n })
 }
 
 fn negative<C: OptionsContext>(ctx: &mut C, network_id: i64) -> Value {
@@ -137,7 +214,7 @@ fn cache_negative<C: OptionsContext>(ctx: &mut C, network_id: i64, value: Value)
         .expect("internal cache key");
 }
 
-/// get_site_option -> get_network_option's single-site branch.
+/// get_site_option -> get_network_option.
 pub fn get<C: OptionsContext>(
     ctx: &mut C,
     name: &str,
@@ -146,15 +223,14 @@ pub fn get<C: OptionsContext>(
     get_network(ctx, &Value::Null, name, fallback)
 }
 
-/// wp-includes/option.php::get_network_option (single-site).
+/// wp-includes/option.php::get_network_option.
 pub fn get_network<C: OptionsContext>(
     ctx: &mut C,
     network_id: &Value,
     name: &str,
     fallback: Value,
 ) -> Result<Value, OptionError> {
-    single_site(ctx)?;
-    let Some(network_id) = resolve_network_id(network_id) else {
+    let Some(network_id) = resolve_network_id_for(ctx, network_id) else {
         return Ok(Value::Bool(false));
     };
     let option = string(name.as_bytes());
@@ -183,10 +259,42 @@ pub fn get_network<C: OptionsContext>(
     if lookup(&not, name.as_bytes()).is_some() {
         return Ok(fallback);
     }
-    let value = super::get(ctx, name, Some(fallback))?;
-    if !matches!(not, Value::Array(_)) {
-        cache_negative(ctx, network_id, Value::Array(PhpArray::new()));
+    if !ctx.option_flags().multisite {
+        let value = super::get(ctx, name, Some(fallback))?;
+        if !matches!(not, Value::Array(_)) {
+            cache_negative(ctx, network_id, Value::Array(PhpArray::new()));
+        }
+        return Ok(apply_filters(
+            ctx,
+            &format!("site_option_{name}"),
+            value,
+            &[option, Value::Int(network_id)],
+        ));
     }
+
+    // Multisite: check site-options cache, then `{base_prefix}sitemeta`.
+    let ckey = cache_key(network_id, name);
+    let lookup_res = ctx
+        .cache()
+        .get(&ckey, b"site-options", false)
+        .expect("internal cache key");
+    let value = if lookup_res.found {
+        lookup_res.value
+    } else if let Some(raw) = ctx.network_option_value(network_id, name.as_bytes())? {
+        let decoded = decode_network_stored(&raw);
+        ctx.cache()
+            .set(&ckey, decoded.clone(), b"site-options", 0)
+            .expect("internal cache key");
+        decoded
+    } else {
+        let mut not_arr = match not {
+            Value::Array(arr) => arr,
+            _ => PhpArray::new(),
+        };
+        not_arr.insert(Key::from_bytes(name.as_bytes().to_vec()), Value::Bool(true));
+        cache_negative(ctx, network_id, Value::Array(not_arr));
+        fallback
+    };
     Ok(apply_filters(
         ctx,
         &format!("site_option_{name}"),
@@ -195,7 +303,7 @@ pub fn get_network<C: OptionsContext>(
     ))
 }
 
-/// add_site_option always requests non-autoloaded storage on single-site.
+/// add_site_option -> add_network_option.
 pub fn add<C: OptionsWriteContext>(
     ctx: &mut C,
     name: &str,
@@ -204,15 +312,14 @@ pub fn add<C: OptionsWriteContext>(
     add_network(ctx, &Value::Null, name, value)
 }
 
-/// wp-includes/option.php::add_network_option (single-site).
+/// wp-includes/option.php::add_network_option.
 pub fn add_network<C: OptionsWriteContext>(
     ctx: &mut C,
     network_id: &Value,
     name: &str,
     value: Value,
 ) -> Result<bool, OptionError> {
-    single_site(ctx)?;
-    let Some(network_id) = resolve_network_id(network_id) else {
+    let Some(network_id) = resolve_network_id_for(ctx, network_id) else {
         return Ok(false);
     };
     protect_special(name)?;
@@ -223,7 +330,32 @@ pub fn add_network<C: OptionsWriteContext>(
         value,
         &[option.clone(), Value::Int(network_id)],
     );
-    let result = super::add(ctx, name, value.clone(), &Value::Bool(false))?;
+    let result = if !ctx.option_flags().multisite {
+        super::add(ctx, name, value.clone(), &Value::Bool(false))?
+    } else {
+        let not = negative(ctx, network_id);
+        let known_missing = lookup(&not, name.as_bytes()).is_some();
+        if !known_missing
+            && get_network(ctx, &Value::Int(network_id), name, Value::Bool(false))?
+                != Value::Bool(false)
+        {
+            return Ok(false);
+        }
+        let encoded = wprs_php::encode_stored(&value).map_err(|_| OptionError::Storage)?;
+        let inserted = ctx.insert_network_option_row(network_id, name.as_bytes(), &encoded)?;
+        if inserted {
+            let mut not = negative(ctx, network_id);
+            if let Value::Array(ref mut arr) = not {
+                arr.remove(&Key::from_bytes(name.as_bytes().to_vec()));
+                cache_negative(ctx, network_id, not);
+            }
+            let cached_val = decode_network_stored(&encoded);
+            ctx.cache()
+                .set(&cache_key(network_id, name), cached_val, b"site-options", 0)
+                .expect("internal cache key");
+        }
+        inserted
+    };
     if result {
         let args = [option, value, Value::Int(network_id)];
         do_action(ctx, &format!("add_site_option_{name}"), &args);
@@ -236,19 +368,34 @@ pub fn delete<C: OptionsWriteContext>(ctx: &mut C, name: &str) -> Result<bool, O
     delete_network(ctx, &Value::Null, name)
 }
 
-/// wp-includes/option.php::delete_network_option (single-site).
+/// wp-includes/option.php::delete_network_option.
 pub fn delete_network<C: OptionsWriteContext>(
     ctx: &mut C,
     network_id: &Value,
     name: &str,
 ) -> Result<bool, OptionError> {
-    single_site(ctx)?;
-    let Some(network_id) = resolve_network_id(network_id) else {
+    let Some(network_id) = resolve_network_id_for(ctx, network_id) else {
         return Ok(false);
     };
     let args = [string(name.as_bytes()), Value::Int(network_id)];
     do_action(ctx, &format!("pre_delete_site_option_{name}"), &args);
-    let result = super::delete(ctx, name)?;
+    let result = if !ctx.option_flags().multisite {
+        super::delete(ctx, name)?
+    } else {
+        let deleted = ctx.delete_network_option_row(network_id, name.as_bytes())?;
+        if deleted {
+            let _ = ctx
+                .cache()
+                .delete(&cache_key(network_id, name), b"site-options");
+            let mut not = match negative(ctx, network_id) {
+                Value::Array(arr) => arr,
+                _ => PhpArray::new(),
+            };
+            not.insert(Key::from_bytes(name.as_bytes().to_vec()), Value::Bool(true));
+            cache_negative(ctx, network_id, Value::Array(not));
+        }
+        deleted
+    };
     if result {
         do_action(ctx, &format!("delete_site_option_{name}"), &args);
         do_action(ctx, "delete_site_option", &args);
@@ -264,15 +411,14 @@ pub fn update<C: OptionsWriteContext>(
     update_network(ctx, &Value::Null, name, value)
 }
 
-/// wp-includes/option.php::update_network_option (single-site).
+/// wp-includes/option.php::update_network_option.
 pub fn update_network<C: OptionsWriteContext>(
     ctx: &mut C,
     network_id: &Value,
     name: &str,
     value: Value,
 ) -> Result<bool, OptionError> {
-    single_site(ctx)?;
-    let Some(network_id) = resolve_network_id(network_id) else {
+    let Some(network_id) = resolve_network_id_for(ctx, network_id) else {
         return Ok(false);
     };
     protect_special(name)?;
@@ -304,11 +450,279 @@ pub fn update_network<C: OptionsWriteContext>(
         }
         cache_negative(ctx, network_id, not);
     }
-    let result = super::update(ctx, name, value.clone(), &Value::Bool(false))?;
+    let result = if !ctx.option_flags().multisite {
+        super::update(ctx, name, value.clone(), &Value::Bool(false))?
+    } else {
+        let updated = ctx.update_network_option_row(network_id, name.as_bytes(), &bytes)?;
+        if updated {
+            let cached_val = decode_network_stored(&bytes);
+            ctx.cache()
+                .set(&cache_key(network_id, name), cached_val, b"site-options", 0)
+                .expect("internal cache key");
+        }
+        updated
+    };
     if result {
         let args = [option, value, old, Value::Int(network_id)];
         do_action(ctx, &format!("update_site_option_{name}"), &args);
         do_action(ctx, "update_site_option", &args);
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod multisite_tests {
+    use super::*;
+    use std::collections::HashMap;
+    use wprs_cache::ObjectCache;
+    use wprs_hooks::{HookContext, Hooks};
+
+    struct MockNetCtx {
+        hooks: Hooks<Self>,
+        cache: ObjectCache,
+        utf8: Option<bool>,
+        protocols: wprs_formatting::protocols::ProtocolState,
+        kses: wprs_formatting::kses::KsesState<OptionError>,
+        entities: wprs_formatting::entities::EntityTables,
+        network_id: i64,
+        sitemeta: HashMap<(i64, Vec<u8>), Vec<u8>>,
+        now: i64,
+    }
+
+    impl MockNetCtx {
+        fn new(network_id: i64) -> Self {
+            let mut cache = ObjectCache::new(true, 1);
+            cache.add_global_groups(&[b"site-options".to_vec(), b"site-transient".to_vec()]);
+            Self {
+                hooks: Hooks::default(),
+                cache,
+                utf8: Some(true),
+                protocols: Default::default(),
+                kses: Default::default(),
+                entities: Default::default(),
+                network_id,
+                sitemeta: HashMap::new(),
+                now: 1_700_000_000,
+            }
+        }
+    }
+
+    impl HookContext for MockNetCtx {
+        fn hooks(&mut self) -> &mut Hooks<Self> {
+            &mut self.hooks
+        }
+    }
+    impl wprs_formatting::protocols::ProtocolContext for MockNetCtx {
+        fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+            &mut self.protocols
+        }
+    }
+    impl wprs_formatting::url::UrlContext for MockNetCtx {
+        fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+            &self.entities
+        }
+    }
+    impl wprs_formatting::escaping::EscapeContext for MockNetCtx {
+        fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+            &self.entities
+        }
+    }
+    impl wprs_formatting::utf8::Utf8Context for MockNetCtx {
+        type Error = OptionError;
+        fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+            &mut self.utf8
+        }
+        fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+            Ok(Value::String(b"UTF-8".to_vec()))
+        }
+    }
+    impl wprs_formatting::kses::KsesContext for MockNetCtx {
+        fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+            &mut self.kses
+        }
+    }
+    impl wprs_formatting::OptionSanitizeContext for MockNetCtx {}
+
+    impl OptionsContext for MockNetCtx {
+        fn cache(&mut self) -> &mut ObjectCache {
+            &mut self.cache
+        }
+        fn option_flags(&self) -> crate::Flags {
+            crate::Flags {
+                multisite: true,
+                ..Default::default()
+            }
+        }
+        fn option_rows(&mut self, _: Option<&[Vec<u8>]>) -> Result<crate::Rows, OptionError> {
+            Ok(Vec::new())
+        }
+        fn option_rows_named(&mut self, _: &[Vec<u8>]) -> Result<crate::Rows, OptionError> {
+            Ok(Vec::new())
+        }
+        fn option_value(&mut self, _: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
+            Ok(None)
+        }
+        fn network_id(&self) -> i64 {
+            self.network_id
+        }
+        fn network_option_value(
+            &mut self,
+            nid: i64,
+            name: &[u8],
+        ) -> Result<Option<Vec<u8>>, OptionError> {
+            Ok(self.sitemeta.get(&(nid, name.to_vec())).cloned())
+        }
+        fn network_option_rows_named(
+            &mut self,
+            nid: i64,
+            names: &[Vec<u8>],
+        ) -> Result<crate::Rows, OptionError> {
+            Ok(names
+                .iter()
+                .filter_map(|n| {
+                    self.sitemeta
+                        .get(&(nid, n.clone()))
+                        .map(|v| (n.clone(), v.clone()))
+                })
+                .collect())
+        }
+    }
+
+    impl OptionsWriteContext for MockNetCtx {
+        fn autoload_candidates(
+            &mut self,
+            _: &[Vec<u8>],
+            _: &[Vec<u8>],
+        ) -> Result<Vec<Vec<u8>>, OptionError> {
+            Ok(Vec::new())
+        }
+        fn set_autoload_rows(&mut self, _: &[Vec<u8>], _: &[u8]) -> Result<bool, OptionError> {
+            Ok(false)
+        }
+        fn update_option_row(
+            &mut self,
+            _: &[u8],
+            _: &[u8],
+            _: Option<&[u8]>,
+        ) -> Result<bool, OptionError> {
+            Ok(false)
+        }
+        fn insert_option_row(&mut self, _: &[u8], _: &[u8], _: &[u8]) -> Result<bool, OptionError> {
+            Ok(false)
+        }
+        fn option_autoload(&mut self, _: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
+            Ok(None)
+        }
+        fn delete_option_row(&mut self, _: &[u8]) -> Result<bool, OptionError> {
+            Ok(false)
+        }
+        fn insert_network_option_row(
+            &mut self,
+            nid: i64,
+            name: &[u8],
+            value: &[u8],
+        ) -> Result<bool, OptionError> {
+            self.sitemeta.insert((nid, name.to_vec()), value.to_vec());
+            Ok(true)
+        }
+        fn update_network_option_row(
+            &mut self,
+            nid: i64,
+            name: &[u8],
+            value: &[u8],
+        ) -> Result<bool, OptionError> {
+            self.sitemeta.insert((nid, name.to_vec()), value.to_vec());
+            Ok(true)
+        }
+        fn delete_network_option_row(
+            &mut self,
+            nid: i64,
+            name: &[u8],
+        ) -> Result<bool, OptionError> {
+            Ok(self.sitemeta.remove(&(nid, name.to_vec())).is_some())
+        }
+    }
+
+    impl crate::transients::TransientContext for MockNetCtx {
+        fn unix_time(&self) -> Result<i64, OptionError> {
+            Ok(self.now)
+        }
+    }
+
+    #[test]
+    fn multisite_network_options_and_site_transients_are_isolated() {
+        let mut ctx = MockNetCtx::new(1);
+        assert!(
+            add_network(
+                &mut ctx,
+                &Value::Int(1),
+                "site_name",
+                Value::String(b"Net One".to_vec())
+            )
+            .unwrap()
+        );
+        assert!(
+            add_network(
+                &mut ctx,
+                &Value::Int(2),
+                "site_name",
+                Value::String(b"Net Two".to_vec())
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            get_network(&mut ctx, &Value::Int(1), "site_name", Value::Bool(false)).unwrap(),
+            Value::String(b"Net One".to_vec())
+        );
+        assert_eq!(
+            get_network(&mut ctx, &Value::Int(2), "site_name", Value::Bool(false)).unwrap(),
+            Value::String(b"Net Two".to_vec())
+        );
+
+        // PHP-serialized legacy sitemeta rows decode transparently.
+        ctx.sitemeta.insert(
+            (1, b"site_admins".to_vec()),
+            br#"a:1:{i:0;s:5:"admin";}"#.to_vec(),
+        );
+        let admins = get(&mut ctx, "site_admins", Value::Bool(false)).unwrap();
+        let Value::Array(arr) = admins else {
+            panic!("expected array");
+        };
+        assert_eq!(
+            arr.get(&Key::Int(0)),
+            Some(&Value::String(b"admin".to_vec()))
+        );
+
+        // Site transients round-trip and expire properly in multisite.
+        assert!(
+            crate::site_transients::set(
+                &mut ctx,
+                "ms_tok",
+                Value::String(b"abc".to_vec()),
+                &Value::Int(60)
+            )
+            .unwrap()
+        );
+        assert_eq!(
+            crate::site_transients::get(&mut ctx, "ms_tok").unwrap(),
+            Value::String(b"abc".to_vec())
+        );
+        ctx.now += 120;
+        assert_eq!(
+            crate::site_transients::get(&mut ctx, "ms_tok").unwrap(),
+            Value::Bool(false)
+        );
+
+        assert!(delete_network(&mut ctx, &Value::Int(1), "site_name").unwrap());
+        assert_eq!(
+            get_network(
+                &mut ctx,
+                &Value::Int(1),
+                "site_name",
+                Value::String(b"fallback".to_vec())
+            )
+            .unwrap(),
+            Value::String(b"fallback".to_vec())
+        );
+    }
 }

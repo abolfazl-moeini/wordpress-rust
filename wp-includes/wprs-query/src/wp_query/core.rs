@@ -2010,30 +2010,87 @@ impl WpQuery {
         ) {
             return Err(QueryError::Unsupported("posts_pre_query results"));
         }
+        let wpq_cacheable = get(&self.vars, "cache_results").is_none_or(Value::to_bool)
+            && ctx.cache().shared_active()
+            && !ctx.hooks().observes_filter("found_posts_query");
         if fields_var == b"id=>parent" {
             // Rows keep their ID and post_parent columns.
             self.request = Some(request.clone());
+            let cache_dep = wpq_cacheable
+                .then(|| wprs_cache::SqlDepMask::from_wp_query_sql(&request))
+                .flatten();
+            let cache_key = cache_dep.map(|_| format!("wpq:id_parent:{no_found_rows}:{request}"));
+            if let (Some(mask), Some(key)) = (cache_dep, cache_key.as_deref())
+                && let Some(wprs_cache::WpQueryCacheEntry::Rows { rows, found_posts }) =
+                    ctx.cache().get_wp_query(key, mask)
+            {
+                let count = rows.len();
+                self.posts = rows;
+                self.post_count = count as i64;
+                self.apply_found_posts_raw(ctx, &limits, count, found_posts, no_found_rows, ppp);
+                return Ok(());
+            }
+            let stamp = cache_dep.and_then(|mask| ctx.cache().dep_stamp(mask));
             self.posts = ctx.query_rows(&request)?;
             self.post_count = self.posts.len() as i64;
             let count = self.posts.len();
-            self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+            let raw_found = self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+            if let (Some(key), Some(expected)) = (cache_key, stamp) {
+                ctx.cache().set_wp_query(
+                    key,
+                    wprs_cache::WpQueryCacheEntry::Rows {
+                        rows: self.posts.clone(),
+                        found_posts: raw_found,
+                    },
+                    expected,
+                );
+            }
             return Ok(());
         }
         if fields_var == b"ids" {
             // `fields => ids` returns the ID column before splitting, sticky
             // handling and the_posts; rows keep only their ID.
             self.request = Some(request.clone());
-            self.posts = ctx
+            let cache_dep = wpq_cacheable
+                .then(|| wprs_cache::SqlDepMask::from_wp_query_sql(&request))
+                .flatten();
+            let cache_key = cache_dep.map(|_| format!("wpq:ids:{no_found_rows}:{request}"));
+            if let (Some(mask), Some(key)) = (cache_dep, cache_key.as_deref())
+                && let Some(wprs_cache::WpQueryCacheEntry::Ids { ids, found_posts }) =
+                    ctx.cache().get_wp_query(key, mask)
+            {
+                let count = ids.len();
+                self.posts = ids
+                    .into_iter()
+                    .map(|id| vec![("ID".to_string(), Some(id.to_string().into_bytes()))])
+                    .collect();
+                self.post_count = count as i64;
+                self.apply_found_posts_raw(ctx, &limits, count, found_posts, no_found_rows, ppp);
+                return Ok(());
+            }
+            let stamp = cache_dep.and_then(|mask| ctx.cache().dep_stamp(mask));
+            let ids: Vec<i64> = ctx
                 .query_column(&request)?
                 .into_iter()
-                .map(|id| {
-                    let id = Value::String(id).to_int();
-                    vec![("ID".to_string(), Some(id.to_string().into_bytes()))]
-                })
+                .map(|id| Value::String(id).to_int())
                 .collect();
-            self.post_count = self.posts.len() as i64;
-            let count = self.posts.len();
-            self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+            let count = ids.len();
+            self.posts = ids
+                .iter()
+                .map(|&id| vec![("ID".to_string(), Some(id.to_string().into_bytes()))])
+                .collect();
+            self.post_count = count as i64;
+            let raw_found = self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+            if let (Some(key), Some(expected)) = (cache_key, stamp) {
+                ctx.cache().set_wp_query(
+                    key,
+                    wprs_cache::WpQueryCacheEntry::Ids {
+                        ids,
+                        found_posts: raw_found,
+                    },
+                    expected,
+                );
+            }
             return Ok(());
         }
         let unfiltered = request == old_request;
@@ -2045,22 +2102,82 @@ impl WpQuery {
             );
             let ids_request = filter_clause(ctx, "posts_request_ids", ids_request)?;
             self.request = Some(ids_request.clone());
-            let ids = ctx.query_column(&ids_request)?;
-            if ids.is_empty() {
-                self.posts = Vec::new();
+            let cache_dep = wpq_cacheable
+                .then(|| wprs_cache::SqlDepMask::from_wp_query_sql(&ids_request))
+                .flatten();
+            let cache_key = cache_dep.map(|_| format!("wpq:split:{no_found_rows}:{ids_request}"));
+            if let (Some(mask), Some(key)) = (cache_dep, cache_key.as_deref())
+                && let Some(wprs_cache::WpQueryCacheEntry::Ids { ids, found_posts }) =
+                    ctx.cache().get_wp_query(key, mask)
+            {
+                if ids.is_empty() {
+                    self.posts = Vec::new();
+                } else {
+                    self.apply_found_posts_raw(
+                        ctx,
+                        &limits,
+                        ids.len(),
+                        found_posts,
+                        no_found_rows,
+                        ppp,
+                    );
+                    self.posts = load_posts(ctx, &posts, &ids)?;
+                }
             } else {
-                self.set_found_posts(ctx, &limits, ids.len(), no_found_rows, ppp)?;
-                let ids: Vec<i64> = ids
+                let stamp = cache_dep.and_then(|mask| ctx.cache().dep_stamp(mask));
+                let raw_ids = ctx.query_column(&ids_request)?;
+                let ids: Vec<i64> = raw_ids
                     .iter()
                     .map(|id| Value::String(id.clone()).to_int())
                     .collect();
-                self.posts = load_posts(ctx, &posts, &ids)?;
+                let raw_found = if ids.is_empty() {
+                    self.posts = Vec::new();
+                    0
+                } else {
+                    let rf = self.set_found_posts(ctx, &limits, ids.len(), no_found_rows, ppp)?;
+                    self.posts = load_posts(ctx, &posts, &ids)?;
+                    rf
+                };
+                if let (Some(key), Some(expected)) = (cache_key, stamp) {
+                    ctx.cache().set_wp_query(
+                        key,
+                        wprs_cache::WpQueryCacheEntry::Ids {
+                            ids,
+                            found_posts: raw_found,
+                        },
+                        expected,
+                    );
+                }
             }
         } else {
             self.request = Some(request.clone());
-            self.posts = ctx.query_rows(&request)?;
-            let count = self.posts.len();
-            self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+            let cache_dep = wpq_cacheable
+                .then(|| wprs_cache::SqlDepMask::from_wp_query_sql(&request))
+                .flatten();
+            let cache_key = cache_dep.map(|_| format!("wpq:rows:{no_found_rows}:{request}"));
+            if let (Some(mask), Some(key)) = (cache_dep, cache_key.as_deref())
+                && let Some(wprs_cache::WpQueryCacheEntry::Rows { rows, found_posts }) =
+                    ctx.cache().get_wp_query(key, mask)
+            {
+                let count = rows.len();
+                self.posts = rows;
+                self.apply_found_posts_raw(ctx, &limits, count, found_posts, no_found_rows, ppp);
+            } else {
+                let stamp = cache_dep.and_then(|mask| ctx.cache().dep_stamp(mask));
+                self.posts = ctx.query_rows(&request)?;
+                let count = self.posts.len();
+                let raw_found = self.set_found_posts(ctx, &limits, count, no_found_rows, ppp)?;
+                if let (Some(key), Some(expected)) = (cache_key, stamp) {
+                    ctx.cache().set_wp_query(
+                        key,
+                        wprs_cache::WpQueryCacheEntry::Rows {
+                            rows: self.posts.clone(),
+                            found_posts: raw_found,
+                        },
+                        expected,
+                    );
+                }
+            }
         }
         if !suppress && ctx.hooks().has("posts_results", None, None).to_bool() {
             let mut list = PhpArray::new();
@@ -2275,7 +2392,26 @@ impl WpQuery {
         Ok(())
     }
 
-    /// WP_Query::set_found_posts.
+    /// Apply `found_posts` filter and `max_num_pages` from a raw `FOUND_ROWS()` count.
+    fn apply_found_posts_raw<C: QueryContext>(
+        &mut self,
+        ctx: &mut C,
+        limits: &str,
+        count: usize,
+        raw_found: i64,
+        no_found_rows: bool,
+        ppp: i64,
+    ) {
+        if no_found_rows || count == 0 {
+            return;
+        }
+        self.found_posts = apply_filters(ctx, "found_posts", Value::Int(raw_found), &[]).to_int();
+        if !limits.is_empty() {
+            self.max_num_pages = (self.found_posts as f64 / ppp as f64).ceil() as i64;
+        }
+    }
+
+    /// WP_Query::set_found_posts. Returns the raw pre-filter count for query caching.
     fn set_found_posts<C: QueryContext>(
         &mut self,
         ctx: &mut C,
@@ -2283,11 +2419,11 @@ impl WpQuery {
         count: usize,
         no_found_rows: bool,
         ppp: i64,
-    ) -> Result<(), QueryError> {
+    ) -> Result<i64, QueryError> {
         if no_found_rows || count == 0 {
-            return Ok(());
+            return Ok(0);
         }
-        self.found_posts = if !limits.is_empty() {
+        let raw_found = if !limits.is_empty() {
             let sql = filter_clause(ctx, "found_posts_query", "SELECT FOUND_ROWS()".to_owned())?;
             let rows = ctx.query_column(&sql)?;
             rows.first()
@@ -2295,12 +2431,8 @@ impl WpQuery {
         } else {
             count as i64
         };
-        self.found_posts =
-            apply_filters(ctx, "found_posts", Value::Int(self.found_posts), &[]).to_int();
-        if !limits.is_empty() {
-            self.max_num_pages = (self.found_posts as f64 / ppp as f64).ceil() as i64;
-        }
-        Ok(())
+        self.apply_found_posts_raw(ctx, limits, count, raw_found, no_found_rows, ppp);
+        Ok(raw_found)
     }
 
     /// WP_Query::parse_search.

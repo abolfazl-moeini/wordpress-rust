@@ -109,12 +109,72 @@ pub fn serve_assets_only(
     query: &str,
     etag: Option<&[u8]>,
 ) -> Option<Response> {
-    match serve(root, method, raw_path, query, etag) {
+    match serve(root, method, raw_path, query, etag, None) {
         None if decode(raw_path).is_some_and(|path| namespace(&path)) => {
             Some(empty(StatusCode::NOT_FOUND))
         }
         other => other,
     }
+}
+
+enum ParsedRange {
+    /// Satisfiable inclusive byte range `(start, end)`.
+    Satisfiable(usize, usize),
+    /// Syntactically valid range that does not overlap the representation.
+    Unsatisfiable,
+    /// Not a single byte range (ignore the Range header per RFC 9110 §14.2).
+    Ignore,
+}
+
+/// Parses a single RFC 9110 byte-range header value (`bytes=start-end`,
+/// `bytes=start-`, or `bytes=-suffix`).
+fn parse_byte_range(header: &[u8], total: usize) -> ParsedRange {
+    let Ok(text) = std::str::from_utf8(header) else {
+        return ParsedRange::Ignore;
+    };
+    let trimmed = text.trim();
+    if trimmed.len() < 6 || !trimmed[..6].eq_ignore_ascii_case("bytes=") {
+        return ParsedRange::Ignore;
+    }
+    let spec = trimmed[6..].trim();
+    // Multi-range requests fall back to the full 200 response.
+    if spec.is_empty() || spec.contains(',') {
+        return ParsedRange::Ignore;
+    }
+    let Some((start_str, end_str)) = spec.split_once('-') else {
+        return ParsedRange::Ignore;
+    };
+    let start_str = start_str.trim();
+    let end_str = end_str.trim();
+    if start_str.is_empty() {
+        let Ok(suffix) = end_str.parse::<usize>() else {
+            return ParsedRange::Ignore;
+        };
+        if total == 0 || suffix == 0 {
+            return ParsedRange::Unsatisfiable;
+        }
+        let start = total.saturating_sub(suffix);
+        return ParsedRange::Satisfiable(start, total - 1);
+    }
+    let Ok(start) = start_str.parse::<usize>() else {
+        return ParsedRange::Ignore;
+    };
+    if end_str.is_empty() {
+        if start >= total {
+            return ParsedRange::Unsatisfiable;
+        }
+        return ParsedRange::Satisfiable(start, total - 1);
+    }
+    let Ok(end) = end_str.parse::<usize>() else {
+        return ParsedRange::Ignore;
+    };
+    if start > end {
+        return ParsedRange::Ignore;
+    }
+    if start >= total {
+        return ParsedRange::Unsatisfiable;
+    }
+    ParsedRange::Satisfiable(start, end.min(total - 1))
 }
 
 /// Called on the blocking request pool before any database checkout. Query
@@ -125,6 +185,7 @@ pub fn serve(
     raw_path: &str,
     query: &str,
     etag: Option<&[u8]>,
+    range: Option<&[u8]>,
 ) -> Option<Response> {
     let path = match decode(raw_path) {
         Some(path) => path,
@@ -189,6 +250,48 @@ pub fn serve(
         Err(_) => return denied(),
     };
     let length = bytes.len();
+    if let Some(range_header) = range {
+        match parse_byte_range(range_header, length) {
+            ParsedRange::Satisfiable(start, end) => {
+                let slice_len = end - start + 1;
+                let mut response = Response::new(if method == "HEAD" {
+                    Body::empty()
+                } else {
+                    Body::from(bytes[start..=end].to_vec())
+                });
+                *response.status_mut() = StatusCode::PARTIAL_CONTENT;
+                response
+                    .headers_mut()
+                    .insert("content-type", content_type.parse().unwrap());
+                response
+                    .headers_mut()
+                    .insert("content-length", slice_len.into());
+                response.headers_mut().insert(
+                    "content-range",
+                    format!("bytes {start}-{end}/{length}").parse().unwrap(),
+                );
+                response
+                    .headers_mut()
+                    .insert("accept-ranges", "bytes".parse().unwrap());
+                response
+                    .headers_mut()
+                    .insert("x-content-type-options", "nosniff".parse().unwrap());
+                return Some(response);
+            }
+            ParsedRange::Unsatisfiable => {
+                let mut response = empty(StatusCode::RANGE_NOT_SATISFIABLE);
+                response.headers_mut().insert(
+                    "content-range",
+                    format!("bytes */{length}").parse().unwrap(),
+                );
+                response
+                    .headers_mut()
+                    .insert("accept-ranges", "bytes".parse().unwrap());
+                return Some(response);
+            }
+            ParsedRange::Ignore => {}
+        }
+    }
     let mut response = Response::new(if method == "HEAD" {
         Body::empty()
     } else {
@@ -200,6 +303,9 @@ pub fn serve(
     response
         .headers_mut()
         .insert("content-length", length.into());
+    response
+        .headers_mut()
+        .insert("accept-ranges", "bytes".parse().unwrap());
     response
         .headers_mut()
         .insert("x-content-type-options", "nosniff".parse().unwrap());
@@ -450,7 +556,7 @@ fn combined(
 mod tests {
     use super::*;
     fn serve(root: &Path, method: &str, path: &str) -> Option<Response> {
-        super::serve(root, method, path, "", None)
+        super::serve(root, method, path, "", None, None)
     }
     struct Site(std::path::PathBuf);
     impl Site {
@@ -491,6 +597,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert_eq!(response.headers(), head.headers());
         assert_eq!(response.headers()["content-type"], "application/javascript");
+        assert_eq!(response.headers()["accept-ranges"], "bytes");
         assert_eq!(
             axum::body::to_bytes(response.into_body(), 1024)
                 .await
@@ -562,5 +669,62 @@ mod tests {
                 .status(),
             StatusCode::NOT_FOUND
         );
+    }
+
+    #[tokio::test]
+    async fn byte_range_requests_return_206_and_416() {
+        let site = Site::new();
+        // "window.example = true;\n" -> 23 bytes
+        let partial = super::serve(
+            &site.0,
+            "GET",
+            "/wp-includes/js/example.js",
+            "",
+            None,
+            Some(b"bytes=7-13"),
+        )
+        .unwrap();
+        assert_eq!(partial.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(partial.headers()["content-range"], "bytes 7-13/23");
+        assert_eq!(partial.headers()["content-length"], "7");
+        assert_eq!(partial.headers()["accept-ranges"], "bytes");
+        assert_eq!(
+            axum::body::to_bytes(partial.into_body(), 1024)
+                .await
+                .unwrap()
+                .as_ref(),
+            b"example"
+        );
+
+        let suffix = super::serve(
+            &site.0,
+            "GET",
+            "/wp-includes/js/example.js",
+            "",
+            None,
+            Some(b"bytes=-6"),
+        )
+        .unwrap();
+        assert_eq!(suffix.status(), StatusCode::PARTIAL_CONTENT);
+        assert_eq!(suffix.headers()["content-range"], "bytes 17-22/23");
+        assert_eq!(
+            axum::body::to_bytes(suffix.into_body(), 1024)
+                .await
+                .unwrap()
+                .as_ref(),
+            b"true;\n"
+        );
+
+        let oob = super::serve(
+            &site.0,
+            "GET",
+            "/wp-includes/js/example.js",
+            "",
+            None,
+            Some(b"bytes=100-200"),
+        )
+        .unwrap();
+        assert_eq!(oob.status(), StatusCode::RANGE_NOT_SATISFIABLE);
+        assert_eq!(oob.headers()["content-range"], "bytes */23");
     }
 }

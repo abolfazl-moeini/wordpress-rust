@@ -11,9 +11,10 @@ use wprs_feeds::Response;
 use wprs_model::meta::{self, MetaType};
 use wprs_php::{Key, PhpArray, Value};
 
-const ACTIONS: [&str; 14] = [
+const ACTIONS: [&str; 15] = [
     "health-check-get-sizes",
     "health-check-dotorg-communication",
+    "health-check-is-in-debug-mode",
     "health-check-background-updates",
     "health-check-loopback-requests",
     "get-revision-diffs",
@@ -28,9 +29,18 @@ const ACTIONS: [&str; 14] = [
     "check_plugin_dependencies",
 ];
 
+fn is_form_urlencoded(content_type: Option<&[u8]>) -> bool {
+    content_type.is_some_and(|v| {
+        v.split(|b| *b == b';').next().is_some_and(|v| {
+            v.trim_ascii()
+                .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
+        })
+    })
+}
+
 /// `$_POST['action']` when it names one of these core actions.
 fn posted_action(ctx: &Ctx) -> Option<&'static str> {
-    if ctx.method != "POST" {
+    if ctx.method != "POST" || !is_form_urlencoded(ctx.rest_body.1.as_deref()) {
         return None;
     }
     let post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
@@ -53,14 +63,6 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
     let Some(action) = posted_action(ctx) else {
         return Ok(None);
     };
-    if !ctx.rest_body.1.as_ref().is_some_and(|v| {
-        v.split(|b| *b == b';').next().is_some_and(|v| {
-            v.trim_ascii()
-                .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
-        })
-    }) {
-        return unsupported("admin-ajax.php bodies outside form encoding");
-    }
     let get = wprs_php::functions::parse_str(query.as_bytes()).ok_or("unparseable query string")?;
     let post =
         crate::login::add_magic_quotes(wprs_php::functions::parse_str_arrays(&ctx.rest_body.0));
@@ -74,6 +76,7 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         "health-check-site-status-result" => site_status_result(ctx, &request)?,
         "health-check-get-sizes" => health_check_sizes(ctx, &request)?,
         "health-check-dotorg-communication"
+        | "health-check-is-in-debug-mode"
         | "health-check-background-updates"
         | "health-check-loopback-requests" => health_check_test(ctx, &request, action)?,
         "get-revision-diffs" => {
@@ -456,4 +459,36 @@ fn check_plugin_dependencies(ctx: &mut Ctx, request: &Request) -> Result<Respons
     let unslashed = raw_slug.map(|b| String::from_utf8_lossy(&unslash(&b)).into_owned());
     let reply = check_plugin_dependencies_payload(unslashed.as_deref());
     json(ctx, super::page::wp_json_encode(&reply).as_bytes())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn health_check_is_in_debug_mode_registered_and_payload_matches_wp() {
+        assert!(ACTIONS.contains(&"health-check-is-in-debug-mode"));
+        let data = super::super::site_health::is_in_debug_mode();
+        assert_eq!(data["test"], "is_in_debug_mode");
+        assert_eq!(data["status"], "good");
+        assert_eq!(data["badge"]["label"], "Security");
+        assert_eq!(data["badge"]["color"], "blue");
+        assert_eq!(
+            data["label"],
+            "Your site is not set to output debug information"
+        );
+    }
+
+    #[test]
+    fn form_urlencoded_detection_rejects_non_form_content_types() {
+        assert!(is_form_urlencoded(Some(
+            b"application/x-www-form-urlencoded"
+        )));
+        assert!(is_form_urlencoded(Some(
+            b"application/x-www-form-urlencoded; charset=UTF-8"
+        )));
+        assert!(!is_form_urlencoded(Some(b"application/json")));
+        assert!(!is_form_urlencoded(Some(b"text/plain")));
+        assert!(!is_form_urlencoded(None));
+    }
 }

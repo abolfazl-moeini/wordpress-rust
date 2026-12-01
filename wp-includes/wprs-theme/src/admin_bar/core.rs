@@ -795,6 +795,15 @@ pub fn render_admin<C: ThemeContext>(
         }
     }
     let site = option(ctx, "siteurl")?;
+    let locale = wprs_feeds::i18n::site_locale(ctx)?;
+    let loaded = wprs_i18n::load_admin_locale(ctx.languages_dir().as_deref(), &locale);
+    let tr = |s: &str| -> String {
+        if loaded.locale == "en_US" {
+            s.to_owned()
+        } else {
+            loaded.catalog.translate(s, None).to_owned()
+        }
+    };
     let admin = format!("{site}/wp-admin/");
     let u = user(ctx)?;
     let name = content::field(&u, "display_name");
@@ -812,17 +821,23 @@ pub fn render_admin<C: ThemeContext>(
             String::from_utf8_lossy(&crate::comments::esc_html(ctx, &login)?)
         ));
     }
-    info.push_str("<span class='display-name edit-profile'>Edit Profile</span>");
+    info.push_str(&format!(
+        "<span class='display-name edit-profile'>{}</span>",
+        tr("Edit Profile")
+    ));
     let profile = format!("{admin}profile.php");
     let logout = String::from_utf8_lossy(&logout_url(ctx, b"")?).into_owned();
     let account_children = vec![
         Item::new("user-info", &info, &profile),
-        Item::new("logout", "Log Out", &logout),
+        Item::new("logout", &tr("Log Out"), &logout),
     ];
     let mut top = Vec::new();
     top.push(Item::new(
         "menu-toggle",
-        "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"screen-reader-text\">Menu</span>",
+        &format!(
+            "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"screen-reader-text\">{}</span>",
+            tr("Menu")
+        ),
         "#",
     ));
     top.push(wp_logo(&admin));
@@ -834,7 +849,7 @@ pub fn render_admin<C: ThemeContext>(
         .group(
             "site-name-default",
             "ab-submenu",
-            vec![Item::new("view-site", "Visit Site", &home)],
+            vec![Item::new("view-site", &tr("Visit Site"), &home)],
         );
     site_node.class = site_class.into();
     top.push(site_node);
@@ -885,11 +900,23 @@ pub fn render_admin<C: ThemeContext>(
         ("create_users", "new-user", "User", "user-new.php"),
     ] {
         if ctx.theme_can(cap, &[])? {
-            new_items.push(Item::new(id, title, &format!("{admin}{path}")));
+            let label = tr(title);
+            new_items.push(Item::new(id, &label, &format!("{admin}{path}")));
         }
     }
     if let Some(first) = new_items.first() {
-        top.push(Item::new("new-content", "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label\">New</span>", &first.href).label("New").group("new-content-default", "ab-submenu", new_items));
+        let new_label = tr("New");
+        top.push(
+            Item::new(
+                "new-content",
+                &format!(
+                    "<span class=\"ab-icon\" aria-hidden=\"true\"></span><span class=\"ab-label\">{new_label}</span>"
+                ),
+                &first.href,
+            )
+            .label(&new_label)
+            .group("new-content-default", "ab-submenu", new_items),
+        );
     }
     // wp_admin_bar_edit_menu (80).
     if let Some((id, title, href, target)) = &toolbar.edit_node {
@@ -898,21 +925,30 @@ pub fn render_admin<C: ThemeContext>(
         top.push(node);
     }
     let avatar28 = avatar(ctx, 28)?;
+    let display_escaped =
+        String::from_utf8_lossy(&crate::comments::esc_html(ctx, &name)?).into_owned();
+    let howdy_tpl = tr("Howdy, %s");
     let howdy = format!(
-        "Howdy, <span class=\"display-name\">{}</span>{}",
-        String::from_utf8_lossy(&crate::comments::esc_html(ctx, &name)?),
+        "{}{}",
+        howdy_tpl.replacen(
+            "%s",
+            &format!("<span class=\"display-name\">{display_escaped}</span>"),
+            1,
+        ),
         String::from_utf8_lossy(&avatar28)
     );
+    let howdy_plain = howdy_tpl.replacen("%s", &String::from_utf8_lossy(&name), 1);
     let mut account = Item::new("my-account", &howdy, &profile)
-        .label(&format!("Howdy, {}", String::from_utf8_lossy(&name)))
+        .label(&howdy_plain)
         .group("user-actions", "ab-submenu", account_children);
     if !avatar28.is_empty() {
         account.class = "with-avatar".into();
     }
     let mobile = ctx.theme_state().mobile;
     let mobile = apply_filters(ctx, "wp_is_mobile", Value::Bool(mobile), &[]).to_bool();
+    let toolbar_label = tr("Toolbar");
     let mut out = format!(
-        "<div id=\"wpadminbar\" class=\"nojq nojs{}\"><div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"Toolbar\">",
+        "<div id=\"wpadminbar\" class=\"nojq nojs{}\"><div class=\"quicklinks\" id=\"wp-toolbar\" role=\"navigation\" aria-label=\"{toolbar_label}\">",
         if mobile { " mobile" } else { "" }
     );
     out.push_str(&group(

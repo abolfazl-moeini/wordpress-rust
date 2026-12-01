@@ -121,6 +121,14 @@ pub trait CapabilityContext: RoleContext {
     fn cap_global_comment(&self) -> Option<u64> {
         None
     }
+    /// Whether this request is running in WordPress Multisite mode.
+    fn is_multisite(&self) -> bool {
+        false
+    }
+    /// `user_login` for a user ID (> 0), used by multisite `is_super_admin()`.
+    fn cap_user_login(&mut self, _id: u64) -> Result<Option<Vec<u8>>, CapError> {
+        Ok(None)
+    }
 }
 
 fn key(name: &[u8]) -> Key {
@@ -1579,6 +1587,11 @@ pub fn has_cap<C: CapabilityContext>(
         cap = [b"level_".as_slice(), &cap].concat();
     }
     let caps = map_meta_cap(ctx, &cap, user.id, args)?;
+    // Multisite super admins have all capabilities except `do_not_allow`
+    // (wp-includes/class-wp-user.php::WP_User::has_cap).
+    if ctx.is_multisite() && user.exists() && is_super_admin(ctx, user.id)? {
+        return Ok(!caps.iter().any(|c| c == b"do_not_allow"));
+    }
     let mut filter_args = vec![text(&cap), Value::Int(user.id)];
     filter_args.extend_from_slice(args);
     let capabilities = apply_filters(
@@ -1637,9 +1650,33 @@ pub fn author_can<C: CapabilityContext>(
     has_cap(ctx, &author, cap, args)
 }
 
-/// capabilities.php::is_super_admin on a single site: an existing user with
-/// `delete_users`. ID 0 means the current user.
+/// capabilities.php::is_super_admin. On single-site: an existing user with
+/// `delete_users`. On multisite: checks whether the user's `user_login` is in
+/// `site_admins` (`wp_sitemeta`). ID 0 means the current user.
 pub fn is_super_admin<C: CapabilityContext>(ctx: &mut C, user_id: i64) -> Result<bool, CapError> {
+    if ctx.is_multisite() {
+        let target_id = if user_id == 0 {
+            ctx.current_user_id()
+        } else if user_id > 0 {
+            user_id as u64
+        } else {
+            return Ok(false);
+        };
+        if target_id == 0 {
+            return Ok(false);
+        }
+        let Some(login) = ctx.cap_user_login(target_id)? else {
+            return Ok(false);
+        };
+        if login.is_empty() {
+            return Ok(false);
+        }
+        let admins = get_super_admins(ctx)?;
+        if let Value::Array(arr) = admins {
+            return Ok(arr.iter().any(|(_, v)| v.to_string_bytes() == login));
+        }
+        return Ok(false);
+    }
     let user = if user_id == 0 {
         Some(current_user(ctx)?)
     } else {
@@ -1699,6 +1736,74 @@ pub fn grant_super_admin(_user_id: i64) -> bool {
 /// `capabilities.php::revoke_super_admin( $user_id )` (single-site: always false when `!is_multisite()`).
 pub fn revoke_super_admin(_user_id: i64) -> bool {
     false
+}
+
+/// Multisite `wp-admin/includes/ms.php::grant_super_admin( $user_id )`.
+pub fn grant_super_admin_for<C: CapabilityContext + wprs_options::OptionsWriteContext>(
+    ctx: &mut C,
+    user_id: i64,
+) -> Result<bool, CapError> {
+    if !ctx.is_multisite() || user_id <= 0 {
+        return Ok(false);
+    }
+    let Some(login) = ctx.cap_user_login(user_id as u64)? else {
+        return Ok(false);
+    };
+    if login.is_empty() {
+        return Ok(false);
+    }
+    do_action(ctx, "grant_super_admin", &[Value::Int(user_id)]);
+    let mut admins =
+        match wprs_options::site::get(ctx, "site_admins", Value::Array(PhpArray::new()))? {
+            Value::Array(arr) => arr,
+            _ => PhpArray::new(),
+        };
+    if admins.iter().any(|(_, v)| v.to_string_bytes() == login) {
+        return Ok(false);
+    }
+    let next_idx = admins.iter().count() as i64;
+    admins.insert(Key::Int(next_idx), Value::String(login));
+    wprs_options::site::update(ctx, "site_admins", Value::Array(admins))?;
+    do_action(ctx, "granted_super_admin", &[Value::Int(user_id)]);
+    Ok(true)
+}
+
+/// Multisite `wp-admin/includes/ms.php::revoke_super_admin( $user_id )`.
+pub fn revoke_super_admin_for<C: CapabilityContext + wprs_options::OptionsWriteContext>(
+    ctx: &mut C,
+    user_id: i64,
+) -> Result<bool, CapError> {
+    if !ctx.is_multisite() || user_id <= 0 {
+        return Ok(false);
+    }
+    let Some(login) = ctx.cap_user_login(user_id as u64)? else {
+        return Ok(false);
+    };
+    if login.is_empty() {
+        return Ok(false);
+    }
+    do_action(ctx, "revoke_super_admin", &[Value::Int(user_id)]);
+    let admins = match wprs_options::site::get(ctx, "site_admins", Value::Array(PhpArray::new()))? {
+        Value::Array(arr) => arr,
+        _ => PhpArray::new(),
+    };
+    let mut next = PhpArray::new();
+    let mut removed = false;
+    let mut idx = 0i64;
+    for (_, v) in admins.iter() {
+        if v.to_string_bytes() == login {
+            removed = true;
+            continue;
+        }
+        next.insert(Key::Int(idx), v.clone());
+        idx += 1;
+    }
+    if !removed {
+        return Ok(false);
+    }
+    wprs_options::site::update(ctx, "site_admins", Value::Array(next))?;
+    do_action(ctx, "revoked_super_admin", &[Value::Int(user_id)]);
+    Ok(true)
 }
 
 // ---------------------------------------------------------------------------

@@ -24,7 +24,17 @@ pub fn is_heartbeat(ctx: &Ctx, query: &str) -> bool {
     if ctx.method != "POST" {
         return false;
     }
-    let post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
+    let form = ctx.rest_body.1.as_ref().is_some_and(|v| {
+        v.split(|b| *b == b';').next().is_some_and(|t| {
+            t.trim_ascii()
+                .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
+        })
+    });
+    let post = if form {
+        wprs_php::functions::parse_str_arrays(&ctx.rest_body.0)
+    } else {
+        PhpArray::new()
+    };
     let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
     let action = post.get(&key("action")).or_else(|| get.get(&key("action")));
     matches!(action, Some(Value::String(a)) if a == b"heartbeat" || a == b"wp-privacy-erase-personal-data" || a == b"wp-privacy-export-personal-data")
@@ -50,14 +60,15 @@ pub fn serve(ctx: &mut Ctx, query: &str) -> Result<Response> {
         v.trim_ascii()
             .eq_ignore_ascii_case(b"application/x-www-form-urlencoded")
     });
-    if !form && !ctx.rest_body.0.is_empty() {
-        return unsupported("admin-ajax.php POST bodies that are not forms");
-    }
     let get = wprs_php::functions::parse_str_arrays(query.as_bytes());
-    // $_POST. wp_magic_quotes() slashes it; the heartbeat reads `data`
-    // through wp_unslash(), and the nonce, screen ID and action are
-    // compared or sanitised to characters slashes never touch.
-    let post = wprs_php::functions::parse_str_arrays(&ctx.rest_body.0);
+    // $_POST. PHP only populates $_POST for application/x-www-form-urlencoded
+    // (and multipart/form-data); non-form POST bodies leave $_POST empty
+    // rather than failing.
+    let post = if form {
+        wprs_php::functions::parse_str_arrays(&ctx.rest_body.0)
+    } else {
+        PhpArray::new()
+    };
     let charset = lossy(&option_bytes(ctx, "blog_charset")?);
     // send_origin_headers().
     let mut headers = origin_headers(ctx)?;

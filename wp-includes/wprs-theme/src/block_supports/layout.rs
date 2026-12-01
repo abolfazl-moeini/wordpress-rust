@@ -2,7 +2,7 @@
 use crate::{ThemeContext, ThemeError, global_styles};
 use md5::{Digest, Md5};
 use serde_json::{Map, Value as Json};
-use wprs_blocks::{Block, registry};
+use wprs_blocks::registry;
 use wprs_html::tag_processor::{Attribute, Query, TagProcessor};
 use wprs_php::{Key, Value};
 
@@ -136,8 +136,8 @@ fn json(value: &Value) -> Result<Json, ThemeError> {
     })
 }
 
-fn attr(block: &Block, path: &[&str]) -> Result<Json, ThemeError> {
-    let Value::Array(attrs) = &block.attrs else {
+fn attr(value: &Value, path: &[&str]) -> Result<Json, ThemeError> {
+    let Some(attrs) = wprs_blocks::render::shallow_block_attrs(value) else {
         return Ok(Json::Null);
     };
     registry::array_get(attrs, path).map_or(Ok(Json::Null), json)
@@ -210,12 +210,20 @@ fn sanitize_gap(value: Json) -> Json {
     }
 }
 
-fn inner_wrapper(block: &Block) -> Option<Vec<u8>> {
-    if block.inner_content.len() <= 1 {
+fn inner_wrapper(value: &Value) -> Option<Vec<u8>> {
+    let Value::Array(fields) = value else {
+        return None;
+    };
+    let Some(Value::Array(inner_content)) = fields.get_bytes(b"innerContent") else {
+        return None;
+    };
+    if inner_content.len() <= 1 {
         return None;
     }
-    let first = block.inner_content.first()?.as_deref()?;
-    let mut tags = TagProcessor::new(first);
+    let Some((_, Value::String(first))) = inner_content.iter().next() else {
+        return None;
+    };
+    let mut tags = TagProcessor::new(first.as_slice());
     let mut stack = Vec::new();
     while tags.next_tag(Some(&Query {
         visit_closers: true,
@@ -358,9 +366,9 @@ pub fn navigation_container<C: ThemeContext>(
     value: &Value,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let block = wprs_blocks::render::block_from_value(value)
+    let _ = wprs_blocks::render::shallow_block_name(value)
         .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
-    let style = attr(&block, &["style"])?;
+    let style = attr(value, &["style"])?;
     let mut viewport_layouts = Vec::new();
     let queries = viewport_media_queries(ctx)?;
     for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
@@ -382,7 +390,7 @@ pub fn navigation_container<C: ThemeContext>(
     let state_class = class_attribute(&mut tags).and_then(|class| state_class_in(&class));
     let mut layout_class = None;
     if !viewport_layouts.is_empty() {
-        let base = match attr(&block, &["layout"])? {
+        let base = match attr(value, &["layout"])? {
             Json::Object(layout) => layout,
             _ => Map::new(),
         };
@@ -443,15 +451,15 @@ pub fn render<C: ThemeContext>(
     value: &Value,
     content: &[u8],
 ) -> Result<Option<Vec<u8>>, ThemeError> {
-    let block = wprs_blocks::render::block_from_value(value)
+    let block_name = wprs_blocks::render::shallow_block_name(value)
         .map_err(|error| ThemeError::Unsupported(error.to_string()))?;
-    let block_type = block.name.as_deref().and_then(registry::get_registered);
+    let block_type = block_name.and_then(registry::get_registered);
     let supports = registry::block_has_support(block_type, &["layout"], false)
         || registry::block_has_support(block_type, &["__experimentalLayout"], false);
     let data = global_styles::data(ctx)?;
     let queries = viewport_media_queries(ctx)?;
     for breakpoint in ["@mobile", "@tablet"] {
-        let style = attr(&block, &["style", breakpoint])?;
+        let style = attr(value, &["style", breakpoint])?;
         if !(style["spacing"].is_null()
             || style["spacing"].is_object()
             || style["spacing"].as_array().is_some_and(Vec::is_empty))
@@ -462,10 +470,10 @@ pub fn render<C: ThemeContext>(
     // Child layout: the block's own flex/grid child sizing, with the
     // viewport (`@mobile`/`@tablet`) child layout overrides.
     let mut outer: Vec<String> = Vec::new();
-    let child = attr(&block, &["style", "layout"])?;
+    let child = attr(value, &["style", "layout"])?;
     let mut viewport_children = Vec::new();
     for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
-        let viewport = child_values(&attr(&block, &["style", breakpoint, "layout"])?);
+        let viewport = child_values(&attr(value, &["style", breakpoint, "layout"])?);
         if !viewport.is_empty() {
             viewport_children.push((breakpoint, media_query, viewport));
         }
@@ -474,7 +482,7 @@ pub fn render<C: ThemeContext>(
         let base = child_values(&child);
         let parent = match value {
             Value::Array(fields) => fields
-                .get(&Key::String(b"parentLayout".to_vec()))
+                .get_bytes(b"parentLayout")
                 .map_or(Ok(Json::Null), json)?,
             _ => Json::Null,
         };
@@ -534,6 +542,9 @@ pub fn render<C: ThemeContext>(
             outer.push(class);
         }
     }
+    if !supports && outer.is_empty() {
+        return Ok(Some(content.to_vec()));
+    }
     let mut tags = TagProcessor::new(content);
     if !tags.next_tag(None) {
         return Ok(Some(content.to_vec()));
@@ -542,16 +553,12 @@ pub fn render<C: ThemeContext>(
         for class in &outer {
             tags.add_class(class.as_bytes());
         }
-        return Ok(Some(if outer.is_empty() {
-            content.to_vec()
-        } else {
-            tags.get_updated_html()
-        }));
+        return Ok(Some(tags.get_updated_html()));
     }
     for class in &outer {
         tags.add_class(class.as_bytes());
     }
-    let explicit = attr(&block, &["layout"])?;
+    let explicit = attr(value, &["layout"])?;
     let mut used = if explicit.is_null() {
         block_type
             .and_then(|block_type| {
@@ -609,15 +616,15 @@ pub fn render<C: ThemeContext>(
         classes.push("is-nowrap".into());
     }
     classes.push(class.into());
-    let gap = sanitize_gap(attr(&block, &["style", "spacing", "blockGap"])?);
-    let spacing = attr(&block, &["style", "spacing"])?;
+    let gap = sanitize_gap(attr(value, &["style", "spacing", "blockGap"])?);
+    let spacing = attr(value, &["style", "spacing"])?;
     let skip_gap = registry::should_skip_serialization(block_type, "spacing", Some("blockGap"));
     let has_gap = data["settings"]["spacing"]
         .get("blockGap")
         .map_or(data["settings"]["appearanceTools"] == true, |value| {
             !value.is_null()
         });
-    let name = String::from_utf8_lossy(block.name.as_deref().unwrap_or_default());
+    let name = String::from_utf8_lossy(block_name.unwrap_or_default());
     // `??` treats a null block-level blockGap as unset.
     let mut fallback = data["styles"]["blocks"][name.as_ref()]["spacing"]
         .get("blockGap")
@@ -656,7 +663,7 @@ pub fn render<C: ThemeContext>(
     // overrides under the site's breakpoints.
     let mut viewports = Vec::new();
     for (breakpoint, media_query) in queries.iter().map(|(b, q)| (*b, q.as_str())) {
-        let style = attr(&block, &["style", breakpoint])?;
+        let style = attr(value, &["style", breakpoint])?;
         if !(style.is_object() || style.is_array()) {
             continue;
         }
@@ -736,9 +743,9 @@ pub fn render<C: ThemeContext>(
             .unwrap_or(&name)
             .replace('/', "-")
     ));
-    if let Some(wrapper) = inner_wrapper(&block) {
+    if let Some(wrapper) = inner_wrapper(value) {
         loop {
-            if matches!(tags.get_attribute(b"class"), Some(Attribute::Value(value)) if value.windows(wrapper.len()).any(|part| part == wrapper))
+            if matches!(tags.get_attribute(b"class"), Some(Attribute::Value(val)) if wprs_php::contains_bytes(&val, &wrapper))
             {
                 break;
             }

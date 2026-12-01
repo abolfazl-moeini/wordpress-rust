@@ -320,6 +320,8 @@ mod vars;
 #[path = "checks/vars_check.rs"]
 mod vars_check;
 mod vectors;
+#[path = "entry_points/wp_signup.rs"]
+mod wp_signup;
 include!(concat!(env!("OUT_DIR"), "/auto_vectors.rs"));
 #[path = "../wp-includes/wprs-theme/src/server/wp_walker.rs"]
 mod walker;
@@ -417,6 +419,15 @@ enum Command {
         /// Discourage search engines (blog_public = 0).
         #[arg(long)]
         private: bool,
+        /// Also initialize WordPress Multisite network tables and main site.
+        #[arg(long)]
+        multisite: bool,
+        /// Use subdomain multisite mode (with `--multisite`).
+        #[arg(long)]
+        subdomains: bool,
+        /// Network title (with `--multisite`; defaults to `<title> Sites`).
+        #[arg(long)]
+        network_title: Option<String>,
     },
     #[cfg(feature = "harness-commands")]
     /// Check database ownership, schema, session settings and pooled isolation.
@@ -748,6 +759,16 @@ struct Ctx {
     comment_status_notify: bool,
     /// wp_mail delivery settings (`[mail]`).
     mail: Arc<wprs_mail::MailConfig>,
+    /// Multisite runtime state (`ms-settings.php`).
+    is_multisite: bool,
+    subdomain_install: bool,
+    network_id: i64,
+    blog_id: i64,
+    network_domain: String,
+    network_path: String,
+    current_site_domain: String,
+    current_site_path: String,
+    switched_blogs: Vec<(i64, Arc<wprs_db::Database>)>,
 }
 
 impl Ctx {
@@ -805,17 +826,78 @@ impl Ctx {
             preview_meta_active: false,
             comment_status_notify: false,
             mail: Default::default(),
+            is_multisite: false,
+            subdomain_install: false,
+            network_id: 1,
+            blog_id: 1,
+            network_domain: String::new(),
+            network_path: "/".to_string(),
+            current_site_domain: String::new(),
+            current_site_path: "/".to_string(),
+            switched_blogs: Vec::new(),
         }
+    }
+
+    /// Standard WordPress global object-cache groups (`wp-includes/load.php`).
+    pub(crate) fn register_global_cache_groups(cache: &mut wprs_cache::ObjectCache) {
+        let groups: Vec<Vec<u8>> = [
+            b"blog-details".as_slice(),
+            b"blog-id-cache",
+            b"blog-lookup",
+            b"blog_meta",
+            b"global-posts",
+            b"image_editor",
+            b"networks",
+            b"network-queries",
+            b"sites",
+            b"site-details",
+            b"site-options",
+            b"site-queries",
+            b"site-transient",
+            b"theme_json",
+            b"rss",
+            b"users",
+            b"userlogins",
+            b"usermeta",
+            b"user_meta",
+            b"useremail",
+            b"userslugs",
+        ]
+        .into_iter()
+        .map(<[u8]>::to_vec)
+        .collect();
+        cache.add_global_groups(&groups);
     }
 
     /// [`Ctx::new`] with the booted site's shared state: its hooks, entity
     /// tables, secrets, configured constants and mail settings.
     fn booted(state: &Boot, method: &str, connection: wprs_db::Connection) -> Self {
+        let is_ms = state.multisite.enabled;
+        let blog_id = if is_ms {
+            state.multisite.blog_id_current_site
+        } else {
+            1
+        };
+        let network_id = if is_ms {
+            state.multisite.site_id_current_site
+        } else {
+            1
+        };
+        let mut cache =
+            wprs_cache::ObjectCache::with_shared(is_ms, blog_id, state.shared_cache.clone());
+        if is_ms {
+            Self::register_global_cache_groups(&mut cache);
+        }
+        let db = if is_ms && blog_id > 1 {
+            Arc::new(state.database.for_blog(blog_id))
+        } else {
+            Arc::clone(&state.database)
+        };
         Ctx {
             entities: Arc::clone(&state.entities),
             hooks: wprs_hooks::Hooks::new(Arc::clone(&state.hooks)),
             plugins: Arc::clone(&state.plugins),
-            cache: wprs_cache::ObjectCache::with_shared(false, 1, state.shared_cache.clone()),
+            cache,
             secrets: Arc::clone(&state.secrets),
             unported_login_constant: state.unported_login_constant,
             unported_write_constant: state.unported_write_constant,
@@ -823,8 +905,81 @@ impl Ctx {
             wp_constants: Arc::clone(&state.wp_constants),
             block_external_http: state.block_external_http,
             mail: Arc::clone(&state.mail),
-            ..Ctx::new(method, Arc::clone(&state.database), connection)
+            is_multisite: is_ms,
+            subdomain_install: state.multisite.subdomain_install,
+            network_id,
+            blog_id,
+            network_domain: state
+                .multisite
+                .domain_current_site
+                .clone()
+                .unwrap_or_default(),
+            network_path: state.multisite.path_current_site.clone(),
+            current_site_domain: state
+                .multisite
+                .domain_current_site
+                .clone()
+                .unwrap_or_default(),
+            current_site_path: state.multisite.path_current_site.clone(),
+            switched_blogs: Vec::new(),
+            ..Ctx::new(method, db, connection)
         }
+    }
+
+    /// `wp-includes/ms-blogs.php::switch_to_blog( $new_blog_id )`.
+    pub(crate) fn switch_to_blog(&mut self, new_blog_id: i64) {
+        let target = new_blog_id.max(1);
+        self.switched_blogs
+            .push((self.blog_id, Arc::clone(&self.database)));
+        if target != self.blog_id {
+            self.blog_id = target;
+            self.database = Arc::new(self.database.for_blog(target));
+            self.cache.switch_to_blog(target);
+            self.roles = Default::default();
+            self.rewrite_cache = Default::default();
+        }
+    }
+
+    /// `wp-includes/ms-blogs.php::restore_current_blog()`.
+    pub(crate) fn restore_current_blog(&mut self) -> bool {
+        let Some((prev_id, prev_db)) = self.switched_blogs.pop() else {
+            return false;
+        };
+        if prev_id != self.blog_id {
+            self.blog_id = prev_id;
+            self.database = prev_db;
+            self.cache.switch_to_blog(prev_id);
+            self.roles = Default::default();
+            self.rewrite_cache = Default::default();
+        }
+        true
+    }
+
+    /// Apply a resolved multisite target during request entry (`ms-settings.php`).
+    fn apply_resolved_site(&mut self, resolved: &wprs_query::ms_load::ResolvedSite) {
+        self.network_id = resolved.network_id;
+        self.blog_id = resolved.blog_id;
+        self.network_domain = resolved.network_domain.clone();
+        self.network_path = resolved.network_path.clone();
+        self.current_site_domain = resolved.site_domain.clone();
+        self.current_site_path = resolved.site_path.clone();
+        self.database = Arc::new(self.database.for_blog(resolved.blog_id));
+        self.cache.switch_to_blog(resolved.blog_id);
+        self.roles = Default::default();
+        self.rewrite_cache = Default::default();
+        if resolved.blog_id > 1 {
+            let blog_prefix = self.database.prefix().to_string();
+            self.hooks.add(
+                &format!("auth_user_meta_{blog_prefix}persisted_preferences"),
+                "__return_true",
+                10,
+                wprs_hooks::Callback {
+                    accepted_args: 1,
+                    function: Arc::new(|_, _| wprs_php::Value::Bool(true)),
+                },
+            );
+        }
+        wprs_hooks::do_action(self, "ms_loaded", &[]);
     }
 
     /// WordPress `AUTOSAVE_INTERVAL` constant (default 60 seconds).
@@ -841,6 +996,7 @@ struct Boot {
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
     shared_cache: Option<Arc<dyn wprs_cache::PersistentCache>>,
+    page_cache: Option<Arc<wprs_cache::PageCache>>,
     server_limits: config::ServerConfig,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
     plugins: Arc<wprs_sdk::PluginRegistry<Ctx>>,
@@ -854,6 +1010,8 @@ struct Boot {
     /// WP_Http::block_request() makes it (wprs has no HTTP client otherwise).
     block_external_http: bool,
     mail: Arc<wprs_mail::MailConfig>,
+    /// Multisite runtime configuration (`wprs.toml` / `ms-settings.php`).
+    multisite: config::MultisiteConfig,
     /// Setup mode (an empty database): install.php runs the installation.
     setup: Option<install::Setup>,
 }
@@ -985,6 +1143,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("if-none-match")
         .map(|v| v.as_bytes().to_vec());
+    let asset_range = request
+        .headers()
+        .get("range")
+        .map(|v| v.as_bytes().to_vec());
     let method_override = request
         .headers()
         .get("x-http-method-override")
@@ -1041,6 +1203,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         "authorization",
         "if-none-match",
         "if-modified-since",
+        "x-forwarded-proto",
     ]
     .iter()
     .filter_map(|name| {
@@ -1054,6 +1217,96 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("content-type")
         .map(|value| value.as_bytes().to_vec());
+
+    // Opt-in strictly coherent anonymous full-page micro-cache fast path:
+    // serves cacheable GET/HEAD hits directly on the async edge without
+    // spawning onto rayon workers or checking out a MySQL connection.
+    let setup_pending = boot.setup.as_ref().is_some_and(install::Setup::pending);
+    let mut page_cache_slot: Option<(wprs_cache::PageCacheKey, u64)> = None;
+    if !setup_pending && let Some(page_cache) = &boot.page_cache {
+        if wprs_cache::page_cache::is_request_cacheable(
+            &method,
+            &path,
+            &query,
+            &cookies,
+            authorization,
+            wp_nonce.is_some(),
+            method_override.is_some(),
+        ) {
+            let key = wprs_cache::PageCacheKey {
+                host: String::from_utf8_lossy(&request_host).to_ascii_lowercase(),
+                path: path.clone(),
+                query: query.clone(),
+                mobile,
+                ie,
+                origin: http_origin.clone().unwrap_or_default(),
+                accept: accept.clone().unwrap_or_default(),
+            };
+            match page_cache.lookup(&key, asset_etag.as_deref()) {
+                wprs_cache::PageCacheLookup::Hit(cached) => {
+                    let body = if head {
+                        axum::body::Body::empty()
+                    } else {
+                        axum::body::Body::from(axum::body::Bytes::from_owner(Arc::clone(
+                            &cached.body,
+                        )))
+                    };
+                    let mut response = axum::response::Response::new(body);
+                    *response.status_mut() =
+                        StatusCode::from_u16(cached.status).unwrap_or(StatusCode::OK);
+                    for (name, value) in cached.headers.iter() {
+                        if let (Ok(name), Ok(value)) = (
+                            axum::http::HeaderName::from_bytes(name.as_bytes()),
+                            axum::http::HeaderValue::from_str(value),
+                        ) {
+                            response.headers_mut().append(name, value);
+                        }
+                    }
+                    if sql_debug_mode() != SqlDebugMode::Off {
+                        response.headers_mut().insert(
+                            axum::http::HeaderName::from_static("x-wprs-sql-count"),
+                            axum::http::HeaderValue::from_static("0"),
+                        );
+                    }
+                    return response;
+                }
+                wprs_cache::PageCacheLookup::NotModified { etag, headers } => {
+                    let mut response = axum::response::Response::new(axum::body::Body::empty());
+                    *response.status_mut() = StatusCode::NOT_MODIFIED;
+                    if let Ok(value) = axum::http::HeaderValue::from_str(&etag) {
+                        response
+                            .headers_mut()
+                            .insert(axum::http::header::ETAG, value);
+                    }
+                    for (name, value) in headers.iter() {
+                        if (name.eq_ignore_ascii_case("cache-control")
+                            || name.eq_ignore_ascii_case("vary")
+                            || name.eq_ignore_ascii_case("expires"))
+                            && let (Ok(name), Ok(value)) = (
+                                axum::http::HeaderName::from_bytes(name.as_bytes()),
+                                axum::http::HeaderValue::from_str(value),
+                            )
+                        {
+                            response.headers_mut().append(name, value);
+                        }
+                    }
+                    if sql_debug_mode() != SqlDebugMode::Off {
+                        response.headers_mut().insert(
+                            axum::http::HeaderName::from_static("x-wprs-sql-count"),
+                            axum::http::HeaderValue::from_static("0"),
+                        );
+                    }
+                    return response;
+                }
+                wprs_cache::PageCacheLookup::Miss => {
+                    page_cache_slot = Some((key, page_cache.current_epoch()));
+                }
+            }
+        } else {
+            page_cache.record_bypass();
+        }
+    }
+
     let max_body = boot.server_limits.max_body_bytes;
     let body = match axum::body::to_bytes(request.into_body(), max_body).await {
         Ok(body) => body.to_vec(),
@@ -1078,18 +1331,45 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
                 &path,
                 &query,
                 asset_etag.as_deref(),
+                asset_range.as_deref(),
             ) {
                 return response;
             }
-            let connection = match state.database.connection() {
-                Ok(connection) => connection,
-                Err(error) => {
-                    tracing::error!(%error, "Database checkout failed");
-                    return (
-                        StatusCode::SERVICE_UNAVAILABLE,
-                        Json(json!({"code":"wprs_database_unavailable"})),
-                    )
-                        .into_response();
+            // Subdirectory multisite static asset rewrite:
+            // `^([_0-9a-zA-Z-]+/)?(wp-(content|admin|includes).*) -> /$2`
+            if state.multisite.enabled
+                && !state.multisite.subdomain_install
+                && let Some(rest) = path.strip_prefix('/')
+                && let Some((_, tail)) = rest.split_once('/')
+                && (tail.starts_with("wp-includes/")
+                    || tail.starts_with("wp-admin/")
+                    || tail.starts_with("wp-content/"))
+            {
+                let stripped_asset_path = format!("/{tail}");
+                if let Some(response) = assets::serve(
+                    &state.asset_root,
+                    &method,
+                    &stripped_asset_path,
+                    &query,
+                    asset_etag.as_deref(),
+                    asset_range.as_deref(),
+                ) {
+                    return response;
+                }
+            }
+            let connection = if state.shared_cache.is_some() && !setup_pending {
+                state.database.lazy_connection()
+            } else {
+                match state.database.connection() {
+                    Ok(connection) => connection,
+                    Err(error) => {
+                        tracing::error!(%error, "Database checkout failed");
+                        return (
+                            StatusCode::SERVICE_UNAVAILABLE,
+                            Json(json!({"code":"wprs_database_unavailable"})),
+                        )
+                            .into_response();
+                    }
                 }
             };
             let sql_debug = sql_debug_mode();
@@ -1120,6 +1400,86 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
                 None => ctx.theme.chrome_frame = true,
             }
             let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
+            // Multisite bootstrap (`wp-includes/ms-settings.php`): resolve current
+            // network and site from `wp_site`/`wp_blogs` and strip sub-site path
+            // prefix on subdirectory installs before plugin load & route dispatch.
+            let mut effective_path = path.clone();
+            if state.multisite.enabled && !installing {
+                let ms_cfg = wprs_query::ms_load::MsBootstrapConfig {
+                    subdomain_install: state.multisite.subdomain_install,
+                    domain_current_site: state.multisite.domain_current_site.clone(),
+                    path_current_site: state.multisite.path_current_site.clone(),
+                    site_id_current_site: state.multisite.site_id_current_site,
+                    blog_id_current_site: state.multisite.blog_id_current_site,
+                };
+                let host_str = String::from_utf8_lossy(&ctx.request_host).into_owned();
+                match wprs_query::ms_load::ms_load_current_site_and_network(
+                    &mut ctx, &ms_cfg, &host_str, &path,
+                ) {
+                    Ok(resolved) => {
+                        effective_path = resolved.strip_from_path(&path).into_owned();
+                        ctx.apply_resolved_site(&resolved);
+                        let is_network_admin = effective_path.starts_with("/wp-admin/network");
+                        if !is_network_admin {
+                            match resolved.status {
+                                wprs_query::ms_load::SiteStatus::Active => {}
+                                wprs_query::ms_load::SiteStatus::NotFound => {
+                                    return (
+                                        StatusCode::NOT_FOUND,
+                                        [(
+                                            axum::http::header::CONTENT_TYPE,
+                                            "text/html; charset=UTF-8",
+                                        )],
+                                        "The site you have requested is not installed properly.",
+                                    )
+                                        .into_response();
+                                }
+                                wprs_query::ms_load::SiteStatus::Deleted => {
+                                    return (
+                                        StatusCode::GONE,
+                                        [(
+                                            axum::http::header::CONTENT_TYPE,
+                                            "text/html; charset=UTF-8",
+                                        )],
+                                        "This site is no longer available.",
+                                    )
+                                        .into_response();
+                                }
+                                wprs_query::ms_load::SiteStatus::Archived => {
+                                    return (
+                                        StatusCode::FORBIDDEN,
+                                        [(
+                                            axum::http::header::CONTENT_TYPE,
+                                            "text/html; charset=UTF-8",
+                                        )],
+                                        "This site has been archived or suspended.",
+                                    )
+                                        .into_response();
+                                }
+                                wprs_query::ms_load::SiteStatus::Spam => {
+                                    return (
+                                        StatusCode::FORBIDDEN,
+                                        [(
+                                            axum::http::header::CONTENT_TYPE,
+                                            "text/html; charset=UTF-8",
+                                        )],
+                                        "This site has been archived or suspended.",
+                                    )
+                                        .into_response();
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        tracing::error!(%error, path, "Multisite site resolution failed");
+                        return (
+                            StatusCode::INTERNAL_SERVER_ERROR,
+                            Json(json!({"code": "wprs_multisite_error"})),
+                        )
+                            .into_response();
+                    }
+                }
+            }
             if !installing && !state.plugins.is_empty() {
                 let active = match active_plugin_files(&mut ctx) {
                     Ok(active) => active,
@@ -1144,31 +1504,57 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
                 tracing::warn!(%error, path, "WordPress behavior is not implemented");
                 return not_implemented("wp_widgets_init");
             }
-            let routed = if path == "/wp-admin/setup-config.php" {
+            let routed = if effective_path == "/wp-admin/setup-config.php" {
                 setup_config::config_exists(&query, &ctx.rest_body.0, ctx.rest_body.1.as_deref())
                     .map(Some)
-            } else if path == "/wp-admin/install.php" {
+            } else if effective_path == "/wp-admin/install.php" {
                 install::serve(&mut ctx, &state, &query)
             } else if state.setup.as_ref().is_some_and(install::Setup::pending) {
                 install::wp_not_installed(&mut ctx)
             } else {
-                dispatch(&mut ctx, &path, &query)
+                dispatch(&mut ctx, &effective_path, &query)
             };
             let mut response = match routed {
                 Ok(Some(feed)) => {
-                    let mut response =
-                        axum::response::Response::new(axum::body::Body::from(feed.body));
-                    *response.status_mut() =
-                        StatusCode::from_u16(feed.status).unwrap_or(StatusCode::OK);
-                    for (name, value) in feed.headers {
-                        if let (Ok(name), Ok(value)) = (
-                            axum::http::HeaderName::from_bytes(name.as_bytes()),
-                            axum::http::HeaderValue::from_str(&value),
-                        ) {
-                            response.headers_mut().append(name, value);
+                    if let (Some(page_cache), Some((cache_key, expected_epoch))) =
+                        (&state.page_cache, page_cache_slot)
+                        && let Some(cached) = page_cache.store(
+                            cache_key,
+                            feed.status,
+                            feed.headers.clone(),
+                            feed.body.clone(),
+                            expected_epoch,
+                        )
+                    {
+                        let mut response = axum::response::Response::new(axum::body::Body::from(
+                            axum::body::Bytes::from_owner(Arc::clone(&cached.body)),
+                        ));
+                        *response.status_mut() =
+                            StatusCode::from_u16(cached.status).unwrap_or(StatusCode::OK);
+                        for (name, value) in cached.headers.iter() {
+                            if let (Ok(name), Ok(value)) = (
+                                axum::http::HeaderName::from_bytes(name.as_bytes()),
+                                axum::http::HeaderValue::from_str(value),
+                            ) {
+                                response.headers_mut().append(name, value);
+                            }
                         }
+                        response
+                    } else {
+                        let mut response =
+                            axum::response::Response::new(axum::body::Body::from(feed.body));
+                        *response.status_mut() =
+                            StatusCode::from_u16(feed.status).unwrap_or(StatusCode::OK);
+                        for (name, value) in feed.headers {
+                            if let (Ok(name), Ok(value)) = (
+                                axum::http::HeaderName::from_bytes(name.as_bytes()),
+                                axum::http::HeaderValue::from_str(&value),
+                            ) {
+                                response.headers_mut().append(name, value);
+                            }
+                        }
+                        response
                     }
-                    response
                 }
                 Ok(None) => not_implemented("dispatch_entry_point"),
                 Err(error) => {
@@ -1275,6 +1661,25 @@ async fn health_endpoint(State(front): State<Arc<Front>>) -> impl IntoResponse {
         }
         None => json!({"shared": false}),
     };
+    let page_cache_json = match &boot.page_cache {
+        Some(pc) => {
+            let s = pc.stats();
+            json!({
+                "enabled": true,
+                "entries": s.entries,
+                "max_entries": s.max_entries,
+                "ttl_secs": s.ttl_secs,
+                "hits": s.hits,
+                "hits_304": s.hits_304,
+                "misses": s.misses,
+                "stores": s.stores,
+                "bypasses": s.bypasses,
+                "evictions": s.evictions,
+                "write_epoch": s.write_epoch,
+            })
+        }
+        None => json!({"enabled": false}),
+    };
     let (code, status) = if setup_pending {
         (StatusCode::OK, "setup")
     } else if db_ready {
@@ -1291,6 +1696,7 @@ async fn health_endpoint(State(front): State<Arc<Front>>) -> impl IntoResponse {
             "uptime_seconds": uptime_seconds,
             "db_ready": db_ready,
             "cache": cache,
+            "page_cache": page_cache_json,
         })),
     )
 }
@@ -1306,21 +1712,48 @@ async fn front_entry(
     }
 }
 
-/// Extract active plugin files from the `active_plugins` option.
+/// Extract active plugin files from `active_sitewide_plugins` (in multisite)
+/// plus the current blog's `active_plugins` option.
 fn active_plugin_files(ctx: &mut Ctx) -> Result<Vec<String>, String> {
+    let mut files = Vec::new();
+    if ctx.is_multisite {
+        let value = wprs_options::site::get(
+            ctx,
+            "active_sitewide_plugins",
+            wprs_php::Value::Array(wprs_php::PhpArray::new()),
+        )
+        .map_err(|e| e.to_string())?;
+        let wprs_php::Value::Array(sitewide) = value else {
+            return Err("active_sitewide_plugins is not an array".into());
+        };
+        for (key, _) in sitewide.iter() {
+            let file = match key {
+                wprs_php::Key::String(file) => std::str::from_utf8(file)
+                    .map(str::to_owned)
+                    .map_err(|e| e.to_string())?,
+                _ => return Err("active_sitewide_plugins contains a non-string key".into()),
+            };
+            if !files.contains(&file) {
+                files.push(file);
+            }
+        }
+    }
     let value = wprs_options::get(ctx, "active_plugins", None).map_err(|e| e.to_string())?;
     let wprs_php::Value::Array(active) = value else {
         return Err("active_plugins is not an array".into());
     };
-    active
-        .iter()
-        .map(|(_, value)| match value {
+    for (_, value) in active.iter() {
+        let file = match value {
             wprs_php::Value::String(file) => std::str::from_utf8(file)
                 .map(str::to_owned)
-                .map_err(|e| e.to_string()),
-            _ => Err("active_plugins contains a non-string entry".into()),
-        })
-        .collect()
+                .map_err(|e| e.to_string())?,
+            _ => return Err("active_plugins contains a non-string entry".into()),
+        };
+        if !files.contains(&file) {
+            files.push(file);
+        }
+    }
+    Ok(files)
 }
 
 /// The compiled classic themes (ADR 0014).
@@ -1336,6 +1769,18 @@ fn start(
     workers: u16,
 ) -> Result<Arc<Boot>, Box<dyn std::error::Error + Send + Sync>> {
     let boot = boot(config_path, asset_root, workers)?;
+    // Verify multisite global tables exist before serving when multisite is enabled
+    // on an already-installed database (matching WordPress ms-settings.php).
+    if boot.multisite.enabled && boot.setup.is_none() {
+        let mut conn = boot.database.connection()?;
+        if !boot.database.has_multisite_tables(&mut conn)? {
+            return Err(
+                "Multisite is enabled in wprs.toml, but multisite network tables are missing; \
+                 run `wprs install --multisite` or `wprs wp core multisite-convert` first"
+                    .into(),
+            );
+        }
+    }
     // DISABLE_WP_CRON turns off the in-process scheduler, as it turns
     // off spawn_cron(); wp-cron.php still answers. In setup mode it
     // starts once install.php has installed the site.
@@ -1415,16 +1860,34 @@ fn boot(
     } else {
         None
     };
-    let database = if let Some(shared) = &shared_cache {
-        let observer_cache = Arc::clone(shared);
+    let page_cache: Option<Arc<wprs_cache::PageCache>> = if config.cache.page_cache {
+        let shared_epoch = shared_cache.as_ref().and_then(|c| c.write_epoch_arc());
+        Some(Arc::new(wprs_cache::PageCache::new(
+            wprs_cache::PageCacheConfig {
+                max_entries: config.cache.page_cache_max_entries,
+                ttl_secs: config.cache.page_cache_ttl_secs,
+            },
+            shared_epoch,
+        )))
+    } else {
+        None
+    };
+    let database = if shared_cache.is_some() || page_cache.is_some() {
+        let observer_cache = shared_cache.clone();
+        let observer_page = page_cache.clone();
         database.with_write_observer(Arc::new(move |sql| {
-            observer_cache.invalidate_sql(sql);
+            if let Some(shared) = &observer_cache {
+                shared.invalidate_sql(sql);
+            } else if let Some(pc) = &observer_page {
+                pc.invalidate_all();
+            }
         }))
     } else {
         database
     };
     let boot = Arc::new(Boot {
         mail: Arc::new(config.mail.clone()),
+        multisite: config.multisite_config(),
         asset_root: asset_root.to_path_buf(),
         secrets,
         unported_login_constant,
@@ -1439,6 +1902,7 @@ fn boot(
             .is_some_and(config::Constant::to_bool),
         database: Arc::new(database),
         shared_cache,
+        page_cache,
         server_limits: config.server.clone(),
         hooks: Arc::new(hooks),
         plugins: Arc::new(wprs_sdk::PluginRegistry::new()),
@@ -1596,6 +2060,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             admin_email,
             admin_password_stdin,
             private,
+            multisite,
+            subdomains,
+            network_title,
         } => tooling::install(
             &config,
             &url,
@@ -1604,6 +2071,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             &admin_email,
             admin_password_stdin,
             private,
+            multisite,
+            subdomains,
+            network_title.as_deref(),
         )?,
         #[cfg(feature = "harness-commands")]
         Command::DbCheck { config } => tooling::db_check(&config)?,
@@ -2137,6 +2607,12 @@ impl wprs_rest::RestContext for Ctx {
     fn has_authorization(&self) -> bool {
         self.authorization
     }
+    fn is_ssl(&self) -> bool {
+        self.request_headers
+            .iter()
+            .find(|(n, _)| n == "x-forwarded-proto")
+            .is_some_and(|(_, v)| v.eq_ignore_ascii_case(b"https"))
+    }
     fn request_body(&self) -> (&[u8], Option<&[u8]>) {
         (&self.rest_body.0, self.rest_body.1.as_deref())
     }
@@ -2346,6 +2822,16 @@ const ENTRY_POINTS: &[EntryPoint] = &[
         get_only: false,
         serve: |ctx, _| opml::serve(ctx),
     },
+    EntryPoint {
+        path: "/wp-signup.php",
+        get_only: false,
+        serve: wp_signup::serve_signup,
+    },
+    EntryPoint {
+        path: "/wp-activate.php",
+        get_only: false,
+        serve: wp_signup::serve_activate,
+    },
 ];
 
 fn bootstrap_only(_: &mut Ctx, _: &str) -> Result<Option<wprs_feeds::Response>, String> {
@@ -2389,5 +2875,253 @@ mod tests {
         paths.dedup();
         assert_eq!(paths.len(), count, "duplicate path in ENTRY_POINTS");
         assert!(ENTRY_POINTS.iter().all(|e| e.path.starts_with('/')));
+    }
+
+    #[test]
+    fn multisite_super_admin_caps_and_grant_revoke() {
+        use std::collections::HashMap;
+        use wprs_auth::capabilities::{
+            CapConstants, CapError, CapPost, CapState, CapTerm, CapabilityContext, MetaKind,
+            grant_super_admin_for, is_super_admin, revoke_super_admin_for, user_can,
+        };
+        use wprs_cache::ObjectCache;
+        use wprs_hooks::{HookContext, Hooks};
+        use wprs_options::{Flags, OptionError, OptionsContext, OptionsWriteContext, Rows};
+        use wprs_php::{Key, PhpArray, Value};
+
+        struct MockCapCtx {
+            hooks: Hooks<Self>,
+            cache: ObjectCache,
+            roles: wprs_auth::roles::RoleState,
+            caps: CapState,
+            utf8: Option<bool>,
+            protocols: wprs_formatting::protocols::ProtocolState,
+            kses: wprs_formatting::kses::KsesState<OptionError>,
+            entities: wprs_formatting::entities::EntityTables,
+            current_user: u64,
+            users: HashMap<u64, Vec<u8>>,
+            sitemeta: HashMap<(i64, Vec<u8>), Vec<u8>>,
+        }
+
+        impl HookContext for MockCapCtx {
+            fn hooks(&mut self) -> &mut Hooks<Self> {
+                &mut self.hooks
+            }
+        }
+        impl wprs_formatting::protocols::ProtocolContext for MockCapCtx {
+            fn protocol_state(&mut self) -> &mut wprs_formatting::protocols::ProtocolState {
+                &mut self.protocols
+            }
+        }
+        impl wprs_formatting::url::UrlContext for MockCapCtx {
+            fn url_entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+                &self.entities
+            }
+        }
+        impl wprs_formatting::escaping::EscapeContext for MockCapCtx {
+            fn entity_tables(&self) -> &wprs_formatting::entities::EntityTables {
+                &self.entities
+            }
+        }
+        impl wprs_formatting::utf8::Utf8Context for MockCapCtx {
+            type Error = OptionError;
+            fn cached_utf8_charset(&mut self) -> &mut Option<bool> {
+                &mut self.utf8
+            }
+            fn blog_charset(&mut self) -> Result<Value, Self::Error> {
+                Ok(Value::String(b"UTF-8".to_vec()))
+            }
+        }
+        impl wprs_formatting::kses::KsesContext for MockCapCtx {
+            fn kses_state(&mut self) -> &mut wprs_formatting::kses::KsesState<Self::Error> {
+                &mut self.kses
+            }
+        }
+        impl wprs_formatting::OptionSanitizeContext for MockCapCtx {}
+        impl OptionsContext for MockCapCtx {
+            fn cache(&mut self) -> &mut ObjectCache {
+                &mut self.cache
+            }
+            fn option_flags(&self) -> Flags {
+                Flags {
+                    multisite: true,
+                    ..Default::default()
+                }
+            }
+            fn option_rows(&mut self, _: Option<&[Vec<u8>]>) -> Result<Rows, OptionError> {
+                Ok(Vec::new())
+            }
+            fn option_rows_named(&mut self, _: &[Vec<u8>]) -> Result<Rows, OptionError> {
+                Ok(Vec::new())
+            }
+            fn option_value(&mut self, _: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
+                Ok(None)
+            }
+            fn network_option_value(
+                &mut self,
+                nid: i64,
+                name: &[u8],
+            ) -> Result<Option<Vec<u8>>, OptionError> {
+                Ok(self.sitemeta.get(&(nid, name.to_vec())).cloned())
+            }
+        }
+        impl OptionsWriteContext for MockCapCtx {
+            fn autoload_candidates(
+                &mut self,
+                _: &[Vec<u8>],
+                _: &[Vec<u8>],
+            ) -> Result<Vec<Vec<u8>>, OptionError> {
+                Ok(Vec::new())
+            }
+            fn set_autoload_rows(&mut self, _: &[Vec<u8>], _: &[u8]) -> Result<bool, OptionError> {
+                Ok(false)
+            }
+            fn update_option_row(
+                &mut self,
+                _: &[u8],
+                _: &[u8],
+                _: Option<&[u8]>,
+            ) -> Result<bool, OptionError> {
+                Ok(false)
+            }
+            fn insert_option_row(
+                &mut self,
+                _: &[u8],
+                _: &[u8],
+                _: &[u8],
+            ) -> Result<bool, OptionError> {
+                Ok(false)
+            }
+            fn option_autoload(&mut self, _: &[u8]) -> Result<Option<Vec<u8>>, OptionError> {
+                Ok(None)
+            }
+            fn delete_option_row(&mut self, _: &[u8]) -> Result<bool, OptionError> {
+                Ok(false)
+            }
+            fn insert_network_option_row(
+                &mut self,
+                nid: i64,
+                name: &[u8],
+                value: &[u8],
+            ) -> Result<bool, OptionError> {
+                self.sitemeta.insert((nid, name.to_vec()), value.to_vec());
+                Ok(true)
+            }
+            fn update_network_option_row(
+                &mut self,
+                nid: i64,
+                name: &[u8],
+                value: &[u8],
+            ) -> Result<bool, OptionError> {
+                self.sitemeta.insert((nid, name.to_vec()), value.to_vec());
+                Ok(true)
+            }
+            fn delete_network_option_row(
+                &mut self,
+                nid: i64,
+                name: &[u8],
+            ) -> Result<bool, OptionError> {
+                Ok(self.sitemeta.remove(&(nid, name.to_vec())).is_some())
+            }
+        }
+        impl wprs_auth::roles::RoleContext for MockCapCtx {
+            fn role_state(&mut self) -> &mut wprs_auth::roles::RoleState {
+                &mut self.roles
+            }
+            fn role_key(&self) -> String {
+                "wp_user_roles".into()
+            }
+        }
+        impl CapabilityContext for MockCapCtx {
+            fn cap_state(&mut self) -> &mut CapState {
+                &mut self.caps
+            }
+            fn cap_constants(&self) -> CapConstants {
+                CapConstants::default()
+            }
+            fn current_user_id(&self) -> u64 {
+                self.current_user
+            }
+            fn cap_key(&self) -> String {
+                "wp_capabilities".into()
+            }
+            fn cap_post(&mut self, _: u64) -> Result<Option<CapPost>, CapError> {
+                Ok(None)
+            }
+            fn cap_comment_post_id(&mut self, _: i64) -> Result<Option<Vec<u8>>, CapError> {
+                Ok(None)
+            }
+            fn cap_term_rows(&mut self, _: i64) -> Result<Vec<CapTerm>, CapError> {
+                Ok(Vec::new())
+            }
+            fn cap_user_exists(&mut self, id: u64) -> Result<bool, CapError> {
+                Ok(self.users.contains_key(&id))
+            }
+            fn cap_meta(
+                &mut self,
+                _: MetaKind,
+                _: u64,
+                _: &[u8],
+            ) -> Result<Option<Value>, CapError> {
+                Ok(None)
+            }
+            fn is_multisite(&self) -> bool {
+                true
+            }
+            fn cap_user_login(&mut self, id: u64) -> Result<Option<Vec<u8>>, CapError> {
+                Ok(self.users.get(&id).cloned())
+            }
+        }
+
+        let mut cache = ObjectCache::new(true, 1);
+        cache.add_global_groups(&[b"site-options".to_vec()]);
+        let mut users = HashMap::new();
+        users.insert(1, b"netadmin".to_vec());
+        users.insert(2, b"regular".to_vec());
+        let mut sitemeta = HashMap::new();
+        let mut admins = PhpArray::new();
+        admins.insert(Key::Int(0), Value::String(b"netadmin".to_vec()));
+        sitemeta.insert(
+            (1, b"site_admins".to_vec()),
+            wprs_php::encode_stored(&Value::Array(admins)).unwrap(),
+        );
+        let mut ctx = MockCapCtx {
+            hooks: Hooks::default(),
+            cache,
+            roles: Default::default(),
+            caps: Default::default(),
+            utf8: Some(true),
+            protocols: Default::default(),
+            kses: Default::default(),
+            entities: Default::default(),
+            current_user: 1,
+            users,
+            sitemeta,
+        };
+
+        assert!(is_super_admin(&mut ctx, 0).unwrap());
+        assert!(is_super_admin(&mut ctx, 1).unwrap());
+        assert!(!is_super_admin(&mut ctx, 2).unwrap());
+        for cap in [
+            b"manage_network".as_slice(),
+            b"manage_sites",
+            b"create_sites",
+            b"delete_sites",
+            b"manage_network_users",
+            b"manage_network_themes",
+            b"manage_network_plugins",
+            b"manage_network_options",
+            b"upgrade_network",
+        ] {
+            assert!(user_can(&mut ctx, 1, cap, &[]).unwrap());
+            assert!(!user_can(&mut ctx, 2, cap, &[]).unwrap());
+        }
+        assert!(!user_can(&mut ctx, 1, b"do_not_allow", &[]).unwrap());
+        assert!(grant_super_admin_for(&mut ctx, 2).unwrap());
+        assert!(is_super_admin(&mut ctx, 2).unwrap());
+        assert!(user_can(&mut ctx, 2, b"manage_network", &[]).unwrap());
+        assert!(revoke_super_admin_for(&mut ctx, 2).unwrap());
+        assert!(!is_super_admin(&mut ctx, 2).unwrap());
+        assert!(!user_can(&mut ctx, 2, b"manage_network", &[]).unwrap());
     }
 }

@@ -187,24 +187,27 @@ fn str_list<C: HookContext>(ctx: &mut C, hook: &str, defaults: &'static [&str]) 
 }
 
 fn replace_str(text: Vec<u8>, from: &[u8], to: &[u8]) -> Vec<u8> {
-    if from.is_empty() || !text.windows(from.len()).any(|w| w == from) {
+    if from.is_empty() {
         return text;
     }
+    let Some(first) = wprs_php::find_bytes(&text, from) else {
+        return text;
+    };
     let mut out = Vec::with_capacity(text.len());
-    let mut i = 0;
-    while i < text.len() {
-        if text[i..].starts_with(from) {
-            out.extend_from_slice(to);
-            i += from.len();
-        } else {
-            out.push(text[i]);
-            i += 1;
-        }
+    out.extend_from_slice(&text[..first]);
+    out.extend_from_slice(to);
+    let mut i = first + from.len();
+    while let Some(off) = wprs_php::find_bytes(&text[i..], from) {
+        out.extend_from_slice(&text[i..i + off]);
+        out.extend_from_slice(to);
+        i += off + from.len();
     }
+    out.extend_from_slice(&text[i..]);
     out
 }
+#[inline]
 fn contains(text: &[u8], needle: &[u8]) -> bool {
-    text.windows(needle.len()).any(|w| w == needle)
+    wprs_php::contains_bytes(text, needle)
 }
 
 type Replacement = (Vec<u8>, Vec<u8>);
@@ -319,8 +322,9 @@ fn patterns(sp: &[u8], locale: Option<&TexturizeLocale>) -> Patterns {
     }
 }
 
+#[inline]
 fn find_subslice(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|w| w == needle)
+    wprs_php::find_bytes(haystack, needle)
 }
 
 /// Zero-copy equivalent of `preg_split(&*HTML_SPLIT, text, SplitFlags { no_empty: true, delim_capture: true, limit: None })`.

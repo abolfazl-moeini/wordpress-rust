@@ -85,9 +85,14 @@ fn sql_may_dirty_session(sql: &str) -> bool {
 
 /// A checked-out pooled MySQL connection with optional per-request SQL
 /// counting and statement logging (zero-allocation when logging is off).
+///
+/// Connections obtained via [`Database::lazy_connection`] defer checking out a
+/// pooled MySQL socket until the first actual SQL statement runs, so requests
+/// served completely from shared memory caches incur zero database pool locks.
 pub struct Connection {
-    inner: PooledConn,
+    inner: Option<PooledConn>,
     conn_id: u32,
+    lazy_db: Option<Database>,
     configured_connections: Arc<RwLock<HashSet<u32>>>,
     write_observer: Option<WriteObserver>,
     dirty_session: bool,
@@ -98,8 +103,10 @@ pub struct Connection {
 
 impl Drop for Connection {
     fn drop(&mut self) {
-        if self.dirty_session {
-            self.inner.reset_connection(true);
+        if self.dirty_session
+            && let Some(inner) = self.inner.as_mut()
+        {
+            inner.reset_connection(true);
             if let Ok(mut set) = self.configured_connections.write() {
                 set.remove(&self.conn_id);
             }
@@ -115,8 +122,9 @@ impl Connection {
     ) -> Self {
         let conn_id = inner.as_ref().connection_id();
         Self {
-            inner,
+            inner: Some(inner),
             conn_id,
+            lazy_db: None,
             configured_connections,
             write_observer,
             dirty_session: false,
@@ -124,6 +132,49 @@ impl Connection {
             record_queries: false,
             queries: Vec::new(),
         }
+    }
+
+    fn lazy(db: Database) -> Self {
+        let configured_connections = Arc::clone(&db.configured_connections);
+        let write_observer = db.write_observer.clone();
+        Self {
+            inner: None,
+            conn_id: 0,
+            lazy_db: Some(db),
+            configured_connections,
+            write_observer,
+            dirty_session: false,
+            query_count: 0,
+            record_queries: false,
+            queries: Vec::new(),
+        }
+    }
+
+    fn ensure_connected(&mut self) -> mysql::Result<&mut PooledConn> {
+        if self.inner.is_none() {
+            let db = self.lazy_db.clone().ok_or_else(|| {
+                mysql::Error::IoError(std::io::Error::new(
+                    std::io::ErrorKind::NotConnected,
+                    "lazy connection missing database handle",
+                ))
+            })?;
+            let mut connected = db.connection().map_err(|_| {
+                mysql::Error::IoError(std::io::Error::new(
+                    std::io::ErrorKind::ConnectionRefused,
+                    "Could not check out pooled database connection",
+                ))
+            })?;
+            self.inner = connected.inner.take();
+            self.conn_id = connected.conn_id;
+            self.dirty_session = connected.dirty_session;
+        }
+        Ok(self.inner.as_mut().expect("connection initialized"))
+    }
+
+    /// Returns true if this connection has executed session-mutating SQL
+    /// (transactions, temporary tables, `SET`, locks, or errors).
+    pub fn is_dirty_session(&self) -> bool {
+        self.dirty_session
     }
 
     pub fn set_record_queries(&mut self, enabled: bool) {
@@ -172,7 +223,7 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.query(sql);
+        let result = self.ensure_connected().and_then(|conn| conn.query(sql));
         self.finish_sql(sql, result)
     }
 
@@ -183,7 +234,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.query_first(sql);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.query_first(sql));
         self.finish_sql(sql, result)
     }
 
@@ -193,7 +246,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.query_drop(sql);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.query_drop(sql));
         self.finish_sql(sql, result)
     }
 
@@ -205,7 +260,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.exec(sql, params);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.exec(sql, params));
         self.finish_sql(sql, result)
     }
 
@@ -217,7 +274,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.exec_first(sql, params);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.exec_first(sql, params));
         self.finish_sql(sql, result)
     }
 
@@ -228,7 +287,9 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.exec_drop(sql, params);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.exec_drop(sql, params));
         self.finish_sql(sql, result)
     }
 
@@ -240,16 +301,18 @@ impl Connection {
     {
         let sql = query.as_ref();
         self.record(sql);
-        let result = self.inner.exec_batch(sql, params);
+        let result = self
+            .ensure_connected()
+            .and_then(|conn| conn.exec_batch(sql, params));
         self.finish_sql(sql, result)
     }
 
     fn last_insert_id(&self) -> u64 {
-        self.inner.last_insert_id()
+        self.inner.as_ref().map_or(0, |c| c.last_insert_id())
     }
 
     fn affected_rows(&self) -> u64 {
-        self.inner.affected_rows()
+        self.inner.as_ref().map_or(0, |c| c.affected_rows())
     }
 }
 
@@ -399,6 +462,7 @@ pub enum SetupProbe {
 #[derive(Clone)]
 pub struct Database {
     pool: Pool,
+    base_prefix: String,
     prefix: String,
     charset: String,
     collate: String,
@@ -516,6 +580,7 @@ impl Database {
         let (charset, collate) = determine_charset(&config.charset, &config.collate);
         let database = Self {
             pool,
+            base_prefix: config.prefix.clone(),
             prefix: config.prefix.clone(),
             charset,
             collate,
@@ -627,6 +692,12 @@ impl Database {
         Ok(())
     }
 
+    /// Create a lazy connection handle that defers pool checkout until the
+    /// first SQL statement executes.
+    pub fn lazy_connection(&self) -> Connection {
+        Connection::lazy(self.clone())
+    }
+
     /// wp-includes/class-wpdb.php::set_charset and set_sql_mode default behavior.
     /// Already-configured clean pooled connections skip redundant `SET NAMES`
     /// and `sql_mode` roundtrips; any connection whose session state is dirtied
@@ -708,8 +779,35 @@ impl Database {
         Ok(())
     }
 
+    /// Active blog table prefix (`$wpdb->prefix`): `wp_` on single-site and
+    /// blog 1, `wp_{blog_id}_` on multisite sub-sites.
     pub fn prefix(&self) -> &str {
         &self.prefix
+    }
+
+    /// Network base table prefix (`$wpdb->base_prefix`), always used for
+    /// shared global tables (`users`, `usermeta`, `blogs`, `blogmeta`, `site`,
+    /// `sitemeta`, `signups`, `registration_log`).
+    pub fn base_prefix(&self) -> &str {
+        &self.base_prefix
+    }
+
+    /// `$wpdb->get_blog_prefix( $blog_id )`: `base_prefix` for blog <= 1,
+    /// `{base_prefix}{blog_id}_` for sub-sites.
+    pub fn blog_prefix(&self, blog_id: i64) -> String {
+        if blog_id <= 1 {
+            self.base_prefix.clone()
+        } else {
+            format!("{}{blog_id}_", self.base_prefix)
+        }
+    }
+
+    /// Return a lightweight handle targeting `blog_id` while sharing the same
+    /// connection pool, session state cache and write observer.
+    pub fn for_blog(&self, blog_id: i64) -> Self {
+        let mut cloned = self.clone();
+        cloned.prefix = self.blog_prefix(blog_id);
+        cloned
     }
 
     pub fn charset(&self) -> &str {
@@ -721,11 +819,93 @@ impl Database {
     }
 
     /// wp-includes/class-wpdb.php::tables table naming, validated identifiers only.
+    /// Global tables (`users`, `usermeta`, `blogs`, `blogmeta`, `site`, `sitemeta`,
+    /// `signups`, `registration_log`) always use `base_prefix`; per-blog tables use
+    /// the active blog `prefix`.
     pub fn table(&self, name: &str) -> Result<String, DbError> {
         if name.is_empty() || !name.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_') {
             return Err(DbError::Configuration("Invalid table identifier"));
         }
-        Ok(format!("`{}{name}`", self.prefix))
+        let prefix = if schema::is_global_table(name) {
+            &self.base_prefix
+        } else {
+            &self.prefix
+        };
+        Ok(format!("`{prefix}{name}`"))
+    }
+
+    /// Check whether the core multisite global tables (`site`, `blogs`, `sitemeta`) exist.
+    pub fn has_multisite_tables(&self, connection: &mut Connection) -> Result<bool, DbError> {
+        for name in ["site", "blogs", "sitemeta"] {
+            let table_name = format!("{}{name}", self.base_prefix);
+            let found: Option<String> = connection
+                .exec_first(
+                    "SELECT TABLE_NAME FROM information_schema.TABLES \
+                     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? LIMIT 1",
+                    (table_name,),
+                )
+                .map_err(|_| DbError::Query("Could not inspect multisite tables"))?;
+            if found.is_none() {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Create any missing multisite global tables (`blogs`, `blogmeta`,
+    /// `registration_log`, `site`, `sitemeta`, `signups`) under `base_prefix`.
+    pub fn create_multisite_tables(&self, connection: &mut Connection) -> Result<usize, DbError> {
+        let statements =
+            schema::multisite_global_tables(&self.base_prefix, &self.charset, &self.collate)?;
+        for statement in &statements {
+            let if_not_exists =
+                statement.replacen("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1);
+            connection
+                .query_drop(if_not_exists)
+                .map_err(|_| DbError::Query("Could not create multisite global tables"))?;
+        }
+        Ok(statements.len())
+    }
+
+    /// Create the 10 per-blog tables for a multisite sub-site (`wp_{blog_id}_*`).
+    pub fn create_blog_tables(
+        &self,
+        connection: &mut Connection,
+        blog_id: i64,
+    ) -> Result<usize, DbError> {
+        if blog_id <= 0 {
+            return Err(DbError::Configuration("Invalid blog_id for blog tables"));
+        }
+        let blog_prefix = self.blog_prefix(blog_id);
+        let statements = schema::blog_tables(&blog_prefix, &self.charset, &self.collate)?;
+        for statement in &statements {
+            let if_not_exists =
+                statement.replacen("CREATE TABLE ", "CREATE TABLE IF NOT EXISTS ", 1);
+            connection
+                .query_drop(if_not_exists)
+                .map_err(|_| DbError::Query("Could not create sub-site blog tables"))?;
+        }
+        Ok(statements.len())
+    }
+
+    /// Drop the 10 per-blog tables for a multisite sub-site (`blog_id > 1`).
+    pub fn drop_blog_tables(
+        &self,
+        connection: &mut Connection,
+        blog_id: i64,
+    ) -> Result<(), DbError> {
+        if blog_id <= 1 {
+            return Err(DbError::Configuration(
+                "Refusing to drop main site blog tables",
+            ));
+        }
+        let blog_prefix = self.blog_prefix(blog_id);
+        for table in schema::BLOG_TABLES {
+            connection
+                .query_drop(format!("DROP TABLE IF EXISTS `{blog_prefix}{table}`"))
+                .map_err(|_| DbError::Query("Could not drop sub-site blog table"))?;
+        }
+        Ok(())
     }
 
     /// class-wpdb.php::insert with bound values. Column identifiers are
@@ -1003,6 +1183,106 @@ impl Database {
         delete_option_sql(connection, &self.table("options")?, name)
     }
 
+    /// Multisite `wp-includes/option.php::get_network_option` read from `sitemeta`.
+    pub fn sitemeta_value(
+        &self,
+        connection: &mut Connection,
+        site_id: i64,
+        name: &[u8],
+    ) -> Result<Option<Vec<u8>>, DbError> {
+        connection
+            .exec_first(
+                format!(
+                    "SELECT meta_value FROM {} WHERE meta_key = ? AND site_id = ? LIMIT 1",
+                    self.table("sitemeta")?
+                ),
+                (name, site_id),
+            )
+            .map_err(|_| DbError::Query("Could not read sitemeta row"))
+    }
+
+    /// Multisite `wp_prime_network_option_caches` batch read from `sitemeta`.
+    pub fn sitemeta_rows_named(
+        &self,
+        connection: &mut Connection,
+        site_id: i64,
+        names: &[Vec<u8>],
+    ) -> Result<OptionRows, DbError> {
+        if names.is_empty() {
+            return Ok(Vec::new());
+        }
+        let query = format!(
+            "SELECT meta_key, meta_value FROM {} WHERE site_id = ? AND meta_key IN ({})",
+            self.table("sitemeta")?,
+            vec!["?"; names.len()].join(",")
+        );
+        let mut params = Vec::with_capacity(names.len() + 1);
+        params.push(mysql::Value::Int(site_id));
+        params.extend(names.iter().cloned().map(mysql::Value::Bytes));
+        connection
+            .exec(query, mysql::Params::Positional(params))
+            .map_err(|_| DbError::Query("Could not prime sitemeta rows"))
+    }
+
+    /// Multisite `add_network_option` insert into `sitemeta`.
+    pub fn insert_sitemeta_row(
+        &self,
+        connection: &mut Connection,
+        site_id: i64,
+        name: &[u8],
+        value: &[u8],
+    ) -> Result<bool, DbError> {
+        connection
+            .exec_drop(
+                format!(
+                    "INSERT INTO {} (site_id, meta_key, meta_value) VALUES (?, ?, ?)",
+                    self.table("sitemeta")?
+                ),
+                (site_id, name, value),
+            )
+            .map_err(|_| DbError::Query("Could not insert sitemeta row"))?;
+        Ok(connection.affected_rows() > 0)
+    }
+
+    /// Multisite `update_network_option` update on `sitemeta`.
+    pub fn update_sitemeta_row(
+        &self,
+        connection: &mut Connection,
+        site_id: i64,
+        name: &[u8],
+        value: &[u8],
+    ) -> Result<bool, DbError> {
+        connection
+            .exec_drop(
+                format!(
+                    "UPDATE {} SET meta_value = ? WHERE site_id = ? AND meta_key = ?",
+                    self.table("sitemeta")?
+                ),
+                (value, site_id, name),
+            )
+            .map_err(|_| DbError::Query("Could not update sitemeta row"))?;
+        Ok(connection.affected_rows() > 0)
+    }
+
+    /// Multisite `delete_network_option` delete from `sitemeta`.
+    pub fn delete_sitemeta_row(
+        &self,
+        connection: &mut Connection,
+        site_id: i64,
+        name: &[u8],
+    ) -> Result<bool, DbError> {
+        connection
+            .exec_drop(
+                format!(
+                    "DELETE FROM {} WHERE meta_key = ? AND site_id = ?",
+                    self.table("sitemeta")?
+                ),
+                (name, site_id),
+            )
+            .map_err(|_| DbError::Query("Could not delete sitemeta row"))?;
+        Ok(connection.affected_rows() > 0)
+    }
+
     /// option.php::delete_expired_transients SQL, preserving server numeric and
     /// collation semantics. Caller chooses the ordinary or single-site namespace.
     pub fn delete_expired_transient_rows(
@@ -1012,6 +1292,36 @@ impl Database {
         before: i64,
     ) -> Result<(), DbError> {
         delete_expired_transient_sql(connection, &self.table("options")?, site, before)
+    }
+
+    /// Multisite `delete_expired_transients`: clean expired `_site_transient_*`
+    /// rows from `{base_prefix}sitemeta` for `site_id`.
+    pub fn delete_expired_sitemeta_transients(
+        &self,
+        connection: &mut Connection,
+        site_id: i64,
+        before: i64,
+    ) -> Result<(), DbError> {
+        let table = self.table("sitemeta")?;
+        connection
+            .exec_drop(
+                format!(
+                    "DELETE a, b FROM {table} a, {table} b \
+                     WHERE a.site_id = ? AND b.site_id = ? \
+                     AND a.meta_key LIKE ? AND a.meta_key NOT LIKE ? \
+                     AND b.meta_key = CONCAT(?, SUBSTRING(a.meta_key, 17)) \
+                     AND b.meta_value < ?"
+                ),
+                (
+                    site_id,
+                    site_id,
+                    r"\_site\_transient\_%",
+                    r"\_site\_transient\_timeout\_%",
+                    "_site_transient_timeout_",
+                    before,
+                ),
+            )
+            .map_err(|_| DbError::Query("Could not clean expired sitemeta transient rows"))
     }
 
     /// Development-only SQL evidence on a fresh, uniquely named derived table.
@@ -1495,6 +1805,58 @@ mod tests {
         assert!(sql_may_dirty_session("SELECT GET_LOCK('a', 0)"));
         assert!(sql_may_dirty_session("START TRANSACTION"));
     }
+
+    #[test]
+    fn rewrite_global_tables_isolates_subsite_and_preserves_literals() {
+        let q1 = "SELECT * FROM wp_users WHERE ID = 1";
+        assert_eq!(rewrite_global_tables(q1, "wp_", "wp_").as_ref(), q1);
+
+        let q2 = "SELECT u.ID, m.meta_value FROM wp_2_users u \
+                  JOIN `wp_2_usermeta` m ON u.ID = m.user_id \
+                  WHERE m.meta_key = 'wp_2_capabilities' AND u.display_name = 'wp_2_users ü عربى'";
+        let expected = "SELECT u.ID, m.meta_value FROM wp_users u \
+                        JOIN `wp_usermeta` m ON u.ID = m.user_id \
+                        WHERE m.meta_key = 'wp_2_capabilities' AND u.display_name = 'wp_2_users ü عربى'";
+        assert_eq!(rewrite_global_tables(q2, "wp_2_", "wp_").as_ref(), expected);
+
+        let q3 = "SELECT * FROM wp_2_posts p JOIN wp_2_blogs b ON b.blog_id = 2";
+        assert_eq!(
+            rewrite_global_tables(q3, "wp_2_", "wp_").as_ref(),
+            "SELECT * FROM wp_2_posts p JOIN wp_blogs b ON b.blog_id = 2"
+        );
+
+        let q4 = "SELECT * FROM wp_2_sitemeta WHERE meta_key = 'site_admins'";
+        assert_eq!(
+            rewrite_global_tables(q4, "wp_2_", "wp_").as_ref(),
+            "SELECT * FROM wp_sitemeta WHERE meta_key = 'site_admins'"
+        );
+    }
+
+    #[test]
+    fn multisite_and_blog_schema_generators_match_counts() {
+        let blog = schema::blog_tables("wp_2_", "utf8mb4", "utf8mb4_unicode_ci").unwrap();
+        assert_eq!(blog.len(), 10);
+        assert!(
+            blog.iter()
+                .any(|s| s.starts_with("CREATE TABLE `wp_2_posts`"))
+        );
+        assert!(
+            blog.iter()
+                .any(|s| s.starts_with("CREATE TABLE `wp_2_options`"))
+        );
+        assert!(!blog.iter().any(|s| s.contains("`wp_2_users`")));
+        assert!(!blog.iter().any(|s| s.contains("`wp_2_usermeta`")));
+
+        let ms = schema::multisite_global_tables("wp_", "utf8mb4", "utf8mb4_unicode_ci").unwrap();
+        assert_eq!(ms.len(), 6);
+        for tbl in schema::MS_GLOBAL_TABLES {
+            assert!(
+                ms.iter()
+                    .any(|s| s.starts_with(&format!("CREATE TABLE `wp_{tbl}`"))),
+                "missing table {tbl}"
+            );
+        }
+    }
 }
 
 /// A bound wpdb field value: `%s` bytes or `%d` integer.
@@ -1574,6 +1936,119 @@ fn text_value(value: mysql::Value) -> Result<Option<Vec<u8>>, DbError> {
     }
 }
 
+/// When executing on a multisite sub-site (`prefix != base_prefix`, e.g. `wp_2_`
+/// vs `wp_`), rewrite unquoted table references to the 8 WordPress global tables
+/// (`wp_2_users` -> `wp_users`, `wp_2_usermeta` -> `wp_usermeta`, etc.) while
+/// leaving string literals (like `'wp_2_capabilities'`) and blog tables untouched.
+pub fn rewrite_global_tables<'a>(
+    sql: &'a str,
+    prefix: &str,
+    base_prefix: &str,
+) -> std::borrow::Cow<'a, str> {
+    if prefix == base_prefix || prefix.is_empty() || !sql.contains(prefix) {
+        return std::borrow::Cow::Borrowed(sql);
+    }
+    let bytes = sql.as_bytes();
+    let pbytes = prefix.as_bytes();
+    let is_ident = |b: u8| b.is_ascii_alphanumeric() || b == b'_';
+    let mut out = String::with_capacity(sql.len());
+    let mut i = 0;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut changed = false;
+
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_single {
+            if b == b'\\' && i + 1 < bytes.len() {
+                out.push('\\');
+                i += 1;
+                let ch = sql[i..].chars().next().expect("valid utf8 boundary");
+                out.push(ch);
+                i += ch.len_utf8();
+                continue;
+            }
+            if b == b'\'' {
+                out.push('\'');
+                if i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                    out.push('\'');
+                    i += 2;
+                } else {
+                    in_single = false;
+                    i += 1;
+                }
+                continue;
+            }
+            let ch = sql[i..].chars().next().expect("valid utf8 boundary");
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        if in_double {
+            if b == b'\\' && i + 1 < bytes.len() {
+                out.push('\\');
+                i += 1;
+                let ch = sql[i..].chars().next().expect("valid utf8 boundary");
+                out.push(ch);
+                i += ch.len_utf8();
+                continue;
+            }
+            if b == b'"' {
+                out.push('"');
+                in_double = false;
+                i += 1;
+                continue;
+            }
+            let ch = sql[i..].chars().next().expect("valid utf8 boundary");
+            out.push(ch);
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'\'' {
+            in_single = true;
+            out.push('\'');
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_double = true;
+            out.push('"');
+            i += 1;
+            continue;
+        }
+        if bytes[i..].starts_with(pbytes) && (i == 0 || !is_ident(bytes[i - 1])) {
+            let after_prefix = i + pbytes.len();
+            let mut matched = None;
+            for &table in schema::GLOBAL_TABLES {
+                let tbytes = table.as_bytes();
+                if bytes[after_prefix..].starts_with(tbytes) {
+                    let end = after_prefix + tbytes.len();
+                    if end == bytes.len() || !is_ident(bytes[end]) {
+                        matched = Some((table, end));
+                        break;
+                    }
+                }
+            }
+            if let Some((table, end)) = matched {
+                out.push_str(base_prefix);
+                out.push_str(table);
+                i = end;
+                changed = true;
+                continue;
+            }
+        }
+        // Copy UTF-8 char intact.
+        let ch = sql[i..].chars().next().expect("valid utf8 boundary");
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    if changed {
+        std::borrow::Cow::Owned(out)
+    } else {
+        std::borrow::Cow::Borrowed(sql)
+    }
+}
+
 impl Database {
     /// wpdb::get_col for SQL built by core query classes (WP_Query and
     /// friends) with every value already escaped or integer-cast, as wpdb does.
@@ -1586,8 +2061,9 @@ impl Database {
             // wpdb::query() fails on invalid UTF-8; see wprs_query::sql_text.
             return Ok(Vec::new());
         }
+        let sql = rewrite_global_tables(sql, &self.prefix, &self.base_prefix);
         let rows: Vec<mysql::Row> = connection
-            .query(sql)
+            .query(sql.as_ref())
             .map_err(|_| DbError::Query("Could not run core query"))?;
         rows.into_iter()
             .map(|mut row| {
@@ -1607,8 +2083,9 @@ impl Database {
         if sql.contains('\0') {
             return Err(DbError::Query("Refusing SQL with a NUL byte"));
         }
+        let sql = rewrite_global_tables(sql, &self.prefix, &self.base_prefix);
         connection
-            .query_drop(sql)
+            .query_drop(sql.as_ref())
             .map_err(|_| DbError::Query("Could not run core statement"))?;
         Ok(connection.affected_rows())
     }
@@ -1624,8 +2101,9 @@ impl Database {
             // wpdb::query() fails on invalid UTF-8; see wprs_query::sql_text.
             return Ok(Vec::new());
         }
+        let sql = rewrite_global_tables(sql, &self.prefix, &self.base_prefix);
         let rows: Vec<mysql::Row> = connection
-            .query(sql)
+            .query(sql.as_ref())
             .map_err(|_| DbError::Query("Could not run core query"))?;
         rows.into_iter()
             .map(|row| {
@@ -1691,8 +2169,10 @@ impl Database {
         match std::str::from_utf8(sql) {
             Ok(text) => {
                 connection.record(text);
-                let result = connection.inner.query_iter(text);
-                let outcome = match result {
+                let outcome = match connection
+                    .ensure_connected()
+                    .and_then(|conn| conn.query_iter(text))
+                {
                     Ok(res) => collect_outcome(res).map_err(server),
                     Err(e) => Err(server(e)),
                 };
@@ -1709,8 +2189,10 @@ impl Database {
             Err(_) => {
                 let (text, _) = split_invalid_literals(sql);
                 connection.record(&text);
-                let result = connection.inner.query_iter(&text);
-                let outcome = match result {
+                let outcome = match connection
+                    .ensure_connected()
+                    .and_then(|conn| conn.query_iter(&text))
+                {
                     Ok(res) => collect_outcome(res).map_err(server),
                     Err(e) => Err(server(e)),
                 };

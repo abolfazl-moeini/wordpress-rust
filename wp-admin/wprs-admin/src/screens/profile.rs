@@ -292,16 +292,90 @@ pub(crate) fn can_install_translations(ctx: &mut Ctx, admin: &mut Admin) -> Resu
     Ok(true)
 }
 
-/// wp_is_application_passwords_available_for_user(): false over plain HTTP
-/// outside a 'local' environment.
+/// `wp_is_application_passwords_available_for_user()`:
+/// true on HTTPS or `WP_ENVIRONMENT_TYPE=local`, or when enabled by filter.
 fn application_passwords_available(ctx: &mut Ctx) -> Result<bool> {
-    require_unhooked(ctx, "wp_is_application_passwords_available")?;
-    require_unhooked(ctx, "wp_is_application_passwords_available_for_user")?;
-    if std::env::var_os("WP_ENVIRONMENT_TYPE").is_some() {
-        return unsupported("WP_ENVIRONMENT_TYPE from the environment");
+    let site_https = option(ctx, "siteurl")?
+        .to_string_bytes()
+        .starts_with(b"https://");
+    let header_https = ctx
+        .request_headers
+        .iter()
+        .find(|(n, _)| n == "x-forwarded-proto")
+        .is_some_and(|(_, v)| v.eq_ignore_ascii_case(b"https"));
+    let supported = wprs_auth::class_wp_application_passwords::WpApplicationPasswords::is_supported(
+        site_https || header_https,
+    );
+    let avail = wprs_hooks::apply_filters(
+        ctx,
+        "wp_is_application_passwords_available",
+        Value::Bool(supported),
+        &[],
+    )
+    .to_bool();
+    if !avail {
+        return Ok(false);
     }
-    // is_ssl() is false over the plain-HTTP site URL admin serve() requires.
-    Ok(false)
+    Ok(wprs_hooks::apply_filters(
+        ctx,
+        "wp_is_application_passwords_available_for_user",
+        Value::Bool(true),
+        &[],
+    )
+    .to_bool())
+}
+
+/// Render the `#application-passwords-section` UI when available, plus the
+/// `tmpl-new-application-password` and `tmpl-application-password-row` templates.
+fn render_application_passwords_section(ctx: &mut Ctx, user_id: u64) -> Result<(String, String)> {
+    let mut table = super::list_table_subclasses_api::WpApplicationPasswordsListTable::default();
+    let stored = user_meta(
+        ctx,
+        user_id,
+        wprs_auth::class_wp_application_passwords::USERMETA_KEY_APPLICATION_PASSWORDS,
+    )?;
+    let mut items = Vec::new();
+    if let Some(Value::Array(list)) = stored {
+        for (_, v) in list.iter() {
+            if let Value::Array(item) = v {
+                items.push(item.clone());
+            }
+        }
+    }
+    let has_items = !items.is_empty();
+    table.prepare_items(items);
+
+    let mut section = String::from(
+        "\t\t\t\t\t\t</table>\n\n\t\t\t\t\t\t\t\t\t\t\t<div class=\"application-passwords hide-if-no-js\" id=\"application-passwords-section\">\n\t\t\t\t\t\t\t<h2>Application Passwords</h2>\n\t\t\t\t\t\t\t<p>Application passwords allow authentication via non-interactive systems, such as XML-RPC or the REST API, without providing your actual password. Application passwords can be easily revoked. They cannot be used for traditional logins to your website.</p>\n",
+    );
+    section.push_str(
+        "\t\t\t\t\t\t\t\t<div class=\"create-application-password form-wrap\">\n\t\t\t\t\t\t\t\t\t<div class=\"form-field\">\n\t\t\t\t\t\t\t\t\t\t<label for=\"new_application_password_name\">New Application Password Name</label>\n\t\t\t\t\t\t\t\t\t\t<input type=\"text\" size=\"30\" id=\"new_application_password_name\" name=\"new_application_password_name\" class=\"input ltr\" aria-required=\"true\" aria-describedby=\"new_application_password_name_desc\" spellcheck=\"false\" />\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\" id=\"new_application_password_name_desc\">Required to create an Application Password, but not to update the user.</p>\n\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t\t\t\t<button type=\"button\" name=\"do_new_application_password\" id=\"do_new_application_password\" class=\"button button-secondary\">Add Application Password</button>\n\t\t\t\t\t\t\t\t</div>\n",
+    );
+    section.push_str("\t\t\t\t\t\t\t\t<div class=\"application-passwords-list-table-wrapper\">\n");
+    section.push_str(&table.display_tablenav(ctx, "top"));
+    section.push_str(
+        "<table class=\"wp-list-table widefat fixed striped table-view-list application-passwords-user\">\n<thead>\n<tr>\n\t<th scope=\"col\" id=\"name\" class=\"manage-column column-name column-primary\">Name</th>\n\t<th scope=\"col\" id=\"created\" class=\"manage-column column-created\">Created</th>\n\t<th scope=\"col\" id=\"last_used\" class=\"manage-column column-last_used\">Last Used</th>\n\t<th scope=\"col\" id=\"last_ip\" class=\"manage-column column-last_ip\">Last IP</th>\n\t<th scope=\"col\" id=\"revoke\" class=\"manage-column column-revoke\">Revoke</th>\n</tr>\n</thead>\n<tbody id=\"the-list\">\n",
+    );
+    if has_items {
+        let rows = table.items.clone();
+        for item in &rows {
+            section.push_str(&table.single_row(ctx, item));
+            section.push('\n');
+        }
+    } else {
+        section.push_str("<tr class=\"no-items\"><td class=\"colspanchange\" colspan=\"5\">No items found.</td></tr>\n");
+    }
+    section.push_str(
+        "</tbody>\n<tfoot>\n<tr>\n\t<th scope=\"col\" class=\"manage-column column-name column-primary\">Name</th>\n\t<th scope=\"col\" class=\"manage-column column-created\">Created</th>\n\t<th scope=\"col\" class=\"manage-column column-last_used\">Last Used</th>\n\t<th scope=\"col\" class=\"manage-column column-last_ip\">Last IP</th>\n\t<th scope=\"col\" class=\"manage-column column-revoke\">Revoke</th>\n</tr>\n</tfoot>\n</table>\n",
+    );
+    section.push_str(&table.display_tablenav(ctx, "bottom"));
+    section.push_str("\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\t</div>\n\t\t\t\t");
+
+    let row_tmpl = table.print_js_template_row(ctx);
+    let templates = format!(
+        "<script type=\"text/html\" id=\"tmpl-new-application-password\">\n\t<div class=\"notice notice-success is-dismissible new-application-password-notice\" role=\"alert\">\n\t\t<p class=\"application-password-display\">\n\t\t\t<label for=\"new-application-password-value\">\n\t\t\t\tYour new password for <strong>{{{{ data.name }}}}</strong> is:\t\t\t</label>\n\t\t\t<input id=\"new-application-password-value\" type=\"text\" class=\"code\" readonly=\"readonly\" value=\"{{{{ data.password }}}}\" />\n\t\t\t<button type=\"button\" class=\"button copy-button\" data-clipboard-text=\"{{{{ data.password }}}}\">Copy</button>\n\t\t\t<span class=\"success hidden\" aria-hidden=\"true\">Copied!</span>\n\t\t</p>\n\t\t<p>Be sure to save this in a safe location. You will not be able to retrieve it.</p>\n\t\t<button type=\"button\" class=\"notice-dismiss\">\n\t\t\t<span class=\"screen-reader-text\">\n\t\t\t\tDismiss this notice.\t\t\t</span>\n\t\t</button>\n\t</div>\n</script>\n\n<script type=\"text/html\" id=\"tmpl-application-password-row\">\n\t{row_tmpl}\n</script>\n"
+    );
+    Ok((section, templates))
 }
 
 /// The number of unexpired sessions (WP_Session_Tokens::get_all()).
@@ -769,7 +843,14 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, profile: &Profile) -> Res
         n if n > 1 => out.push_str("\t\t\t\t\t\t\t\t<tr class=\"user-sessions-wrap hide-if-no-js\">\n\t\t\t\t\t\t\t\t\t<th>Sessions</th>\n\t\t\t\t\t\t\t\t\t<td aria-live=\"assertive\">\n\t\t\t\t\t\t\t\t\t\t<div class=\"destroy-sessions\"><button type=\"button\" class=\"button\" id=\"destroy-sessions\">Log Out Everywhere Else</button></div>\n\t\t\t\t\t\t\t\t\t\t<p class=\"description\">\n\t\t\t\t\t\t\t\t\t\t\tDid you lose your phone or leave your account logged in at a public computer? You can log out everywhere else, and stay logged in here.\t\t\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t</td>\n\t\t\t\t\t\t\t\t</tr>\n\t\t\t\t\t\t\t"),
         _ => (),
     }
-    out.push_str("\t\t\t\t\t\t</table>\n\n\t\t\t\t\t\t\t\t\t\t\t<div class=\"application-passwords hide-if-no-js\" id=\"application-passwords-section\">\n\t\t\t\t\t\t\t<h2>Application Passwords</h2>\n\t\t\t\t\t\t\t<p>Application passwords allow authentication via non-interactive systems, such as XML-RPC or the REST API, without providing your actual password. Application passwords can be easily revoked. They cannot be used for traditional logins to your website.</p>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<p>The application password feature requires HTTPS, which is not enabled on this site.</p>\n\t\t\t\t\t\t\t\t<p>\n\t\t\t\t\t\t\t\t\tIf this is a development website, you can <a href=\"https://developer.wordpress.org/apis/wp-config-php/#wp-environment-type\">set the environment type accordingly</a> to enable application passwords.\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\n\t\t\t\t\t\n\t\t\t\t\t\n\t\t\t\t");
+    let app_pw_templates = if application_passwords_available(ctx)? {
+        let (section, templates) = render_application_passwords_section(ctx, user_id)?;
+        out.push_str(&section);
+        templates
+    } else {
+        out.push_str("\t\t\t\t\t\t</table>\n\n\t\t\t\t\t\t\t\t\t\t\t<div class=\"application-passwords hide-if-no-js\" id=\"application-passwords-section\">\n\t\t\t\t\t\t\t<h2>Application Passwords</h2>\n\t\t\t\t\t\t\t<p>Application passwords allow authentication via non-interactive systems, such as XML-RPC or the REST API, without providing your actual password. Application passwords can be easily revoked. They cannot be used for traditional logins to your website.</p>\n\t\t\t\t\t\t\t\t\t\t\t\t\t\t\t<p>The application password feature requires HTTPS, which is not enabled on this site.</p>\n\t\t\t\t\t\t\t\t<p>\n\t\t\t\t\t\t\t\t\tIf this is a development website, you can <a href=\"https://developer.wordpress.org/apis/wp-config-php/#wp-environment-type\">set the environment type accordingly</a> to enable application passwords.\t\t\t\t\t\t\t\t</p>\n\t\t\t\t\t\t\t\t\t\t\t\t\t</div>\n\t\t\t\t\t\n\t\t\t\t\t\n\t\t\t\t\t\n\t\t\t\t");
+        String::new()
+    };
     // Additional Capabilities: capabilities that are not roles.
     let caps = user_meta(ctx, user_id, &format!("{}capabilities", ctx.table_prefix()))?;
     if let Some(Value::Array(caps)) = caps {
@@ -801,6 +882,7 @@ pub(crate) fn render(ctx: &mut Ctx, admin: &mut Admin, profile: &Profile) -> Res
     let submit = if own { "Update Profile" } else { "Update User" };
     out.push_str(&format!("\n\t\t\t\t<input type=\"hidden\" name=\"action\" value=\"update\" />\n\t\t\t\t<input type=\"hidden\" name=\"user_id\" id=\"user_id\" value=\"{user_id}\" />\n\n\t\t\t\t<p class=\"submit\"><input type=\"submit\" name=\"submit\" id=\"submit\" class=\"button button-primary\" value=\"{submit}\"  /></p>\n\t\t\t</form>\n\t\t</div>\n\t\t"));
     out.push_str("<script>\n\tif (window.location.hash == '#password') {\n\t\tdocument.getElementById('pass1').focus();\n\t}\n</script>\n\n<script>\n\tjQuery( function( $ ) {\n\t\tvar languageSelect = $( '#locale' );\n\t\t$( 'form' ).on( 'submit', function() {\n\t\t\t/*\n\t\t\t * Don't show a spinner for English and installed languages,\n\t\t\t * as there is nothing to download.\n\t\t\t */\n\t\t\tif ( ! languageSelect.find( 'option:selected' ).data( 'installed' ) ) {\n\t\t\t\t$( '#submit', this ).after( '<span class=\"spinner language-install-spinner is-active\" />' );\n\t\t\t}\n\t\t});\n\t} );\n</script>\n\n");
+    out.push_str(&app_pw_templates);
     Ok(out)
 }
 

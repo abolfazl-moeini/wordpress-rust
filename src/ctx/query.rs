@@ -5,19 +5,55 @@ impl wprs_query::QueryContext for Ctx {
         Some(&mut self.rewrite_cache)
     }
     fn query_column(&mut self, sql: &str) -> Result<Vec<Vec<u8>>, wprs_query::QueryError> {
+        let sql_mask = if !self.connection.is_dirty_session() && self.cache.shared_active() {
+            wprs_cache::SqlDepMask::from_readonly_select(sql)
+        } else {
+            None
+        };
+        if let Some(mask) = sql_mask
+            && let Some(cached) = self.cache.get_sql_column(sql, mask)
+        {
+            return Ok(cached);
+        }
+        let stamp = sql_mask.and_then(|mask| self.cache.dep_stamp(mask));
         let result = self
             .database
             .query_column(&mut self.connection, sql)
             .map_err(|_| wprs_query::QueryError::Database)?;
-        wprs_query::cache::invalidate_sql_write(&mut self.cache, sql);
+        if let Some(expected) = stamp {
+            if !self.connection.is_dirty_session() {
+                self.cache
+                    .set_sql_column(sql.to_owned(), result.clone(), expected);
+            }
+        } else {
+            wprs_query::cache::invalidate_sql_write(&mut self.cache, sql);
+        }
         Ok(result)
     }
     fn query_rows(&mut self, sql: &str) -> Result<Vec<wprs_query::Row>, wprs_query::QueryError> {
+        let sql_mask = if !self.connection.is_dirty_session() && self.cache.shared_active() {
+            wprs_cache::SqlDepMask::from_readonly_select(sql)
+        } else {
+            None
+        };
+        if let Some(mask) = sql_mask
+            && let Some(cached) = self.cache.get_sql_rows(sql, mask)
+        {
+            return Ok(cached);
+        }
+        let stamp = sql_mask.and_then(|mask| self.cache.dep_stamp(mask));
         let result = self
             .database
             .query_rows(&mut self.connection, sql)
             .map_err(|_| wprs_query::QueryError::Database)?;
-        wprs_query::cache::invalidate_sql_write(&mut self.cache, sql);
+        if let Some(expected) = stamp {
+            if !self.connection.is_dirty_session() {
+                self.cache
+                    .set_sql_rows(sql.to_owned(), result.clone(), expected);
+            }
+        } else {
+            wprs_query::cache::invalidate_sql_write(&mut self.cache, sql);
+        }
         Ok(result)
     }
     fn query_execute(&mut self, sql: &str) -> Result<u64, wprs_query::QueryError> {
@@ -49,6 +85,9 @@ impl wprs_query::QueryContext for Ctx {
     }
     fn table_prefix(&self) -> String {
         self.database.prefix().to_string()
+    }
+    fn base_prefix(&self) -> String {
+        self.database.base_prefix().to_string()
     }
     fn query_can(
         &mut self,

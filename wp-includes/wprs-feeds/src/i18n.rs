@@ -22,6 +22,9 @@ pub fn loaded_locale<C: FeedContext>(
     ctx: &mut C,
 ) -> Result<Arc<wprs_i18n::LoadedLocale>, FeedError> {
     let locale = site_locale(ctx)?;
+    if locale == "en_US" {
+        return Ok(wprs_i18n::LoadedLocale::english());
+    }
     let lang_dir = ctx.languages_dir();
     Ok(wprs_i18n::load_default_locale(lang_dir.as_deref(), &locale))
 }

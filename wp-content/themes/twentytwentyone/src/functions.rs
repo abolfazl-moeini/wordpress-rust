@@ -103,9 +103,7 @@ pub fn functions_php<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), Theme
         10,
         editor_only,
     );
-    // inc/block-patterns.php registers patterns on `init`. That registry is
-    // only read by the editor's REST requests, which refuse it; the front
-    // end never reads it.
+    // inc/block-patterns.php registers categories and patterns on `init`.
     add_action(
         ctx,
         "init",
@@ -118,7 +116,7 @@ pub fn functions_php<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), Theme
         "init",
         "twenty_twenty_one_register_block_pattern",
         10,
-        registries_not_read,
+        register_block_patterns,
     );
     add_action(
         ctx,
@@ -149,10 +147,6 @@ pub fn functions_php<C: ThemeContext + 'static>(ctx: &mut C) -> Result<(), Theme
 /// of the front end.
 fn editor_only<C: ThemeContext>(_: &mut C) -> Result<(), ThemeError> {
     unsupported("Twenty Twenty-One editor, Customizer and dashboard callbacks")
-}
-
-fn registries_not_read<C: ThemeContext>(_: &mut C) -> Result<(), ThemeError> {
-    Ok(())
 }
 
 /// twenty_twenty_one_setup().
@@ -334,6 +328,93 @@ fn block_editor_script<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
 /// inc/block-patterns.php: twenty_twenty_one_register_block_pattern_category().
 fn register_block_pattern_category<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
     classic::register_block_pattern_category(ctx, "twentytwentyone", "Twenty Twenty-One");
+    Ok(())
+}
+
+/// inc/block-patterns.php: twenty_twenty_one_register_block_pattern().
+fn register_block_patterns<C: ThemeContext>(ctx: &mut C) -> Result<(), ThemeError> {
+    let uri = wprs_theme::patterns::template_directory_uri(ctx)?;
+    let patterns = [
+        serde_json::json!({
+            "name": "twentytwentyone/large-text",
+            "title": "Large text",
+            "categories": ["twentytwentyone"],
+            "viewportWidth": 1440,
+            "blockTypes": ["core/heading"],
+            "content": r#"<!-- wp:heading {"align":"wide","fontSize":"gigantic","style":{"typography":{"lineHeight":"1.1"}}} --><h2 class="alignwide has-text-align-wide has-gigantic-font-size" style="line-height:1.1">A new portfolio default theme for WordPress</h2><!-- /wp:heading -->"#,
+        }),
+        serde_json::json!({
+            "name": "twentytwentyone/links-area",
+            "title": "Links area",
+            "categories": ["twentytwentyone"],
+            "viewportWidth": 1440,
+            "blockTypes": ["core/cover"],
+            "description": "A huge text followed by social networks and email address links.",
+            "content": r##"<!-- wp:cover {"overlayColor":"green","contentPosition":"center center","align":"wide","className":"is-style-twentytwentyone-border"} --><div class="wp-block-cover alignwide has-green-background-color has-background-dim is-style-twentytwentyone-border"><div class="wp-block-cover__inner-container"><!-- wp:spacer {"height":20} --><div style="height:20px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer --><!-- wp:paragraph {"fontSize":"huge"} --><p class="has-huge-font-size">Let&#8217;s Connect.</p><!-- /wp:paragraph --><!-- wp:spacer {"height":75} --><div style="height:75px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer --><!-- wp:columns --><div class="wp-block-columns"><!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p><a href="#" data-type="URL">Twitter</a> / <a href="#" data-type="URL">Instagram</a> / <a href="#" data-type="URL">Dribbble</a></p><!-- /wp:paragraph --></div><!-- /wp:column --><!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p><a href="#">example@example.com</a></p><!-- /wp:paragraph --></div><!-- /wp:column --></div><!-- /wp:columns --><!-- wp:spacer {"height":20} --><div style="height:20px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer --></div></div><!-- /wp:cover --><!-- wp:paragraph --><p></p><!-- /wp:paragraph -->"##,
+        }),
+        serde_json::json!({
+            "name": "twentytwentyone/media-text-article-title",
+            "title": "Media and text article title",
+            "categories": ["twentytwentyone"],
+            "viewportWidth": 1440,
+            "description": "A Media &amp; Text block with a big image on the left and a heading on the right. The heading is followed by a separator and a description paragraph.",
+            "content": format!(
+                r#"<!-- wp:media-text {{"mediaId":1752,"mediaLink":"{uri}/assets/images/playing-in-the-sand.jpg","mediaType":"image","className":"is-style-twentytwentyone-border"}} --><div class="wp-block-media-text alignwide is-stacked-on-mobile is-style-twentytwentyone-border"><figure class="wp-block-media-text__media"><img src="{uri}/assets/images/playing-in-the-sand.jpg" alt="&#8220;Playing in the Sand&#8221; by Berthe Morisot" class="wp-image-1752"/></figure><div class="wp-block-media-text__content"><!-- wp:heading {{"align":"center"}} --><h2 class="has-text-align-center">Playing in the Sand</h2><!-- /wp:heading --><!-- wp:separator {{"className":"is-style-dots"}} --><hr class="wp-block-separator is-style-dots"/><!-- /wp:separator --><!-- wp:paragraph {{"align":"center","fontSize":"small"}} --><p class="has-text-align-center has-small-font-size">Berthe Morisot<br>(French, 1841-1895)</p><!-- /wp:paragraph --></div></div><!-- /wp:media-text -->"#
+            ),
+        }),
+        serde_json::json!({
+            "name": "twentytwentyone/overlapping-images",
+            "title": "Overlapping images",
+            "categories": ["twentytwentyone"],
+            "viewportWidth": 1024,
+            "blockTypes": ["core/columns"],
+            "description": "Three images inside an overlapping columns block.",
+            "content": format!(
+                r#"<!-- wp:columns {{"verticalAlignment":"center","align":"wide","className":"is-style-twentytwentyone-columns-overlap"}} --><div class="wp-block-columns alignwide are-vertically-aligned-center is-style-twentytwentyone-columns-overlap"><!-- wp:column {{"verticalAlignment":"center"}} --><div class="wp-block-column is-vertically-aligned-center"><!-- wp:image {{"align":"full","sizeSlug":"full"}} --><figure class="wp-block-image alignfull size-full"><img src="{uri}/assets/images/roses-tremieres-hollyhocks-1884.jpg" alt="&#8220;Roses Trémières&#8221; by Berthe Morisot"/></figure><!-- /wp:image --><!-- wp:spacer --><div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer --><!-- wp:image {{"align":"full","sizeSlug":"full"}} --><figure class="wp-block-image alignfull size-full"><img src="{uri}/assets/images/in-the-bois-de-boulogne.jpg" alt="&#8220;In the Bois de Boulogne&#8221; by Berthe Morisot"/></figure><!-- /wp:image --></div><!-- /wp:column --><!-- wp:column {{"verticalAlignment":"center"}} --><div class="wp-block-column is-vertically-aligned-center"><!-- wp:spacer --><div style="height:100px" aria-hidden="true" class="wp-block-spacer"></div><!-- /wp:spacer --><!-- wp:image {{"align":"full",sizeSlug":"full"}} --><figure class="wp-block-image alignfull size-full"><img src="{uri}/assets/images/young-woman-in-mauve.jpg" alt="&#8220;Young Woman in Mauve&#8221; by Berthe Morisot"/></figure><!-- /wp:image --></div><!-- /wp:column --></div><!-- /wp:columns -->"#
+            ),
+        }),
+        serde_json::json!({
+            "name": "twentytwentyone/two-images-showcase",
+            "title": "Two images showcase",
+            "categories": ["twentytwentyone"],
+            "viewportWidth": 1440,
+            "description": "A media &amp; text block with a big image on the left and a smaller one with bordered frame on the right.",
+            "content": format!(
+                r#"<!-- wp:media-text {{"mediaId":1747,"mediaLink":"{uri}/assets/images/Daffodils.jpg","mediaType":"image"}} --><div class="wp-block-media-text alignwide is-stacked-on-mobile"><figure class="wp-block-media-text__media"><img src="{uri}/assets/images/Daffodils.jpg" alt="&#8220;Daffodils&#8221; by Berthe Morisot" size-full"/></figure><div class="wp-block-media-text__content"><!-- wp:image {{"align":"center","width":400,"height":512,"sizeSlug":"large","className":"is-style-twentytwentyone-image-frame"}} --><figure class="wp-block-image aligncenter size-large is-resized is-style-twentytwentyone-image-frame"><img src="{uri}/assets/images/self-portrait-1885.jpg" alt="&#8220;Self portrait&#8221; by Berthe Morisot" width="400" height="512"/></figure><!-- /wp:image --></div></div><!-- /wp:media-text -->"#
+            ),
+        }),
+        serde_json::json!({
+            "name": "twentytwentyone/overlapping-images-and-text",
+            "title": "Overlapping images and text",
+            "categories": ["twentytwentyone"],
+            "viewportWidth": 1440,
+            "blockTypes": ["core/columns"],
+            "description": "An overlapping columns block with two images and a text description.",
+            "content": format!(
+                r#"<!-- wp:columns {{"verticalAlignment":null,"align":"wide","className":"is-style-twentytwentyone-columns-overlap"}} --> <div class="wp-block-columns alignwide is-style-twentytwentyone-columns-overlap"><!-- wp:column --> <div class="wp-block-column"><!-- wp:image {{sizeSlug":"full"}} --> <figure class="wp-block-image size-full"><img src="{uri}/assets/images/the-garden-at-bougival-1884.jpg" alt="&#8220;The Garden at Bougival&#8221; by Berthe Morisot"/></figure> <!-- /wp:image --></div> <!-- /wp:column --> <!-- wp:column {{"verticalAlignment":"bottom"}} --> <div class="wp-block-column is-vertically-aligned-bottom"><!-- wp:group {{"className":"is-style-twentytwentyone-border","backgroundColor":"green"}} --> <div class="wp-block-group is-style-twentytwentyone-border has-green-background-color has-background"><div class="wp-block-group__inner-container"><!-- wp:paragraph {{"fontSize":"extra-large","style":{{"typography":{{"lineHeight":"1.4"}}}}}} --> <p class="has-extra-large-font-size" style="line-height:1.4">Beautiful gardens painted by Berthe Morisot in the late 1800s</p> <!-- /wp:paragraph --></div></div> <!-- /wp:group --></div> <!-- /wp:column --> <!-- wp:column --> <div class="wp-block-column"><!-- wp:image {{sizeSlug":"full"}} --> <figure class="wp-block-image size-full"><img src="{uri}/assets/images/villa-with-orange-trees-nice.jpg" alt="&#8220;Villa with Orange Trees, Nice&#8221; by Berthe Morisot"/></figure> <!-- /wp:image --></div> <!-- /wp:column --></div> <!-- /wp:columns -->"#
+            ),
+        }),
+        serde_json::json!({
+            "name": "twentytwentyone/portfolio-list",
+            "title": "Portfolio list",
+            "categories": ["twentytwentyone"],
+            "description": "A list of projects with thumbnail images.",
+            "content": format!(
+                r##"<!-- wp:separator {{"className":"is-style-twentytwentyone-separator-thick"}} --> <hr class="wp-block-separator is-style-twentytwentyone-separator-thick"/> <!-- /wp:separator --> <!-- wp:columns --> <div class="wp-block-columns"><!-- wp:column {{"verticalAlignment":"center","width":80}} --> <div class="wp-block-column is-vertically-aligned-center" style="flex-basis:80%"><!-- wp:paragraph {{"fontSize":"extra-large"}} --> <p class="has-extra-large-font-size"><a href="#">Roses Trémières</a></p> <!-- /wp:paragraph --></div> <!-- /wp:column --> <!-- wp:column {{"verticalAlignment":"center"}} --> <div class="wp-block-column is-vertically-aligned-center"><!-- wp:image {{"align":"right","width":85,"height":67,"sizeSlug":"large"}} --> <figure class="wp-block-image alignright size-large is-resized"><img src="{uri}/assets/images/roses-tremieres-hollyhocks-1884.jpg" alt="&#8220;Roses Trémières&#8221; by Berthe Morisot" width="85" height="67"/></figure> <!-- /wp:image --></div> <!-- /wp:column --></div> <!-- /wp:columns --> <!-- wp:separator {{"className":"is-style-default"}} --> <hr class="wp-block-separator is-style-default"/> <!-- /wp:separator --> <!-- wp:columns --> <div class="wp-block-columns"><!-- wp:column {{"verticalAlignment":"center","width":80}} --> <div class="wp-block-column is-vertically-aligned-center" style="flex-basis:80%"><!-- wp:paragraph {{"fontSize":"extra-large"}} --> <p class="has-extra-large-font-size"><a href="#">Villa with Orange Trees, Nice</a></p> <!-- /wp:paragraph --></div> <!-- /wp:column --> <!-- wp:column {{"verticalAlignment":"center"}} --> <div class="wp-block-column is-vertically-aligned-center"><!-- wp:image {{"align":"right","width":53,"height":67,"className":"alignright size-large is-resized"}} --><figure class="wp-block-image is-resized alignright size-large"><img src="{uri}/assets/images/villa-with-orange-trees-nice.jpg" alt="&#8220;Villa with Orange Trees, Nice&#8221; by Berthe Morisot" width="53" height="67"/></figure><!-- /wp:image --></div> <!-- /wp:column --></div> <!-- /wp:columns --> <!-- wp:separator {{"className":"is-style-default"}} --> <hr class="wp-block-separator is-style-default"/> <!-- /wp:separator --> <!-- wp:columns --> <div class="wp-block-columns"><!-- wp:column {{"verticalAlignment":"center","width":80}} --> <div class="wp-block-column is-vertically-aligned-center" style="flex-basis:80%"><!-- wp:paragraph {{"fontSize":"extra-large"}} --> <p class="has-extra-large-font-size"><a href="#">In the Bois de Boulogne</a></p> <!-- /wp:paragraph --></div> <!-- /wp:column --> <!-- wp:column {{"verticalAlignment":"center"}} --> <div class="wp-block-column is-vertically-aligned-center"><!-- wp:image {{"align":"right","width":81,"height":67,"sizeSlug":"large"}} --> <figure class="wp-block-image alignright size-large is-resized"><img src="{uri}/assets/images/in-the-bois-de-boulogne.jpg" alt="&#8220;In the Bois de Boulogne&#8221; by Berthe Morisot" width="81" height="67"/></figure> <!-- /wp:image --></div> <!-- /wp:column --></div> <!-- /wp:columns --> <!-- wp:separator {{"className":"is-style-default"}} --> <hr class="wp-block-separator is-style-default"/> <!-- /wp:separator --> <!-- wp:columns --> <div class="wp-block-columns"><!-- wp:column {{"verticalAlignment":"center","width":80}} --> <div class="wp-block-column is-vertically-aligned-center" style="flex-basis:80%"><!-- wp:paragraph {{"fontSize":"extra-large"}} --> <p class="has-extra-large-font-size"><a href="#">The Garden at Bougival</a></p> <!-- /wp:paragraph --></div> <!-- /wp:column --> <!-- wp:column {{"verticalAlignment":"center"}} --> <div class="wp-block-column is-vertically-aligned-center"><!-- wp:image {{"align":"right","width":85,"height":67,"sizeSlug":"large"}} --> <figure class="wp-block-image alignright size-large is-resized"><img src="{uri}/assets/images/the-garden-at-bougival-1884.jpg" alt="&#8220;The Garden at Bougival&#8221; by Berthe Morisot" width="85" height="67"/></figure> <!-- /wp:image --></div> <!-- /wp:column --></div> <!-- /wp:columns --> <!-- wp:separator {{"className":"is-style-default"}} --> <hr class="wp-block-separator is-style-default"/> <!-- /wp:separator --> <!-- wp:columns --> <div class="wp-block-columns"><!-- wp:column {{"verticalAlignment":"center","width":80}} --> <div class="wp-block-column is-vertically-aligned-center" style="flex-basis:80%"><!-- wp:paragraph {{"fontSize":"extra-large"}} --> <p class="has-extra-large-font-size"><a href="#">Young Woman in Mauve</a></p> <!-- /wp:paragraph --></div> <!-- /wp:column --> <!-- wp:column {{"verticalAlignment":"center"}} --> <div class="wp-block-column is-vertically-aligned-center"><!-- wp:image {{"align":"right","width":54,"height":67,"sizeSlug":"large"}} --> <figure class="wp-block-image alignright size-large is-resized"><img src="{uri}/assets/images/young-woman-in-mauve.jpg" alt="&#8220;Young Woman in Mauve&#8221; by Berthe Morisot" width="54" height="67"/></figure> <!-- /wp:image --></div> <!-- /wp:column --></div> <!-- /wp:columns --> <!-- wp:separator {{"className":"is-style-default"}} --> <hr class="wp-block-separator is-style-default"/> <!-- /wp:separator --> <!-- wp:columns --> <div class="wp-block-columns"><!-- wp:column {{"verticalAlignment":"center","width":80}} --> <div class="wp-block-column is-vertically-aligned-center" style="flex-basis:80%"><!-- wp:paragraph {{"fontSize":"extra-large"}} --> <p class="has-extra-large-font-size"><a href="#">Reading</a></p> <!-- /wp:paragraph --></div> <!-- /wp:column --> <!-- wp:column {{"verticalAlignment":"center"}} --> <div class="wp-block-column is-vertically-aligned-center"><!-- wp:image {{"align":"right","width":84,"height":67,"sizeSlug":"large"}} --> <figure class="wp-block-image alignright size-large is-resized"><img src="{uri}/assets/images/Reading.jpg" alt="&#8220;Reading&#8221; by Berthe Morisot" width="84" height="67"/></figure> <!-- /wp:image --></div> <!-- /wp:column --></div> <!-- /wp:columns --> <!-- wp:separator {{"className":"is-style-twentytwentyone-separator-thick"}} --> <hr class="wp-block-separator is-style-twentytwentyone-separator-thick"/> <!-- /wp:separator -->"##
+            ),
+        }),
+        serde_json::json!({
+            "name": "twentytwentyone/contact-information",
+            "title": "Contact information",
+            "categories": ["twentytwentyone"],
+            "blockTypes": ["core/columns"],
+            "description": "A block with 3 columns that display contact information and social media links.",
+            "content": r##"<!-- wp:columns {"align":"wide"} --><div class="wp-block-columns alignwide"><!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph --><p><a href="mailto:#">example@example.com<br></a>123-456-7890</p><!-- /wp:paragraph --></div><!-- /wp:column --><!-- wp:column --><div class="wp-block-column"><!-- wp:paragraph {"align":"center"} --><p class="has-text-align-center">123 Main Street<br>Cambridge, MA, 02139</p><!-- /wp:paragraph --></div><!-- /wp:column --><!-- wp:column {"verticalAlignment":"center"} --><div class="wp-block-column is-vertically-aligned-center"><!-- wp:social-links {"align":"right","className":"is-style-twentytwentyone-social-icons-color"} --><ul class="wp-block-social-links alignright is-style-twentytwentyone-social-icons-color"><!-- wp:social-link {"url":"https://wordpress.org","service":"wordpress"} /--><!-- wp:social-link {"url":"https://www.facebook.com/WordPress/","service":"facebook"} /--><!-- wp:social-link {"url":"https://twitter.com/WordPress","service":"twitter"} /--><!-- wp:social-link {"url":"https://www.youtube.com/wordpress","service":"youtube"} /--></ul><!-- /wp:social-links --></div><!-- /wp:column --></div><!-- /wp:columns -->"##,
+        }),
+    ];
+    for pattern in patterns {
+        classic::register_block_pattern(ctx, pattern);
+    }
     Ok(())
 }
 

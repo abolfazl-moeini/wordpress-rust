@@ -347,6 +347,42 @@ fn escaped_value<C: EscapeContext>(
     original: Value,
     hook: &str,
 ) -> Result<Value, EscapeError<C::Error>> {
+    if let Value::String(bytes) = &original
+        && !bytes
+            .iter()
+            .any(|b| matches!(b, b'&' | b'<' | b'>' | b'"' | b'\''))
+    {
+        let valid = if bytes.is_empty() {
+            true
+        } else {
+            let is_utf8 = match *ctx.cached_utf8_charset() {
+                Some(value) => value,
+                None => {
+                    let value = utf8::is_utf8_charset(ctx, None).map_err(EscapeError::Context)?;
+                    *ctx.cached_utf8_charset() = Some(value);
+                    value
+                }
+            };
+            !is_utf8 || utf8::wp_is_valid_utf8(bytes)
+        };
+        if valid {
+            if !ctx.hooks().observes_filter(hook) {
+                ctx.hooks().record_unobserved_filter(hook);
+                return Ok(original);
+            }
+            return Ok(apply_filters(ctx, hook, original.clone(), &[original]));
+        }
+        if !ctx.hooks().observes_filter(hook) {
+            ctx.hooks().record_unobserved_filter(hook);
+            return Ok(Value::String(Vec::new()));
+        }
+        return Ok(apply_filters(
+            ctx,
+            hook,
+            Value::String(Vec::new()),
+            &[original],
+        ));
+    }
     let bytes = text_bytes(&original)?;
     let checked = utf8::wp_check_invalid_utf8(ctx, &bytes, false).map_err(EscapeError::Context)?;
     let safe = specialchars(ctx, &checked, &Value::Int(3), &Value::Bool(false), false)?;

@@ -40,15 +40,6 @@ fn require_english<C: RestContext>(_ctx: &mut C) -> Result<(), RestError> {
     Ok(())
 }
 
-pub(crate) fn active_theme<C: RestContext>(
-    ctx: &mut C,
-) -> Result<&'static wprs_theme::bundled::Bundled, RestError> {
-    match current_theme(ctx)? {
-        (_, Some(theme)) => Ok(theme),
-        (stylesheet, None) => unsupported(format!("this route for the classic theme {stylesheet}")),
-    }
-}
-
 /// get_stylesheet() and the bundled block theme behind it; None for the
 /// loaded classic theme.
 pub(crate) fn current_theme<C: RestContext>(

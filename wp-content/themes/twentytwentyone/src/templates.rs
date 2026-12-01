@@ -675,7 +675,17 @@ fn content_none<C: ThemeContext + 'static>(ctx: &mut C, _: &PhpArray) -> Result<
         "\t</header><!-- .page-header -->\n\n\t<div class=\"page-content default-max-width\">\n\n\t\t",
     );
     if conditional::is_home(ctx)? && ctx.theme_can("publish_posts", &[])? {
-        return unsupported("the first-post prompt for users who can publish");
+        let raw_url = post::admin_url(ctx, "post-new.php")?;
+        let url = general::esc_url(ctx, &raw_url)?;
+        echo(
+            ctx,
+            [
+                b"\n\t\t\t<p>Ready to publish your first post? <a href=\"".as_slice(),
+                &url,
+                b"\">Get started here</a>.</p>\n\t\t",
+            ]
+            .concat(),
+        );
     } else if search {
         echo(
             ctx,

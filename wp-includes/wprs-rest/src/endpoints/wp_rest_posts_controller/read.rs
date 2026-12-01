@@ -1159,6 +1159,18 @@ pub(crate) fn latest_revision<C: RestContext>(
     ctx: &mut C,
     id: i64,
 ) -> Result<(i64, i64), RestError> {
+    let mask = wprs_cache::SqlDepMask::single(wprs_cache::SharedGroup::Posts);
+    let cache_key = ctx
+        .cache()
+        .shared_active()
+        .then(|| format!("rest:latest_revision:{id}"));
+    if let Some(key) = cache_key.as_deref()
+        && let Some(wprs_cache::WpQueryCacheEntry::Ids { ids, found_posts }) =
+            ctx.cache().get_wp_query(key, mask)
+    {
+        return Ok((ids.first().copied().unwrap_or(0), found_posts));
+    }
+    let stamp = cache_key.as_ref().and_then(|_| ctx.cache().dep_stamp(mask));
     let prefix = ctx.table_prefix();
     let latest = ctx.query_column(&format!(
         "SELECT SQL_CALC_FOUND_ROWS {prefix}posts.ID FROM {prefix}posts WHERE 1=1 AND {prefix}posts.post_parent = {id} AND {prefix}posts.post_type = 'revision' AND (({prefix}posts.post_status = 'inherit')) ORDER BY {prefix}posts.post_date DESC, {prefix}posts.ID DESC LIMIT 0, 1"
@@ -1171,7 +1183,23 @@ pub(crate) fn latest_revision<C: RestContext>(
             .first()
             .map_or(0, |n| int(n))
     };
-    Ok((latest.first().map_or(0, |n| int(n)), count))
+    let latest_id = latest.first().map_or(0, |n| int(n));
+    if let (Some(key), Some(expected)) = (cache_key, stamp) {
+        let ids = if latest_id > 0 {
+            vec![latest_id]
+        } else {
+            Vec::new()
+        };
+        ctx.cache().set_wp_query(
+            key,
+            wprs_cache::WpQueryCacheEntry::Ids {
+                ids,
+                found_posts: count,
+            },
+            expected,
+        );
+    }
+    Ok((latest_id, count))
 }
 
 /// WP_REST_Posts_Controller::prepare_links for the post type.

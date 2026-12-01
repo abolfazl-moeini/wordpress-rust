@@ -269,6 +269,12 @@
     ],
     "rust": "src/admin/screen_ajax.rs::health_check_sizes"
   },
+  "admin-ajax:wp-admin/admin-ajax.php:POST health-check-is-in-debug-mode": {
+    "cases": [
+      "admin:core-writes"
+    ],
+    "rust": "wp-admin/wprs-admin/src/screens/includes/ajax_actions/screen.rs::health_check_test"
+  },
   "admin-ajax:wp-admin/admin-ajax.php:POST health-check-loopback-requests": {
     "cases": [
       "admin:core-writes"

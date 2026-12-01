@@ -19,6 +19,7 @@ pub fn install_schema(config: &Path) -> Result<()> {
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn install(
     config: &Path,
     url: &str,
@@ -27,8 +28,13 @@ pub fn install(
     admin_email: &str,
     admin_password_stdin: bool,
     private: bool,
+    multisite: bool,
+    subdomains: bool,
+    network_title: Option<&str>,
 ) -> Result<()> {
     let config = config::Config::read(config)?;
+    let enable_multisite = multisite || config.is_multisite();
+    let use_subdomains = subdomains || config.subdomain_install();
     // Until locale/theme discovery is integrated, refuse non-default
     // choices before creating any schema rather than silently ignoring them.
     for (name, expected) in [
@@ -85,10 +91,35 @@ pub fn install(
         },
     )
     .map_err(|error| -> Box<dyn std::error::Error> { error.into() })?;
+    let mut total_tables = tables;
+    if enable_multisite {
+        let database = Arc::new(wprs_db::Database::connect(&config.database)?);
+        let connection = database.connection()?;
+        let mut ctx = Ctx {
+            is_multisite: true,
+            subdomain_install: use_subdomains,
+            ..Ctx::new("INSTALL", database, connection)
+        };
+        let net_title = network_title
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("{title} Sites"));
+        crate::admin::multisite_ops::install_multisite_network(
+            &mut ctx,
+            &url,
+            &net_title,
+            admin_email,
+            installed.user_id,
+            admin_user.trim(),
+            use_subdomains,
+        )
+        .map_err(|e| -> Box<dyn std::error::Error> { e.into() })?;
+        total_tables += wprs_db::schema::MS_GLOBAL_TABLES.len();
+    }
     println!(
         "{}",
-        json!({"tables_created": tables, "url": installed.url, "user_id": installed.user_id,
+        json!({"tables_created": total_tables, "url": installed.url, "user_id": installed.user_id,
         "user_created": installed.user_created, "generated_password": installed.generated_password,
+        "multisite": enable_multisite,
         "ready_to_serve": true,
         "next": "Run `wprs serve --config <config> --root <site> --listen <addr>` to start the server"})
     );

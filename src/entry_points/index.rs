@@ -655,14 +655,25 @@ pub(crate) fn serve(
         return Ok(None);
     }
     let names = wprs_auth::cookie::CookieNames::new(&option_text(ctx, "siteurl"));
-    let cookie = |name: &str| {
-        ctx.cookies
+    let find_cookie = |cookies: &[(Vec<u8>, Vec<u8>)], name: &str| {
+        cookies
             .iter()
             .find(|(n, _)| n == name.as_bytes())
             .map(|(_, v)| v.clone())
     };
-    let auth = cookie(&names.auth);
-    let logged = cookie(&names.logged_in);
+    let mut auth = find_cookie(&ctx.cookies, &names.auth);
+    let mut logged = find_cookie(&ctx.cookies, &names.logged_in);
+    if ctx.is_multisite && (auth.is_none() || logged.is_none()) {
+        let net_url = crate::admin::multisite_ops::network_site_url(ctx, "");
+        let net_names =
+            wprs_auth::cookie::CookieNames::new(net_url.trim_end_matches('/').as_bytes());
+        if auth.is_none() {
+            auth = find_cookie(&ctx.cookies, &net_names.auth);
+        }
+        if logged.is_none() {
+            logged = find_cookie(&ctx.cookies, &net_names.logged_in);
+        }
+    }
     ctx.current_user = wprs_auth::cookie::determine_current_user(
         ctx,
         auth.as_deref(),

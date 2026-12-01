@@ -316,6 +316,7 @@ pub(crate) struct BenchReport {
     pub arch: String,
     pub cpu_cores: usize,
     pub workers: u16,
+    pub cache_mode: String,
     pub cold_start_ms: Option<f64>,
     pub rss_mb: Option<f64>,
     pub routes: Vec<RouteBenchResult>,
@@ -420,8 +421,8 @@ pub(crate) fn run_bench_against(
 pub(crate) fn format_bench_table(report: &BenchReport) -> String {
     let mut out = String::new();
     out.push_str(&format!(
-        "wprs bench — {} {} ({} CPU cores, {} workers)\n",
-        report.os, report.arch, report.cpu_cores, report.workers
+        "wprs bench — {} {} ({} CPU cores, {} workers, cache: {})\n",
+        report.os, report.arch, report.cpu_cores, report.workers, report.cache_mode
     ));
     if let Some(ms) = report.cold_start_ms {
         out.push_str(&format!(
@@ -463,12 +464,19 @@ pub(crate) fn bench(opts: BenchOptions) -> Result<()> {
     };
 
     let mut spawned: Option<Child> = None;
-    let (addr, default_host, cold_start_ms) = if let Some(url) = &opts.url {
+    let (addr, default_host, cold_start_ms, cache_mode) = if let Some(url) = &opts.url {
         let (addr, authority) = parse_target_url(url)?;
-        (addr, authority, None)
+        (addr, authority, None, "external".to_owned())
     } else {
         // Validate config before spawning server.
-        let _ = config::Config::read(&opts.config)?;
+        let cfg = config::Config::read(&opts.config)?;
+        let mode = match (cfg.cache.shared, cfg.cache.page_cache) {
+            (true, true) => "shared + page_cache",
+            (true, false) => "shared (dynamic)",
+            (false, true) => "page_cache",
+            (false, false) => "unshared",
+        }
+        .to_owned();
         let addr = free_loopback_addr()?;
         let exe = std::env::current_exe()?;
         let mut child = Command::new(exe)
@@ -494,7 +502,7 @@ pub(crate) fn bench(opts: BenchOptions) -> Result<()> {
             }
         };
         spawned = Some(child);
-        (addr, addr.to_string(), Some(cold_ms))
+        (addr, addr.to_string(), Some(cold_ms), mode)
     };
 
     let host_header = opts.host.unwrap_or(default_host);
@@ -527,6 +535,7 @@ pub(crate) fn bench(opts: BenchOptions) -> Result<()> {
             .map(usize::from)
             .unwrap_or(1),
         workers: opts.workers,
+        cache_mode,
         cold_start_ms,
         rss_mb,
         routes,
@@ -729,6 +738,7 @@ mod tests {
             arch: "test".into(),
             cpu_cores: 4,
             workers: 4,
+            cache_mode: "shared (dynamic)".into(),
             cold_start_ms: Some(ready_ms),
             rss_mb: Some(12.5),
             routes: vec![result],

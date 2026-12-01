@@ -391,17 +391,40 @@ pub(crate) fn print_media_scripts(ctx: &mut Ctx, handles: &[&str]) -> Result<Str
     Ok(lossy(&out))
 }
 
-/// get_user_locale() for the default single-site configuration.
-pub(crate) fn user_locale(ctx: &mut Ctx, user_id: u64) -> Result<&'static str> {
+/// `get_user_locale()`: user's `locale` meta if non-empty, else site `WPLANG`, else `"en_US"`.
+pub(crate) fn user_locale(ctx: &mut Ctx, user_id: u64) -> Result<String> {
     let locale = user_option(ctx, user_id, "locale")?;
-    if locale.to_bool() && locale != text(b"en_US") {
-        return unsupported("per-user admin locales");
+    if let Value::String(bytes) = locale
+        && !bytes.is_empty()
+    {
+        return Ok(lossy(&bytes));
     }
     let site = option_bytes(ctx, "WPLANG")?;
-    if !site.is_empty() && site != b"en_US" {
-        return unsupported("localized wp-admin");
+    if !site.is_empty() {
+        return Ok(lossy(&site));
     }
-    Ok("en_US")
+    Ok("en_US".to_owned())
+}
+
+/// Load the merged `wp-admin` locale catalog (`{locale}.mo` + `admin-{locale}.mo`).
+pub(crate) fn admin_locale(
+    ctx: &mut Ctx,
+    user_id: u64,
+) -> Result<std::sync::Arc<wprs_i18n::LoadedLocale>> {
+    let locale = user_locale(ctx, user_id)?;
+    let lang_dir = crate::login::INSTALL_ROOT
+        .get()
+        .map(|r| r.join("wp-content").join("languages"));
+    Ok(wprs_i18n::load_admin_locale(lang_dir.as_deref(), &locale))
+}
+
+/// Translate a string through the merged admin catalog (zero-cost pass-through for `en_US`).
+pub(crate) fn tr_admin(loaded: &wprs_i18n::LoadedLocale, text: &str) -> String {
+    if loaded.locale == "en_US" {
+        text.to_owned()
+    } else {
+        loaded.catalog.translate(text, None).to_owned()
+    }
 }
 
 /// The request-dependent extra data of the registered scripts and styles
@@ -505,12 +528,22 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     }
     super::media_enqueue::localize_media_scripts(ctx, admin)?;
     // wp-i18n's text direction (wp_default_packages_scripts).
+    let loaded = admin_locale(ctx, uid)?;
+    let locale = loaded.locale.clone();
+    let is_rtl = loaded.wp_locale.is_rtl();
+    admin.scripts.locale = locale.clone();
+    admin.scripts.languages_dir = crate::login::INSTALL_ROOT
+        .get()
+        .map(|r| r.join("wp-content").join("languages"));
+    if is_rtl {
+        admin.styles.text_direction = "rtl".into();
+    }
+    let dir_str = if is_rtl { "rtl" } else { "ltr" };
     admin.scripts.add_inline_script(
         "wp-i18n",
-        "wp.i18n.setLocaleData( { 'text direction\\u0004ltr': [ 'ltr' ] } );",
+        &format!("wp.i18n.setLocaleData( {{ 'text direction\\u0004ltr': [ '{dir_str}' ] }} );"),
         true,
     );
-    let locale = user_locale(ctx, uid)?;
     let start_of_week = match option(ctx, "start_of_week")? {
         Value::Int(n) => n,
         Value::String(s) => text(&s).to_int(),
@@ -519,33 +552,10 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     let time_format = lossy(&option_bytes(ctx, "time_format")?);
     let date_format = lossy(&option_bytes(ctx, "date_format")?);
     let json = |v: &serde_json::Value| -> String { php_json(v) };
-    let months = serde_json::json!([
-        "January",
-        "February",
-        "March",
-        "April",
-        "May",
-        "June",
-        "July",
-        "August",
-        "September",
-        "October",
-        "November",
-        "December"
-    ]);
-    let months_short = serde_json::json!([
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
-    ]);
-    let weekdays = serde_json::json!([
-        "Sunday",
-        "Monday",
-        "Tuesday",
-        "Wednesday",
-        "Thursday",
-        "Friday",
-        "Saturday"
-    ]);
-    let weekdays_short = serde_json::json!(["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]);
+    let months = serde_json::json!(loaded.wp_locale.month);
+    let months_short = serde_json::json!(loaded.wp_locale.month_abbrev);
+    let weekdays = serde_json::json!(loaded.wp_locale.weekday);
+    let weekdays_short = serde_json::json!(loaded.wp_locale.weekday_abbrev);
     let moment = serde_json::json!({
         "months": months, "monthsShort": months_short, "weekdays": weekdays,
         "weekdaysShort": weekdays_short, "week": {"dow": start_of_week},
@@ -674,11 +684,19 @@ pub(crate) fn localize(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
     let date = serde_json::json!({
         "l10n": {"locale": locale, "months": months, "monthsShort": months_short,
             "weekdays": weekdays, "weekdaysShort": weekdays_short,
-            "meridiem": {"am": "am", "pm": "pm", "AM": "AM", "PM": "PM"},
-            "relative": {"future": "%s from now", "past": "%s ago", "s": "a second",
-                "ss": "%d seconds", "m": "a minute", "mm": "%d minutes", "h": "an hour",
-                "hh": "%d hours", "d": "a day", "dd": "%d days", "M": "a month",
-                "MM": "%d months", "y": "a year", "yy": "%d years"},
+            "meridiem": {
+                "am": loaded.wp_locale.meridiem_am_lower,
+                "pm": loaded.wp_locale.meridiem_pm_lower,
+                "AM": loaded.wp_locale.meridiem_am_upper,
+                "PM": loaded.wp_locale.meridiem_pm_upper
+            },
+            "relative": {"future": tr_admin(&loaded, "%s from now"), "past": tr_admin(&loaded, "%s ago"),
+                "s": tr_admin(&loaded, "a second"), "ss": tr_admin(&loaded, "%d seconds"),
+                "m": tr_admin(&loaded, "a minute"), "mm": tr_admin(&loaded, "%d minutes"),
+                "h": tr_admin(&loaded, "an hour"), "hh": tr_admin(&loaded, "%d hours"),
+                "d": tr_admin(&loaded, "a day"), "dd": tr_admin(&loaded, "%d days"),
+                "M": tr_admin(&loaded, "a month"), "MM": tr_admin(&loaded, "%d months"),
+                "y": tr_admin(&loaded, "a year"), "yy": tr_admin(&loaded, "%d years")},
             "startOfWeek": start_of_week},
         "formats": {"time": time_format, "date": date_format, "datetime": "F j, Y g:i a",
             "datetimeAbbreviated": "M j, Y g:i a"},
@@ -1031,8 +1049,16 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
         return unsupported("screen-specific admin head callbacks");
     }
     let mut out = String::new();
+    let loaded = admin_locale(ctx, admin.user_id)?;
+    let is_rtl = loaded.wp_locale.is_rtl();
+    let bcp47 = wprs_i18n::locale_to_bcp47(&loaded.locale);
     // admin_title.
-    let title = wprs_php::tags::strip_tags(admin.title.as_bytes());
+    let raw_title = if loaded.locale == "en_US" {
+        admin.title.clone()
+    } else {
+        tr_admin(&loaded, &admin.title)
+    };
+    let title = wprs_php::tags::strip_tags(raw_title.as_bytes());
     let blogname = lossy(&option_bytes(ctx, "blogname")?);
     let title = lossy(&title);
     let admin_title = if blogname == title {
@@ -1040,7 +1066,7 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     } else {
         let screen_title = match &admin.edit_title {
             Some(edit) if admin.screen.base == "post" && admin.screen_action != "add" => {
-                edit.clone()
+                tr_admin(&loaded, edit)
             }
             _ => title.clone(),
         };
@@ -1049,7 +1075,14 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     wp_user_settings(ctx, admin)?;
     // _wp_admin_html_begin().
     let charset = lossy(&option_bytes(ctx, "blog_charset")?);
-    out.push_str("<!DOCTYPE html>\n<html class=\"wp-toolbar\"\n\tlang=\"en-US\">\n<head>\n");
+    let html_lang_attrs = if is_rtl {
+        format!("dir=\"rtl\" lang=\"{bcp47}\"")
+    } else {
+        format!("lang=\"{bcp47}\"")
+    };
+    out.push_str(&format!(
+        "<!DOCTYPE html>\n<html class=\"wp-toolbar\"\n\t{html_lang_attrs}>\n<head>\n"
+    ));
     out.push_str(&format!(
         "<meta http-equiv=\"Content-Type\" content=\"text/html; charset={charset}\" />\n"
     ));
@@ -1066,7 +1099,10 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
     let screen_id = esc_js(ctx, &admin.screen.id.clone())?;
     let typenow = esc_js(ctx, &admin.screen.post_type.clone())?;
     let adminpage = esc_js(ctx, &body_hook)?;
-    out.push_str(&format!("<script>\naddLoadEvent = function(func){{if(typeof jQuery!=='undefined')jQuery(function(){{func();}});else if(typeof wpOnload!=='function'){{wpOnload=func;}}else{{var oldonload=wpOnload;wpOnload=function(){{oldonload();func();}}}}}};\nvar ajaxurl = '{ajaxurl}',\n\tpagenow = '{screen_id}',\n\ttypenow = '{typenow}',\n\tadminpage = '{adminpage}',\n\tthousandsSeparator = ',',\n\tdecimalPoint = '.',\n\tisRtl = 0;\n</script>\n"));
+    let thousands_sep = esc_js(ctx, &loaded.wp_locale.thousands_sep)?;
+    let decimal_point = esc_js(ctx, &loaded.wp_locale.decimal_point)?;
+    let is_rtl_num = if is_rtl { 1 } else { 0 };
+    out.push_str(&format!("<script>\naddLoadEvent = function(func){{if(typeof jQuery!=='undefined')jQuery(function(){{func();}});else if(typeof wpOnload!=='function'){{wpOnload=func;}}else{{var oldonload=wpOnload;wpOnload=function(){{oldonload();func();}}}}}};\nvar ajaxurl = '{ajaxurl}',\n\tpagenow = '{screen_id}',\n\ttypenow = '{typenow}',\n\tadminpage = '{adminpage}',\n\tthousandsSeparator = '{thousands_sep}',\n\tdecimalPoint = '{decimal_point}',\n\tisRtl = {is_rtl_num};\n</script>\n"));
     admin_enqueue_scripts(ctx, admin)?;
     print_head(ctx, admin, &mut out)?;
     let scheme = admin_head_actions(ctx, admin, &mut out)?;
@@ -1095,7 +1131,11 @@ pub(crate) fn header(ctx: &mut Ctx, admin: &mut Admin, menu_html: &str) -> Resul
         " admin-color-{}",
         sanitize_html_class(ctx, color.as_bytes(), "modern")?
     ));
-    class.push_str(" locale-en-us");
+    if is_rtl {
+        class.push_str(" rtl");
+    }
+    let locale_slug = loaded.locale.to_ascii_lowercase().replace('_', "-");
+    class.push_str(&format!(" locale-{locale_slug}"));
     if ctx.theme_state().mobile {
         class.push_str(" mobile");
     }
@@ -1673,6 +1713,7 @@ pub(crate) fn parse_user_settings(settings: &str) -> HashMap<String, String> {
 
 /// WP_Screen::render_screen_meta() for screens without screen options.
 fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
+    let loaded = admin_locale(ctx, admin.user_id)?;
     let mut out = String::new();
     let sidebar = admin.screen.get_help_sidebar();
     let help_class = if sidebar.is_empty() || sidebar == "0" {
@@ -1680,7 +1721,8 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     } else {
         "hidden"
     };
-    out.push_str(&format!("\t\t<div id=\"screen-meta\" class=\"metabox-prefs\">\n\n\t\t\t<div id=\"contextual-help-wrap\" class=\"{help_class}\" tabindex=\"-1\" aria-label=\"Contextual Help Tab\">\n\t\t\t\t<div id=\"contextual-help-back\"></div>\n\t\t\t\t<div id=\"contextual-help-columns\">\n\t\t\t\t\t<div class=\"contextual-help-tabs\">\n\t\t\t\t\t\t<ul>\n\t\t\t\t\t\t"));
+    let help_tab_label = esc_attr(ctx, tr_admin(&loaded, "Contextual Help Tab").as_bytes())?;
+    out.push_str(&format!("\t\t<div id=\"screen-meta\" class=\"metabox-prefs\">\n\n\t\t\t<div id=\"contextual-help-wrap\" class=\"{help_class}\" tabindex=\"-1\" aria-label=\"{help_tab_label}\">\n\t\t\t\t<div id=\"contextual-help-back\"></div>\n\t\t\t\t<div id=\"contextual-help-columns\">\n\t\t\t\t\t<div class=\"contextual-help-tabs\">\n\t\t\t\t\t\t<ul>\n\t\t\t\t\t\t"));
     let tabs: Vec<_> = admin
         .screen
         .get_help_tabs()
@@ -1723,7 +1765,8 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
             None => super::dashboard::screen_options(ctx, admin)?,
         };
         let nonce = nonce(ctx, "screen-options-nonce")?;
-        out.push_str(&format!("<div id=\"screen-options-wrap\" class=\"hidden\" tabindex=\"-1\" aria-label=\"Screen Options Tab\">\n<form id='adv-settings' method='post'>\n{prefs}\n<input type=\"hidden\" id=\"screenoptionnonce\" name=\"screenoptionnonce\" value=\"{nonce}\" />\n</form>\n</div>"));
+        let opts_tab_label = esc_attr(ctx, tr_admin(&loaded, "Screen Options Tab").as_bytes())?;
+        out.push_str(&format!("<div id=\"screen-options-wrap\" class=\"hidden\" tabindex=\"-1\" aria-label=\"{opts_tab_label}\">\n<form id='adv-settings' method='post'>\n{prefs}\n<input type=\"hidden\" id=\"screenoptionnonce\" name=\"screenoptionnonce\" value=\"{nonce}\" />\n</form>\n</div>"));
     }
     out.push_str("\t\t</div>\n\t\t");
     if tabs.is_empty() && !show_options {
@@ -1731,10 +1774,12 @@ fn screen_meta(ctx: &mut Ctx, admin: &mut Admin) -> Result<String> {
     }
     out.push_str("\t\t<div id=\"screen-meta-links\">\n\t\t\t\t\t");
     if show_options {
-        out.push_str("<div id=\"screen-options-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"show-settings-link\" class=\"button button-compact show-settings\" aria-controls=\"screen-options-wrap\" aria-expanded=\"false\">Screen Options</button>\n\t\t\t</div>\n\t\t\t\t\t\t");
+        let opts_btn = tr_admin(&loaded, "Screen Options");
+        out.push_str(&format!("<div id=\"screen-options-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"show-settings-link\" class=\"button button-compact show-settings\" aria-controls=\"screen-options-wrap\" aria-expanded=\"false\">{opts_btn}</button>\n\t\t\t</div>\n\t\t\t\t\t\t"));
     }
     if !tabs.is_empty() {
-        out.push_str("<div id=\"contextual-help-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"contextual-help-link\" class=\"button button-compact show-settings\" aria-controls=\"contextual-help-wrap\" aria-expanded=\"false\">Help</button>\n\t\t\t</div>\n\t\t");
+        let help_btn = tr_admin(&loaded, "Help");
+        out.push_str(&format!("<div id=\"contextual-help-link-wrap\" class=\"hide-if-no-js screen-meta-toggle\">\n\t\t\t<button type=\"button\" id=\"contextual-help-link\" class=\"button button-compact show-settings\" aria-controls=\"contextual-help-wrap\" aria-expanded=\"false\">{help_btn}</button>\n\t\t\t</div>\n\t\t"));
     }
     out.push_str("\t\t</div>\n\t\t");
     Ok(out)
@@ -1828,8 +1873,18 @@ fn admin_notices(ctx: &mut Ctx, admin: &mut Admin) -> Result<()> {
 /// admin-footer.php from the footer text to the closing body.
 pub(crate) fn footer(ctx: &mut Ctx, admin: &mut Admin) -> Result<Vec<u8>> {
     footer_hook_guards(ctx, admin)?;
+    let loaded = admin_locale(ctx, admin.user_id)?;
     let mut out = String::new();
-    out.push_str("\n<div class=\"clear\"></div></div><!-- wpbody-content -->\n<div class=\"clear\"></div></div><!-- wpbody -->\n<div class=\"clear\"></div></div><!-- wpcontent -->\n\n<div id=\"wpfooter\" role=\"contentinfo\">\n\t\t<p id=\"footer-left\" class=\"alignleft\">\n\t\t<span id=\"footer-thankyou\">Thank you for creating with <a href=\"https://wordpress.org/\">WordPress</a>.</span>\t</p>\n\t<p id=\"footer-upgrade\" class=\"alignright\">\n\t\tVersion 7.1.4\t</p>\n\t<div class=\"clear\"></div>\n</div>\n");
+    let wp_url = tr_admin(&loaded, "https://wordpress.org/");
+    let thankyou = tr_admin(
+        &loaded,
+        "Thank you for creating with <a href=\"%s\">WordPress</a>.",
+    )
+    .replacen("%s", &wp_url, 1);
+    let version = tr_admin(&loaded, "Version %s").replacen("%s", "7.1.4", 1);
+    out.push_str(&format!(
+        "\n<div class=\"clear\"></div></div><!-- wpbody-content -->\n<div class=\"clear\"></div></div><!-- wpbody -->\n<div class=\"clear\"></div></div><!-- wpcontent -->\n\n<div id=\"wpfooter\" role=\"contentinfo\">\n\t\t<p id=\"footer-left\" class=\"alignleft\">\n\t\t<span id=\"footer-thankyou\">{thankyou}</span>\t</p>\n\t<p id=\"footer-upgrade\" class=\"alignright\">\n\t\t{version}\t</p>\n\t<div class=\"clear\"></div>\n</div>\n"
+    ));
     out.push_str(&footer_hooks(ctx, admin)?);
     // compression_test() while can_compress_scripts is unset.
     let can_compress = wprs_options::site::get(ctx, "can_compress_scripts", Value::Bool(false))
