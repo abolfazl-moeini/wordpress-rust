@@ -164,19 +164,22 @@
     "cases": [
       "cli:cli:cache-alias"
     ],
-    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Cache_Command::cache_clear)"
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Cache_Command::cache_clear)",
+    "unverified": "The cache fixture is empty. The case compares messages but does not observe deletion of cache entries."
   },
   "cli-command:WP-CLI:wp cli cache prune": {
     "cases": [
       "cli:cli:cache-alias"
     ],
-    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Cache_Command::cache_prune)"
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Cache_Command::cache_prune)",
+    "unverified": "The cache fixture has no older and newer versions. The case does not observe which files pruning removes."
   },
   "cli-command:WP-CLI:wp cli check-update": {
     "cases": [
       "cli:offline:cli-batch3"
     ],
-    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::check_update)"
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::check_update)",
+    "unverified": "The case checks invalid --format handling without comparing a check against an update response."
   },
   "cli-command:WP-CLI:wp cli cmd-dump": {
     "cases": [
@@ -200,7 +203,8 @@
     "cases": [
       "cli:offline:cli-batch3"
     ],
-    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::info)"
+    "rust": "wp-includes/wprs-cli/cli_cmd.rs (CLI_Command::info)",
+    "unverified": "The case checks invalid --format handling without comparing the runtime information produced by the command."
   },
   "cli-command:WP-CLI:wp cli param-dump": {
     "cases": [
@@ -212,7 +216,8 @@
     "rust": "wp-includes/wprs-cli/cli_cmd.rs",
     "cases": [
       "cli:offline:cli-batch4"
-    ]
+    ],
+    "unverified": "The case compares argument errors without executing the self-update operation."
   },
   "cli-command:WP-CLI:wp cli version": {
     "cases": [
@@ -392,7 +397,8 @@
     "cases": [
       "cli:config:commands"
     ],
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_edit"
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_edit",
+    "unverified": "The case uses a no-op editor and does not observe the edited configuration."
   },
   "cli-command:WP-CLI:wp config get": {
     "cases": [
@@ -434,7 +440,8 @@
     "cases": [
       "cli:config:commands"
     ],
-    "rust": "wp-includes/wprs-cli/config.rs::cmd_shuffle_salts"
+    "rust": "wp-includes/wprs-cli/config.rs::cmd_shuffle_salts",
+    "unverified": "The case compares command output without inspecting the regenerated salts or preservation of other settings."
   },
   "cli-command:WP-CLI:wp core": {
     "cases": [
@@ -452,13 +459,15 @@
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/core.rs (Core_Command::download)"
+    "rust": "wp-includes/wprs-cli/core.rs (Core_Command::download)",
+    "unverified": "The case covers existing files and blocked downloads, with no comparison of a downloaded archive or extracted files."
   },
   "cli-command:WP-CLI:wp core install": {
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/core.rs::install"
+    "rust": "wp-includes/wprs-cli/core.rs::install",
+    "unverified": "The case runs against an installed database. It does not compare fresh installation and its resulting state."
   },
   "cli-command:WP-CLI:wp core is-installed": {
     "cases": [
@@ -494,7 +503,8 @@
     "rust": "wp-includes/wprs-cli/core.rs",
     "cases": [
       "cli:offline:cli-batch4"
-    ]
+    ],
+    "unverified": "The case covers argument errors and a missing WordPress installation, with no comparison of file verification against checksum fixtures."
   },
   "cli-command:WP-CLI:wp core version": {
     "cases": [
@@ -749,13 +759,15 @@
     "cases": [
       "cli:offline:cli-batch3"
     ],
-    "rust": "wp-includes/wprs-cli/eval_import.rs (Eval_Command::__invoke)"
+    "rust": "wp-includes/wprs-cli/eval_import.rs (Eval_Command::__invoke)",
+    "unverified": "The case evaluates empty strings only. Executing PHP is unsupported."
   },
   "cli-command:WP-CLI:wp eval-file": {
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/eval_import.rs::eval_file"
+    "rust": "wp-includes/wprs-cli/eval_import.rs::eval_file",
+    "unverified": "The case covers missing files only. Executing a PHP file is unsupported."
   },
   "cli-command:WP-CLI:wp export": {
     "cases": [
@@ -779,37 +791,43 @@
     "cases": [
       "cli:i18n:commands"
     ],
-    "rust": "wp-includes/wprs-cli/i18n.rs (MakeJsonCommand::__invoke)"
+    "rust": "wp-includes/wprs-cli/i18n.rs (MakeJsonCommand::__invoke)",
+    "unverified": "The cases compare command output and errors without comparing the generated or updated translation files."
   },
   "cli-command:WP-CLI:wp i18n make-mo": {
     "cases": [
       "cli:i18n:commands"
     ],
-    "rust": "wp-includes/wprs-cli/i18n.rs (MakeMoCommand::__invoke)"
+    "rust": "wp-includes/wprs-cli/i18n.rs (MakeMoCommand::__invoke)",
+    "unverified": "The cases compare command output and errors without comparing the generated or updated translation files."
   },
   "cli-command:WP-CLI:wp i18n make-php": {
     "cases": [
       "cli:i18n:commands"
     ],
-    "rust": "wp-includes/wprs-cli/i18n.rs (MakePhpCommand::__invoke)"
+    "rust": "wp-includes/wprs-cli/i18n.rs (MakePhpCommand::__invoke)",
+    "unverified": "The cases compare command output and errors without comparing the generated or updated translation files."
   },
   "cli-command:WP-CLI:wp i18n make-pot": {
     "cases": [
       "cli:i18n:commands"
     ],
-    "rust": "wp-includes/wprs-cli/i18n.rs (MakePotCommand::__invoke)"
+    "rust": "wp-includes/wprs-cli/i18n.rs (MakePotCommand::__invoke)",
+    "unverified": "The cases compare command output and errors without comparing the generated or updated translation files."
   },
   "cli-command:WP-CLI:wp i18n update-po": {
     "cases": [
       "cli:i18n:commands"
     ],
-    "rust": "wp-includes/wprs-cli/i18n.rs (UpdatePoCommand::__invoke)"
+    "rust": "wp-includes/wprs-cli/i18n.rs (UpdatePoCommand::__invoke)",
+    "unverified": "The cases compare command output and errors without comparing the generated or updated translation files."
   },
   "cli-command:WP-CLI:wp import": {
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/eval_import.rs::import_cmd"
+    "rust": "wp-includes/wprs-cli/eval_import.rs::import_cmd",
+    "unverified": "The case covers a missing importer or file without comparing imported content and metadata."
   },
   "cli-command:WP-CLI:wp language": {
     "cases": [
@@ -833,7 +851,8 @@
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/language.rs (Core_Language_Command::install)"
+    "rust": "wp-includes/wprs-cli/language.rs (Core_Language_Command::install)",
+    "unverified": "The case covers the bundled locale and unavailable downloads without comparing installation of a language pack."
   },
   "cli-command:WP-CLI:wp language core is-installed": {
     "cases": [
@@ -851,7 +870,8 @@
     "cases": [
       "cli:language:manage"
     ],
-    "rust": "wp-includes/wprs-cli/language.rs"
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "unverified": "The case covers the bundled locale and a missing language pack without comparing a removal."
   },
   "cli-command:WP-CLI:wp language core update": {
     "cases": [
@@ -869,7 +889,8 @@
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/language.rs (Plugin_Language_Command::install)"
+    "rust": "wp-includes/wprs-cli/language.rs (Plugin_Language_Command::install)",
+    "unverified": "The case covers unavailable packs and offline failures without comparing installation of a language pack."
   },
   "cli-command:WP-CLI:wp language plugin is-installed": {
     "cases": [
@@ -881,13 +902,15 @@
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/language.rs::plugin_list"
+    "rust": "wp-includes/wprs-cli/language.rs::plugin_list",
+    "unverified": "The combined offline case currently fails when WP-CLI resolves an absent package through its package index. This command needs a passing case with a self-contained offline fixture."
   },
   "cli-command:WP-CLI:wp language plugin uninstall": {
     "cases": [
       "cli:language:manage"
     ],
-    "rust": "wp-includes/wprs-cli/language.rs"
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "unverified": "The case covers missing plugins or packs without comparing removal of an installed language pack."
   },
   "cli-command:WP-CLI:wp language plugin update": {
     "cases": [
@@ -905,7 +928,8 @@
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/language.rs (Theme_Language_Command::install)"
+    "rust": "wp-includes/wprs-cli/language.rs (Theme_Language_Command::install)",
+    "unverified": "The case covers the bundled locale and unavailable downloads without comparing installation of a theme language pack."
   },
   "cli-command:WP-CLI:wp language theme is-installed": {
     "cases": [
@@ -917,13 +941,15 @@
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/language.rs::theme_list"
+    "rust": "wp-includes/wprs-cli/language.rs::theme_list",
+    "unverified": "The combined offline case currently fails when WP-CLI resolves an absent package through its package index. This command needs a passing case with a self-contained offline fixture."
   },
   "cli-command:WP-CLI:wp language theme uninstall": {
     "cases": [
       "cli:language:manage"
     ],
-    "rust": "wp-includes/wprs-cli/language.rs"
+    "rust": "wp-includes/wprs-cli/language.rs",
+    "unverified": "The case covers unavailable packs without comparing a removal."
   },
   "cli-command:WP-CLI:wp language theme update": {
     "cases": [
@@ -1097,43 +1123,50 @@
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp network meta delete": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp network meta get": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp network meta list": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp network meta patch": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp network meta pluck": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp network meta update": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp option": {
     "cases": [
@@ -1212,19 +1245,22 @@
     "cases": [
       "cli:offline:cli-batch3"
     ],
-    "rust": "wp-includes/wprs-cli/package.rs (Package_Command::browse)"
+    "rust": "wp-includes/wprs-cli/package.rs (Package_Command::browse)",
+    "unverified": "The case checks invalid --format handling without comparing package results."
   },
   "cli-command:WP-CLI:wp package install": {
     "cases": [
       "cli:offline:cli-batch3"
     ],
-    "rust": "wp-includes/wprs-cli/package.rs (Package_Command::install)"
+    "rust": "wp-includes/wprs-cli/package.rs (Package_Command::install)",
+    "unverified": "The case covers invalid or nonexistent package arguments without comparing an installed package."
   },
   "cli-command:WP-CLI:wp package list": {
     "cases": [
       "cli:package:commands"
     ],
-    "rust": "wp-includes/wprs-cli/package.rs"
+    "rust": "wp-includes/wprs-cli/package.rs",
+    "unverified": "The directory fixture has no installed Composer metadata. The case compares formatting of an empty list without checking package metadata."
   },
   "cli-command:WP-CLI:wp package path": {
     "cases": [
@@ -1236,13 +1272,15 @@
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/package.rs::cmd_uninstall"
+    "rust": "wp-includes/wprs-cli/package.rs::cmd_uninstall",
+    "unverified": "The case covers an absent package without comparing removal of an installed package."
   },
   "cli-command:WP-CLI:wp package update": {
     "rust": "wp-includes/wprs-cli/package.rs",
     "cases": [
       "cli:offline:cli-batch4"
-    ]
+    ],
+    "unverified": "The case uses a path that is not a package directory and does not compare package updates."
   },
   "cli-command:WP-CLI:wp plugin": {
     "cases": [
@@ -1302,7 +1340,8 @@
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/plugin.rs (Plugin_Command::install)"
+    "rust": "wp-includes/wprs-cli/plugin.rs (Plugin_Command::install)",
+    "unverified": "The cases compare an empty slug and an offline lookup failure. They do not compare installing a fixture package."
   },
   "cli-command:WP-CLI:wp plugin is-active": {
     "cases": [
@@ -1332,13 +1371,16 @@
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/plugin.rs (Plugin_Command::search)"
+    "rust": "wp-includes/wprs-cli/plugin.rs (Plugin_Command::search)",
+    "unverified": "The case compares offline and argument errors without comparing returned plugin search results."
   },
   "cli-command:WP-CLI:wp plugin status": {
     "cases": [
-      "cli:offline:commands"
+      "cli:offline:commands",
+      "cli:plugin:status-all"
     ],
-    "rust": "wp-includes/wprs-cli/plugin.rs::status"
+    "rust": "wp-includes/wprs-cli/plugin.rs::status",
+    "unverified": "The combined offline case currently fails when WP-CLI resolves an absent package through its package index. The separate status-all case passes."
   },
   "cli-command:WP-CLI:wp plugin toggle": {
     "cases": [
@@ -1356,13 +1398,15 @@
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/plugin.rs::update"
+    "rust": "wp-includes/wprs-cli/plugin.rs::update",
+    "unverified": "The combined offline case currently fails when WP-CLI resolves an absent package through its package index. This command needs a passing case with a self-contained offline fixture."
   },
   "cli-command:WP-CLI:wp plugin verify-checksums": {
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/plugin.rs::verify_checksums"
+    "rust": "wp-includes/wprs-cli/plugin.rs::verify_checksums",
+    "unverified": "The fixture moves installed PHP plugins aside. The case does not compare checksums of an installed plugin."
   },
   "cli-command:WP-CLI:wp post": {
     "cases": [
@@ -1602,25 +1646,29 @@
     "cases": [
       "cli:scaffold:commands"
     ],
-    "rust": "wp-includes/wprs-cli/scaffold.rs"
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "unverified": "The case compares command output and follow-up invocations without comparing the scaffolded file tree and contents."
   },
   "cli-command:WP-CLI:wp scaffold child-theme": {
     "cases": [
       "cli:scaffold:commands"
     ],
-    "rust": "wp-includes/wprs-cli/scaffold.rs"
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "unverified": "The case compares command output and follow-up invocations without comparing the scaffolded file tree and contents."
   },
   "cli-command:WP-CLI:wp scaffold plugin": {
     "cases": [
       "cli:scaffold:commands"
     ],
-    "rust": "wp-includes/wprs-cli/scaffold.rs"
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "unverified": "The case compares command output and follow-up invocations without comparing the scaffolded file tree and contents."
   },
   "cli-command:WP-CLI:wp scaffold plugin-tests": {
     "cases": [
       "cli:scaffold:commands"
     ],
-    "rust": "wp-includes/wprs-cli/scaffold.rs"
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "unverified": "The case compares command output and follow-up invocations without comparing the scaffolded file tree and contents."
   },
   "cli-command:WP-CLI:wp scaffold post-type": {
     "cases": [
@@ -1638,31 +1686,38 @@
     "cases": [
       "cli:scaffold:commands"
     ],
-    "rust": "wp-includes/wprs-cli/scaffold.rs"
+    "rust": "wp-includes/wprs-cli/scaffold.rs",
+    "unverified": "The case compares command output and follow-up invocations without comparing the scaffolded file tree and contents."
   },
   "cli-command:WP-CLI:wp scaffold underscores": {
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/scaffold.rs (Scaffold_Command::underscores)"
+    "rust": "wp-includes/wprs-cli/scaffold.rs (Scaffold_Command::underscores)",
+    "unverified": "The case compares validation and an offline download failure without comparing a generated theme."
   },
   "cli-command:WP-CLI:wp search-replace": {
     "cases": [
-      "cli:search-replace"
+      "cli:search-replace",
+      "cli:search-replace:regex",
+      "cli:search-replace:log",
+      "cli:search-replace:export"
     ],
-    "rust": "src/cli/search_replace.rs (Search_Replace_Command, SearchReplacer; wprs JSON storage columns value-aware)"
+    "rust": "wp-includes/wprs-cli/search_replace.rs (Search_Replace_Command with value-aware JSON storage)"
   },
   "cli-command:WP-CLI:wp server": {
     "rust": "wp-includes/wprs-cli/eval_import.rs",
     "cases": [
       "cli:offline:cli-batch4"
-    ]
+    ],
+    "unverified": "The case compares argument errors and never starts and requests the server."
   },
   "cli-command:WP-CLI:wp shell": {
     "cases": [
       "cli:offline:cli-batch3"
     ],
-    "rust": "wp-includes/wprs-cli/eval_import.rs (Shell_Command::__invoke)"
+    "rust": "wp-includes/wprs-cli/eval_import.rs (Shell_Command::__invoke)",
+    "unverified": "An empty stdin exits without evaluating a command. Interactive PHP evaluation is unsupported."
   },
   "cli-command:WP-CLI:wp sidebar": {
     "cases": [
@@ -1686,31 +1741,36 @@
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site archive": {
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site create": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site deactivate": {
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site delete": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site empty": {
     "cases": [
@@ -1722,19 +1782,22 @@
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site list": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site mature": {
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site meta": {
     "cases": [
@@ -1746,43 +1809,50 @@
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site meta delete": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site meta get": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site meta list": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site meta patch": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site meta pluck": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site meta update": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site option": {
     "cases": [
@@ -1794,61 +1864,71 @@
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site option delete": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site option get": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site option list": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site option patch": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site option pluck": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site option update": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs"
+    "rust": "wp-includes/wprs-cli/site.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site private": {
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site public": {
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site spam": {
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site switch-language": {
     "cases": [
@@ -1860,19 +1940,22 @@
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site unmature": {
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp site unspam": {
     "cases": [
       "cli:site:status-guards"
     ],
-    "rust": "wp-includes/wprs-cli/site.rs::update_site_status"
+    "rust": "wp-includes/wprs-cli/site.rs::update_site_status",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp super-admin": {
     "cases": [
@@ -1884,19 +1967,22 @@
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp super-admin list": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp super-admin remove": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp taxonomy": {
     "cases": [
@@ -2058,7 +2144,8 @@
     "cases": [
       "cli:theme:delete"
     ],
-    "rust": "wp-includes/wprs-cli/theme.rs (Theme_Command::delete)"
+    "rust": "wp-includes/wprs-cli/theme.rs (Theme_Command::delete)",
+    "unverified": "The case covers nonexistent themes and refusal to delete the active theme. It does not compare deletion of an inactive theme."
   },
   "cli-command:WP-CLI:wp theme disable": {
     "cases": [
@@ -2082,7 +2169,8 @@
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/theme.rs (Theme_Command::install)"
+    "rust": "wp-includes/wprs-cli/theme.rs (Theme_Command::install)",
+    "unverified": "The case covers an empty slug, an already installed theme and offline errors without comparing installation of a fixture package."
   },
   "cli-command:WP-CLI:wp theme is-active": {
     "cases": [
@@ -2142,7 +2230,8 @@
     "cases": [
       "cli:offline:cli-batch2"
     ],
-    "rust": "wp-includes/wprs-cli/theme.rs (Theme_Command::search)"
+    "rust": "wp-includes/wprs-cli/theme.rs (Theme_Command::search)",
+    "unverified": "The case compares offline and argument errors without comparing returned theme search results."
   },
   "cli-command:WP-CLI:wp theme status": {
     "cases": [
@@ -2154,7 +2243,8 @@
     "cases": [
       "cli:offline:commands"
     ],
-    "rust": "wp-includes/wprs-cli/theme.rs::update"
+    "rust": "wp-includes/wprs-cli/theme.rs::update",
+    "unverified": "The combined offline case currently fails when WP-CLI resolves an absent package through its package index. This command needs a passing case with a self-contained offline fixture."
   },
   "cli-command:WP-CLI:wp transient": {
     "cases": [
@@ -2423,31 +2513,36 @@
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp user signup delete": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp user signup get": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp user signup list": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/multisite.rs"
+    "rust": "wp-includes/wprs-cli/multisite.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp user spam": {
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/user.rs"
+    "rust": "wp-includes/wprs-cli/user.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp user term": {
     "cases": [
@@ -2483,7 +2578,8 @@
     "cases": [
       "cli:multisite:commands"
     ],
-    "rust": "wp-includes/wprs-cli/user.rs"
+    "rust": "wp-includes/wprs-cli/user.rs",
+    "unverified": "The case compares the command’s single-site refusal only. Running the operation on enabled multisite is deferred."
   },
   "cli-command:WP-CLI:wp user update": {
     "cases": [

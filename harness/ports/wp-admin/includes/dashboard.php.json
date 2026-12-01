@@ -66,7 +66,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_php_nag": {
     "rust": "src/admin/dashboard_screen_api.rs::wp_dashboard_php_nag",
@@ -86,7 +87,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_quick_press": {
     "rust": "src/admin/dashboard.rs::quick_press",
@@ -100,7 +102,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_recent_comments": {
     "rust": "src/admin/dashboard.rs::recent_comments",
@@ -114,7 +117,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_recent_posts": {
     "rust": "src/admin/dashboard.rs::recent_posts",
@@ -135,21 +139,24 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_rss_output": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_rss_output",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_setup": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::wp_dashboard_setup",
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/dashboard.php:wp_dashboard_site_activity": {
     "rust": "src/admin/dashboard.rs::activity",
@@ -176,7 +183,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/dashboard.php:wp_print_community_events_markup": {
     "rust": "src/admin/dashboard_screen_api.rs::wp_print_community_events_markup",
@@ -202,188 +210,215 @@
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:browse-happy-notice": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:comment_row_actions": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_glance_items": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_primary_feed": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_primary_link": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_primary_title": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_recent_drafts_query_args": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_recent_posts_query_args": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_secondary_feed": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_secondary_items": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_secondary_link": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:dashboard_secondary_title": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:do_meta_boxes": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:enter_title_here": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:mu_activity_box_end": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:mu_rightnow_end": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:privacy_on_link_text": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:privacy_on_link_title": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:rightnow_end": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:wp_dashboard_setup": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:wp_dashboard_widgets": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:wp_network_dashboard_setup": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:wp_network_dashboard_widgets": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:wp_user_dashboard_setup": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:wp_user_dashboard_widgets": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/dashboard.php:wpmuadminresult": {
     "rust": "wp_admin::screens::dashboard_hooks_api",
     "cases": [
       "taxonomy-api:dashboard-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The dashboard_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   }
 }

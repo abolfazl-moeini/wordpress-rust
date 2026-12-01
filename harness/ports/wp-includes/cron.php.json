@@ -120,7 +120,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:get_schedule": {
     "cases": [
@@ -129,7 +130,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:https_local_ssl_verify": {
     "cases": [
@@ -146,7 +148,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:pre_get_ready_cron_jobs": {
     "cases": [
@@ -155,7 +158,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:pre_get_scheduled_event": {
     "cases": [
@@ -164,7 +168,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:pre_reschedule_event": {
     "cases": [
@@ -173,7 +178,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:pre_schedule_event": {
     "cases": [
@@ -182,7 +188,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:pre_unschedule_event": {
     "cases": [
@@ -191,7 +198,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:pre_unschedule_hook": {
     "cases": [
@@ -200,7 +208,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:schedule_event": {
     "cases": [
@@ -209,7 +218,8 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-includes/cron.php:wp_next_scheduled": {
     "cases": [
@@ -218,6 +228,7 @@
       "theme:tags-cron-hooks"
     ],
     "rust": "wp_admin::screens::blocks_cron_editor_hooks_api::wp_cron_remaining_hooks",
-    "status": "verified"
+    "status": "verified",
+    "unverified": "The blocks_cron_editor_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   }
 }

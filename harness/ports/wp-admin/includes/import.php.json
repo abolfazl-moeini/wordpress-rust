@@ -4,41 +4,47 @@
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:admin-extras"
-    ]
+    ],
+    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/import.php:get_importers": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::get_importers",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:admin-extras"
-    ]
+    ],
+    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/import.php:register_importer": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::register_importer",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:admin-extras"
-    ]
+    ],
+    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/import.php:wp_get_popular_importers": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_get_popular_importers",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:admin-extras"
-    ]
+    ],
+    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/import.php:wp_import_cleanup": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_import_cleanup",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:admin-extras"
-    ]
+    ],
+    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/import.php:wp_import_handle_upload": {
     "rust": "wp-admin/wprs-admin/src/screens/pluggable_schema_misc_api.rs::wp_import_handle_upload",
     "cases": [
       "taxonomy-api:pluggable-schema-misc",
       "upgrade-api:admin-extras"
-    ]
+    ],
+    "unverified": "The cited pluggable_schema_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   }
 }

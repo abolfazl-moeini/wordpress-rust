@@ -4,7 +4,8 @@
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "function:wp-admin/includes/theme.php:customize_themes_print_templates": {
     "cases": [
@@ -30,28 +31,32 @@
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "function:wp-admin/includes/theme.php:get_theme_update_available": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::get_theme_update_available",
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "function:wp-admin/includes/theme.php:is_theme_paused": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::is_theme_paused",
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "function:wp-admin/includes/theme.php:paused_themes_notice": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::paused_themes_notice",
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "function:wp-admin/includes/theme.php:resume_theme": {
     "rust": "src/admin/theme_api.rs (resume_theme)",
@@ -64,21 +69,24 @@
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "function:wp-admin/includes/theme.php:themes_api": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api",
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "function:wp-admin/includes/theme.php:wp_get_theme_error": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::wp_get_theme_error",
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "function:wp-admin/includes/theme.php:wp_prepare_themes_for_js": {
     "rust": "src/admin/theme_api.rs (wp_prepare_themes_for_js)",
@@ -109,21 +117,24 @@
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "hook:wp-admin/includes/theme.php:themes_api_args": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api (apply_filters)",
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "hook:wp-admin/includes/theme.php:themes_api_result": {
     "rust": "wp-admin/wprs-admin/src/theme.rs::themes_api (apply_filters)",
     "cases": [
       "taxonomy-api:admin-theme",
       "upgrade-api:theme-admin"
-    ]
+    ],
+    "unverified": "The cited admin theme helper is reached from the upgrade harness. The shipped theme screen uses a separate implementation."
   },
   "hook:wp-admin/includes/theme.php:wp_prepare_themes_for_js": {
     "rust": "src/admin/theme_api.rs (wp_prepare_themes_for_js)",

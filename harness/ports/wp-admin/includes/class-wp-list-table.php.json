@@ -12,7 +12,8 @@
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-list-table.php:dynamic: \"bulk_actions-{$this->screen->id}\", $this->_actions ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores $two = ''; } else { $two = '2'; } if ( empty( $this->_actions ) ) { return; } echo '<label for=\"bulk-action-selector-' . esc_attr( $which ) . '\" class=\"screen-reader-text\">' . /* translators: Hidden accessibility text. */ __( 'Select bulk action' ) . '</label>'; echo '<select name=\"action' . $two . '\" id=\"bulk-action-selector-' . esc_attr( $which ) . \"\\\">\\n\"; echo '<option value=\"-1\">' . __( 'Bulk actions' ) . \"</option>\\n\"; foreach ( $this->_actions as $key => $value ) { if ( is_array( $value": {
     "cases": [
@@ -43,21 +44,24 @@
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-list-table.php:months_dropdown_results": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-list-table.php:pre_months_dropdown_query": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:dashboard-api"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "method:wp-admin/includes/class-wp-list-table.php:WP_List_Table::__call": {
     "rust": "src/admin/list_table_api.rs::WpListTable::magic_call",

@@ -16,7 +16,8 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_add_link_category": {
     "rust": "admin::terms::ajax_add_link_category",
@@ -121,7 +122,8 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_delete_post": {
     "rust": "src/admin/media_ajax.rs::serve",
@@ -141,7 +143,8 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_destroy_sessions": {
     "rust": "src/admin/utility_ajax.rs::destroy_sessions",
@@ -172,7 +175,8 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_fetch_list": {
     "rust": "src/admin/widgets_menus_ajax.rs::fetch_list",
@@ -191,7 +195,8 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_get_attachment": {
     "rust": "src/admin/media_ajax.rs::serve",
@@ -312,14 +317,16 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_install_theme": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_install_theme",
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_logged_in": {
     "rust": "src/admin/utility_ajax.rs::serve",
@@ -363,7 +370,8 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_nopriv_heartbeat": {
     "cases": [
@@ -461,14 +469,16 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_search_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_search_plugins",
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_send_attachment_to_editor": {
     "rust": "src/admin/post_ajax.rs::send_attachment_to_editor",
@@ -529,14 +539,16 @@
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_update_theme": {
     "rust": "wp-admin/wprs-admin/src/screens/signup_ajax_rss_install_api.rs::wp_ajax_update_theme",
     "cases": [
       "taxonomy-api:signup-ajax-rss-install",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The cited signup_ajax_rss_install_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/ajax-actions.php:wp_ajax_update_welcome_panel": {
     "rust": "src/admin/screen_ajax.rs::update_welcome_panel",
@@ -615,7 +627,8 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:attachment_fields_to_save": {
     "rust": "src/admin/ajax_tax_media_hooks.rs::apply_attachment_fields_to_save",
@@ -628,14 +641,16 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:delete_widget": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:dynamic: \"{$type}_send_to_editor_url\", $html, $src, $link_text ); wp_send_json_success( $html ); } /** * Handles the Heartbeat API via AJAX. * * Runs when the user is logged in. * * @since 3.6.0 */ function wp_ajax_heartbeat() { if ( empty( $_POST['_nonce']": {
     "rust": "src/admin/ajax_tax_media_hooks.rs::apply_type_send_to_editor_url",
@@ -654,49 +669,56 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_nopriv_send": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_nopriv_tick": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_received": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_send": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:heartbeat_tick": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:load-widgets.php": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_ajax_actions_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:media_send_to_editor": {
     "rust": "src/admin/ajax_tax_media_hooks.rs::apply_media_send_to_editor",
@@ -709,7 +731,8 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:post_edit_category_parent_dropdown_args": {
     "rust": "src/admin/ajax_tax_media_hooks.rs::wp_ajax_add_hierarchical_term_payload",
@@ -728,7 +751,8 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:term_search_min_chars": {
     "rust": "src/admin/ajax_tax_media_hooks.rs::apply_term_search_min_chars",
@@ -741,7 +765,8 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_ajax_crop_image_pre_save": {
     "rust": "src/admin/ajax_tax_media_hooks.rs::do_wp_ajax_crop_image_pre_save",
@@ -766,7 +791,8 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_create_file_in_uploads": {
     "rust": "src/admin/ajax_tax_media_hooks.rs::apply_wp_create_file_in_uploads",
@@ -779,7 +805,8 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/ajax-actions.php:wp_privacy_personal_data_erasers": {
     "rust": "src/admin/privacy_requests.rs (ajax_erase)",
@@ -810,6 +837,7 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   }
 }

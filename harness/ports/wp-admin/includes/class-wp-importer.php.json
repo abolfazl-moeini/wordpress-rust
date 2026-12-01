@@ -12,7 +12,8 @@
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:importer-update-core"
-    ]
+    ],
+    "unverified": "The cited final_small_files_functions_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "method:wp-admin/includes/class-wp-importer.php:WP_Importer::bump_request_timeout": {
     "rust": "wp-admin/wprs-admin/src/screens/core_pointers_events_importer_cache_http_nav_phpass_hook_api.rs",

@@ -17,14 +17,16 @@
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "upgrade-api:menu-debug-data"
-    ]
+    ],
+    "unverified": "The misc_two_one_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-debug-data.php:theme_auto_update_debug_string": {
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "upgrade-api:menu-debug-data"
-    ]
+    ],
+    "unverified": "The misc_two_one_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "method:wp-admin/includes/class-wp-debug-data.php:WP_Debug_Data::check_for_updates": {
     "rust": "wp-admin/wprs-admin/src/screens/core_speculation_cache_http_fatal_debug_privacy_regex_interactivity_api.rs",

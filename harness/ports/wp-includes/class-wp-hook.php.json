@@ -5,24 +5,6 @@
       "suite:hooks"
     ]
   },
-  "hook:wp-includes/class-wp-hook.php:": {
-    "rust": "wprs-hooks::Hooks",
-    "cases": [
-      "suite:translate_with_gettext_context"
-    ]
-  },
-  "hook:wp-includes/class-wp-hook.php:dynamic: $args": {
-    "rust": "wprs-hooks::Hooks",
-    "cases": [
-      "suite:translate_with_gettext_context"
-    ]
-  },
-  "hook:wp-includes/class-wp-hook.php:dynamic: $value": {
-    "rust": "wprs-hooks::Hooks",
-    "cases": [
-      "suite:translate_with_gettext_context"
-    ]
-  },
   "method:wp-includes/class-wp-hook.php:WP_Hook::add_filter": {
     "rust": "wprs-hooks::Hooks::add (value/callback API)",
     "cases": [

@@ -9,6 +9,7 @@
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs::wp_handle_network_bulk_actions",
     "cases": [
       "suite:get_blog_option"
-    ]
+    ],
+    "unverified": "The get_blog_option composite does not exercise the originating network-admin request with enabled multisite."
   }
 }

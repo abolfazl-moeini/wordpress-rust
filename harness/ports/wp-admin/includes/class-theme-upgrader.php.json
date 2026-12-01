@@ -4,7 +4,8 @@
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   },
   "hook:wp-admin/includes/class-theme-upgrader.php:upgrader_overwrote_package": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::install)",
@@ -29,7 +30,8 @@
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::check_parent_theme_filter": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::check_parent_theme_filter)",
@@ -42,14 +44,16 @@
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::current_before": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::current_before",
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::delete_old_theme": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::delete_old_theme)",
@@ -62,7 +66,8 @@
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::install": {
     "rust": "src/admin/theme_api.rs (ThemeUpgrader::install)",
@@ -75,27 +80,31 @@
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::theme_info": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::theme_info",
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::upgrade": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::upgrade",
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   },
   "method:wp-admin/includes/class-theme-upgrader.php:Theme_Upgrader::upgrade_strings": {
     "rust": "wp-admin/wprs-admin/src/wp_upgrader.rs::ThemeUpgrader::upgrade_strings",
     "cases": [
       "taxonomy-api:theme-upgrader",
       "upgrade-api:upgrader-subclasses"
-    ]
+    ],
+    "unverified": "The cited ThemeUpgrader is used by harness checks. The shipped update screen does not call this implementation."
   }
 }

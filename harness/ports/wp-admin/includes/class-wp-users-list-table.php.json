@@ -12,42 +12,48 @@
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-users-list-table.php:manage_users_custom_column": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-users-list-table.php:manage_users_extra_tablenav": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-users-list-table.php:restrict_manage_users": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-users-list-table.php:user_row_actions": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-users-list-table.php:users_list_table_query_args": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_users_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:comments-users-list-tables"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "method:wp-admin/includes/class-wp-users-list-table.php:WP_Users_List_Table::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",

@@ -41,7 +41,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/misc.php:iis7_add_rewrite_rule": {
     "rust": "src/admin/misc_rewrite.rs::iis7_add_rewrite_rule",
@@ -90,7 +91,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/misc.php:show_message": {
     "rust": "src/admin/template_misc_api.rs::show_message",
@@ -103,7 +105,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/misc.php:update_option_new_admin_email": {
     "rust": "src/admin/options.rs (update_option_new_admin_email)",
@@ -116,7 +119,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/misc.php:wp_admin_canonical_url": {
     "rust": "src/admin/screen_post_api.rs::wp_admin_canonical_url",
@@ -147,7 +151,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/misc.php:wp_doc_link_parse": {
     "rust": "src/admin/template_misc_api.rs::wp_doc_link_parse",
@@ -196,7 +201,8 @@
     "cases": [
       "taxonomy-api:user-fonts-dashboard-misc",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The cited user_fonts_dashboard_misc_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/misc.php:wp_refresh_metabox_loader_nonces": {
     "cases": [
@@ -229,14 +235,16 @@
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/misc.php:documentation_ignore_functions": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/misc.php:dynamic: \"set_screen_option_{$option}\", $screen_option, $option, $value ); if ( false === $value ) { return; } break; } update_user_meta( $user->ID, $option, $value ); $url = remove_query_arg( array( 'pagenum', 'apage', 'paged' ), wp_get_referer() ); if ( isset( $_POST['mode'] ) ) { $url = add_query_arg( array( 'mode' => $_POST['mode']": {
     "cases": [
@@ -279,20 +287,23 @@
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/misc.php:wp_admin_canonical_url": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/misc.php:wp_is_php_version_acceptable": {
     "rust": "wp_admin::screens::feeds_adminbar_export_hooks_api::wp_admin_misc_remaining_hooks",
     "cases": [
       "taxonomy-api:feeds-adminbar-export-remaining-hooks",
       "upgrade-api:misc-admin"
-    ]
+    ],
+    "unverified": "The feeds_adminbar_export_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   }
 }

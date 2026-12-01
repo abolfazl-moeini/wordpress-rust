@@ -49,14 +49,16 @@
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:screen-health-hooks"
-    ]
+    ],
+    "unverified": "The blocks_rest_revision_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/screen.php:default_hidden_meta_boxes": {
     "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:screen-health-hooks"
-    ]
+    ],
+    "unverified": "The blocks_rest_revision_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/screen.php:dynamic: \"manage_{$screen->id}_columns\", array(": {
     "cases": [
@@ -69,13 +71,15 @@
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:screen-health-hooks"
-    ]
+    ],
+    "unverified": "The blocks_rest_revision_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/screen.php:hidden_meta_boxes": {
     "rust": "wp_admin::screens::blocks_rest_revision_hooks_api::wp_blocks_rest_revision_remaining_hooks",
     "cases": [
       "taxonomy-api:blocks-rest-revision-remaining-hooks",
       "upgrade-api:screen-health-hooks"
-    ]
+    ],
+    "unverified": "The blocks_rest_revision_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   }
 }

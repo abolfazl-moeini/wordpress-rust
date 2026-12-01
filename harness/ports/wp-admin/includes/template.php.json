@@ -17,7 +17,8 @@
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:_list_meta_row": {
     "rust": "src/admin/post_ajax.rs::list_meta_row",
@@ -91,7 +92,8 @@
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:convert_to_screen": {
     "rust": "src/admin/template_misc_api.rs::convert_to_screen",
@@ -104,7 +106,8 @@
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:do_block_editor_incompatible_meta_box": {
     "rust": "src/admin/screen_post_api.rs::do_block_editor_incompatible_meta_box",
@@ -138,14 +141,16 @@
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:get_inline_data": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_inline_data",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:get_media_states": {
     "rust": "src/admin/taxonomy_media_helpers.rs::get_media_states",
@@ -192,14 +197,16 @@
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:meta_form": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::meta_form",
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:page_template_dropdown": {
     "rust": "src/admin/edit.rs::page_templates",
@@ -212,7 +219,8 @@
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:remove_meta_box": {
     "rust": "src/admin/template_misc_api.rs::remove_meta_box",
@@ -243,7 +251,8 @@
     "cases": [
       "taxonomy-api:post-metabox-plugin-template",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The cited post_metabox_plugin_template_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/template.php:wp_category_checklist": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_category_checklist",
@@ -306,7 +315,8 @@
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:admin_body_class": {
     "rust": "src/admin/page.rs (dispatches admin_body_class)",
@@ -320,49 +330,56 @@
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:admin_footer": {
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:admin_head": {
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_footer_scripts": {
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_scripts": {
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:admin_print_styles": {
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:admin_xml_ns": {
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:display_media_states": {
     "rust": "src/admin/taxonomy_media_helpers.rs::get_media_states",
@@ -375,7 +392,8 @@
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:dynamic: \"admin_head-{$hook_suffix}\" ); // phpcs:ignore WordPress.NamingConventions.ValidHookName.UseUnderscores /** This action is documented in wp-admin/admin-header.php */ do_action( 'admin_head' ); $admin_body_class .= ' locale-' . sanitize_html_class( strtolower( str_replace( '_', '-', get_user_locale() )": {
     "cases": [
@@ -406,7 +424,8 @@
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:import_upload_size_limit": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_import_upload_form",
@@ -419,21 +438,24 @@
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:postmeta_form_keys": {
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:postmeta_form_limit": {
     "rust": "wp_admin::screens::admin_template_post_hooks_api::wp_admin_template_hooks",
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:the_category": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_terms_checklist",
@@ -446,7 +468,8 @@
     "cases": [
       "taxonomy-api:admin-template-post-hooks",
       "upgrade-api:template-admin"
-    ]
+    ],
+    "unverified": "The admin_template_post_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/template.php:wp_terms_checklist_args": {
     "rust": "src/admin/taxonomy_media_helpers.rs::wp_terms_checklist",

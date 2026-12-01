@@ -16,7 +16,8 @@
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The misc_two_one_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "method:wp-admin/includes/class-wp-themes-list-table.php:WP_Themes_List_Table::__construct": {
     "rust": "src/admin/list_table_subclasses_api.rs::WpThemesListTable::construct",

@@ -1674,7 +1674,8 @@
     "rust": "wprs-hooks::deprecated_part2::get_boundary_post_rel_link",
     "cases": [
       "suite:translate_with_gettext_context"
-    ]
+    ],
+    "unverified": "The translation composite has no differential observation of this hook through its corresponding production caller."
   },
   "hook:wp-includes/deprecated.php:extra_theme_headers": {
     "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part2_api.rs",

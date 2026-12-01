@@ -24,35 +24,40 @@
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:install_plugins_table_header": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:install_plugins_tabs": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:plugin_install_action_links": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugin-install-list-table.php:plugin_install_description": {
     "rust": "wp_admin::screens::list_block_upgrader_hooks_api::wp_plugin_install_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:list-block-upgrader-remaining-hooks",
       "upgrade-api:plugin-install-and-upgrader"
-    ]
+    ],
+    "unverified": "The list_block_upgrader_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "method:wp-admin/includes/class-wp-plugin-install-list-table.php:WP_Plugin_Install_List_Table::ajax_user_can": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",

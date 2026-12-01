@@ -1581,6 +1581,10 @@ mod tests {
             from: b"foo",
             to: b"barbaz",
             recurse_objects: true,
+            regex_pattern: None,
+            regex_limit: None,
+            logging: false,
+            log_data: RefCell::new(Vec::new()),
         };
         let actual = replacer.run(stored, false).unwrap();
         assert_eq!(

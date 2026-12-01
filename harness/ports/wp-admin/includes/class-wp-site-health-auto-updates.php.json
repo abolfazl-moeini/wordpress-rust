@@ -12,28 +12,32 @@
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "upgrade-api:site-health-auto-updates"
-    ]
+    ],
+    "unverified": "The speculative_widgets_blocks_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:allow_minor_auto_core_updates": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "upgrade-api:site-health-auto-updates"
-    ]
+    ],
+    "unverified": "The speculative_widgets_blocks_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:automatic_updater_disabled": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "upgrade-api:site-health-auto-updates"
-    ]
+    ],
+    "unverified": "The speculative_widgets_blocks_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-site-health-auto-updates.php:automatic_updates_is_vcs_checkout": {
     "rust": "wp_admin::screens::speculative_widgets_blocks_hooks_api::wp_speculative_widgets_blocks_remaining_hooks",
     "cases": [
       "taxonomy-api:speculative-widgets-blocks-remaining-hooks",
       "upgrade-api:site-health-auto-updates"
-    ]
+    ],
+    "unverified": "The speculative_widgets_blocks_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "method:wp-admin/includes/class-wp-site-health-auto-updates.php:WP_Site_Health_Auto_Updates::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/core_snoopy_lists_viewcfg_error_health_api.rs",

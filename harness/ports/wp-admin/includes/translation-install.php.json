@@ -4,7 +4,8 @@
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:community-credits"
-    ]
+    ],
+    "unverified": "The cited final_small_files_functions_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/translation-install.php:wp_can_install_language_pack": {
     "rust": "src/admin/profile.rs::can_install_translations",
@@ -18,34 +19,39 @@
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:community-credits"
-    ]
+    ],
+    "unverified": "The cited final_small_files_functions_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/translation-install.php:wp_get_available_translations": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_get_available_translations",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:community-credits"
-    ]
+    ],
+    "unverified": "The cited final_small_files_functions_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "function:wp-admin/includes/translation-install.php:wp_install_language_form": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_install_language_form",
     "cases": [
       "taxonomy-api:final-small-files-functions",
       "upgrade-api:community-credits"
-    ]
+    ],
+    "unverified": "The cited final_small_files_functions_api implementation is called by the harness only. A matching production path and pinned PHP comparison for this symbol are still needed."
   },
   "hook:wp-admin/includes/translation-install.php:translations_api": {
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "upgrade-api:community-credits"
-    ]
+    ],
+    "unverified": "The misc_two_one_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/translation-install.php:translations_api_result": {
     "rust": "wp_admin::screens::misc_two_one_hooks_api::wp_misc_two_one_remaining_hooks",
     "cases": [
       "taxonomy-api:misc-two-one-remaining-hooks",
       "upgrade-api:community-credits"
-    ]
+    ],
+    "unverified": "The misc_two_one_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   }
 }

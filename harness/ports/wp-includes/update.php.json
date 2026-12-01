@@ -100,13 +100,15 @@
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "suite:translate_with_gettext_context"
-    ]
+    ],
+    "unverified": "The translation composite has no differential observation of this hook through its corresponding production caller."
   },
   "hook:wp-includes/update.php:dynamic: \"update_themes_{$hostname}\", false, $theme_data, $theme_stylesheet, $locales ); if ( ! $update ) { continue; } $update = (object) $update; // Is it valid? We require at least a version. if ( ! isset( $update->version": {
     "rust": "wp-admin/wprs-admin/src/screens/core_final_remaining_classes_hooks_api.rs",
     "cases": [
       "suite:translate_with_gettext_context"
-    ]
+    ],
+    "unverified": "The translation composite has no differential observation of this hook through its corresponding production caller."
   },
   "hook:wp-includes/update.php:plugins_update_check_locales": {
     "cases": [

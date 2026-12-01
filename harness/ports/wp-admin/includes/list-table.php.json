@@ -22,6 +22,7 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The final_single_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   }
 }

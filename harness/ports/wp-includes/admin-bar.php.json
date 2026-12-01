@@ -231,7 +231,8 @@
       "http:front-subscriber-post",
       "http:front-subscriber-search"
     ],
-    "rust": "wprs-theme::page::render (default TT5 toolbar bump styles)"
+    "rust": "wprs-theme::page::render (default TT5 toolbar bump styles)",
+    "unverified": "The full-page cases compare emitted styles, but the pointer does not name the production enqueue callback or compare its registration and effects."
   },
   "function:wp-includes/admin-bar.php:wp_enqueue_admin_bar_header_styles": {
     "cases": [
@@ -260,7 +261,8 @@
       "http:front-subscriber-post",
       "http:front-subscriber-search"
     ],
-    "rust": "wprs-theme::page::render (toolbar print style)"
+    "rust": "wprs-theme::page::render (toolbar print style)",
+    "unverified": "The full-page cases compare emitted styles, but the pointer does not name the production enqueue callback or compare its registration and effects."
   },
   "hook:wp-includes/admin-bar.php:admin_bar_menu": {
     "cases": [

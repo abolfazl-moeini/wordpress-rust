@@ -11,7 +11,8 @@
     "cases": [
       "taxonomy-api:final-single-remaining-hooks",
       "upgrade-api:ajax-and-misc"
-    ]
+    ],
+    "unverified": "The final_single_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "method:wp-admin/includes/class-walker-nav-menu-edit.php:Walker_Nav_Menu_Edit::end_lvl": {
     "rust": "src/checklist_walkers.rs::walker_nav_menu_edit_end_lvl",

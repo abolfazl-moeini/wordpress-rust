@@ -12,21 +12,24 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:after_plugin_row_meta": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:all_plugins": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:dynamic: \"after_plugin_row_{$plugin_file}\", $plugin_file, $plugin_data, $status ); } /** * Gets the name of the primary column for this specific list table. * * @since 4.3.0 * * @return string Unalterable name for the primary column, in this case, 'name'. */ protected function get_primary_column_name() { return 'name'; } /** * Prints a list of other plugins that depend on the plugin. * * @since 6.5.0 * * @param string $dependency The dependency's filepath, relative to the plugins directory. */ protected function add_dependents_to_dependency_plugin_row( $dependency ) { $dependent_names = WP_Plugin_Dependencies::get_dependent_names( $dependency ); if ( empty( $dependent_names": {
     "cases": [
@@ -51,63 +54,72 @@
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:network_admin_plugin_action_links": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugin_action_links": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugin_auto_update_setting_html": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugin_row_meta": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugins_list": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:plugins_list_status_text": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:show_advanced_plugins": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "hook:wp-admin/includes/class-wp-plugins-list-table.php:show_network_active_plugins": {
     "rust": "wp_admin::screens::rest_ajax_plugins_hooks_api::wp_plugins_list_table_remaining_hooks",
     "cases": [
       "taxonomy-api:rest-ajax-plugins-remaining-hooks",
       "upgrade-api:plugins-list-table"
-    ]
+    ],
+    "unverified": "The rest_ajax_plugins_hooks_api probe calls the filter or action without its production integration. Its PHP test does not observe the hook through the WordPress caller."
   },
   "method:wp-admin/includes/class-wp-plugins-list-table.php:WP_Plugins_List_Table::__construct": {
     "rust": "wp-admin/wprs-admin/src/screens/list_tables_diff_atom_api.rs",
