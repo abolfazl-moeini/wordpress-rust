@@ -986,6 +986,10 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
         .headers()
         .get("if-none-match")
         .map(|v| v.as_bytes().to_vec());
+    let asset_range = request
+        .headers()
+        .get("range")
+        .map(|v| v.as_bytes().to_vec());
     let method_override = request
         .headers()
         .get("x-http-method-override")
@@ -1079,6 +1083,7 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
                 &path,
                 &query,
                 asset_etag.as_deref(),
+                asset_range.as_deref(),
             ) {
                 return response;
             }

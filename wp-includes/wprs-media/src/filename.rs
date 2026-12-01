@@ -270,16 +270,8 @@ pub fn unique_filename_numbered(
             &[fname.as_slice(), b"-1", &ext].concat(),
         );
     }
-    if let Some((_, mime)) = check_filetype(&filename, allowed)
-        && matches!(
-            mime,
-            "image/heic" | "image/heif" | "image/heic-sequence" | "image/heif-sequence"
-        )
-    {
-        return Err(MediaError::Unsupported(
-            "unique names for images converted on output".into(),
-        ));
-    }
+    let mime_type = check_filetype(&filename, allowed).map(|(_, m)| m);
+    let is_image = mime_type.is_some_and(|m| m.starts_with("image/"));
     let lc_ext = ext.to_ascii_lowercase();
     let mut lc_filename: Option<Vec<u8>> = None;
     if !ext.is_empty() && lc_ext != ext {
@@ -320,15 +312,16 @@ pub fn unique_filename_numbered(
     }
     let dir_text = dir.to_string_lossy();
     let base_text = basedir.to_string_lossy();
+    let mut files: Vec<Vec<u8>> = Vec::new();
+    let mut count = 10000usize;
     if !name.is_empty() && !ext.is_empty() && dir.is_dir() && dir_text.contains(&*base_text) {
-        let mut files: Vec<Vec<u8>> = Vec::new();
         if let Ok(entries) = std::fs::read_dir(dir) {
             for entry in entries.flatten() {
                 files.push(entry.file_name().to_string_lossy().as_bytes().to_vec());
             }
         }
         if !files.is_empty() {
-            let count = files.len();
+            count = files.len();
             let mut i = 0;
             while i <= count && existing_sub_size(&filename, &files) {
                 let new_number = number.parse::<i64>().unwrap_or(0) + 1;
@@ -344,7 +337,91 @@ pub fn unique_filename_numbered(
             }
         }
     }
+    if is_image && let Some(mime) = mime_type {
+        let output_formats = crate::editor::wp_get_image_editor_output_format(None, Some(mime));
+        let mut alt_types: Vec<&str> = Vec::new();
+        if let Some((_, alt_mime)) = output_formats.iter().find(|(k, _)| *k == mime) {
+            for (k, v) in output_formats {
+                if *v == mime || *v == *alt_mime {
+                    alt_types.push(k);
+                }
+            }
+            alt_types.push(alt_mime);
+        } else {
+            for (k, v) in output_formats {
+                if *v == mime {
+                    alt_types.push(k);
+                }
+            }
+        }
+        let mut unique_alt_types: Vec<&str> = Vec::new();
+        for t in alt_types {
+            if t != mime && !unique_alt_types.contains(&t) {
+                unique_alt_types.push(t);
+            }
+        }
+        let mut alt_filenames: Vec<(Vec<u8>, Vec<u8>)> = Vec::new();
+        for alt_type in unique_alt_types {
+            let Some(alt_ext_name) =
+                crate::mime::default_extension_for_mime_type(alt_type.as_bytes())
+            else {
+                continue;
+            };
+            let alt_ext = format!(".{alt_ext_name}").into_bytes();
+            let mut alt_filename = filename.clone();
+            if !lc_ext.is_empty() && alt_filename.ends_with(&lc_ext) {
+                let at = alt_filename.len() - lc_ext.len();
+                alt_filename.truncate(at);
+                alt_filename.extend_from_slice(&alt_ext);
+            } else if lc_ext.is_empty() {
+                alt_filename.extend_from_slice(&alt_ext);
+            }
+            if let Some(slot) = alt_filenames.iter_mut().find(|(k, _)| *k == alt_ext) {
+                slot.1 = alt_filename;
+            } else {
+                alt_filenames.push((alt_ext, alt_filename));
+            }
+        }
+        if !alt_filenames.is_empty() {
+            if let Some(slot) = alt_filenames.iter_mut().find(|(k, _)| *k == lc_ext) {
+                slot.1 = filename.clone();
+            } else {
+                alt_filenames.push((lc_ext.clone(), filename.clone()));
+            }
+            let mut i = 0;
+            while i <= count && check_alternate_file_names(&alt_filenames, dir, &files) {
+                let new_number = number.parse::<i64>().unwrap_or(0) + 1;
+                let replacement = format!("-{new_number}");
+                for (alt_ext, alt_filename) in &mut alt_filenames {
+                    *alt_filename = str_replace_pair(
+                        alt_filename,
+                        &[format!("-{number}").as_bytes(), alt_ext.as_slice()].concat(),
+                        &[number.as_bytes(), alt_ext.as_slice()].concat(),
+                        &[replacement.as_bytes(), alt_ext.as_slice()].concat(),
+                    );
+                }
+                filename = str_replace_pair(
+                    &filename,
+                    &[format!("-{number}").as_bytes(), &lc_ext].concat(),
+                    &[number.as_bytes(), &lc_ext].concat(),
+                    &[replacement.as_bytes(), &lc_ext].concat(),
+                );
+                number = new_number.to_string();
+                i += 1;
+            }
+        }
+    }
     Ok((filename, number.parse::<i64>().ok()))
+}
+
+fn check_alternate_file_names(
+    filenames: &[(Vec<u8>, Vec<u8>)],
+    dir: &Path,
+    files: &[Vec<u8>],
+) -> bool {
+    filenames
+        .iter()
+        .any(|(_, name)| exists(dir, name) || (!files.is_empty() && existing_sub_size(name, files)))
 }
 
 #[cfg(test)]
@@ -385,5 +462,29 @@ mod tests {
             b"photo.png",
             &[b"photo-a-300x200.png".to_vec()]
         ));
+    }
+
+    #[test]
+    fn unique_filename_checks_heic_jpeg_output_collisions() {
+        let dir = std::env::temp_dir().join(format!("wprs-unique-heic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let allowed = allowed_mime_types(true);
+
+        // Fresh directory: HEIC file succeeds without colliding.
+        let name = unique_filename(&dir, b"IMG_1982.heic", &dir, &allowed, "en_US").unwrap();
+        assert_eq!(name, b"IMG_1982.heic");
+
+        // Existing JPG with same stem collides with HEIC output conversion target.
+        std::fs::write(dir.join("IMG_1982.jpg"), b"x").unwrap();
+        let name = unique_filename(&dir, b"IMG_1982.heic", &dir, &allowed, "en_US").unwrap();
+        assert_eq!(name, b"IMG_1982-1.heic");
+
+        // Existing HEIC with same stem collides with a new JPG upload too.
+        std::fs::write(dir.join("photo.heic"), b"x").unwrap();
+        let name = unique_filename(&dir, b"photo.jpg", &dir, &allowed, "en_US").unwrap();
+        assert_eq!(name, b"photo-1.jpg");
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

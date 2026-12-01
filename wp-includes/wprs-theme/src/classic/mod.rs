@@ -173,6 +173,8 @@ pub struct ClassicState {
     pub block_styles: Vec<(String, String, String)>,
     /// register_block_pattern_category() calls as (name, label).
     pub pattern_categories: Vec<(String, String)>,
+    /// register_block_pattern() calls in registration order.
+    pub block_patterns: Vec<serde_json::Value>,
     /// A typed failure raised inside a hook callback; the hook dispatch was
     /// aborted and the caller turns it back into an error.
     pub error: Option<String>,
@@ -406,6 +408,28 @@ pub fn register_block_pattern_category<C: ThemeContext>(ctx: &mut C, name: &str,
     if categories.iter().all(|(n, _)| n != name) {
         categories.push((name.to_owned(), label.to_owned()));
     }
+}
+
+/// register_block_pattern( $pattern_name, $pattern_properties ).
+/// Replaces an existing pattern with the same `name` in place.
+pub fn register_block_pattern<C: ThemeContext>(ctx: &mut C, pattern: serde_json::Value) {
+    let Some(name) = pattern["name"].as_str() else {
+        return;
+    };
+    let patterns = &mut ctx.theme_state().classic.block_patterns;
+    match patterns
+        .iter_mut()
+        .find(|p| p["name"].as_str() == Some(name))
+    {
+        Some(slot) => *slot = pattern,
+        None => patterns.push(pattern),
+    }
+}
+
+/// WP_Block_Patterns_Registry::get_all_registered() entries registered by the
+/// loaded classic theme, in registration order.
+pub fn registered_block_patterns<C: ThemeContext>(ctx: &mut C) -> Vec<serde_json::Value> {
+    ctx.theme_state().classic.block_patterns.clone()
 }
 
 /// WP_Block_Styles_Registry::get_all_registered(): the styles grouped by

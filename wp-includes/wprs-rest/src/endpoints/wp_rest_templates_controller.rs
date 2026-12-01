@@ -200,7 +200,8 @@ pub(crate) struct PatternState {
 
 pub(crate) fn resolve_pattern_blocks<C: RestContext>(
     ctx: &mut C,
-    theme: &'static wprs_theme::bundled::Bundled,
+    stylesheet: &str,
+    theme: Option<&'static wprs_theme::bundled::Bundled>,
     mut blocks: Vec<Block>,
     state: &mut PatternState,
 ) -> Result<Vec<Block>, RestError> {
@@ -224,12 +225,32 @@ pub(crate) fn resolve_pattern_blocks<C: RestContext>(
                 blocks.remove(i);
                 continue;
             }
-            let Some(content) = wprs_theme::patterns::registered_content(ctx, theme, &slug)? else {
-                i += 1;
-                continue;
-            };
-            let Some(meta) = wprs_theme::patterns::theme_pattern(theme, &slug) else {
-                return unsupported(format!("metadata of pattern {slug}"));
+            let (content, meta_owned);
+            let meta: &serde_json::Value = match theme {
+                Some(bundled) => {
+                    let Some(c) = wprs_theme::patterns::registered_content(ctx, bundled, &slug)?
+                    else {
+                        i += 1;
+                        continue;
+                    };
+                    let Some(m) = wprs_theme::patterns::theme_pattern(bundled, &slug) else {
+                        return unsupported(format!("metadata of pattern {slug}"));
+                    };
+                    content = c;
+                    m
+                }
+                None => {
+                    let found = wprs_theme::classic::registered_block_patterns(ctx)
+                        .into_iter()
+                        .find(|p| p["name"].as_str() == Some(slug.as_str()));
+                    let Some(m) = found else {
+                        i += 1;
+                        continue;
+                    };
+                    content = m["content"].as_str().unwrap_or_default().to_string();
+                    meta_owned = m;
+                    &meta_owned
+                }
             };
             let trimmed = wprs_auth::pluggable::php_trim(content.as_bytes());
             // WP_Block_Patterns_Registry::get_registered() passes the content
@@ -237,7 +258,7 @@ pub(crate) fn resolve_pattern_blocks<C: RestContext>(
             // visitor injects the `theme` attribute into template parts.
             let mut to_insert = crate::block_patterns::inject_theme(
                 wprs_blocks::Parser::new(trimmed).parse(),
-                theme.stylesheet,
+                stylesheet,
             );
             if to_insert.len() == 1 {
                 let mut metadata = match attr(&to_insert[0], "metadata") {
@@ -290,7 +311,7 @@ pub(crate) fn resolve_pattern_blocks<C: RestContext>(
             }
             state.seen.push(slug.clone());
             let previous = state.inner_content.take();
-            let to_insert = resolve_pattern_blocks(ctx, theme, to_insert, state)?;
+            let to_insert = resolve_pattern_blocks(ctx, stylesheet, theme, to_insert, state)?;
             state.inner_content = previous;
             state.seen.retain(|s| s != &slug);
             let count = to_insert.len();
@@ -313,7 +334,8 @@ pub(crate) fn resolve_pattern_blocks<C: RestContext>(
                 let previous = state.inner_content.take();
                 state.inner_content = Some(blocks[i].inner_content.clone());
                 let inner = std::mem::take(&mut blocks[i].inner_blocks);
-                blocks[i].inner_blocks = resolve_pattern_blocks(ctx, theme, inner, state)?;
+                blocks[i].inner_blocks =
+                    resolve_pattern_blocks(ctx, stylesheet, theme, inner, state)?;
                 blocks[i].inner_content = state.inner_content.take().unwrap_or_default();
                 state.inner_content = previous;
             }
@@ -586,20 +608,15 @@ fn author_text<C: RestContext>(
         "theme" => {
             // wp_get_theme( $template->theme )->get( 'Name' ): the active
             // theme or another bundled one (their headers are compiled in).
-            let active = crate::global_styles::active_theme(ctx)?;
-            let theme = if active.stylesheet == template.theme {
-                active
+            let name = if let Some(theme) = wprs_theme::bundled::by_stylesheet(&template.theme) {
+                wprs_theme::theme_info::file_header(theme, "Name")
+            } else if let Some(classic) = wprs_theme::classic::active(ctx)?
+                && classic.stylesheet.stylesheet() == template.theme
+            {
+                wprs_theme::theme_info::style_header(classic.stylesheet.style_css(), "Name")
             } else {
-                match wprs_theme::bundled::by_stylesheet(&template.theme) {
-                    Some(theme) => theme,
-                    None => {
-                        return unsupported(
-                            "author text of a template of a theme wprs does not bundle",
-                        );
-                    }
-                }
+                return unsupported("author text of a template of a theme wprs does not bundle");
             };
-            let name = wprs_theme::theme_info::file_header(theme, "Name");
             Ok(if name.is_empty() {
                 template.theme.clone().into_bytes()
             } else {
@@ -649,13 +666,13 @@ pub(crate) fn prepare_template<C: RestContext + 'static>(
     mut template: wprs_theme::block_templates::BlockTemplate,
     context: &str,
 ) -> Result<RestResponse, RestError> {
-    let theme = crate::global_styles::active_theme(ctx)?;
+    let (stylesheet, theme) = crate::global_styles::current_theme(ctx)?;
     let blocks = wprs_blocks::Parser::new(template.content.as_bytes()).parse();
     let mut state = PatternState {
         inner_content: None,
         seen: Vec::new(),
     };
-    let blocks = resolve_pattern_blocks(ctx, theme, blocks, &mut state)?;
+    let blocks = resolve_pattern_blocks(ctx, stylesheet, theme, blocks, &mut state)?;
     let content = wprs_blocks::serialize::blocks(&blocks)
         .map_err(|e| RestError::Unsupported(e.to_string()))?;
     template.content = String::from_utf8(content.clone())
@@ -874,9 +891,7 @@ fn prepare_for_database<C: RestContext>(
                 Some(Value::String(theme)) => String::from_utf8(theme.clone())
                     .map_err(|_| RestError::Unsupported("non-UTF-8 theme".into()))?,
                 Some(_) => return unsupported("non-string template themes"),
-                None => crate::global_styles::active_theme(ctx)?
-                    .stylesheet
-                    .to_string(),
+                None => crate::global_styles::current_theme(ctx)?.0.to_string(),
             };
             changes.terms.push(("wp_theme", theme));
         }
