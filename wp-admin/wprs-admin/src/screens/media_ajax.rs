@@ -234,7 +234,6 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
         Some(b"upload-attachment") => {
             ctx.method == "POST" && post_action.as_deref() == Some(b"upload-attachment")
         }
-        Some(b"imgedit-preview") => ctx.method == "GET",
         _ => false,
     };
     if !is_media_action {
@@ -274,7 +273,6 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             | b"delete-post"
             | b"media-create-image-subsizes"
             | b"upload-attachment"
-            | b"imgedit-preview"
     ) {
         return unsupported(&format!("admin-ajax.php action {}", lossy(&action)));
     }
@@ -336,15 +334,6 @@ pub(crate) fn serve(ctx: &mut Ctx, query: &str) -> Result<Option<Response>> {
             "strict-origin-when-cross-origin".into(),
         ),
     ];
-    if action == b"imgedit-preview" {
-        let (content_type, status, body) = imgedit_preview(ctx, query, &request, &charset)?;
-        headers.insert(0, ("Content-Type".into(), content_type));
-        return Ok(Some(Response {
-            status,
-            headers,
-            body,
-        }));
-    }
     if action == b"get-attachment" || action == b"delete-post" {
         let (json, status, body) = if action == b"get-attachment" {
             let body = get_attachment(ctx, &request)?;
@@ -1641,170 +1630,6 @@ fn meta_value_int(ctx: &mut Ctx, id: i64, key: &str) -> Result<i64> {
         Some(v) => v.to_int(),
         None => 0,
     })
-}
-
-/// _image_get_preview_ratio( $w, $h ) in wp-admin/includes/image-edit.php.
-fn preview_ratio(w: i64, h: i64) -> f64 {
-    let max = w.max(h);
-    if max > 600 { 600.0 / max as f64 } else { 1.0 }
-}
-
-enum EditOp {
-    Rotate(i64),
-    Flip(i64),
-    Crop {
-        x: f64,
-        y: f64,
-        w: f64,
-        h: f64,
-        r: Option<f64>,
-    },
-}
-
-/// image_edit_apply_changes( $image, $changes ) in wp-admin/includes/image-edit.php.
-fn image_edit_apply_changes(
-    mut editor: wprs_media::editor::Editor,
-    changes: &[Json],
-) -> std::result::Result<wprs_media::editor::Editor, wprs_media::MediaError> {
-    let mut ops = Vec::new();
-    for obj in changes {
-        let Some(map) = obj.as_object() else {
-            continue;
-        };
-        if let Some(angle) = map.get("r").and_then(Json::as_i64) {
-            ops.push(EditOp::Rotate(angle));
-        } else if let Some(axis) = map.get("f").and_then(Json::as_i64) {
-            ops.push(EditOp::Flip(axis));
-        } else if let Some(sel) = map.get("c").and_then(Json::as_object) {
-            let x = sel.get("x").and_then(Json::as_f64).unwrap_or(0.0);
-            let y = sel.get("y").and_then(Json::as_f64).unwrap_or(0.0);
-            let w = sel.get("w").and_then(Json::as_f64).unwrap_or(0.0);
-            let h = sel.get("h").and_then(Json::as_f64).unwrap_or(0.0);
-            let r = sel.get("r").and_then(Json::as_f64);
-            ops.push(EditOp::Crop { x, y, w, h, r });
-        }
-    }
-    // Combine consecutive rotate and flip operations.
-    let mut combined: Vec<EditOp> = Vec::new();
-    for op in ops {
-        match (combined.last_mut(), op) {
-            (Some(EditOp::Rotate(a)), EditOp::Rotate(b)) => *a += b,
-            (Some(EditOp::Flip(a)), EditOp::Flip(b)) => *a ^= b,
-            (_, op) => combined.push(op),
-        }
-    }
-    for op in combined {
-        match op {
-            EditOp::Rotate(angle) => {
-                if angle != 0 {
-                    // WP_Image_Editor::rotate() rotates counter-clockwise.
-                    editor = editor.rotated_clockwise(-angle)?;
-                }
-            }
-            EditOp::Flip(axis) => {
-                if axis != 0 {
-                    editor = editor.flipped((axis & 1) != 0, (axis & 2) != 0);
-                }
-            }
-            EditOp::Crop { x, y, w, h, r } => {
-                let scale =
-                    r.unwrap_or_else(|| 1.0 / preview_ratio(editor.width(), editor.height()));
-                editor = editor.cropped(
-                    (x * scale) as i64,
-                    (y * scale) as i64,
-                    (w * scale) as i64,
-                    (h * scale) as i64,
-                )?;
-            }
-        }
-    }
-    Ok(editor)
-}
-
-/// wp_ajax_imgedit_preview() in wp-admin/includes/ajax-actions.php.
-fn imgedit_preview(
-    ctx: &mut Ctx,
-    query: &str,
-    request: &[Field],
-    charset: &str,
-) -> Result<(String, u16, Vec<u8>)> {
-    let html_type = format!("text/html; charset={charset}");
-    let get = form(query.as_bytes())?;
-    let post_id = get
-        .iter()
-        .rev()
-        .find(|f| f.name == b"postid" && f.sub.is_none())
-        .map(|f| Value::String(f.value.clone()).to_int())
-        .unwrap_or(0);
-    if post_id <= 0 || !can(ctx, "edit_post", &[Value::Int(post_id)])? {
-        return Ok((html_type, 200, b"-1".to_vec()));
-    }
-    // check_ajax_referer( "image_editor-$post_id" ) checks _ajax_nonce then _wpnonce.
-    let sent = request
-        .iter()
-        .rev()
-        .find(|f| f.name == b"_ajax_nonce" && f.sub.is_none())
-        .or_else(|| {
-            request
-                .iter()
-                .rev()
-                .find(|f| f.name == b"_wpnonce" && f.sub.is_none())
-        })
-        .map(|f| f.value.clone())
-        .unwrap_or_default();
-    if !verify_nonce(ctx, &sent, &format!("image_editor-{post_id}"))? {
-        return Ok((html_type, 403, b"-1".to_vec()));
-    }
-    // stream_preview_image( $post_id ).
-    let Some(post) = wprs_theme::comments::get_post(ctx, post_id).map_err(|e| e.to_string())?
-    else {
-        return Ok((html_type, 200, b"-1".to_vec()));
-    };
-    let file = meta_text(ctx, post_id, "_wp_attached_file")?;
-    let Some(dir) = ctx.uploads_basedir() else {
-        return Ok((html_type, 200, b"-1".to_vec()));
-    };
-    if file.is_empty() || file.starts_with('/') || file.contains("..") {
-        return Ok((html_type, 200, b"-1".to_vec()));
-    }
-    let path = dir.join(&file);
-    let Ok(data) = std::fs::read(&path) else {
-        return Ok((html_type, 200, b"-1".to_vec()));
-    };
-    let Ok(Some(mime)) = wprs_media::image::wp_get_image_mime(&data) else {
-        return Ok((html_type, 200, b"-1".to_vec()));
-    };
-    let Ok(mut editor) = wprs_media::editor::Editor::load(&path, &data, mime) else {
-        return Ok((html_type, 200, b"-1".to_vec()));
-    };
-    if let Some(history) = request
-        .iter()
-        .rev()
-        .find(|f| f.name == b"history" && f.sub.is_none())
-        && !history.value.is_empty()
-        && let Ok(Json::Array(changes)) = serde_json::from_slice::<Json>(&history.value)
-    {
-        let Ok(updated) = image_edit_apply_changes(editor, &changes) else {
-            return Ok((html_type, 200, b"-1".to_vec()));
-        };
-        editor = updated;
-    }
-    let w = editor.width();
-    let h = editor.height();
-    let ratio = preview_ratio(w, h);
-    let w2 = ((w as f64) * ratio).max(1.0) as i64;
-    let h2 = ((h as f64) * ratio).max(1.0) as i64;
-    editor = editor.resized_to(w2, h2);
-    let Ok(bytes) = editor.encode() else {
-        return Ok((html_type, 200, b"-1".to_vec()));
-    };
-    let post_mime = text_of(&field(&post, "post_mime_type"))?;
-    let content_type = if post_mime.is_empty() {
-        mime.to_string()
-    } else {
-        post_mime
-    };
-    Ok((content_type, 200, bytes))
 }
 
 pub(crate) use wprs_php::functions_php::human_readable_duration;

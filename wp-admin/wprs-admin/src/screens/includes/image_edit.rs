@@ -746,7 +746,10 @@ fn load_editor(ctx: &mut Ctx, post_id: i64) -> Result<Option<(PathBuf, Editor)>>
     else {
         return Ok(None);
     };
-    let path = PathBuf::from(&path_str);
+    open_editor(PathBuf::from(path_str))
+}
+
+fn open_editor(path: PathBuf) -> Result<Option<(PathBuf, Editor)>> {
     let Ok(data) = std::fs::read(&path) else {
         return Ok(None);
     };
@@ -770,7 +773,18 @@ fn stream_preview_image(
         return Ok(None);
     };
     let post_mime = lossy(&field(&post, "post_mime_type"));
-    let Some((_, mut editor)) = load_editor(ctx, post_id)? else {
+    // Preview only files stored relative to the upload directory.
+    let Some(Value::String(file)) = meta(ctx, post_id, "_wp_attached_file")? else {
+        return Ok(None);
+    };
+    let file = String::from_utf8(file).map_err(|e| e.to_string())?;
+    let Some(dir) = ctx.uploads_basedir() else {
+        return Ok(None);
+    };
+    if file.is_empty() || file.starts_with('/') || file.contains("..") {
+        return Ok(None);
+    }
+    let Some((_, mut editor)) = open_editor(dir.join(file))? else {
         return Ok(None);
     };
     if let Some(raw_history) = history
