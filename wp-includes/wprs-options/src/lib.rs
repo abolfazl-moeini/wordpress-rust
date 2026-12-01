@@ -13,10 +13,34 @@ pub mod transients;
 #[path = "option/user_settings.rs"]
 pub mod user_settings;
 
-use std::{borrow::Cow, error::Error, fmt};
+use std::{borrow::Cow, collections::HashMap, error::Error, fmt, sync::Arc};
 use wprs_cache::ObjectCache;
 use wprs_hooks::{HookContext, apply_filters};
 use wprs_php::{Key, PhpArray, Value, decode_stored, encode_stored};
+
+const DECODED_ALLOPTIONS_KEY: &str = "decoded_alloptions";
+
+fn build_decoded_alloptions(all: &Value) -> Option<Arc<HashMap<Vec<u8>, Value>>> {
+    let Value::Array(arr) = all else {
+        return None;
+    };
+    let mut decoded = HashMap::new();
+    for (k, v) in arr.iter() {
+        if matches!(v, Value::Null) {
+            continue;
+        }
+        let name = match k {
+            Key::String(bytes) => bytes.clone(),
+            Key::Int(n) => n.to_string().into_bytes(),
+        };
+        let val = match v {
+            Value::String(bytes) => decode_stored(bytes),
+            other => other.clone(),
+        };
+        decoded.insert(name, val);
+    }
+    Some(Arc::new(decoded))
+}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OptionError {
@@ -194,6 +218,14 @@ fn load_all_projected<C: OptionsContext, Output>(
         let shareable = !ctx.hooks().observes_filter("pre_cache_alloptions");
         all = apply_filters(ctx, "pre_cache_alloptions", all, &[]);
         ctx.cache().add_alloptions(all.clone(), shareable);
+        if shareable
+            && !flags.multisite
+            && ctx.cache().shared_active()
+            && let Some(decoded) = build_decoded_alloptions(&all)
+        {
+            ctx.cache()
+                .set_options_derived(DECODED_ALLOPTIONS_KEY, decoded);
+        }
     }
     let filtered = apply_filters(ctx, "alloptions", all, &[]);
     Ok(project(Cow::Owned(filtered)))
@@ -245,6 +277,32 @@ pub fn get<C: OptionsContext>(
     }
     if flags.setup_config_defined {
         return Ok(Value::Bool(false));
+    }
+    let is_url_option = matches!(name, "home" | "siteurl" | "category_base" | "tag_base");
+    if !flags.installing
+        && !flags.multisite
+        && !is_url_option
+        && ctx.cache().shared_active()
+        && !ctx.hooks().observes_filter("pre_wp_load_alloptions")
+        && !ctx.hooks().observes_filter("alloptions")
+        && !ctx.hooks().observes_filter("pre_cache_alloptions")
+        && let Some(decoded_map) = ctx
+            .cache()
+            .get_options_derived::<HashMap<Vec<u8>, Value>>(DECODED_ALLOPTIONS_KEY)
+    {
+        ctx.hooks()
+            .record_unobserved_filter("pre_wp_load_alloptions");
+        ctx.hooks().record_unobserved_filter("alloptions");
+        if let Some(decoded) = decoded_map.get(name.as_bytes()).cloned() {
+            return Ok(with_prefixed_hook("option_", name, |option_hook| {
+                if ctx.hooks().observes_filter(option_hook) {
+                    apply_filters(ctx, option_hook, decoded, &[string(name.as_bytes())])
+                } else {
+                    ctx.hooks().record_unobserved_filter(option_hook);
+                    decoded
+                }
+            }));
+        }
     }
     let mut value;
     if !flags.installing {
