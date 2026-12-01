@@ -203,7 +203,8 @@
     "rust": "wprs-formatting::deprecated::addslashes_strings_only",
     "cases": [
       "suite:addslashes_strings_only"
-    ]
+    ],
+    "unverified": "wprs_formatting::deprecated::addslashes_strings_only is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/deprecated.php:attribute_escape": {
     "rust": "wprs-formatting::deprecated::attribute_escape",
@@ -325,7 +326,8 @@
     "rust": "wprs-formatting::deprecated::default_topic_count_text",
     "cases": [
       "suite:default_topic_count_text"
-    ]
+    ],
+    "unverified": "wprs_formatting::deprecated::default_topic_count_text is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/deprecated.php:delete_usermeta": {
     "rust": "wp-admin/wprs-admin/src/screens/includes_deprecated_part1_api.rs",
@@ -361,7 +363,8 @@
     "rust": "wprs-formatting::deprecated::funky_javascript_callback",
     "cases": [
       "suite:funky_javascript_callback"
-    ]
+    ],
+    "unverified": "wprs_formatting::deprecated::funky_javascript_callback is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/deprecated.php:funky_javascript_fix": {
     "rust": "wprs-formatting::deprecated::funky_javascript_fix",
@@ -1739,7 +1742,8 @@
     "rust": "wprs-formatting::deprecated::wp_slash_strings_only",
     "cases": [
       "suite:wp_slash_strings_only"
-    ]
+    ],
+    "unverified": "wprs_formatting::deprecated::wp_slash_strings_only is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/deprecated.php:wp_specialchars": {
     "rust": "wprs-formatting::deprecated::wp_specialchars",

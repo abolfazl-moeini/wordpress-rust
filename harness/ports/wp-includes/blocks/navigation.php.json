@@ -64,7 +64,8 @@
     "rust": "src/block_helpers.rs::block_core_navigation_from_block_get_post_ids",
     "cases": [
       "suite:block_core_navigation_get_post_ids"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::block_core_navigation_from_block_get_post_ids is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_classic_menu_fallback": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::block_core_navigation_get_classic_menu_fallback",
@@ -118,7 +119,8 @@
     "rust": "src/block_helpers.rs::block_core_navigation_get_post_ids",
     "cases": [
       "suite:block_core_navigation_get_post_ids"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::block_core_navigation_get_post_ids is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/navigation.php:block_core_navigation_get_submenu_visibility": {
     "rust": "wprs-theme::navigation_items::submenu_visibility",

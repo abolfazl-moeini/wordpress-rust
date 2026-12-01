@@ -11,18 +11,21 @@
     "rust": "wprs_http_client::requests::ssl::match_domain",
     "cases": [
       "suite:WpOrg\\Requests\\Ssl::match_domain"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::ssl::match_domain is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Ssl.php:WpOrg\\Requests\\Ssl::verify_certificate": {
     "rust": "wprs_http_client::requests::ssl::verify_certificate",
     "cases": [
       "suite:WpOrg\\Requests\\Ssl::verify_certificate"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::ssl::verify_certificate is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Ssl.php:WpOrg\\Requests\\Ssl::verify_reference_name": {
     "rust": "wprs_http_client::requests::ssl::verify_reference_name",
     "cases": [
       "suite:WpOrg\\Requests\\Ssl::verify_reference_name"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::ssl::verify_reference_name is linked with the harness commands and absent from the app-only build."
   }
 }

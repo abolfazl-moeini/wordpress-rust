@@ -3,7 +3,8 @@
     "rust": "wprs_model::taxonomy_api::_get_term_children",
     "cases": [
       "suite:_get_term_children"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::_get_term_children is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/taxonomy.php:_get_term_hierarchy": {
     "rust": "wprs-query::tax_query",
@@ -153,7 +154,8 @@
     "rust": "wprs_model::taxonomy_api::get_taxonomies",
     "cases": [
       "suite:get_taxonomies"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::get_taxonomies is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/taxonomy.php:get_taxonomy": {
     "rust": "wp-includes/wprs-theme/src/page.rs::taxonomy_singular_name",
@@ -236,7 +238,8 @@
     "rust": "wprs_model::taxonomy_api::is_object_in_taxonomy",
     "cases": [
       "suite:is_object_in_taxonomy"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::is_object_in_taxonomy is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/taxonomy.php:is_object_in_term": {
     "rust": "wprs-query::taxonomy_functions::is_object_in_term",
@@ -254,7 +257,8 @@
     "rust": "wprs_model::taxonomy_api::is_taxonomy_viewable",
     "cases": [
       "suite:is_taxonomy_viewable"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::is_taxonomy_viewable is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/taxonomy.php:is_term_publicly_viewable": {
     "rust": "wprs_model::taxonomy_api::is_term_publicly_viewable",
@@ -299,7 +303,7 @@
     ]
   },
   "function:wp-includes/taxonomy.php:term_exists": {
-    "rust": "wp-includes/wprs-rest/src/object_terms.rs (term_exists)",
+    "rust": "wp-includes/wprs-rest/src/object_terms.rs::term_exists",
     "cases": [
       "http:rest-create-draft",
       "http:rest-publish-create",
@@ -398,7 +402,8 @@
     "rust": "wprs_model::taxonomy_api::wp_defer_term_counting",
     "cases": [
       "suite:wp_defer_term_counting"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::wp_defer_term_counting is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/taxonomy.php:wp_delete_category": {
     "rust": "wprs-query::term_writes::wp_delete_category",
@@ -431,13 +436,15 @@
     "rust": "wprs_model::taxonomy_api::wp_get_split_term",
     "cases": [
       "suite:wp_get_split_term"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::wp_get_split_term is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/taxonomy.php:wp_get_split_terms": {
     "rust": "wprs_model::taxonomy_api::wp_get_split_terms",
     "cases": [
       "suite:wp_get_split_terms"
-    ]
+    ],
+    "unverified": "wprs_model::taxonomy_api::wp_get_split_terms is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/taxonomy.php:wp_get_term_taxonomy_parent_id": {
     "rust": "wprs_model::taxonomy_api::wp_get_term_taxonomy_parent_id",

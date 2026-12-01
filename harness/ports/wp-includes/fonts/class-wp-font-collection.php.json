@@ -21,7 +21,8 @@
     "rust": "src/fonts.rs::FontCollection::get_sanitization_schema",
     "cases": [
       "suite:WP_Font_Collection::__construct"
-    ]
+    ],
+    "unverified": "wprs::fonts::FontCollection::get_sanitization_schema is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/fonts/class-wp-font-collection.php:WP_Font_Collection::load_from_file": {
     "rust": "src/fonts.rs::FontCollection::load_from_file",

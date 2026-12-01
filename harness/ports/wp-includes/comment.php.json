@@ -28,13 +28,15 @@
     "rust": "src/comment_maintenance.rs::batch_update_comment_type",
     "cases": [
       "theme:tags-comment-type"
-    ]
+    ],
+    "unverified": "wprs::comment_maintenance::batch_update_comment_type is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:_wp_check_for_scheduled_update_comment_type": {
     "rust": "src/comment_maintenance.rs::check_for_scheduled_update_comment_type",
     "cases": [
       "theme:tags-comment-type"
-    ]
+    ],
+    "unverified": "wprs::comment_maintenance::check_for_scheduled_update_comment_type is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:add_comment_meta": {
     "rust": "wprs_rest::comment_deletes::add_comment_meta; src/cli/comment_meta.rs (Comment_Meta_Command)",
@@ -73,7 +75,8 @@
     "rust": "src/comment_pings.rs::discover_pingback_server_uri",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs::comment_pings::discover_pingback_server_uri is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:do_all_enclosures": {
     "rust": "wp-includes/wprs-rest/src/cron.rs::do_all_pingbacks_and_enclosures (pending _pingme/_encloseme flags of published posts without links; links, trackbacks and ping_sites stay Unsupported)",
@@ -97,19 +100,22 @@
     "rust": "src/comment_pings.rs::do_all_trackbacks",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs::comment_pings::do_all_trackbacks is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:do_trackbacks": {
     "rust": "src/comment_pings.rs::do_trackbacks",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs::comment_pings::do_trackbacks is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:generic_ping": {
     "rust": "src/comment_pings.rs::generic_ping",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs::comment_pings::generic_ping is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:get_approved_comments": {
     "rust": "wprs-theme::comment_tags::get_approved_comments (order, number, offset arguments)",
@@ -198,7 +204,8 @@
     "rust": "wprs_model::comment_api::privacy_ping_filter",
     "cases": [
       "suite:privacy_ping_filter"
-    ]
+    ],
+    "unverified": "wprs_model::comment_api::privacy_ping_filter is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:sanitize_comment_cookies": {
     "rust": "wp-includes/wprs-theme/src/comments.rs::current_commenter",
@@ -216,7 +223,8 @@
     "rust": "src/comment_pings.rs::trackback",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs::comment_pings::trackback is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:update_comment_cache": {
     "rust": "wprs_query::cache::update_comment_cache (no eager meta priming, as lazy-loaded since 6.3)",
@@ -236,7 +244,8 @@
     "rust": "src/comment_pings.rs::weblog_ping",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs::comment_pings::weblog_ping is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:wp_allow_comment": {
     "rust": "src/comment_post.rs::allow_comment",
@@ -304,7 +313,8 @@
     "rust": "wprs_model::comment_api::wp_defer_comment_counting",
     "cases": [
       "suite:wp_defer_comment_counting"
-    ]
+    ],
+    "unverified": "wprs_model::comment_api::wp_defer_comment_counting is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:wp_delete_comment": {
     "rust": "wprs-rest::comment_deletes::delete_comment (force deletion, including reply reparenting during attachment deletion)",
@@ -479,7 +489,8 @@
     "rust": "wprs_model::comment_api::wp_throttle_comment_flood",
     "cases": [
       "suite:wp_throttle_comment_flood"
-    ]
+    ],
+    "unverified": "wprs_model::comment_api::wp_throttle_comment_flood is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/comment.php:wp_transition_comment_status": {
     "rust": "wprs_model::comment_api::wp_transition_comment_status",
@@ -1094,7 +1105,8 @@
     "rust": "wprs_model::comment_api::wp_update_comment_count",
     "cases": [
       "suite:wp_update_comment_count"
-    ]
+    ],
+    "unverified": "wprs_model::comment_api::wp_update_comment_count is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/comment.php:wp_update_comment_data": {
     "rust": "wp_admin::screens::comment_hooks_api::wp_comment_remaining_hooks",
@@ -1108,7 +1120,8 @@
     "rust": "src/comment_maintenance.rs::batch_update_comment_type",
     "cases": [
       "theme:tags-comment-type"
-    ]
+    ],
+    "unverified": "wprs::comment_maintenance::batch_update_comment_type is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/comment.php:anonymous@4586::remove_token": {
     "rust": "wprs_html::tag_processor::TagProcessor::remove_current_token",

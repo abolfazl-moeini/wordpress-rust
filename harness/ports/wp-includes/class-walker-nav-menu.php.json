@@ -86,13 +86,15 @@
     "rust": "src/nav_menu_walker.rs::WalkerNavMenu::end_el",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
-    ]
+    ],
+    "unverified": "wprs::nav_menu_walker::WalkerNavMenu::end_el is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu::end_lvl": {
     "rust": "src/nav_menu_walker.rs::WalkerNavMenu::end_lvl",
     "cases": [
       "suite:Walker_Nav_Menu::start_el"
-    ]
+    ],
+    "unverified": "wprs::nav_menu_walker::WalkerNavMenu::end_lvl is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-walker-nav-menu.php:Walker_Nav_Menu::start_el": {
     "rust": "src/nav_menu_walker.rs::WalkerNavMenu::start_el",

@@ -24,13 +24,15 @@
     "rust": "wprs_http_client::requests::cookie::Jar::before_redirect_check",
     "cases": [
       "suite:WpOrg\\Requests\\Cookie\\Jar::before_redirect_check"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::cookie::Jar::before_redirect_check is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::before_request": {
     "rust": "wprs_http_client::requests::cookie::Jar::before_request",
     "cases": [
       "suite:WpOrg\\Requests\\Cookie\\Jar::before_request"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::cookie::Jar::before_request is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::getIterator": {
     "rust": "wprs_http_client::requests::cookie::Jar::getIterator",
@@ -42,7 +44,8 @@
     "rust": "wprs_http_client::requests::cookie::Jar::normalize_cookie",
     "cases": [
       "suite:WpOrg\\Requests\\Cookie\\Jar::normalize_cookie"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::cookie::Jar::normalize_cookie is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Cookie/Jar.php:WpOrg\\Requests\\Cookie\\Jar::offsetExists": {
     "rust": "wprs_http_client::requests::cookie::Jar::offsetExists",
@@ -72,6 +75,7 @@
     "rust": "wprs_http_client::requests::cookie::Jar::register",
     "cases": [
       "suite:WpOrg\\Requests\\Cookie\\Jar::register"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::cookie::Jar::register is linked with the harness commands and absent from the app-only build."
   }
 }

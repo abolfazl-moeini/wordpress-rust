@@ -39,7 +39,8 @@
     "rust": "wprs_http_client::requests::hooks::Proxy::fsockopen_remote_socket",
     "cases": [
       "suite:WpOrg\\Requests\\Proxy\\Http::fsockopen_remote_socket"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::hooks::Proxy::fsockopen_remote_socket is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Proxy/Http.php:WpOrg\\Requests\\Proxy\\Http::get_auth_string": {
     "rust": "wprs_http_client::requests::hooks::Proxy::get_auth_string",

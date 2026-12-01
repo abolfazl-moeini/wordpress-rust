@@ -14,36 +14,42 @@
     "rust": "wprs_http_client::requests::input_validator::has_array_access",
     "cases": [
       "suite:WpOrg\\Requests\\Utility\\InputValidator::has_array_access"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::input_validator::has_array_access is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle": {
     "rust": "wprs_http_client::requests::input_validator::is_curl_handle",
     "cases": [
       "suite:WpOrg\\Requests\\Utility\\InputValidator::is_curl_handle"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::input_validator::is_curl_handle is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_iterable": {
     "rust": "wprs_http_client::requests::input_validator::is_iterable",
     "cases": [
       "suite:WpOrg\\Requests\\Utility\\InputValidator::is_iterable"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::input_validator::is_iterable is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key": {
     "rust": "wprs_http_client::requests::input_validator::is_numeric_array_key",
     "cases": [
       "suite:WpOrg\\Requests\\Utility\\InputValidator::is_numeric_array_key"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::input_validator::is_numeric_array_key is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable": {
     "rust": "wprs_http_client::requests::input_validator::is_string_or_stringable",
     "cases": [
       "suite:WpOrg\\Requests\\Utility\\InputValidator::is_string_or_stringable"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::input_validator::is_string_or_stringable is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Utility/InputValidator.php:WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object": {
     "rust": "wprs_http_client::requests::input_validator::is_stringable_object",
     "cases": [
       "suite:WpOrg\\Requests\\Utility\\InputValidator::is_stringable_object"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::input_validator::is_stringable_object is linked with the harness commands and absent from the app-only build."
   }
 }

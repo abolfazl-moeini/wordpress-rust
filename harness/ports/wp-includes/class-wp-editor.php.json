@@ -239,7 +239,8 @@
     "rust": "src/editor.rs::parse_init",
     "cases": [
       "suite:_WP_Editors::_parse_init"
-    ]
+    ],
+    "unverified": "wprs::editor::parse_init is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-editor.php:_WP_Editors::default_settings": {
     "rust": "src/editor.rs::default_settings",
@@ -305,13 +306,15 @@
     "rust": "src/editor.rs::get_mce_locale",
     "cases": [
       "suite:_WP_Editors::get_mce_locale"
-    ]
+    ],
+    "unverified": "wprs::editor::get_mce_locale is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-editor.php:_WP_Editors::get_translation": {
     "rust": "src/editor.rs::get_translation",
     "cases": [
       "suite:_WP_Editors::get_translation"
-    ]
+    ],
+    "unverified": "wprs::editor::get_translation is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-editor.php:_WP_Editors::parse_settings": {
     "rust": "src/editor.rs::parse_settings",

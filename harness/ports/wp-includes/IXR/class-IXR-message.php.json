@@ -41,7 +41,8 @@
     "rust": "wprs_http_client::ixr_classes::Message::parse",
     "cases": [
       "suite:IXR_Message::parse"
-    ]
+    ],
+    "unverified": "wprs_http_client::ixr_classes::Message::parse is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/IXR/class-IXR-message.php:IXR_Message::tag_close": {
     "rust": "wprs_http_client::ixr_classes::Message::tag_close",

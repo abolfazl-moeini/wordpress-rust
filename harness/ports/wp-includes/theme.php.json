@@ -3,13 +3,15 @@
     "rust": "src/vars.rs::add_default_theme_supports",
     "cases": [
       "theme-api:vars"
-    ]
+    ],
+    "unverified": "wprs::vars::add_default_theme_supports is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:_custom_background_cb": {
     "rust": "src/theme_functions.rs::custom_background_cb",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::custom_background_cb is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:_custom_header_background_just_in_time": {
     "rust": "wprs-theme::classic::head::custom_header_background_just_in_time (default wp-head callbacks; a theme callback is Unsupported)",
@@ -21,7 +23,8 @@
     "rust": "src/theme_functions.rs::custom_logo_header_styles",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::custom_logo_header_styles is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:_delete_attachment_theme_mod": {
     "rust": "wprs-rest::media_writes::delete_attachment_theme_mods (site logo, custom logo, fixed header and background)",
@@ -45,7 +48,8 @@
     "rust": "wprs-theme::customize_preview::changeset_filter_insert_post_data",
     "cases": [
       "suite:_wp_customize_changeset_filter_insert_post_data"
-    ]
+    ],
+    "unverified": "wprs_theme::customize_preview::changeset_filter_insert_post_data is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:_wp_customize_include": {
     "rust": "src/front.rs (customize_preview_init), src/admin/customize.rs (serve)",
@@ -58,7 +62,8 @@
     "rust": "src/vars.rs::wp_customize_loader_settings",
     "cases": [
       "theme-api:vars"
-    ]
+    ],
+    "unverified": "wprs::vars::wp_customize_loader_settings is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:_wp_customize_publish_changeset": {
     "cases": [
@@ -97,7 +102,7 @@
     ]
   },
   "function:wp-includes/theme.php:check_theme_switched": {
-    "rust": "src/admin/theme_switch.rs (check_theme_switched)",
+    "rust": "src/admin/theme_switch.rs::check_theme_switched",
     "cases": [
       "cli:theme:activate"
     ]
@@ -118,37 +123,43 @@
     "rust": "src/theme_functions.rs::display_header_text",
     "cases": [
       "theme-api:mods"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::display_header_text is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_background_color": {
     "rust": "src/theme_functions.rs::get_background_color",
     "cases": [
       "theme-api:mods"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_background_color is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_background_image": {
     "rust": "src/theme_functions.rs::get_background_image",
     "cases": [
       "theme-api:mods"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_background_image is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_custom_header": {
     "rust": "src/custom_header.rs::get_custom_header",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_custom_header is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_custom_header_markup": {
     "rust": "src/custom_header.rs::get_custom_header_markup",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_custom_header_markup is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_editor_stylesheets": {
     "rust": "src/theme_functions.rs::get_editor_stylesheets",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_editor_stylesheets is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_header_image": {
     "rust": "wprs-rest::media_writes::deletion_header_image (fixed header URLs in attachment cleanup)",
@@ -161,31 +172,36 @@
     "rust": "src/custom_header.rs::get_header_image_tag",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_header_image_tag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_header_textcolor": {
     "rust": "src/theme_functions.rs::get_header_textcolor",
     "cases": [
       "theme-api:mods"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_header_textcolor is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_header_video_settings": {
     "rust": "src/custom_header.rs::get_header_video_settings",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_header_video_settings is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_header_video_url": {
     "rust": "src/custom_header.rs::get_header_video_url",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_header_video_url is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_locale_stylesheet_uri": {
     "rust": "src/theme_functions.rs::get_locale_stylesheet_uri",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_locale_stylesheet_uri is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_random_header_image": {
     "rust": "src/theme_functions.rs (no registered or uploaded default headers)::get_random_header_image",
@@ -197,7 +213,8 @@
     "rust": "src/theme_functions.rs::get_raw_theme_root",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_raw_theme_root is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_registered_theme_feature": {
     "rust": "wprs-theme::theme_features::get_registered_theme_feature",
@@ -223,31 +240,36 @@
     "rust": "src/theme_functions.rs::get_stylesheet_directory",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_stylesheet_directory is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_stylesheet_directory_uri": {
     "rust": "src/theme_functions.rs::get_stylesheet_directory_uri",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_stylesheet_directory_uri is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_stylesheet_uri": {
     "rust": "src/theme_functions.rs::get_stylesheet_uri",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_stylesheet_uri is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_template": {
     "rust": "src/theme_functions.rs::get_template",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_template is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_template_directory": {
     "rust": "src/theme_functions.rs::get_template_directory",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_template_directory is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_template_directory_uri": {
     "rust": "wprs-theme::patterns::template_directory_uri",
@@ -257,7 +279,7 @@
     ]
   },
   "function:wp-includes/theme.php:get_theme_mod": {
-    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mod)",
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs::get_theme_mod",
     "cases": [
       "http:rest-index",
       "http:rest-namespace-wp",
@@ -266,7 +288,7 @@
     ]
   },
   "function:wp-includes/theme.php:get_theme_mods": {
-    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (get_theme_mods)",
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs::get_theme_mods",
     "cases": [
       "cli:theme:mod",
       "theme-api:mods"
@@ -282,19 +304,22 @@
     "rust": "src/theme_functions.rs::get_theme_root_uri",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_theme_root_uri is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_theme_roots": {
     "rust": "src/theme_functions.rs::get_theme_roots",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_theme_roots is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_theme_starter_content": {
     "rust": "src/starter_content.rs::get_theme_starter_content",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::starter_content::get_theme_starter_content is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:get_theme_support": {
     "rust": "wprs-theme::classic::supports::get_theme_support",
@@ -312,25 +337,29 @@
     "rust": "src/custom_header.rs::has_custom_header",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::has_custom_header is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:has_header_image": {
     "rust": "src/theme_functions.rs::has_header_image",
     "cases": [
       "theme-api:mods"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::has_header_image is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:has_header_video": {
     "rust": "src/custom_header.rs::has_header_video",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::has_header_video is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:header_image": {
     "rust": "src/theme_functions.rs::header_image",
     "cases": [
       "theme-api:mods"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::header_image is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:header_textcolor": {
     "rust": "src/theme_functions.rs::header_textcolor",
@@ -342,7 +371,8 @@
     "rust": "src/theme_functions.rs::is_child_theme",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::is_child_theme is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:is_customize_preview": {
     "cases": [
@@ -354,31 +384,36 @@
     "rust": "src/custom_header.rs::is_header_video_active",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::is_header_video_active is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:is_random_header_image": {
     "rust": "src/theme_functions.rs::is_random_header_image",
     "cases": [
       "theme-api:mods"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::is_random_header_image is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:locale_stylesheet": {
     "rust": "src/theme_functions.rs::locale_stylesheet",
     "cases": [
       "theme-api:paths"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::locale_stylesheet is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:register_default_headers": {
     "rust": "src/custom_header.rs::register_default_headers",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::register_default_headers is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:register_theme_directory": {
     "rust": "src/wp_theme.rs::register_theme_directory",
     "cases": [
       "theme-api:active"
-    ]
+    ],
+    "unverified": "wprs::wp_theme::register_theme_directory is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:register_theme_feature": {
     "rust": "wprs-theme::theme_features::register_theme_feature",
@@ -400,7 +435,7 @@
     ]
   },
   "function:wp-includes/theme.php:remove_theme_mods": {
-    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (remove_theme_mods)",
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs::remove_theme_mods",
     "cases": [
       "cli:theme:mod",
       "theme-api:mods"
@@ -426,7 +461,7 @@
     ]
   },
   "function:wp-includes/theme.php:set_theme_mod": {
-    "rust": "wp-includes/wprs-theme/src/classic/mods.rs (set_theme_mod)",
+    "rust": "wp-includes/wprs-theme/src/classic/mods.rs::set_theme_mod",
     "cases": [
       "http:rest-term-create-category",
       "http:rest-term-update-category",
@@ -435,7 +470,7 @@
     ]
   },
   "function:wp-includes/theme.php:switch_theme": {
-    "rust": "src/admin/theme_switch.rs (switch_theme)",
+    "rust": "src/admin/theme_switch.rs::switch_theme",
     "cases": [
       "cli:theme:activate"
     ]
@@ -456,13 +491,15 @@
     "rust": "src/custom_header.rs::the_header_video_url",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::the_header_video_url is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:unregister_default_headers": {
     "rust": "src/custom_header.rs::unregister_default_headers",
     "cases": [
       "theme-api:header"
-    ]
+    ],
+    "unverified": "wprs::custom_header::unregister_default_headers is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:validate_current_theme": {
     "rust": "src/theme_functions.rs::validate_current_theme (valid themes; an invalid theme that would switch themes is Unsupported)",
@@ -474,13 +511,15 @@
     "rust": "src/wp_theme.rs::validate_theme_requirements",
     "cases": [
       "theme-api:active"
-    ]
+    ],
+    "unverified": "wprs::wp_theme::validate_theme_requirements is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:wp_clean_themes_cache": {
     "rust": "src/theme_functions.rs::wp_clean_themes_cache",
     "cases": [
       "theme-api:active"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::wp_clean_themes_cache is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:wp_custom_css_cb": {
     "cases": [
@@ -527,13 +566,15 @@
     "rust": "src/wp_theme.rs::wp_get_themes",
     "cases": [
       "theme-api:active"
-    ]
+    ],
+    "unverified": "wprs::wp_theme::wp_get_themes is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:wp_is_block_theme": {
     "rust": "src/wp_theme.rs::wp_is_block_theme",
     "cases": [
       "theme-api:active"
-    ]
+    ],
+    "unverified": "wprs::wp_theme::wp_is_block_theme is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/theme.php:wp_theme_get_element_class_name": {
     "rust": "wprs-theme::stylesheet::get_element_class_name::wp_theme_get_element_class_name",
@@ -542,10 +583,11 @@
     ]
   },
   "function:wp-includes/theme.php:wp_update_custom_css_post": {
-    "rust": "src/theme_functions.rs (wp_update_custom_css_post)",
+    "rust": "src/theme_functions.rs::wp_update_custom_css_post",
     "cases": [
       "taxonomy-api:theme-remaining"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::wp_update_custom_css_post is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/theme.php:after_switch_theme": {
     "rust": "wprs-admin::screens::theme_switch::check_theme_switched",
@@ -591,25 +633,29 @@
     "rust": "src/theme_functions.rs::get_header_image",
     "cases": [
       "taxonomy-api:theme-header-hooks"
-    ]
+    ],
+    "unverified": "wprs::theme_functions::get_header_image is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/theme.php:get_header_image_tag": {
     "rust": "src/custom_header.rs::get_header_image_tag",
     "cases": [
       "taxonomy-api:theme-header-hooks"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_header_image_tag is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/theme.php:get_header_image_tag_attributes": {
     "rust": "src/custom_header.rs::get_header_image_tag",
     "cases": [
       "taxonomy-api:theme-header-hooks"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_header_image_tag is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/theme.php:get_header_video_url": {
     "rust": "src/custom_header.rs::get_header_video_url",
     "cases": [
       "taxonomy-api:theme-header-hooks"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_header_video_url is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/theme.php:get_theme_starter_content": {
     "rust": "wprs-theme::server::theme::starter_content::get_theme_starter_content",
@@ -623,13 +669,15 @@
     "rust": "src/custom_header.rs::get_header_video_settings",
     "cases": [
       "taxonomy-api:theme-header-hooks"
-    ]
+    ],
+    "unverified": "wprs::custom_header::get_header_video_settings is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/theme.php:is_header_video_active": {
     "rust": "src/custom_header.rs::is_header_video_active",
     "cases": [
       "taxonomy-api:theme-header-hooks"
-    ]
+    ],
+    "unverified": "wprs::custom_header::is_header_video_active is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/theme.php:locale_stylesheet_uri": {
     "rust": "wprs-theme::server::theme::paths::get_locale_stylesheet_uri",

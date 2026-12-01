@@ -46,13 +46,15 @@
     "cases": [
       "suite:register_post_type",
       "suite:unregister_post_type"
-    ]
+    ],
+    "unverified": "wprs_model::post_type_api::add_supports is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::get_autosave_rest_controller": {
     "rust": "wp-includes/wprs-model/src/post_type_api.rs::PostTypeObject::get_autosave_rest_controller",
     "cases": [
       "post-api:reads"
-    ]
+    ],
+    "unverified": "wprs_model::post_type_api::PostTypeObject::get_autosave_rest_controller is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::get_default_labels": {
     "rust": "wprs_model::post_type_api::get_default_labels",
@@ -64,13 +66,15 @@
     "rust": "wp-includes/wprs-model/src/post_type_api.rs::PostTypeObject::get_rest_controller",
     "cases": [
       "post-api:reads"
-    ]
+    ],
+    "unverified": "wprs_model::post_type_api::PostTypeObject::get_rest_controller is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::get_revisions_rest_controller": {
     "rust": "wp-includes/wprs-model/src/post_type_api.rs::PostTypeObject::get_revisions_rest_controller",
     "cases": [
       "post-api:reads"
-    ]
+    ],
+    "unverified": "wprs_model::post_type_api::PostTypeObject::get_revisions_rest_controller is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::register_meta_boxes": {
     "rust": "wprs_model::post_type_api::register_meta_boxes",
@@ -98,14 +102,16 @@
     "cases": [
       "suite:register_post_type",
       "suite:unregister_post_type"
-    ]
+    ],
+    "unverified": "wprs_model::post_type_api::remove_rewrite_rules is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::remove_supports": {
     "rust": "wprs_model::post_type_api::remove_supports",
     "cases": [
       "suite:register_post_type",
       "suite:unregister_post_type"
-    ]
+    ],
+    "unverified": "wprs_model::post_type_api::remove_supports is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-post-type.php:WP_Post_Type::reset_default_labels": {
     "rust": "wprs_model::post_type_api::create_initial_post_types (default labels are pure)",

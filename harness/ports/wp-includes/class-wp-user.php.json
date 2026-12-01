@@ -134,7 +134,8 @@
     "rust": "wprs_model::user_object::WpUserObject::get_site_id",
     "cases": [
       "suite:WP_User::get_site_id"
-    ]
+    ],
+    "unverified": "wprs_model::user_object::WpUserObject::get_site_id is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-user.php:WP_User::has_cap": {
     "rust": "wprs-auth::capabilities::has_cap",
@@ -158,7 +159,8 @@
     "rust": "wprs_model::user_object::WpUserObject::level_reduction",
     "cases": [
       "suite:WP_User::level_reduction"
-    ]
+    ],
+    "unverified": "wprs_model::user_object::WpUserObject::level_reduction is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-user.php:WP_User::remove_all_caps": {
     "rust": "wprs_model::user::remove_all_caps",

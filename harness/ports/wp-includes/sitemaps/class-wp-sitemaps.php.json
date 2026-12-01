@@ -47,7 +47,8 @@
     "rust": "wprs-feeds::sitemaps::api::WpSitemaps::register_rewrites",
     "cases": [
       "taxonomy-api:sitemaps-core"
-    ]
+    ],
+    "unverified": "wprs_feeds::sitemaps::api::WpSitemaps::register_rewrites is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/sitemaps/class-wp-sitemaps.php:WP_Sitemaps::register_sitemaps": {
     "rust": "wprs-feeds::sitemaps::providers (posts, taxonomies, users; wp_sitemaps_add_provider callbacks refuse)",

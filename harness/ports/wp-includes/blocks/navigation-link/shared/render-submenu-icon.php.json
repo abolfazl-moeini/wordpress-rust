@@ -3,6 +3,7 @@
     "rust": "src/block_helpers.rs::block_core_shared_navigation_render_submenu_icon",
     "cases": [
       "suite:block_core_shared_navigation_render_submenu_icon"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::block_core_shared_navigation_render_submenu_icon is linked with the harness commands and absent from the app-only build."
   }
 }

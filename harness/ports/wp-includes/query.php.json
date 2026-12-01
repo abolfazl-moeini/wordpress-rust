@@ -33,13 +33,15 @@
     "rust": "wprs_query::query_tags::get_query_var",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::get_query_var is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:have_comments": {
     "rust": "wprs_query::loop_state::have_comments",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::loop_state::have_comments is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:have_posts": {
     "rust": "wprs_query::loop_state::have_posts",
@@ -57,13 +59,15 @@
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_archive": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_attachment": {
     "rust": "wprs_query::query_tags::is_attachment",
@@ -87,37 +91,43 @@
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_date": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_day": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_embed": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_favicon": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_feed": {
     "rust": "wprs_query::query_tags::is_feed",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::is_feed is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_front_page": {
     "rust": "wp-includes/wprs-theme/src/page.rs::is_front_page",
@@ -129,19 +139,22 @@
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_main_query": {
     "rust": "wprs_query::query_tags::is_main_query",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::is_main_query is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_month": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_page": {
     "rust": "wprs_query::query_tags::is_page",
@@ -153,37 +166,43 @@
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_post_type_archive": {
     "rust": "wprs_query::query_tags::is_post_type_archive",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::is_post_type_archive is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_preview": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_privacy_policy": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_robots": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_search": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_single": {
     "rust": "wprs_query::query_tags::is_single",
@@ -201,7 +220,8 @@
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_tag": {
     "rust": "wprs_query::query_tags::is_tag",
@@ -219,19 +239,22 @@
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_trackback": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:is_year": {
     "rust": "wprs_query::query_tags::flag",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::flag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:query_posts": {
     "rust": "wprs_query::wp_query::WpQuery::query",
@@ -243,13 +266,15 @@
     "rust": "wprs_query::loop_state::rewind_posts",
     "cases": [
       "post-api:loop"
-    ]
+    ],
+    "unverified": "wprs_query::loop_state::rewind_posts is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:set_query_var": {
     "rust": "wprs_query::query_tags::set_query_var",
     "cases": [
       "post-api:query-tags"
-    ]
+    ],
+    "unverified": "wprs_query::query_tags::set_query_var is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/query.php:setup_postdata": {
     "rust": "wprs_query::loop_state::setup_postdata",

@@ -21,7 +21,8 @@
     "rust": "wprs-scripts::loader_functions::wp_normalize_relative_css_links",
     "cases": [
       "suite:_wp_normalize_relative_css_links"
-    ]
+    ],
+    "unverified": "wprs_scripts::loader_functions::wp_normalize_relative_css_links is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/script-loader.php:enqueue_block_styles_assets": {
     "rust": "wp-admin/wprs-admin/src/screens/user_fonts_dashboard_misc_api.rs::enqueue_block_styles_assets",
@@ -290,13 +291,15 @@
     "rust": "wprs-scripts::loader_functions::wp_html_custom_data_attribute_name",
     "cases": [
       "suite:wp_html_custom_data_attribute_name"
-    ]
+    ],
+    "unverified": "wprs_scripts::loader_functions::wp_html_custom_data_attribute_name is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/script-loader.php:wp_js_dataset_name": {
     "rust": "wprs-scripts::loader_functions::wp_js_dataset_name",
     "cases": [
       "suite:wp_js_dataset_name"
-    ]
+    ],
+    "unverified": "wprs_scripts::loader_functions::wp_js_dataset_name is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/script-loader.php:wp_just_in_time_script_localization": {
     "rust": "src/script_loader.rs::wp_just_in_time_script_localization (over wprs_scripts::deps::WpDeps)",
@@ -378,7 +381,8 @@
     "rust": "wprs-scripts::loader_functions::wp_prototype_before_jquery",
     "cases": [
       "suite:wp_prototype_before_jquery"
-    ]
+    ],
+    "unverified": "wprs_scripts::loader_functions::wp_prototype_before_jquery is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/script-loader.php:wp_register_development_scripts": {
     "rust": "src/tinymce_scripts.rs::wp_register_development_scripts",
@@ -406,7 +410,8 @@
     "rust": "wprs-scripts::loader_functions::wp_scripts_get_suffix",
     "cases": [
       "suite:wp_scripts_get_suffix"
-    ]
+    ],
+    "unverified": "wprs_scripts::loader_functions::wp_scripts_get_suffix is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/script-loader.php:wp_should_load_block_assets_on_demand": {
     "rust": "wprs-scripts::loader_functions::wp_should_load_block_assets_on_demand",

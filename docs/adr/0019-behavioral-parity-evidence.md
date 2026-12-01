@@ -35,16 +35,19 @@ behavior remains deferred under ADR 0011.
 ## Enforcement
 
 The ledger check recognizes reviewed non-behavioral case and source
-combinations and known harness-only modules. The complete smoke gate also
-checks that active smoke citations occur in the fresh report. Family-specific
-evidence from unit and scale is checked for a passing result by the report
-generator when those reports are supplied. A marked entry
+combinations and known harness-only paths. The complete smoke gate checks
+that active smoke citations occur in the fresh report. It also compares
+the normal linked binary with a build that omits the development commands.
+It rejects an active non-WP-CLI claim when it can prove that the named Rust
+function was discarded by the app-only link. Family-specific evidence from
+unit and scale is checked for a passing result by the report generator when
+those reports are supplied. A marked entry
 may retain stale IDs for history. Without a passing result for every cited
 ID, the report generator continues to count the entry as implemented.
 
 Reviewers still have to confirm that a comparison exercises the specific
-symbol, including in mixed suites, and trace its Rust caller to production.
-The check uses a reviewed list of harness-only modules and catches direct
-check or vector paths. It cannot infer a general call graph, recognize
-copied logic or fabricated values in new tests, or read meaning from a free
-form Rust pointer.
+symbol, including in mixed suites, and trace Rust pointers that the linker
+check cannot resolve conclusively. Retained symbols cannot establish that
+a cited case executes the code or recognize fabricated reference outputs.
+See the [compiler reachability audit](../compiler-reachability-audit.md)
+for the command, results, and limitations.

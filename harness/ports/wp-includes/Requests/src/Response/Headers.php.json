@@ -13,7 +13,8 @@
     "rust": "wprs_http_client::requests::dictionary::Dictionary::flatten",
     "cases": [
       "suite:WpOrg\\Requests\\Response\\Headers::flatten"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::dictionary::Dictionary::flatten is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Response/Headers.php:WpOrg\\Requests\\Response\\Headers::getIterator": {
     "rust": "wprs_http_client::requests::dictionary::Dictionary::getIterator",

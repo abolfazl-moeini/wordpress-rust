@@ -29,7 +29,8 @@
     "rust": "wprs_model::widgets_api::wp_remove_unregistered_widgets",
     "cases": [
       "suite:_wp_remove_unregistered_widgets"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::wp_remove_unregistered_widgets is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:_wp_sidebars_changed": {
     "rust": "src/admin/theme_switch.rs (after_switch_theme: retrieve_widgets( true ) via wprs_rest::retrieve_widgets)",
@@ -59,13 +60,15 @@
     "rust": "wprs_model::widgets_api::is_dynamic_sidebar",
     "cases": [
       "suite:is_dynamic_sidebar"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::is_dynamic_sidebar is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:is_registered_sidebar": {
     "rust": "wprs_model::widgets_api::is_registered_sidebar",
     "cases": [
       "suite:is_registered_sidebar"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::is_registered_sidebar is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:register_sidebar": {
     "rust": "wprs_model::widgets_api::register_sidebar",
@@ -103,7 +106,8 @@
     "rust": "wprs_model::widgets_api::unregister_sidebar",
     "cases": [
       "suite:unregister_sidebar"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::unregister_sidebar is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:unregister_widget": {
     "rust": "wprs_model::widget_runtime::unregister_widget",
@@ -139,7 +143,8 @@
     "rust": "wprs_model::widgets_api::wp_get_sidebar",
     "cases": [
       "suite:wp_get_sidebar"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::wp_get_sidebar is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:wp_get_sidebars_widgets": {
     "rust": "wprs_model::widgets_api::wp_get_sidebars_widgets",
@@ -151,19 +156,22 @@
     "rust": "wprs_model::widgets_api::wp_get_widget_defaults",
     "cases": [
       "suite:wp_get_widget_defaults"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::wp_get_widget_defaults is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:wp_map_sidebars_widgets": {
     "rust": "wprs_model::widgets_api::wp_map_sidebars_widgets",
     "cases": [
       "suite:wp_map_sidebars_widgets"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::wp_map_sidebars_widgets is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:wp_parse_widget_id": {
     "rust": "wprs_model::widgets_api::wp_parse_widget_id",
     "cases": [
       "suite:wp_parse_widget_id"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::wp_parse_widget_id is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:wp_register_sidebar_widget": {
     "rust": "wprs_model::widgets_api::wp_register_sidebar_widget",
@@ -197,7 +205,8 @@
     "rust": "wprs_model::widgets_api::wp_set_sidebars_widgets",
     "cases": [
       "suite:wp_set_sidebars_widgets"
-    ]
+    ],
+    "unverified": "wprs_model::widgets_api::wp_set_sidebars_widgets is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/widgets.php:wp_setup_widgets_block_editor": {
     "rust": "wp-admin/wprs-admin/src/screens/final_small_files_functions_api.rs::wp_setup_widgets_block_editor",

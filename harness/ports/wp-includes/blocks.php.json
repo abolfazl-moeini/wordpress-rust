@@ -127,7 +127,8 @@
     "rust": "wprs-blocks::block_functions::extract_serialized_parent_block",
     "cases": [
       "suite:extract_serialized_parent_block"
-    ]
+    ],
+    "unverified": "wprs_blocks::block_functions::extract_serialized_parent_block is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:filter_block_content": {
     "rust": "wprs-formatting::kses::filter_block_content (data/strip/user-description and boolean explicit policies; diagnostic-dependent invalid tagName keys fail explicitly)",
@@ -157,7 +158,8 @@
     "rust": "wprs-blocks::block_functions::generate_block_asset_handle",
     "cases": [
       "suite:generate_block_asset_handle"
-    ]
+    ],
+    "unverified": "wprs_blocks::block_functions::generate_block_asset_handle is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:get_block_asset_url": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::get_block_asset_url",
@@ -273,7 +275,8 @@
     "rust": "wprs_blocks::registries::register_block_style",
     "cases": [
       "suite:WP_Block_Styles_Registry::register"
-    ]
+    ],
+    "unverified": "wprs_blocks::registries::register_block_style is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:register_block_style_handle": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::register_block_style_handle",
@@ -299,13 +302,15 @@
     "rust": "wprs-blocks::block_functions::remove_block_asset_path_prefix",
     "cases": [
       "suite:remove_block_asset_path_prefix"
-    ]
+    ],
+    "unverified": "wprs_blocks::block_functions::remove_block_asset_path_prefix is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:remove_serialized_parent_block": {
     "rust": "wprs-blocks::block_functions::remove_serialized_parent_block",
     "cases": [
       "suite:remove_serialized_parent_block"
-    ]
+    ],
+    "unverified": "wprs_blocks::block_functions::remove_serialized_parent_block is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:render_block": {
     "rust": "wprs-blocks::render::render_block (no context providers)",
@@ -358,7 +363,8 @@
     "rust": "wprs-blocks::serialize::traverse_and_serialize_block",
     "cases": [
       "suite:traverse_and_serialize_block"
-    ]
+    ],
+    "unverified": "wprs_blocks::serialize::traverse_and_serialize_block is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:traverse_and_serialize_blocks": {
     "rust": "wprs-blocks::serialize::traverse_and_serialize_blocks",
@@ -370,13 +376,15 @@
     "rust": "wprs_blocks::registries::unregister_block_style",
     "cases": [
       "suite:WP_Block_Styles_Registry::register"
-    ]
+    ],
+    "unverified": "wprs_blocks::registries::unregister_block_style is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:unregister_block_type": {
     "rust": "wprs_blocks::registries::unregister_block_type",
     "cases": [
       "suite:WP_Block_Type_Registry::register"
-    ]
+    ],
+    "unverified": "wprs_blocks::registries::unregister_block_type is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:update_ignored_hooked_blocks_postmeta": {
     "rust": "wp-admin/wprs-admin/src/screens/blocks_view_https_speculative_api.rs::update_ignored_hooked_blocks_postmeta",
@@ -390,7 +398,8 @@
     "rust": "wprs-blocks::block_functions::wp_migrate_old_typography_shape",
     "cases": [
       "suite:wp_migrate_old_typography_shape"
-    ]
+    ],
+    "unverified": "wprs_blocks::block_functions::wp_migrate_old_typography_shape is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks.php:wp_register_block_metadata_collection": {
     "rust": "wprs_blocks::block_objects::wp_register_block_metadata_collection",

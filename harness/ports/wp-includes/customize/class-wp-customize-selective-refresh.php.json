@@ -10,14 +10,16 @@
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_dynamic_partials is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/customize/class-wp-customize-selective-refresh.php:customize_dynamic_partial_class": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_dynamic_partials",
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_dynamic_partials is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/customize/class-wp-customize-selective-refresh.php:customize_render_partials_after": {
     "rust": "src/front.rs (handle_customize_render_partials)",
@@ -49,21 +51,24 @@
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_dynamic_partials is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::add_partial": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_partial",
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::add_partial is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::enqueue_preview_scripts": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::enqueue_preview_scripts",
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::enqueue_preview_scripts is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::export_preview_data": {
     "rust": "wp-includes/wprs-theme/src/customize_preview.rs (preview_settings_script)",
@@ -76,14 +81,16 @@
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::get_partial is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::handle_error": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::handle_error",
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::handle_error is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::handle_render_partials_request": {
     "rust": "src/front.rs (handle_render_partials_request)",
@@ -96,7 +103,8 @@
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::init_preview is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::is_render_partials_request": {
     "rust": "src/front.rs (setup_customize_preview)",
@@ -109,13 +117,15 @@
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::partials is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-selective-refresh.php:WP_Customize_Selective_Refresh::remove_partial": {
     "rust": "wp_admin::screens::customize_selective_refresh::WpCustomizeSelectiveRefresh::remove_partial",
     "cases": [
       "taxonomy-api:customize-selective-refresh",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_selective_refresh::WpCustomizeSelectiveRefresh::remove_partial is linked with the harness commands and absent from the app-only build."
   }
 }

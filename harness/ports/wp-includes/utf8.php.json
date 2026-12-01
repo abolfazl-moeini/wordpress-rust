@@ -3,7 +3,8 @@
     "rust": "wprs-formatting::utf8::wp_has_noncharacters",
     "cases": [
       "suite:wp_has_noncharacters"
-    ]
+    ],
+    "unverified": "wprs_formatting::utf8::wp_has_noncharacters is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/utf8.php:wp_is_valid_utf8": {
     "rust": "wprs-formatting::utf8::wp_is_valid_utf8",

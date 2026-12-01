@@ -51,7 +51,8 @@
     "rust": "wp-includes/wprs-auth/src/roles.rs::WpRoles::get_names",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_auth::roles::WpRoles::get_names is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-roles.php:WP_Roles::get_role": {
     "rust": "wp-includes/wprs-auth/src/roles.rs::WpRoles::get_role",
@@ -69,7 +70,8 @@
     "rust": "wp-includes/wprs-auth/src/roles.rs::WpRoles::get_site_id",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_auth::roles::WpRoles::get_site_id is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-roles.php:WP_Roles::init_roles": {
     "rust": "wp-includes/wprs-auth/src/roles.rs::WpRoles::init_roles",

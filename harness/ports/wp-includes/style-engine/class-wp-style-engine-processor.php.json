@@ -15,13 +15,15 @@
     "rust": "wprs-theme::style_engine::StyleEngineProcessor::add_store",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::StyleEngineProcessor::add_store is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-processor.php:WP_Style_Engine_Processor::combine_rules_selectors": {
     "rust": "wprs-theme::style_engine::StyleEngineProcessor::combine_rules_selectors",
     "cases": [
       "theme:style-engine"
-    ]
+    ],
+    "unverified": "wprs_theme::style_engine::StyleEngineProcessor::combine_rules_selectors is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/style-engine/class-wp-style-engine-processor.php:WP_Style_Engine_Processor::get_css": {
     "rust": "wprs-theme::style_engine::StyleEngineProcessor::get_css",

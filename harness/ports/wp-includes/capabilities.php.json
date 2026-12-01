@@ -39,7 +39,8 @@
     "rust": "wp-includes/wprs-auth/src/capabilities.rs::grant_super_admin",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_auth::capabilities::grant_super_admin is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/capabilities.php:is_super_admin": {
     "rust": "wprs-auth::capabilities::is_super_admin (single site: delete_users)",
@@ -63,7 +64,8 @@
     "rust": "wp-includes/wprs-auth/src/capabilities.rs::revoke_super_admin",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_auth::capabilities::revoke_super_admin is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/capabilities.php:user_can": {
     "rust": "wprs-auth::capabilities::user_can (user ID)",

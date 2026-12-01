@@ -3,7 +3,8 @@
     "rust": "src/admin/plugin_api.rs::get_dropins_list",
     "cases": [
       "golden:get_plugin_data:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::get_dropins_list is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:_get_plugin_data_markup_translate": {
     "rust": "src/admin/plugin_api.rs::get_plugin_data_markup_translate",
@@ -15,7 +16,8 @@
     "rust": "src/admin/plugin_api.rs::sort_uname_callback",
     "cases": [
       "golden:get_plugin_data:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::sort_uname_callback is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:activate_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::activate_plugin",
@@ -35,37 +37,43 @@
     "rust": "src/admin/plugin_api.rs::add_allowed_options",
     "cases": [
       "golden:add_allowed_options:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_allowed_options is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_comments_page": {
     "rust": "src/admin/plugin_api.rs::add_comments_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_comments_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_dashboard_page": {
     "rust": "src/admin/plugin_api.rs::add_dashboard_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_dashboard_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_links_page": {
     "rust": "src/admin/plugin_api.rs::add_links_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_links_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_management_page": {
     "rust": "src/admin/plugin_api.rs::add_management_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_management_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_media_page": {
     "rust": "src/admin/plugin_api.rs::add_media_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_media_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_menu_page": {
     "rust": "src/admin/plugin_api.rs::add_menu_page",
@@ -79,44 +87,51 @@
     "cases": [
       "golden:add_menu_page:0001",
       "golden:get_admin_page_parent:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_options_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_pages_page": {
     "rust": "src/admin/plugin_api.rs::add_pages_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_pages_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_plugins_page": {
     "rust": "src/admin/plugin_api.rs::add_plugins_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_plugins_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_posts_page": {
     "rust": "src/admin/plugin_api.rs::add_posts_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_posts_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_submenu_page": {
     "rust": "src/admin/plugin_api.rs::add_submenu_page",
     "cases": [
       "golden:add_menu_page:0000",
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_submenu_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_theme_page": {
     "rust": "src/admin/plugin_api.rs::add_theme_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_theme_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:add_users_page": {
     "rust": "src/admin/plugin_api.rs::add_users_page",
     "cases": [
       "golden:add_menu_page:0001"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::add_users_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:deactivate_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::deactivate_plugins",
@@ -143,13 +158,15 @@
     "rust": "src/admin/plugin_api.rs::get_admin_page_parent",
     "cases": [
       "golden:get_admin_page_parent:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::get_admin_page_parent is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:get_admin_page_title": {
     "rust": "src/admin/plugin_api.rs::get_admin_page_title",
     "cases": [
       "golden:get_admin_page_parent:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::get_admin_page_title is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:get_dropins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_dropins",
@@ -182,13 +199,15 @@
     "rust": "src/admin/plugin_api.rs::get_plugin_page_hook",
     "cases": [
       "golden:get_admin_page_parent:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::get_plugin_page_hook is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:get_plugin_page_hookname": {
     "rust": "src/admin/plugin_api.rs::get_plugin_page_hookname",
     "cases": [
       "golden:get_admin_page_parent:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::get_plugin_page_hookname is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:get_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::get_plugins",
@@ -207,25 +226,29 @@
     "rust": "src/admin/plugin_api.rs::is_plugin_active",
     "cases": [
       "golden:get_plugin_data:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::is_plugin_active is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:is_plugin_active_for_network": {
     "rust": "src/admin/plugin_api.rs::is_plugin_active_for_network",
     "cases": [
       "golden:get_plugin_data:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::is_plugin_active_for_network is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:is_plugin_inactive": {
     "rust": "src/admin/plugin_api.rs::is_plugin_inactive",
     "cases": [
       "golden:get_plugin_data:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::is_plugin_inactive is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:is_plugin_paused": {
     "rust": "src/admin/plugin_api.rs::is_plugin_paused",
     "cases": [
       "golden:get_plugin_data:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::is_plugin_paused is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:is_uninstallable_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::is_uninstallable_plugin",
@@ -245,7 +268,8 @@
     "rust": "src/admin/plugin_api.rs::option_update_filter",
     "cases": [
       "golden:add_allowed_options:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::option_update_filter is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:paused_plugins_notice": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::paused_plugins_notice",
@@ -265,19 +289,22 @@
     "rust": "src/admin/plugin_api.rs::remove_allowed_options",
     "cases": [
       "golden:add_allowed_options:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::remove_allowed_options is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:remove_menu_page": {
     "rust": "src/admin/plugin_api.rs::remove_menu_page",
     "cases": [
       "golden:add_menu_page:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::remove_menu_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:remove_submenu_page": {
     "rust": "src/admin/plugin_api.rs::remove_submenu_page",
     "cases": [
       "golden:add_menu_page:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::remove_submenu_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:resume_plugin": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::resume_plugin",
@@ -304,7 +331,8 @@
     "rust": "src/admin/plugin_api.rs::user_can_access_admin_page",
     "cases": [
       "golden:get_admin_page_parent:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::user_can_access_admin_page is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/plugin.php:validate_active_plugins": {
     "rust": "wp-admin/wprs-admin/src/screens/post_metabox_plugin_template_api.rs::validate_active_plugins",
@@ -345,7 +373,8 @@
     "rust": "src/admin/plugin_api.rs::wp_get_plugin_error",
     "cases": [
       "golden:get_plugin_data:0000"
-    ]
+    ],
+    "unverified": "wprs::admin::plugin_api::wp_get_plugin_error is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-admin/includes/plugin.php:activate_plugin": {
     "cases": [

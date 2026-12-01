@@ -17,7 +17,8 @@
     "rust": "src/block_helpers.rs::classic_menu_group_by_parent_id",
     "cases": [
       "suite:block_core_navigation_parse_blocks_from_menu_items"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::classic_menu_group_by_parent_id is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-classic-to-block-menu-converter.php:WP_Classic_To_Block_Menu_Converter::to_blocks": {
     "rust": "src/block_helpers.rs::classic_menu_to_blocks",

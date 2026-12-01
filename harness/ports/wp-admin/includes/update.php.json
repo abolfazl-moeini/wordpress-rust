@@ -27,7 +27,8 @@
     "rust": "wp-admin/wprs-admin/src/update.rs::get_core_checksums",
     "cases": [
       "suite:get_core_checksums"
-    ]
+    ],
+    "unverified": "wprs_admin::update::get_core_checksums is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:get_core_updates": {
     "rust": "src/admin/update_core.rs::require_no_offers",
@@ -101,7 +102,8 @@
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_plugin_update_row_html",
     "cases": [
       "suite:wp_plugin_update_row"
-    ]
+    ],
+    "unverified": "wprs_admin::update::wp_plugin_update_row_html is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:wp_plugin_update_rows": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_plugin_update_rows",
@@ -113,25 +115,29 @@
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_print_admin_notice_templates",
     "cases": [
       "upgrade-api:update-api"
-    ]
+    ],
+    "unverified": "wprs_admin::update::wp_print_admin_notice_templates is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:wp_print_update_row_templates": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_print_update_row_templates",
     "cases": [
       "upgrade-api:update-api"
-    ]
+    ],
+    "unverified": "wprs_admin::update::wp_print_update_row_templates is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:wp_recovery_mode_nag": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_recovery_mode_nag",
     "cases": [
       "upgrade-api:update-api"
-    ]
+    ],
+    "unverified": "wprs_admin::update::wp_recovery_mode_nag is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:wp_theme_update_row": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_theme_update_row_html",
     "cases": [
       "suite:wp_theme_update_row"
-    ]
+    ],
+    "unverified": "wprs_admin::update::wp_theme_update_row_html is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/update.php:wp_theme_update_rows": {
     "rust": "wp-admin/wprs-admin/src/update.rs::wp_theme_update_rows",

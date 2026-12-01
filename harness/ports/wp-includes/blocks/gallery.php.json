@@ -15,7 +15,8 @@
     "rust": "src/block_helpers.rs::block_core_gallery_get_column_gap_value",
     "cases": [
       "suite:block_core_gallery_get_column_gap_value"
-    ]
+    ],
+    "unverified": "wprs::block_helpers::block_core_gallery_get_column_gap_value is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/blocks/gallery.php:block_core_gallery_render": {
     "rust": "wprs-theme::gallery render callback",

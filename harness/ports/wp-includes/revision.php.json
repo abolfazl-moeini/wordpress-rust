@@ -21,7 +21,8 @@
     "rust": "wp-includes/wprs-rest/src/revisions_api.rs::_wp_get_post_revision_version",
     "cases": [
       "post-api:writes"
-    ]
+    ],
+    "unverified": "wprs_rest::revisions_api::_wp_get_post_revision_version is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/revision.php:_wp_post_revision_data": {
     "rust": "wprs-rest::revisions::create_post_autosave and wprs-rest::post_updates::save_revision",

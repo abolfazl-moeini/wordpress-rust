@@ -17,7 +17,8 @@
     "rust": "src/checklist_walkers.rs::walker_nav_menu_edit_end_lvl",
     "cases": [
       "suite:Walker_Nav_Menu_Edit::start_lvl"
-    ]
+    ],
+    "unverified": "wprs::checklist_walkers::walker_nav_menu_edit_end_lvl is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-admin/includes/class-walker-nav-menu-edit.php:Walker_Nav_Menu_Edit::start_el": {
     "rust": "src/admin/nav_menus.rs::edit_item",
@@ -30,6 +31,7 @@
     "rust": "src/checklist_walkers.rs::walker_nav_menu_edit_start_lvl",
     "cases": [
       "suite:Walker_Nav_Menu_Edit::start_lvl"
-    ]
+    ],
+    "unverified": "wprs::checklist_walkers::walker_nav_menu_edit_start_lvl is linked with the harness commands and absent from the app-only build."
   }
 }

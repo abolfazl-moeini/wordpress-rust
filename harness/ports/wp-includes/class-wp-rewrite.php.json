@@ -106,19 +106,22 @@
     "rust": "wprs_model::rewrite_state::RewriteState::new",
     "cases": [
       "suite:WP_Rewrite::__construct"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteState::new is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::add_endpoint": {
     "rust": "wprs_model::post_type_api::add_endpoint",
     "cases": [
       "suite:add_rewrite_endpoint"
-    ]
+    ],
+    "unverified": "wprs_model::post_type_api::add_endpoint is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::add_external_rule": {
     "rust": "wprs_model::rewrite_state::RewriteState::add_external_rule",
     "cases": [
       "suite:add_rewrite_endpoint"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteState::add_external_rule is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::add_permastruct": {
     "rust": "wprs_model::rewrite_state::RewriteState::add_permastruct",
@@ -126,7 +129,8 @@
       "suite:register_post_type",
       "suite:unregister_post_type",
       "suite:add_rewrite_endpoint"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteState::add_permastruct is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::add_rewrite_tag": {
     "rust": "wprs_model::rewrite_state::RewriteTags::add",
@@ -134,7 +138,8 @@
       "suite:register_post_type",
       "suite:unregister_post_type",
       "suite:add_rewrite_endpoint"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteTags::add is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::add_rule": {
     "rust": "wprs_model::rewrite_state::RewriteState::add_rule (index.php rules; external rules are not modelled)",
@@ -260,13 +265,15 @@
     "rust": "wprs_query::rewrite::Rewrite::page_rewrite_rules",
     "cases": [
       "post-api:writes"
-    ]
+    ],
+    "unverified": "wprs_query::rewrite::Rewrite::page_rewrite_rules is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::page_uri_index": {
     "rust": "wprs_model::rewrite_state::RewriteState::page_uri_index",
     "cases": [
       "suite:WP_Rewrite::page_uri_index"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteState::page_uri_index is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::preg_index": {
     "rust": "wprs_query::rewrite::Rewrite::preg_index",
@@ -286,7 +293,8 @@
       "suite:register_post_type",
       "suite:unregister_post_type",
       "suite:add_rewrite_endpoint"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteState::remove_permastruct is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::remove_rewrite_tag": {
     "rust": "wprs_model::rewrite_state::RewriteTags::remove",
@@ -294,7 +302,8 @@
       "suite:register_post_type",
       "suite:unregister_post_type",
       "suite:add_rewrite_endpoint"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteTags::remove is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::rewrite_rules": {
     "rust": "wp-includes/wprs-query/src/rewrite.rs::rewrite_rules",
@@ -308,7 +317,8 @@
     "rust": "wprs_model::rewrite_state::RewriteState::set_category_base",
     "cases": [
       "suite:WP_Rewrite::set_category_base"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteState::set_category_base is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::set_permalink_structure": {
     "rust": "wprs_model::rewrite_state::RewriteState::set_permalink_structure",
@@ -320,7 +330,8 @@
     "rust": "wprs_model::rewrite_state::RewriteState::set_tag_base",
     "cases": [
       "suite:WP_Rewrite::set_tag_base"
-    ]
+    ],
+    "unverified": "wprs_model::rewrite_state::RewriteState::set_tag_base is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-rewrite.php:WP_Rewrite::using_index_permalinks": {
     "rust": "wprs_query::rewrite::Rewrite::using_index_permalinks",

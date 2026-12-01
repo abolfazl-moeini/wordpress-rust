@@ -21,12 +21,14 @@
     "rust": "wprs-theme::theme_json::WpThemeJsonData::get_theme_json",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::WpThemeJsonData::get_theme_json is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-theme-json-data.php:WP_Theme_JSON_Data::update_with": {
     "rust": "wprs-theme::theme_json::WpThemeJsonData::update_with",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::WpThemeJsonData::update_with is linked with the harness commands and absent from the app-only build."
   }
 }

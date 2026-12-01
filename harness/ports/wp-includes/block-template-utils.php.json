@@ -49,7 +49,8 @@
     "rust": "src/block_template_helpers.rs::flatten_blocks",
     "cases": [
       "suite:_flatten_blocks"
-    ]
+    ],
+    "unverified": "wprs::block_template_helpers::flatten_blocks is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/block-template-utils.php:_get_block_template_file": {
     "rust": "wp_admin::screens::admin_bar_block_templates_api::_get_block_template_file",
@@ -79,13 +80,15 @@
     "rust": "src/block_template_helpers.rs::inject_theme_attribute_in_template_part_block",
     "cases": [
       "suite:_inject_theme_attribute_in_template_part_block"
-    ]
+    ],
+    "unverified": "wprs::block_template_helpers::inject_theme_attribute_in_template_part_block is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/block-template-utils.php:_remove_theme_attribute_from_template_part_block": {
     "rust": "src/block_template_helpers.rs::remove_theme_attribute_from_template_part_block",
     "cases": [
       "suite:_remove_theme_attribute_from_template_part_block"
-    ]
+    ],
+    "unverified": "wprs::block_template_helpers::remove_theme_attribute_from_template_part_block is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/block-template-utils.php:_wp_build_title_and_description_for_single_post_type_block_template": {
     "rust": "wp_admin::screens::admin_bar_block_templates_api::_wp_build_title_and_description_for_single_post_type_block_template",
@@ -199,7 +202,8 @@
     "rust": "src/block_template_helpers.rs::wp_is_theme_directory_ignored",
     "cases": [
       "suite:wp_is_theme_directory_ignored"
-    ]
+    ],
+    "unverified": "wprs::block_template_helpers::wp_is_theme_directory_ignored is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/block-template-utils.php:default_template_types": {
     "rust": "wp_admin::screens::user_ability_template_hooks_api::wp_block_template_utils_remaining_hooks",

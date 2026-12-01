@@ -16,7 +16,8 @@
     "rust": "wprs-theme::theme_json::register_block_style_variations_from_theme_json_partials",
     "cases": [
       "theme:theme-json-resolver"
-    ]
+    ],
+    "unverified": "wprs_theme::theme_json::register_block_style_variations_from_theme_json_partials is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/block-supports/block-style-variations.php:wp_render_block_style_variation_class_name": {
     "rust": "wprs-blocks::render (render_block filter)",

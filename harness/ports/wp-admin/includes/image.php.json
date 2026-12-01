@@ -3,7 +3,8 @@
     "rust": "wprs::admin::image_edit::_copy_image_file",
     "cases": [
       "media:content-tags"
-    ]
+    ],
+    "unverified": "wprs::admin::image_edit::_copy_image_file is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/image.php:_load_image_to_edit_path": {
     "rust": "wprs::admin::image_edit::_load_image_to_edit_path",
@@ -40,7 +41,8 @@
     "rust": "wprs::admin::image_edit::load_image_to_edit",
     "cases": [
       "media:content-tags"
-    ]
+    ],
+    "unverified": "wprs::admin::image_edit::load_image_to_edit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/image.php:wp_copy_parent_attachment_properties": {
     "rust": "src/admin/image_edit.rs::wp_copy_parent_attachment_properties",
@@ -140,7 +142,8 @@
     "rust": "src/admin/image_edit.rs::load_image_to_edit",
     "cases": [
       "taxonomy-api:image-walker-split"
-    ]
+    ],
+    "unverified": "wprs::admin::image_edit::load_image_to_edit is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-admin/includes/image.php:load_image_to_edit_attachmenturl": {
     "rust": "src/admin/image_edit.rs::_load_image_to_edit_path",

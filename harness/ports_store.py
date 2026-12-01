@@ -33,10 +33,10 @@ ROOT = Path(__file__).resolve().parent.parent
 LEGACY = 'harness/ports.json'
 DIRECTORY = 'harness/ports'
 
-# Reviewed modules with callers confined to harness code (possibly via each
-# other). Remove a module here when wiring it into a production path.
+# Keep reviewed fallbacks for pointers the linker check cannot prove, such
+# as whole modules and types. Prefer crate-qualified rules below to bare
+# stems. Remove a fallback when wiring that Rust implementation into the app.
 HARNESS_ONLY_MODULES = {
-    'ability_categories',
     'core_final_remaining_classes_hooks_api',
     'core_pointers_events_importer_cache_http_nav_phpass_hook_api',
     'core_snoopy_lists_viewcfg_error_health_api',
@@ -55,7 +55,6 @@ HARNESS_ONLY_MODULES = {
     'simplepie_extras_api',
     'url_details_controller',
     'view_config_controller',
-    'wp_automatic_updater',
     'wp_network',
     'wp_network_query',
     'wp_site',

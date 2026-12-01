@@ -46,7 +46,8 @@
     "rust": "wprs_query::user_query::UserQueryObject::magic_call",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_query::user_query::UserQueryObject::magic_call is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-user-query.php:WP_User_Query::__construct": {
     "rust": "wprs_query::user_query::query (the constructor queries only for a non-empty query)",
@@ -88,7 +89,8 @@
     "rust": "wprs_query::user_query::generate_cache_key",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_query::user_query::generate_cache_key is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-user-query.php:WP_User_Query::get": {
     "rust": "wprs_query::user_query::UserQueryObject::get",
@@ -100,7 +102,8 @@
     "rust": "wprs_query::user_query::UserQueryObject::cache_last_changed_groups",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_query::user_query::UserQueryObject::cache_last_changed_groups is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-user-query.php:WP_User_Query::get_results": {
     "rust": "wprs_query::user_query::UserQueryResult::ids",
@@ -157,6 +160,7 @@
     "rust": "wprs_query::user_query::UserQueryObject::set",
     "cases": [
       "post-api:users"
-    ]
+    ],
+    "unverified": "wprs_query::user_query::UserQueryObject::set is linked with the harness commands and absent from the app-only build."
   }
 }

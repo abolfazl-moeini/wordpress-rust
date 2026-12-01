@@ -45,7 +45,8 @@
     "rust": "src/admin/file_helpers.rs::get_file_description",
     "cases": [
       "taxonomy-api:file-helpers"
-    ]
+    ],
+    "unverified": "wprs::admin::file_helpers::get_file_description is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/file.php:get_filesystem_method": {
     "rust": "src/admin/filesystem_direct.rs::get_filesystem_method",
@@ -58,13 +59,15 @@
     "rust": "src/admin/file_helpers.rs::get_home_path",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::file_helpers::get_home_path is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/file.php:list_files": {
     "rust": "src/admin/file_helpers.rs::list_files",
     "cases": [
       "taxonomy-api:file-helpers"
-    ]
+    ],
+    "unverified": "wprs::admin::file_helpers::list_files is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/file.php:move_dir": {
     "rust": "src/admin/filesystem_direct.rs::move_dir",
@@ -91,13 +94,15 @@
     "rust": "src/admin/file_helpers.rs::validate_file_to_edit",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::file_helpers::validate_file_to_edit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/file.php:verify_file_md5": {
     "rust": "src/admin/file_helpers.rs::verify_file_md5",
     "cases": [
       "taxonomy-api:file-helpers"
-    ]
+    ],
+    "unverified": "wprs::admin::file_helpers::verify_file_md5 is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/file.php:verify_file_signature": {
     "rust": "src/admin/media_ops.rs::verify_file_signature",
@@ -164,7 +169,8 @@
     "rust": "src/admin/file_helpers.rs::wp_print_file_editor_templates",
     "cases": [
       "taxonomy-api:media-filters"
-    ]
+    ],
+    "unverified": "wprs::admin::file_helpers::wp_print_file_editor_templates is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-admin/includes/file.php:wp_print_request_filesystem_credentials_modal": {
     "rust": "src/admin/file_ops.rs::wp_print_request_filesystem_credentials_modal",

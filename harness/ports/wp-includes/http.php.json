@@ -168,7 +168,8 @@
       "http_client:remote-get-ok",
       "http_client:remote-404"
     ],
-    "rust": "wprs-http-client::wp_remote_retrieve_response_message"
+    "rust": "wprs-http-client::wp_remote_retrieve_response_message",
+    "unverified": "wprs_http_client::wp_remote_retrieve_response_message is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/http.php:wp_safe_remote_get": {
     "cases": [

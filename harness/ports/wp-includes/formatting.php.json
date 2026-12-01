@@ -88,19 +88,22 @@
     "cases": [
       "suite:_split_str_by_whitespace"
     ],
-    "rust": "wprs-formatting::strings::split_str_by_whitespace"
+    "rust": "wprs-formatting::strings::split_str_by_whitespace",
+    "unverified": "wprs_formatting::strings::split_str_by_whitespace is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:_wp_emoji_list": {
     "cases": [
       "suite:_wp_emoji_list"
     ],
-    "rust": "wprs-formatting::emoji::wp_emoji_list"
+    "rust": "wprs-formatting::emoji::wp_emoji_list",
+    "unverified": "wprs_formatting::emoji::wp_emoji_list is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:_wp_iso_convert": {
     "cases": [
       "suite:_wp_iso_convert"
     ],
-    "rust": "wprs-formatting::strings::wp_iso_convert"
+    "rust": "wprs-formatting::strings::wp_iso_convert",
+    "unverified": "wprs_formatting::strings::wp_iso_convert is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:_wp_specialchars": {
     "cases": [
@@ -124,7 +127,8 @@
     "cases": [
       "suite:backslashit"
     ],
-    "rust": "wprs-formatting::strings::backslashit"
+    "rust": "wprs-formatting::strings::backslashit",
+    "unverified": "wprs_formatting::strings::backslashit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:balanceTags": {
     "cases": [
@@ -266,7 +270,8 @@
     "cases": [
       "suite:htmlentities2"
     ],
-    "rust": "wprs-formatting::html401::htmlentities2"
+    "rust": "wprs-formatting::html401::htmlentities2",
+    "unverified": "wprs_formatting::html401::htmlentities2 is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:human_time_diff": {
     "cases": [
@@ -285,7 +290,8 @@
     "cases": [
       "suite:iso8601_timezone_to_offset"
     ],
-    "rust": "wprs-formatting::time::iso8601_timezone_to_offset"
+    "rust": "wprs-formatting::time::iso8601_timezone_to_offset",
+    "unverified": "wprs_formatting::time::iso8601_timezone_to_offset is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:iso8601_to_datetime": {
     "cases": [
@@ -323,7 +329,8 @@
     "cases": [
       "suite:maybe_hash_hex_color"
     ],
-    "rust": "wprs-formatting::strings::maybe_hash_hex_color"
+    "rust": "wprs-formatting::strings::maybe_hash_hex_color",
+    "unverified": "wprs_formatting::strings::maybe_hash_hex_color is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:normalize_whitespace": {
     "cases": [
@@ -331,7 +338,8 @@
       "admin:core-writes",
       "suite:normalize_whitespace"
     ],
-    "rust": "wprs-formatting::strings::normalize_whitespace"
+    "rust": "wprs-formatting::strings::normalize_whitespace",
+    "unverified": "wprs_formatting::strings::normalize_whitespace is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:print_emoji_detection_script": {
     "cases": [
@@ -343,7 +351,8 @@
     "cases": [
       "suite:rawurlencode_deep"
     ],
-    "rust": "wprs-formatting::deep::rawurlencode_deep"
+    "rust": "wprs-formatting::deep::rawurlencode_deep",
+    "unverified": "wprs_formatting::deep::rawurlencode_deep is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:remove_accents": {
     "cases": [
@@ -367,13 +376,15 @@
     "cases": [
       "suite:sanitize_hex_color"
     ],
-    "rust": "wprs-formatting::strings::sanitize_hex_color"
+    "rust": "wprs-formatting::strings::sanitize_hex_color",
+    "unverified": "wprs_formatting::strings::sanitize_hex_color is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:sanitize_hex_color_no_hash": {
     "cases": [
       "suite:sanitize_hex_color_no_hash"
     ],
-    "rust": "wprs-formatting::strings::sanitize_hex_color_no_hash"
+    "rust": "wprs-formatting::strings::sanitize_hex_color_no_hash",
+    "unverified": "wprs_formatting::strings::sanitize_hex_color_no_hash is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:sanitize_html_class": {
     "cases": [
@@ -410,7 +421,8 @@
     "cases": [
       "suite:sanitize_sql_orderby"
     ],
-    "rust": "wprs-formatting::strings::sanitize_sql_orderby"
+    "rust": "wprs-formatting::strings::sanitize_sql_orderby",
+    "unverified": "wprs_formatting::strings::sanitize_sql_orderby is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:sanitize_text_field": {
     "cases": [
@@ -465,7 +477,8 @@
     "cases": [
       "suite:seems_utf8"
     ],
-    "rust": "wprs-formatting::strings::seems_utf8"
+    "rust": "wprs-formatting::strings::seems_utf8",
+    "unverified": "wprs_formatting::strings::seems_utf8 is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:shortcode_unautop": {
     "cases": [
@@ -495,7 +508,8 @@
     "cases": [
       "suite:trailingslashit"
     ],
-    "rust": "wprs-formatting::strings::trailingslashit"
+    "rust": "wprs-formatting::strings::trailingslashit",
+    "unverified": "wprs_formatting::strings::trailingslashit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:translate_smiley": {
     "cases": [
@@ -507,19 +521,22 @@
     "cases": [
       "suite:untrailingslashit"
     ],
-    "rust": "wprs-formatting::strings::untrailingslashit"
+    "rust": "wprs-formatting::strings::untrailingslashit",
+    "unverified": "wprs_formatting::strings::untrailingslashit is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:url_shorten": {
     "cases": [
       "suite:url_shorten"
     ],
-    "rust": "wprs-formatting::strings::url_shorten"
+    "rust": "wprs-formatting::strings::url_shorten",
+    "unverified": "wprs_formatting::strings::url_shorten is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:urldecode_deep": {
     "cases": [
       "suite:urldecode_deep"
     ],
-    "rust": "wprs-formatting::deep::urldecode_deep"
+    "rust": "wprs-formatting::deep::urldecode_deep",
+    "unverified": "wprs_formatting::deep::urldecode_deep is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:urlencode_deep": {
     "cases": [
@@ -527,7 +544,8 @@
       "http:rest-post",
       "http:rest-posts"
     ],
-    "rust": "wprs-formatting::deep::urlencode_deep"
+    "rust": "wprs-formatting::deep::urlencode_deep",
+    "unverified": "wprs_formatting::deep::urlencode_deep is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:utf8_uri_encode": {
     "cases": [
@@ -539,7 +557,8 @@
     "cases": [
       "suite:wp_basename"
     ],
-    "rust": "wprs-formatting::strings::wp_basename"
+    "rust": "wprs-formatting::strings::wp_basename",
+    "unverified": "wprs_formatting::strings::wp_basename is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:wp_check_invalid_utf8": {
     "cases": [
@@ -577,19 +596,22 @@
     "cases": [
       "suite:wp_init_targeted_link_rel_filters"
     ],
-    "rust": "wprs-formatting::rel::wp_init_targeted_link_rel_filters"
+    "rust": "wprs-formatting::rel::wp_init_targeted_link_rel_filters",
+    "unverified": "wprs_formatting::rel::wp_init_targeted_link_rel_filters is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:wp_iso_descrambler": {
     "cases": [
       "suite:wp_iso_descrambler"
     ],
-    "rust": "wprs-formatting::strings::wp_iso_descrambler"
+    "rust": "wprs-formatting::strings::wp_iso_descrambler",
+    "unverified": "wprs_formatting::strings::wp_iso_descrambler is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:wp_make_link_relative": {
     "cases": [
       "suite:wp_make_link_relative"
     ],
-    "rust": "wprs-formatting::strings::wp_make_link_relative"
+    "rust": "wprs-formatting::strings::wp_make_link_relative",
+    "unverified": "wprs_formatting::strings::wp_make_link_relative is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:wp_parse_str": {
     "cases": [
@@ -646,7 +668,8 @@
     "cases": [
       "suite:wp_remove_targeted_link_rel_filters"
     ],
-    "rust": "wprs-formatting::rel::wp_remove_targeted_link_rel_filters"
+    "rust": "wprs-formatting::rel::wp_remove_targeted_link_rel_filters",
+    "unverified": "wprs_formatting::rel::wp_remove_targeted_link_rel_filters is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/formatting.php:wp_replace_in_html_tags": {
     "cases": [
@@ -758,7 +781,8 @@
     "cases": [
       "suite:zeroise"
     ],
-    "rust": "wprs-formatting::strings::zeroise"
+    "rust": "wprs-formatting::strings::zeroise",
+    "unverified": "wprs_formatting::strings::zeroise is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/formatting.php:attribute_escape": {
     "cases": [

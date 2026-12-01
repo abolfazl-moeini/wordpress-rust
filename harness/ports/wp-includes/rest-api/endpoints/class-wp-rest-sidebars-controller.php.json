@@ -21,13 +21,15 @@
     "rust": "wprs_rest::sidebars_controller::WpRestSidebarsController::new",
     "cases": [
       "suite:WP_REST_Sidebars_Controller::get_items"
-    ]
+    ],
+    "unverified": "wprs_rest::sidebars_controller::WpRestSidebarsController::new is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-sidebars-controller.php:WP_REST_Sidebars_Controller::check_read_permission": {
     "rust": "wprs_rest::sidebars_controller::WpRestSidebarsController::check_read_permission",
     "cases": [
       "suite:WP_REST_Sidebars_Controller::get_items"
-    ]
+    ],
+    "unverified": "wprs_rest::sidebars_controller::WpRestSidebarsController::check_read_permission is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/rest-api/endpoints/class-wp-rest-sidebars-controller.php:WP_REST_Sidebars_Controller::do_permissions_check": {
     "rust": "wprs_rest::sidebars_controller::WpRestSidebarsController::do_permissions_check",

@@ -15,13 +15,15 @@
     "rust": "wprs_html::tag_processor::TagProcessor::to_string_bytes",
     "cases": [
       "suite:WP_HTML_Attribute_Token::__construct"
-    ]
+    ],
+    "unverified": "wprs_html::tag_processor::TagProcessor::to_string_bytes is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::__wakeup": {
     "rust": "wprs_html::tag_processor::TagProcessor::wakeup",
     "cases": [
       "suite:WP_HTML_Attribute_Token::__construct"
-    ]
+    ],
+    "unverified": "wprs_html::tag_processor::TagProcessor::wakeup is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::add_class": {
     "rust": "wprs-html::tag_processor::TagProcessor",
@@ -100,7 +102,8 @@
     "rust": "wprs-html::tag_processor::TagProcessor::get_doctype_info",
     "cases": [
       "suite:WP_HTML_Processor::next_token"
-    ]
+    ],
+    "unverified": "wprs_html::tag_processor::TagProcessor::get_doctype_info is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/html-api/class-wp-html-tag-processor.php:WP_HTML_Tag_Processor::get_enqueued_attribute_value": {
     "rust": "wprs-html::tag_processor::TagProcessor",

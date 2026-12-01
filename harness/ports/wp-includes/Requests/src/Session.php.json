@@ -71,7 +71,8 @@
     "rust": "wprs_http_client::requests::session::Session::merge_request",
     "cases": [
       "suite:WpOrg\\Requests\\Session::merge_request"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::session::Session::merge_request is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Session.php:WpOrg\\Requests\\Session::patch": {
     "cases": [

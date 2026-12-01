@@ -84,7 +84,8 @@
     "rust": "wprs-scripts::deps::WpDeps::get_dependency_warning_message",
     "cases": [
       "suite:WP_Dependencies::get_dependency_warning_message"
-    ]
+    ],
+    "unverified": "wprs_scripts::deps::WpDeps::get_dependency_warning_message is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/class-wp-dependencies.php:WP_Dependencies::get_etag": {
     "rust": "wprs-scripts::deps::WpDeps (get_etag)",

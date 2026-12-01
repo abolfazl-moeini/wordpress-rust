@@ -9,7 +9,8 @@
     "rust": "wprs-hooks::filter_build_unique_id",
     "cases": [
       "suite:_wp_filter_build_unique_id"
-    ]
+    ],
+    "unverified": "wprs_hooks::filter_build_unique_id is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/plugin.php:add_action": {
     "rust": "wprs-hooks::Hooks::add_action",
@@ -115,13 +116,15 @@
       "admin:core",
       "admin:core-writes",
       "suite:plugin_basename"
-    ]
+    ],
+    "unverified": "wprs_hooks::plugin_basename is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/plugin.php:plugin_dir_path": {
     "rust": "wprs-hooks::plugin_dir_path",
     "cases": [
       "suite:plugin_dir_path"
-    ]
+    ],
+    "unverified": "wprs_hooks::plugin_dir_path is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/plugin.php:plugin_dir_url": {
     "rust": "wprs-hooks::plugin_dir_url",
@@ -175,7 +178,8 @@
     "rust": "wprs-hooks::register_plugin_realpath",
     "cases": [
       "suite:wp_register_plugin_realpath"
-    ]
+    ],
+    "unverified": "wprs_hooks::register_plugin_realpath is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/plugin.php:dynamic: $hook_name": {
     "rust": "wprs_hooks::{apply_filters_deprecated,do_action_deprecated}",

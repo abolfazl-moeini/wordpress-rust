@@ -10,7 +10,8 @@
     "cases": [
       "theme:tags-pings",
       "suite:IXR_Client::IXR_Client"
-    ]
+    ],
+    "unverified": "wprs_http_client::ixr_client::IxrClient::IXR_Client is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/IXR/class-IXR-client.php:IXR_Client::__construct": {
     "rust": "wprs_http_client::ixr_client::IxrClient::new",

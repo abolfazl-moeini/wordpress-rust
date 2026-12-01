@@ -3,7 +3,8 @@
     "rust": "wprs_http_client::requests::invalid_argument",
     "cases": [
       "suite:WpOrg\\Requests\\Exception\\ArgumentCount::create"
-    ]
+    ],
+    "unverified": "wprs_http_client::requests::invalid_argument is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/Requests/src/Exception/ArgumentCount.php:WpOrg\\Requests\\Exception\\ArgumentCount::create": {
     "rust": "wprs_http_client::requests::response::create",

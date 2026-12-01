@@ -19,14 +19,16 @@
     "cases": [
       "taxonomy-api:customize-controls-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_controls_api::WpCustomizeDateTimeControl::format_gmt_offset is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::get_month_choices": {
     "rust": "wp_admin::screens::customize_controls_api::WpCustomizeDateTimeControl::get_month_choices",
     "cases": [
       "taxonomy-api:customize-controls-api",
       "theme:tags-customize"
-    ]
+    ],
+    "unverified": "wprs::admin::customize_controls_api::WpCustomizeDateTimeControl::get_month_choices is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/customize/class-wp-customize-date-time-control.php:WP_Customize_Date_Time_Control::get_timezone_info": {
     "rust": "wprs-model/src/customize/controls.rs::DateTimeControl::get_timezone_info",

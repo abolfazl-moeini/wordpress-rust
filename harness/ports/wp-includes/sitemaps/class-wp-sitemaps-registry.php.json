@@ -42,6 +42,7 @@
     "rust": "wprs-feeds::sitemaps::api::WpSitemapsRegistry::get_providers",
     "cases": [
       "taxonomy-api:sitemaps-core"
-    ]
+    ],
+    "unverified": "wprs_feeds::sitemaps::api::WpSitemapsRegistry::get_providers is linked with the harness commands and absent from the app-only build."
   }
 }

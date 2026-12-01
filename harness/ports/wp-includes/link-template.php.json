@@ -183,7 +183,8 @@
     "rust": "src/link_template.rs::get_delete_post_link",
     "cases": [
       "link-template:echo"
-    ]
+    ],
+    "unverified": "wprs::link_template::get_delete_post_link is linked with the harness commands and absent from the app-only build."
   },
   "function:wp-includes/link-template.php:get_edit_bookmark_link": {
     "rust": "admin::links::manager::render_row (edit URL for a bookmark on the Links screen)",
@@ -804,7 +805,8 @@
       "taxonomy-api:link-template-hooks",
       "theme:tags-link-template-hooks"
     ],
-    "status": "verified"
+    "status": "verified",
+    "unverified": "wprs::login::content_url is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/link-template.php:day_link": {
     "rust": "wprs-feeds::permalinks::get_day_link",
@@ -1083,7 +1085,8 @@
       "taxonomy-api:link-template-hooks",
       "theme:tags-link-template-hooks"
     ],
-    "status": "verified"
+    "status": "verified",
+    "unverified": "wprs::login::get_parent_theme_file_uri is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/link-template.php:plugins_url": {
     "rust": "wprs-hooks::plugins_url",
@@ -1203,7 +1206,8 @@
       "taxonomy-api:link-template-hooks",
       "theme:tags-link-template-hooks"
     ],
-    "status": "verified"
+    "status": "verified",
+    "unverified": "wprs::login::self_admin_url is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/link-template.php:set_url_scheme": {
     "rust": "src/entry_points/wp_login/mod.rs::set_url_scheme",
@@ -1292,7 +1296,8 @@
       "taxonomy-api:link-template-hooks",
       "theme:tags-link-template-hooks"
     ],
-    "status": "verified"
+    "status": "verified",
+    "unverified": "wprs::login::get_theme_file_uri is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/link-template.php:user_admin_url": {
     "rust": "src/entry_points/wp_login/mod.rs::user_admin_url",
@@ -1300,7 +1305,8 @@
       "taxonomy-api:link-template-hooks",
       "theme:tags-link-template-hooks"
     ],
-    "status": "verified"
+    "status": "verified",
+    "unverified": "wprs::login::user_admin_url is linked with the harness commands and absent from the app-only build."
   },
   "hook:wp-includes/link-template.php:user_dashboard_url": {
     "rust": "wprs-feeds::permalinks::get_dashboard_url",

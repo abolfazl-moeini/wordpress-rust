@@ -9,7 +9,8 @@
     "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::IXR_IntrospectionServer",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs_http_client::ixr_client::IxrIntrospectionServer::IXR_IntrospectionServer is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::__construct": {
     "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::new",
@@ -21,7 +22,8 @@
     "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::add_callback",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs_http_client::ixr_client::IxrIntrospectionServer::add_callback is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::call": {
     "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::call",
@@ -33,12 +35,14 @@
     "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::method_help",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs_http_client::ixr_client::IxrIntrospectionServer::method_help is linked with the harness commands and absent from the app-only build."
   },
   "method:wp-includes/IXR/class-IXR-introspectionserver.php:IXR_IntrospectionServer::methodSignature": {
     "rust": "wprs_http_client::ixr_client::IxrIntrospectionServer::method_signature",
     "cases": [
       "theme:tags-pings"
-    ]
+    ],
+    "unverified": "wprs_http_client::ixr_client::IxrIntrospectionServer::method_signature is linked with the harness commands and absent from the app-only build."
   }
 }
