@@ -2212,6 +2212,7 @@ dependencies = [
  "wprs-query",
  "wprs-rest",
  "wprs-scripts",
+ "wprs-sdk",
  "wprs-theme",
  "wprs-theme-twentytwentyone",
 ]
@@ -2463,6 +2464,21 @@ dependencies = [
  "wprs-html",
  "wprs-options",
  "wprs-php",
+]
+
+[[package]]
+name = "wprs-sdk"
+version = "0.1.0"
+dependencies = [
+ "wprs-auth",
+ "wprs-cache",
+ "wprs-formatting",
+ "wprs-hooks",
+ "wprs-model",
+ "wprs-options",
+ "wprs-php",
+ "wprs-query",
+ "wprs-theme",
 ]
 
 [[package]]

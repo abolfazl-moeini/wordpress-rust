@@ -9,6 +9,9 @@ mod admin;
 mod ai_obj_vectors;
 #[path = "server/assets.rs"]
 mod assets;
+mod auto_extensions {
+    include!(concat!(env!("OUT_DIR"), "/auto_extensions.rs"));
+}
 #[path = "vectors/author_template_vectors.rs"]
 mod author_template_vectors;
 #[path = "vectors/autoload_vectors.rs"]
@@ -559,6 +562,19 @@ enum Command {
         #[arg(long)]
         debug: bool,
     },
+    /// Scaffold a new Rust plugin or theme under `wp-content/` (SPEC §9.5).
+    New {
+        #[command(subcommand)]
+        kind: NewCommand,
+    },
+    /// Check database connectivity, schema version, file permissions, themes and extensions (SPEC §9.7).
+    Doctor {
+        #[arg(long, default_value = "wprs.toml")]
+        config: PathBuf,
+        /// Installation directory containing wp-includes, wp-admin and wp-content.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+    },
     #[cfg(feature = "harness-commands")]
     /// Generate the development parity ledger from the harness's JSON inventory.
     Parity {
@@ -570,6 +586,26 @@ enum Command {
         report: Vec<PathBuf>,
         #[arg(long, default_value = "docs/PARITY.md")]
         output: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum NewCommand {
+    /// Scaffold a Rust plugin in `wp-content/plugins/<name>/`.
+    Plugin {
+        /// Plugin slug (lowercase letters, digits, hyphens).
+        name: String,
+        /// Installation directory containing `wp-content/`.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
+    },
+    /// Scaffold a Rust theme in `wp-content/themes/<name>/`.
+    Theme {
+        /// Theme slug (lowercase letters, digits, hyphens).
+        name: String,
+        /// Installation directory containing `wp-content/`.
+        #[arg(long, default_value = ".")]
+        root: PathBuf,
     },
 }
 
@@ -732,6 +768,7 @@ struct Boot {
     workers: rayon::ThreadPool,
     database: Arc<wprs_db::Database>,
     hooks: Arc<wprs_hooks::Registry<Ctx>>,
+    plugins: Arc<wprs_sdk::PluginRegistry<Ctx>>,
     entities: Arc<wprs_formatting::entities::EntityTables>,
     secrets: Arc<wprs_auth::cookie::Secrets>,
     unported_login_constant: Option<&'static str>,
@@ -1008,6 +1045,13 @@ async fn entry_point(State(boot): State<Arc<Boot>>, request: Request) -> impl In
             None => ctx.theme.chrome_frame = true,
         }
         let installing = state.setup.as_ref().is_some_and(install::Setup::pending);
+        if !installing && !state.plugins.is_empty() {
+            let active = active_plugin_files(&mut ctx);
+            for err in state.plugins.load_active(&active, &mut ctx) {
+                tracing::error!(%err, path, "Compiled plugin failed during load");
+            }
+            wprs_sdk::hooks::do_action(&mut ctx, wprs_sdk::hooks::PLUGINS_LOADED, &[]);
+        }
         if !installing && let Err(error) = admin::theme_switch::wp_widgets_init(&mut ctx) {
             tracing::warn!(%error, path, "WordPress behavior is not implemented");
             let _ = sender.send(not_implemented("wp_widgets_init"));
@@ -1089,6 +1133,19 @@ async fn front_entry(
         Some(boot) => entry_point(State(boot), request).await.into_response(),
         None => setup_config::entry(front, request).await,
     }
+}
+
+/// Extract active plugin files from the `active_plugins` option.
+fn active_plugin_files(ctx: &mut Ctx) -> Vec<String> {
+    let Ok(wprs_php::Value::Array(arr)) = wprs_options::get(ctx, "active_plugins", None) else {
+        return Vec::new();
+    };
+    arr.iter()
+        .filter_map(|(_, value)| match value {
+            wprs_php::Value::String(bytes) => Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The compiled classic themes (ADR 0014).
@@ -1188,6 +1245,7 @@ fn boot(
             .is_some_and(config::Constant::to_bool),
         database: Arc::new(database),
         hooks: Arc::new(hooks),
+        plugins: Arc::new(wprs_sdk::PluginRegistry::new()),
         entities: Arc::new(wprs_formatting::entities::EntityTables::default()),
         workers: rayon::ThreadPoolBuilder::new()
             .num_threads(usize::from(workers))
@@ -1414,6 +1472,15 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             fetch_attachments,
             debug,
         )?,
+        Command::New { kind } => match kind {
+            NewCommand::Plugin { name, root } => {
+                tooling::new_extension(tooling::ExtensionKind::Plugin, &name, &root)?
+            }
+            NewCommand::Theme { name, root } => {
+                tooling::new_extension(tooling::ExtensionKind::Theme, &name, &root)?
+            }
+        },
+        Command::Doctor { config, root } => tooling::doctor(&config, &root)?,
         #[cfg(feature = "harness-commands")]
         Command::Parity {
             inventory,
